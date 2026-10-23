@@ -3,6 +3,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { validateTextContent } from "@/utils/validation";
 import { moderateText } from "@/utils/text-moderation";
+import { writeRateLimiter } from "@/utils/rate-limit";
 import { revalidatePath } from "next/cache";
 
 const MAX_COMMENT_LENGTH = 5000;
@@ -143,6 +144,11 @@ export async function addComment(formData: FormData) {
 
     if (!user) {
       return { success: false, error: "Not authenticated" };
+    }
+
+    const { success: allowed } = await writeRateLimiter.limit(user.id);
+    if (!allowed) {
+      return { success: false, error: "Too many requests. Please slow down." };
     }
 
     // Text moderation on comments

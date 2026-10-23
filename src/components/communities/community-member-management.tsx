@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import type { Tables } from "../../../database.types";
-import { Shield, ShieldAlert, Crown, UserX, Search } from "lucide-react";
+import { Shield, ShieldAlert, Crown, UserX, Search, Ban } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 
 type Profile = Tables<"profiles">;
@@ -75,6 +75,38 @@ export function CommunityMemberManagement({
       router.refresh();
     } catch (error) {
       toast({ title: error instanceof Error ? error.message : "Failed to update role", variant: "destructive" });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const banMember = async (userId: string, username: string) => {
+    const reason = prompt(
+      `Ban ${username} from this community?\n\nOptionally enter a reason (shown to other mods):`,
+    );
+    if (reason === null) return;
+
+    setIsLoading(true);
+    try {
+      const response = await fetch(
+        `/api/communities/${communityName}/bans/${userId}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: reason || null }),
+        },
+      );
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Failed to ban user");
+      }
+      setMembers(members.filter((m) => m.user_id !== userId));
+      router.refresh();
+    } catch (error) {
+      toast({
+        title: error instanceof Error ? error.message : "Failed to ban user",
+        variant: "destructive",
+      });
     } finally {
       setIsLoading(false);
     }
@@ -285,6 +317,18 @@ export function CommunityMemberManagement({
                         <option value="admin">Admin</option>
                       )}
                   </select>
+
+                  {/* Ban Member Button */}
+                  <button
+                    onClick={() =>
+                      banMember(member.user_id, member.profiles.username)
+                    }
+                    disabled={isLoading}
+                    className="p-1 text-red-700 hover:bg-red-50 rounded disabled:opacity-50"
+                    title="Ban from community"
+                  >
+                    <Ban className="h-4 w-4" />
+                  </button>
 
                   {/* Remove Member Button */}
                   <button

@@ -11,6 +11,8 @@ import {
   deleteNotification,
 } from "@/actions/notification-actions";
 import UserAvatar from "@/components/ui/user-avatar";
+import EmptyState from "@/components/ui/empty-state";
+import { IconBellRinging } from "@tabler/icons-react";
 import {
   IconHeart,
   IconMessage,
@@ -215,9 +217,13 @@ export default function NotificationList({
 
   if (notifications.length === 0) {
     return (
-      <div className="p-8 text-center">
-        <p className="text-gray-500">No notifications yet.</p>
-      </div>
+      <EmptyState
+        icon={<IconBellRinging size={40} />}
+        title="All caught up"
+        description="When people interact with your posts or follow you, it'll show up here."
+        actionLabel="Explore posts"
+        actionHref="/explore"
+      />
     );
   }
 

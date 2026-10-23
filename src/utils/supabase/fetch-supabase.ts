@@ -155,6 +155,10 @@ export async function fetchPostedFeedWithInteractions(
     .from("fragments")
     .select()
     .eq("user_id", userId)
+    .eq("is_draft", false)
+    .not("published_at", "is", null)
+    .lte("published_at", new Date().toISOString())
+    .neq("visibility", "ghost")
     .order("published_at", { ascending: false })
     .range(offset, offset + pageSize - 1);
 

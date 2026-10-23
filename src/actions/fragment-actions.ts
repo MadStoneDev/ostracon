@@ -3,7 +3,31 @@
 import { createClient } from "@/utils/supabase/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { moderateText } from "@/utils/text-moderation";
+import { slugify } from "@/utils/slug";
 import { revalidatePath } from "next/cache";
+
+function resolveSeries(seriesTitle?: string | null, seriesPosition?: number | null) {
+  const trimmed = seriesTitle?.trim();
+  if (!trimmed) return { series_slug: null, series_title: null, series_position: null };
+  const slug = slugify(trimmed);
+  if (!slug) return { series_slug: null, series_title: null, series_position: null };
+  return {
+    series_slug: slug,
+    series_title: trimmed,
+    series_position: Number.isFinite(seriesPosition) && (seriesPosition as number) > 0
+      ? Math.floor(seriesPosition as number)
+      : null,
+  };
+}
+
+function resolvePublishedAt(isDraft: boolean, scheduledFor?: string | null, fallback?: string | null) {
+  if (isDraft) return null;
+  if (scheduledFor) {
+    const d = new Date(scheduledFor);
+    if (!isNaN(d.getTime())) return d.toISOString();
+  }
+  return fallback ?? new Date().toISOString();
+}
 
 type ActionResult<T = null> = {
   success: boolean;
@@ -21,6 +45,10 @@ export async function createFragment(data: {
   communityId: string;
   tagIds: string[];
   themeId?: string;
+  seriesTitle?: string | null;
+  seriesPosition?: number | null;
+  scheduledFor?: string | null;
+  visibility?: "public" | "followers" | "mutuals" | "ghost";
 }): Promise<ActionResult<{ id: string }>> {
   const supabase = await createClient();
 
@@ -51,6 +79,44 @@ export async function createFragment(data: {
     return { success: false, error: "Post title must be 300 characters or less" };
   }
 
+  // If posting to a community, enforce bans and post permissions
+  if (data.communityId) {
+    const [{ data: ban }, { data: community }, { data: membership }] = await Promise.all([
+      supabase
+        .from("community_bans")
+        .select("expires_at")
+        .eq("community_id", data.communityId)
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("communities")
+        .select("post_permission, created_by")
+        .eq("id", data.communityId)
+        .single(),
+      supabase
+        .from("community_members")
+        .select("role")
+        .eq("community_id", data.communityId)
+        .eq("user_id", user.id)
+        .maybeSingle(),
+    ]);
+
+    if (ban && (!ban.expires_at || new Date(ban.expires_at) > new Date())) {
+      return { success: false, error: "You are banned from this community" };
+    }
+    if (!community) {
+      return { success: false, error: "Community not found" };
+    }
+    if (!membership) {
+      return { success: false, error: "You must be a member to post here" };
+    }
+    const perm = (community as { post_permission?: string }).post_permission ?? "members";
+    if (perm === "mods" && membership.role !== "admin" && membership.role !== "moderator") {
+      return { success: false, error: "Only mods can post in this community" };
+    }
+    // 'approval' mode reserved for future: would queue the post for mod review
+  }
+
   // Text moderation: auto-detect NSFW content and flag harmful content
   const textToCheck = `${data.title || ""} ${data.content}`;
   const textMod = moderateText(textToCheck);
@@ -58,7 +124,8 @@ export async function createFragment(data: {
   // Auto-mark NSFW if detected (even if user didn't mark it)
   const isNsfw = data.isNsfw || textMod.nsfw;
 
-  const publishedAt = data.isDraft ? null : new Date().toISOString();
+  const publishedAt = resolvePublishedAt(data.isDraft, data.scheduledFor);
+  const series = resolveSeries(data.seriesTitle, data.seriesPosition);
 
   const { data: fragment, error } = await supabase
     .from("fragments")
@@ -73,6 +140,8 @@ export async function createFragment(data: {
       community_id: data.communityId || "",
       theme_id: data.themeId || null,
       published_at: publishedAt,
+      visibility: data.visibility ?? "public",
+      ...series,
     })
     .select("id")
     .single();
@@ -119,6 +188,10 @@ export async function updateFragment(
     isDraft: boolean;
     communityId: string;
     publishedAt: string | null;
+    seriesTitle?: string | null;
+    seriesPosition?: number | null;
+    scheduledFor?: string | null;
+    visibility?: "public" | "followers" | "mutuals" | "ghost";
   },
 ): Promise<ActionResult> {
   const supabase = await createClient();
@@ -147,9 +220,8 @@ export async function updateFragment(
   const textMod = moderateText(textToCheck);
   const isNsfw = data.isNsfw || textMod.nsfw;
 
-  const publishedAt = data.isDraft
-    ? null
-    : data.publishedAt ?? new Date().toISOString();
+  const publishedAt = resolvePublishedAt(data.isDraft, data.scheduledFor, data.publishedAt);
+  const series = resolveSeries(data.seriesTitle, data.seriesPosition);
 
   const { error } = await supabase
     .from("fragments")
@@ -162,6 +234,8 @@ export async function updateFragment(
       is_draft: data.isDraft,
       community_id: data.communityId || "",
       published_at: publishedAt,
+      ...series,
+      ...(data.visibility !== undefined ? { visibility: data.visibility } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", fragmentId);

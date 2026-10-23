@@ -1,6 +1,8 @@
 ﻿import React from "react";
 import HtmlContent from "@/components/feed/html-content-renderer";
 import { useRouter } from "next/navigation";
+import { IconBook2 } from "@tabler/icons-react";
+import { readingTimeMinutes, wordCount } from "@/utils/reading";
 
 type PostContentProps = {
   nsfw: boolean;
@@ -13,6 +15,8 @@ type PostContentProps = {
   truncate?: boolean;
 };
 
+const LONGFORM_WORD_THRESHOLD = 120;
+
 export const PostContent = React.memo(
   ({
     nsfw,
@@ -23,7 +27,12 @@ export const PostContent = React.memo(
     title = "",
     content,
     truncate,
-  }: PostContentProps) => (
+  }: PostContentProps) => {
+    const words = wordCount(content);
+    const isLongform = words >= LONGFORM_WORD_THRESHOLD;
+    const minutes = isLongform ? readingTimeMinutes(content) : 0;
+
+    return (
     <section
       className={`relative mt-2 mb-3 py-5 ${
         blurred ? "px-2" : ""
@@ -41,10 +50,23 @@ export const PostContent = React.memo(
       >
         {title && (
           <h3
-            className={`mb-2 pb-2 text-lg font-bold border-b border-neutral-400/60`}
+            className={`mb-2 pb-2 ${
+              isExpanded ? "text-2xl md:text-3xl" : "text-lg"
+            } font-bold leading-tight border-b border-neutral-400/60`}
           >
-            {title || ""}
+            {title}
           </h3>
+        )}
+
+        {isLongform && (
+          <div className="mb-3 flex items-center gap-3 text-xs opacity-60">
+            <span className="flex items-center gap-1">
+              <IconBook2 size={12} />
+              {minutes} min read
+            </span>
+            <span>·</span>
+            <span>{words.toLocaleString()} words</span>
+          </div>
         )}
 
         <HtmlContent
@@ -63,5 +85,6 @@ export const PostContent = React.memo(
         ></div>
       )}
     </section>
-  ),
+    );
+  },
 );

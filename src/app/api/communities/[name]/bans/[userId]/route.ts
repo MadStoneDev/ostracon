@@ -1,0 +1,112 @@
+import { createClient } from "@/utils/supabase/server";
+import { NextResponse } from "next/server";
+import { communityRateLimiter } from "@/utils/rate-limit";
+
+async function resolveCommunityAndRequester(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  name: string,
+) {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+
+  const { data: community } = await supabase
+    .from("communities")
+    .select("id, created_by")
+    .eq("name", name)
+    .single();
+  if (!community) return { error: NextResponse.json({ error: "Community not found" }, { status: 404 }) };
+
+  const { data: membership } = await supabase
+    .from("community_members")
+    .select("role")
+    .eq("community_id", community.id)
+    .eq("user_id", user.id)
+    .single();
+
+  const isMod =
+    membership?.role === "admin" ||
+    membership?.role === "moderator" ||
+    community.created_by === user.id;
+
+  if (!isMod) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+
+  return { user, community };
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ name: string; userId: string }> },
+) {
+  const { name, userId } = await params;
+  const supabase = await createClient();
+  const resolved = await resolveCommunityAndRequester(supabase, name);
+  if ("error" in resolved) return resolved.error;
+  const { user, community } = resolved;
+
+  const { success: allowed } = await communityRateLimiter.limit(user.id);
+  if (!allowed) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
+  const body = (await request.json().catch(() => ({}))) as {
+    reason?: string;
+    expires_at?: string | null;
+  };
+
+  // Prevent banning the owner
+  if (community.created_by === userId) {
+    return NextResponse.json({ error: "Cannot ban the owner" }, { status: 400 });
+  }
+
+  // Ban the user and remove them from membership atomically
+  const { error: banError } = await supabase
+    .from("community_bans")
+    .upsert({
+      community_id: community.id,
+      user_id: userId,
+      banned_by: user.id,
+      reason: body.reason?.trim() || null,
+      expires_at: body.expires_at || null,
+    });
+
+  if (banError) {
+    return NextResponse.json({ error: banError.message }, { status: 500 });
+  }
+
+  await supabase
+    .from("community_members")
+    .delete()
+    .eq("community_id", community.id)
+    .eq("user_id", userId);
+
+  await supabase
+    .from("community_join_requests")
+    .delete()
+    .eq("community_id", community.id)
+    .eq("user_id", userId);
+
+  return NextResponse.json({ status: "banned" });
+}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ name: string; userId: string }> },
+) {
+  const { name, userId } = await params;
+  const supabase = await createClient();
+  const resolved = await resolveCommunityAndRequester(supabase, name);
+  if ("error" in resolved) return resolved.error;
+  const { community } = resolved;
+
+  const { error } = await supabase
+    .from("community_bans")
+    .delete()
+    .eq("community_id", community.id)
+    .eq("user_id", userId);
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ status: "unbanned" });
+}

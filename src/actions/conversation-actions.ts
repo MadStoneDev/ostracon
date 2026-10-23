@@ -44,6 +44,57 @@ export async function createConversation(
     };
   }
 
+  // Block enforcement: reject if anyone involved is on a mutual block edge.
+  // If A blocked B, neither can start or be added to a conversation together.
+  const { data: blocks } = await supabase
+    .from("blocked_users")
+    .select("blocker_id, blocked_id")
+    .or(
+      `and(blocker_id.eq.${user.id},blocked_id.in.(${otherParticipants.join(",")})),` +
+        `and(blocked_id.eq.${user.id},blocker_id.in.(${otherParticipants.join(",")}))`,
+    );
+  if (blocks && blocks.length > 0) {
+    return {
+      success: false,
+      error: "You can't start a conversation with someone you've blocked or been blocked by.",
+    };
+  }
+
+  // Respect the recipient's "allow messages" setting (1:1 chats only).
+  // 'none' → refuse; 'followers' → only if they follow the sender.
+  if (otherParticipants.length === 1) {
+    const targetId = otherParticipants[0];
+    const { data: targetProfile } = await supabase
+      .from("profiles")
+      .select("settings")
+      .eq("id", targetId)
+      .single();
+
+    const allow = (targetProfile?.settings as { allow_messages?: string } | null)?.allow_messages
+      ?? "followers";
+
+    if (allow === "none") {
+      return {
+        success: false,
+        error: "This user isn't accepting messages.",
+      };
+    }
+    if (allow === "followers") {
+      const { data: followLink } = await supabase
+        .from("follows")
+        .select("follower_id")
+        .eq("follower_id", targetId)
+        .eq("following_id", user.id)
+        .maybeSingle();
+      if (!followLink) {
+        return {
+          success: false,
+          error: "Only users this person follows can message them.",
+        };
+      }
+    }
+  }
+
   // For non-group chats, check if a conversation already exists
   if (!isGroup && otherParticipants.length === 1) {
     const { data: existingConversations } = await supabase
@@ -74,6 +125,21 @@ export async function createConversation(
     }
   }
 
+  // Determine whether this conversation needs acceptance from the other side.
+  // 1:1 chats from strangers (not followed by the recipient) start as requests;
+  // group chats and chats initiated toward a user who follows you are auto-accepted.
+  let isAccepted = true;
+  if (!isGroup && otherParticipants.length === 1) {
+    const targetId = otherParticipants[0];
+    const { data: followsBack } = await supabase
+      .from("follows")
+      .select("follower_id")
+      .eq("follower_id", targetId)
+      .eq("following_id", user.id)
+      .maybeSingle();
+    isAccepted = !!followsBack;
+  }
+
   // Create the conversation
   const { data: conversation, error: conversationError } = await supabase
     .from("conversations")
@@ -81,6 +147,8 @@ export async function createConversation(
       title: isGroup ? title || null : null,
       is_group: isGroup,
       last_message_at: new Date().toISOString(),
+      initiated_by: user.id,
+      is_accepted: isAccepted,
     })
     .select("id")
     .single();
@@ -109,4 +177,70 @@ export async function createConversation(
   }
 
   return { success: true, data: { id: conversation.id } };
+}
+
+/**
+ * Accept a pending message request. Only participants other than the
+ * initiator may accept.
+ */
+export async function acceptMessageRequest(
+  conversationId: string,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Not authenticated" };
+
+  // Participant check
+  const { data: membership } = await supabase
+    .from("conversation_participants")
+    .select("user_id")
+    .eq("conversation_id", conversationId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (!membership) return { success: false, error: "Not a participant" };
+
+  const { data: conversation } = await supabase
+    .from("conversations")
+    .select("initiated_by")
+    .eq("id", conversationId)
+    .single();
+  if (conversation?.initiated_by === user.id) {
+    return { success: false, error: "The sender can't accept their own request" };
+  }
+
+  const { error } = await supabase
+    .from("conversations")
+    .update({ is_accepted: true })
+    .eq("id", conversationId);
+  if (error) return { success: false, error: error.message };
+
+  return { success: true };
+}
+
+/**
+ * Decline a pending request: delete the conversation. Any sent messages
+ * cascade via FK.
+ */
+export async function declineMessageRequest(
+  conversationId: string,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Not authenticated" };
+
+  const { data: membership } = await supabase
+    .from("conversation_participants")
+    .select("user_id")
+    .eq("conversation_id", conversationId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (!membership) return { success: false, error: "Not a participant" };
+
+  const { error } = await supabase
+    .from("conversations")
+    .delete()
+    .eq("id", conversationId);
+  if (error) return { success: false, error: error.message };
+
+  return { success: true };
 }

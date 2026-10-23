@@ -8,6 +8,7 @@ import { usePagination } from "@/hooks/usePagination";
 import Post from "@/components/feed/single-post";
 import { IconSquareRoundedPlus } from "@tabler/icons-react";
 import Link from "next/link";
+import { PostSkeleton } from "@/components/ui/skeleton-loaders";
 
 // Types
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -44,6 +45,16 @@ export default function LikedFeed({
 
   // Check if current user is viewing their own profile
   const isViewingOwnProfile = currentUser.id === user.id;
+
+  if (posts.length === 0 && isLoading) {
+    return (
+      <div className="mt-3 space-y-3">
+        <PostSkeleton />
+        <PostSkeleton />
+        <PostSkeleton />
+      </div>
+    );
+  }
 
   if (posts.length === 0 && !isLoading) {
     return (

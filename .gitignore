@@ -46,3 +46,6 @@ backup.sql
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# SupaTypes config (contains server credentials)
+.supatypes.json

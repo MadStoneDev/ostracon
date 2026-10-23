@@ -2,7 +2,8 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $generateHtmlFromNodes } from "@lexical/html";
 import { $generateNodesFromDOM } from "@lexical/html";
-import { $getRoot, $insertNodes } from "lexical";
+import { $getRoot, $getSelection, $insertNodes, $isRangeSelection } from "lexical";
+import { IconEyeOff, IconBold, IconItalic } from "@tabler/icons-react";
 
 import { AutoFocusPlugin } from "@lexical/react/LexicalAutoFocusPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -40,6 +41,61 @@ const BASIC_TRANSFORMERS = [
 
 interface EditorContentPluginProps {
   onChange: (text: string) => void;
+}
+
+function Toolbar(): React.ReactNode {
+  const [editor] = useLexicalComposerContext();
+
+  const wrapSelection = (prefix: string, suffix = prefix) => {
+    editor.update(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) return;
+      const text = selection.getTextContent();
+      if (!text) {
+        selection.insertText(`${prefix}${suffix}`);
+      } else {
+        selection.insertText(`${prefix}${text}${suffix}`);
+      }
+    });
+  };
+
+  return (
+    <div className="flex items-center gap-1 p-1.5 border border-b-0 border-neutral-300 dark:border-neutral-800 rounded-t bg-neutral-50 dark:bg-neutral-900/50">
+      <ToolbarButton label="Bold" onClick={() => wrapSelection("**")}>
+        <IconBold size={14} />
+      </ToolbarButton>
+      <ToolbarButton label="Italic" onClick={() => wrapSelection("_")}>
+        <IconItalic size={14} />
+      </ToolbarButton>
+      <div className="w-px h-5 bg-neutral-300 dark:bg-neutral-700 mx-1" />
+      <ToolbarButton label="Spoiler (content warning)" onClick={() => wrapSelection("||")}>
+        <IconEyeOff size={14} />
+        <span className="ml-1 text-xs">Spoiler</span>
+      </ToolbarButton>
+    </div>
+  );
+}
+
+function ToolbarButton({
+  children,
+  label,
+  onClick,
+}: {
+  children: React.ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      className="flex items-center px-2 py-1 rounded text-dark/70 dark:text-light/70 hover:bg-neutral-200 dark:hover:bg-neutral-800 hover:text-dark dark:hover:text-light transition-colors"
+    >
+      {children}
+    </button>
+  );
 }
 
 function OnChangePlugin({
@@ -133,6 +189,8 @@ export default function PostEditor({
     <div className={`flex-grow relative flex w-full`}>
       <LexicalComposer initialConfig={initialConfig}>
         <AutoFocusPlugin />
+        <div className="flex flex-col w-full">
+          <Toolbar />
         <RichTextPlugin
           contentEditable={
             <ContentEditable
@@ -152,6 +210,7 @@ export default function PostEditor({
         <MarkdownShortcutPlugin transformers={BASIC_TRANSFORMERS} />
         <OnChangePlugin onChange={onChange} />
         {initialContent && <InitialContentPlugin html={initialContent} />}
+        </div>
       </LexicalComposer>
     </div>
   );

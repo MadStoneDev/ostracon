@@ -26,7 +26,7 @@ export default function ModerationLink({
     <div className={`flex gap-2 ${className}`}>
       {permissions.canModerate && (
         <Link
-          href="/moderation"
+          href="/admin"
           className="flex items-center gap-2 px-3 py-2 text-sm bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-lg hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors"
         >
           <IconShieldCheck className="w-4 h-4" />
@@ -36,7 +36,7 @@ export default function ModerationLink({
 
       {permissions.canManageUsers && showAdminLink && (
         <Link
-          href="/moderation?tab=users"
+          href="/admin/users"
           className="flex items-center gap-2 px-3 py-2 text-sm bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 rounded-lg hover:bg-red-200 dark:hover:bg-red-900/50 transition-colors"
         >
           <IconSettings className="w-4 h-4" />

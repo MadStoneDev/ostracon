@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { calculateTrendingScore } from "@/utils/trending";
 import Post from "@/components/feed/single-post";
 import Link from "next/link";
+import { fetchUserSettings } from "@/utils/supabase/fetch-supabase";
 
 export const metadata = {
   title: "Trending | Ostracon",
@@ -22,7 +23,15 @@ export default async function TrendingPage() {
     Date.now() - 7 * 24 * 60 * 60 * 1000,
   ).toISOString();
 
-  const { data: posts } = await supabase
+  const settingsRow = await fetchUserSettings();
+  const settings = (settingsRow?.settings ?? null) as {
+    allow_sensitive_content?: boolean;
+    content_tag_blocklist?: string[];
+    content_tag_mutelist?: string[];
+  } | null;
+  const allowSensitive = Boolean(settings?.allow_sensitive_content);
+
+  let trendingQuery = supabase
     .from("fragments")
     .select(
       `
@@ -35,8 +44,49 @@ export default async function TrendingPage() {
     .eq("is_draft", false)
     .not("published_at", "is", null)
     .gte("published_at", sevenDaysAgo)
+    .lte("published_at", new Date().toISOString())
     .order("published_at", { ascending: false })
     .limit(100);
+
+  if (!allowSensitive) {
+    trendingQuery = trendingQuery.or(
+      `is_nsfw.eq.false,is_nsfw.is.null,user_id.eq.${user.id}`,
+    );
+  }
+
+  const { data: postsRaw } = await trendingQuery;
+
+  // Apply social + visibility filters
+  const [{ getSocialFilter }, { getVisibilityContext, canViewByVisibility }] = await Promise.all([
+    import("@/utils/social-filter"),
+    import("@/utils/visibility"),
+  ]);
+  const [{ hiddenUserIds }, visCtx] = await Promise.all([
+    getSocialFilter(supabase, user.id),
+    getVisibilityContext(supabase, user.id),
+  ]);
+  const hiddenSet = new Set(hiddenUserIds);
+  let posts = (postsRaw ?? []).filter((p) => {
+    if (hiddenSet.has(p.user_id)) return false;
+    return canViewByVisibility(
+      (p as { visibility?: string }).visibility,
+      p.user_id,
+      user.id,
+      visCtx,
+    );
+  });
+  const blocklist = settings?.content_tag_blocklist ?? [];
+  const mutelist = settings?.content_tag_mutelist ?? [];
+  if (posts.length > 0 && (blocklist.length > 0 || mutelist.length > 0)) {
+    const { resolveTagFilters } = await import("@/utils/tag-filter");
+    const { blockedIds } = await resolveTagFilters(
+      supabase,
+      posts.map((p) => p.id),
+      blocklist,
+      mutelist,
+    );
+    posts = posts.filter((p) => !blockedIds.has(p.id));
+  }
 
   if (!posts || posts.length === 0) {
     return (

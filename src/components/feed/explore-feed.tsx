@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Post from "@/components/feed/single-post";
+import MutedShade from "@/components/feed/post/muted-shade";
 import { defaultSettings } from "@/data/defaults/settings";
 import { createClient } from "@/utils/supabase/client";
 import type { Database } from "../../../database.types";
@@ -67,6 +68,7 @@ export default function ExploreFeed() {
   const supabase = useMemo(() => createClient(), []);
 
   const [posts, setPosts] = useState<EnhancedFragment[]>([]);
+  const [mutedLabels, setMutedLabels] = useState<Map<string, string[]>>(new Map());
   const [settings, setSettings] = useState<UserSettings>(defaultSettings);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -171,6 +173,9 @@ export default function ExploreFeed() {
           )
         `,
         )
+        .eq("is_draft", false)
+        .not("published_at", "is", null)
+        .lte("published_at", new Date().toISOString())
         .order("published_at", { ascending: false })
         .range(pageNum * PAGE_SIZE, (pageNum + 1) * PAGE_SIZE - 1);
 
@@ -198,14 +203,52 @@ export default function ExploreFeed() {
         }
       }
 
-      const { data: newPosts, error: postsError } = await postsQuery;
+      const { data: newPostsRaw, error: postsError } = await postsQuery;
 
       if (postsError) {
         throw postsError;
       }
 
+      // Apply social + visibility filters
+      const [{ getSocialFilter }, { getVisibilityContext, canViewByVisibility }] = await Promise.all([
+        import("@/utils/social-filter"),
+        import("@/utils/visibility"),
+      ]);
+      const [{ hiddenUserIds }, visCtx] = await Promise.all([
+        getSocialFilter(supabase, userId),
+        getVisibilityContext(supabase, userId),
+      ]);
+      const hiddenSet = new Set(hiddenUserIds);
+      const afterSocial = (newPostsRaw || []).filter((p) => {
+        if (hiddenSet.has(p.user_id)) return false;
+        return canViewByVisibility(
+          (p as { visibility?: string }).visibility,
+          p.user_id,
+          userId,
+          visCtx,
+        );
+      });
+
+      // Apply content-tag filters (blocklist hides, mutelist collapses via UI)
+      const { resolveTagFilters } = await import("@/utils/tag-filter");
+      const rawIds = afterSocial.map((p) => p.id);
+      const { blockedIds, muteLabelsByPost } = await resolveTagFilters(
+        supabase,
+        rawIds,
+        settings.content_tag_blocklist ?? [],
+        settings.content_tag_mutelist ?? [],
+      );
+      const newPosts = afterSocial.filter((p) => !blockedIds.has(p.id));
+      if (muteLabelsByPost.size > 0) {
+        setMutedLabels((prev) => {
+          const next = new Map(prev);
+          for (const [id, labels] of muteLabelsByPost) next.set(id, labels);
+          return next;
+        });
+      }
+
       // Fetch interaction data for these posts
-      const postIds = newPosts?.map((post) => post.id) || [];
+      const postIds = newPosts.map((post) => post.id);
 
       // Fetch interactions for all the posts we just loaded
       const [likesData, commentsData] = await Promise.all([
@@ -450,11 +493,9 @@ export default function ExploreFeed() {
 
         {!isLoading &&
           posts.length > 0 &&
-          posts.map((post) => (
-            <article
-              key={`feed-post-${post.id}`}
-              className={`w-full transition-all duration-300 ease-in-out`}
-            >
+          posts.map((post) => {
+            const muted = mutedLabels.get(post.id);
+            const card = (
               <Post
                 postId={post.id}
                 avatar_url={post.users?.avatar_url || ""}
@@ -475,8 +516,20 @@ export default function ExploreFeed() {
                 initialUserLiked={post.userLiked}
                 initialUserCommented={post.userCommented}
               />
-            </article>
-          ))}
+            );
+            return (
+              <article
+                key={`feed-post-${post.id}`}
+                className={`w-full transition-all duration-300 ease-in-out`}
+              >
+                {muted && muted.length > 0 ? (
+                  <MutedShade labels={muted}>{card}</MutedShade>
+                ) : (
+                  card
+                )}
+              </article>
+            );
+          })}
 
         {/* Loading more indicator */}
         {!isLoading && posts.length > 0 && (

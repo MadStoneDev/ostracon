@@ -4,6 +4,12 @@
   allow_sensitive_content: boolean;
   blur_sensitive_content: boolean;
 
+  // Content tag filters (tag slugs)
+  // Posts with any blocked tag are hidden entirely.
+  // Posts with any muted tag are collapsed behind a "Show anyway" warning.
+  content_tag_blocklist: string[];
+  content_tag_mutelist: string[];
+
   make_profile_private: boolean;
   allow_messages: "followers" | "everyone" | "none";
 

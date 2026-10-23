@@ -20,6 +20,10 @@ export default function ReportForm({ userId }: { userId: string }) {
 
   const options = [
     {
+      label: "This person appears to be under 21",
+      value: "[UNDERAGE] User appears to be under 21",
+    },
+    {
       label: "Inappropriate or offensive content",
       value: "inappropriate",
     },

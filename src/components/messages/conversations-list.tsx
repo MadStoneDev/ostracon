@@ -8,6 +8,7 @@ import UserAvatar from "@/components/ui/user-avatar";
 import { IconBellOff } from "@tabler/icons-react";
 import { formatTimeAgo } from "@/utils/format-time";
 import { createClient } from "@/utils/supabase/client";
+import RequestItem from "@/components/messages/request-item";
 
 // Types
 type ConversationType = {
@@ -36,10 +37,23 @@ type UserType = {
   avatar_url: string | null;
 };
 
+type RequestConversationType = ConversationType & { created_at?: string | null };
+
+function previewText(msg: MessageType | null): string {
+  if (!msg) return "";
+  if (msg.is_deleted) return "(message deleted)";
+  if (msg.content) return msg.content;
+  if (msg.message_type && msg.message_type !== "text") {
+    return `(${msg.message_type})`;
+  }
+  return "";
+}
+
 type ConversationsListProps = {
   currentUser: User;
   primaryConversations: ConversationType[];
   otherConversations: ConversationType[];
+  requestConversations?: RequestConversationType[];
   lastReadTimes: Record<string, string | null>;
   mutedConversationIds?: Set<string>;
 };
@@ -65,12 +79,14 @@ export default function ConversationsList({
   currentUser,
   primaryConversations,
   otherConversations,
+  requestConversations = [],
   lastReadTimes,
   mutedConversationIds = new Set(),
 }: ConversationsListProps) {
   const [[activeTab, direction], setActiveTab] = useState(["Primary", 0]);
   const [primary, setPrimary] = useState(primaryConversations);
   const [other, setOther] = useState(otherConversations);
+  const [requests] = useState(requestConversations);
 
   // Listen for new messages to update conversation previews
   useEffect(() => {
@@ -115,7 +131,7 @@ export default function ConversationsList({
   }, []);
 
   const updateTab = (newTab: string) => {
-    const tabOrder = ["Primary", "Other"];
+    const tabOrder = ["Primary", "Other", "Requests"];
     const currentIndex = tabOrder.indexOf(activeTab);
     const newIndex = tabOrder.indexOf(newTab);
     const newDirection = newIndex > currentIndex ? 1 : -1;
@@ -213,6 +229,32 @@ export default function ConversationsList({
             Other
           </span>
         </button>
+
+        <button
+          className={`group flex items-center rounded-full hover:bg-white hover:text-primary/65 overflow-hidden transition-all duration-300 ease-in-out`}
+          onClick={() => updateTab("Requests")}
+        >
+          <span
+            className={`px-3 py-1.5 border rounded-full flex items-center gap-1.5 ${
+              activeTab === "Requests"
+                ? "text-light border-primary bg-primary"
+                : "group-hover:bg-primary/65 text-dark dark:text-light border-dark dark:border-light"
+            } transition-all duration-300 ease-in-out`}
+          >
+            Requests
+            {requests.length > 0 && (
+              <span
+                className={`inline-flex items-center justify-center min-w-[18px] px-1.5 text-[10px] font-bold rounded-full ${
+                  activeTab === "Requests"
+                    ? "bg-light/20 text-light"
+                    : "bg-amber-500 text-white"
+                }`}
+              >
+                {requests.length}
+              </span>
+            )}
+          </span>
+        </button>
       </div>
 
       {/* Conversations List */}
@@ -254,13 +296,13 @@ export default function ConversationsList({
                   ))
                 )}
               </div>
-            ) : (
+            ) : activeTab === "Other" ? (
               <div className="py-2">
                 {other.length === 0 ? (
                   <div className="text-center py-8 text-dark/60 dark:text-light/60">
-                    <p>No message requests</p>
+                    <p>Nothing here</p>
                     <p className="mt-2 text-sm">
-                      Messages from people you don't follow will appear here
+                      Accepted chats from people you don&apos;t follow will appear here
                     </p>
                   </div>
                 ) : (
@@ -273,6 +315,27 @@ export default function ConversationsList({
                       lastMessage={getLastMessage(conversation)}
                       conversationName={getConversationName(conversation)}
                       isMuted={mutedConversationIds.has(conversation.id)}
+                    />
+                  ))
+                )}
+              </div>
+            ) : (
+              <div className="py-2">
+                {requests.length === 0 ? (
+                  <div className="text-center py-8 text-dark/60 dark:text-light/60">
+                    <p>No pending requests</p>
+                    <p className="mt-2 text-sm">
+                      New messages from strangers land here first
+                    </p>
+                  </div>
+                ) : (
+                  requests.map((conversation) => (
+                    <RequestItem
+                      key={conversation.id}
+                      conversationId={conversation.id}
+                      participants={conversation.participants}
+                      preview={previewText(getLastMessage(conversation))}
+                      createdAt={conversation.created_at ?? null}
                     />
                   ))
                 )}

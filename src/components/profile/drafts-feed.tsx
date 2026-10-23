@@ -7,6 +7,7 @@ import { usePagination } from "@/hooks/usePagination";
 import { IconSquareRoundedPlus } from "@tabler/icons-react";
 import Link from "next/link";
 import Post from "@/components/feed/single-post";
+import { PostSkeleton } from "@/components/ui/skeleton-loaders";
 
 // Types
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -36,6 +37,15 @@ export default function DraftsFeed({
     fetchMoreData: async (page) =>
       await fetchDraftFeedWithInteractions(user.id, currentUser.id, page),
   });
+
+  if (drafts.length === 0 && isLoading) {
+    return (
+      <div className="mt-3 space-y-3">
+        <PostSkeleton />
+        <PostSkeleton />
+      </div>
+    );
+  }
 
   if (drafts.length === 0 && !isLoading) {
     return (

@@ -7,7 +7,8 @@ const migrations: Record<number, MigrationFunction> = {
   1: (settings: any) => {
     return {
       ...settings,
-      new_setting: false,
+      content_tag_blocklist: settings.content_tag_blocklist ?? [],
+      content_tag_mutelist: settings.content_tag_mutelist ?? [],
       _version: 1,
     };
   },

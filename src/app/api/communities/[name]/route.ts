@@ -47,7 +47,7 @@ export async function PATCH(
 
     // Parse request body
     const body = await request.json();
-    const { display_name, description, is_nsfw, rules } = body;
+    const { display_name, description, is_nsfw, rules, join_type, post_permission } = body;
 
     // Build update object with only provided fields
     const updateData: any = {};
@@ -55,6 +55,12 @@ export async function PATCH(
     if (description !== undefined) updateData.description = description;
     if (is_nsfw !== undefined) updateData.is_nsfw = is_nsfw;
     if (rules !== undefined) updateData.rules = rules;
+    if (join_type !== undefined && ["open", "approval_required"].includes(join_type)) {
+      updateData.join_type = join_type;
+    }
+    if (post_permission !== undefined && ["members", "mods"].includes(post_permission)) {
+      updateData.post_permission = post_permission;
+    }
 
     // Update community
     const { data: updatedCommunity, error: updateError } = await supabase

@@ -1,12 +1,15 @@
 ﻿import { UserSettings } from "@/types/settings.types";
 
-export const CURRENT_SETTINGS_VERSION = 0;
+export const CURRENT_SETTINGS_VERSION = 1;
 
 export const defaultSettings: UserSettings = {
   // Privacy
   date_of_birth: "",
   allow_sensitive_content: false,
   blur_sensitive_content: true,
+
+  content_tag_blocklist: [],
+  content_tag_mutelist: [],
 
   make_profile_private: false,
   allow_messages: "followers", // 'everyone', 'followers', 'none'

@@ -334,37 +334,45 @@ export default async function Messages() {
     {} as Record<string, any>,
   );
 
-  // Process conversations to determine Primary vs Other
+  // Process conversations into three buckets.
+  //   Requests : convo initiated by someone else AND still pending acceptance
+  //   Primary  : convo with a mutual / followed user, or one I've already replied to
+  //   Other    : accepted convos from strangers I've never followed / replied to
   const primaryConversations: any[] = [];
   const otherConversations: any[] = [];
+  const requestConversations: any[] = [];
 
   conversations?.forEach((conversation) => {
-    // Find the other participants in this conversation
     const otherParticipantIds = conversation.conversation_participants
       .filter((p: any) => p.user_id !== user.id)
       .map((p: any) => p.user_id);
 
-    // Check if any of them are followed by the current user
+    const enriched = {
+      ...conversation,
+      participants: otherParticipantIds.map((id: any) => userProfilesMap[id]),
+    };
+
+    const isPendingRequest =
+      conversation.is_accepted === false &&
+      conversation.initiated_by &&
+      conversation.initiated_by !== user.id;
+
+    if (isPendingRequest) {
+      requestConversations.push(enriched);
+      return;
+    }
+
     const anyFollowed = otherParticipantIds.some((id: any) =>
       followingIds.includes(id),
     );
-
-    // Check if we've replied to this conversation - if there's a message from us, it's primary
     const hasReplied = conversation.messages.some(
       (m: any) => m.sender_id === user.id,
     );
 
-    // Add the conversation to the appropriate list
     if (anyFollowed || hasReplied) {
-      primaryConversations.push({
-        ...conversation,
-        participants: otherParticipantIds.map((id: any) => userProfilesMap[id]),
-      });
+      primaryConversations.push(enriched);
     } else {
-      otherConversations.push({
-        ...conversation,
-        participants: otherParticipantIds.map((id: any) => userProfilesMap[id]),
-      });
+      otherConversations.push(enriched);
     }
   });
 
@@ -398,6 +406,7 @@ export default async function Messages() {
         currentUser={user}
         primaryConversations={primaryConversations}
         otherConversations={otherConversations}
+        requestConversations={requestConversations}
         lastReadTimes={participations?.reduce(
           (acc, p) => {
             acc[p.conversation_id] = p.last_read_at;

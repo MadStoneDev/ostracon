@@ -4,7 +4,9 @@ import BottomNav from "@/components/ui/bottom-nav";
 import Post from "@/components/feed/single-post";
 import PostComments from "@/components/feed/post-comments";
 
+import type { User } from "@supabase/supabase-js";
 import type { Database } from "../../../database.types";
+import type { UserSettings } from "@/types/settings.types";
 
 type FragmentRow = Database["public"]["Tables"]["fragments"]["Row"];
 type CommunityRow = Database["public"]["Tables"]["communities"]["Row"];
@@ -21,6 +23,18 @@ type EnhancedFragment = FragmentRow & {
   userCommented: boolean;
 };
 
+type PostComment = {
+  id: string;
+  content: string;
+  created_at: string;
+  user_id: string;
+  fragment_id: string;
+  is_edited: boolean;
+  reaction_count: number;
+  user_has_liked: boolean;
+  users: { username: string; avatar_url: string };
+};
+
 export default function PostScreen({
   postId,
   post,
@@ -31,13 +45,19 @@ export default function PostScreen({
 }: {
   postId: string;
   post: EnhancedFragment;
-  settings: any;
+  settings: { settings?: Partial<UserSettings> } | UserSettings | null;
   authenticated: boolean;
-  comments: any[];
-  currentUser: any | null;
+  comments: PostComment[];
+  currentUser: User | null;
 }) {
-  // Determine if we should blur content based on settings
-  const shouldBlur = settings ? Boolean(settings.blur_sensitive_content) : true;
+  // Determine if we should blur content based on settings.
+  // Supports both shapes: raw UserSettings or { settings: Partial<UserSettings> }.
+  const blurSetting = settings
+    ? "blur_sensitive_content" in settings
+      ? settings.blur_sensitive_content
+      : settings.settings?.blur_sensitive_content
+    : undefined;
+  const shouldBlur = blurSetting ?? true;
 
   return (
     <>

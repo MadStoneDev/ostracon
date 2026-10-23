@@ -7,8 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
     PostgrestVersion: "12.2.12"
   }
@@ -94,6 +92,7 @@ export type Database = {
           created_by: string | null
           created_at: string | null
           updated_at: string | null
+          post_permission: string
         }
         Insert: {
           id?: string
@@ -111,6 +110,7 @@ export type Database = {
           created_by?: string | null
           created_at?: string | null
           updated_at?: string | null
+          post_permission?: string
         }
         Update: {
           id?: string
@@ -128,6 +128,34 @@ export type Database = {
           created_by?: string | null
           created_at?: string | null
           updated_at?: string | null
+          post_permission?: string
+        }
+        Relationships: []
+      }
+      community_bans: {
+        Row: {
+          community_id: string
+          user_id: string
+          banned_by: string | null
+          reason: string | null
+          banned_at: string
+          expires_at: string | null
+        }
+        Insert: {
+          community_id: string
+          user_id: string
+          banned_by?: string | null
+          reason?: string | null
+          banned_at?: string
+          expires_at?: string | null
+        }
+        Update: {
+          community_id?: string
+          user_id?: string
+          banned_by?: string | null
+          reason?: string | null
+          banned_at?: string
+          expires_at?: string | null
         }
         Relationships: []
       }
@@ -206,6 +234,8 @@ export type Database = {
           last_message_preview: string | null
           created_at: string | null
           updated_at: string | null
+          is_accepted: boolean
+          initiated_by: string | null
         }
         Insert: {
           id?: string
@@ -215,6 +245,8 @@ export type Database = {
           last_message_preview?: string | null
           created_at?: string | null
           updated_at?: string | null
+          is_accepted?: boolean
+          initiated_by?: string | null
         }
         Update: {
           id?: string
@@ -224,6 +256,8 @@ export type Database = {
           last_message_preview?: string | null
           created_at?: string | null
           updated_at?: string | null
+          is_accepted?: boolean
+          initiated_by?: string | null
         }
         Relationships: []
       }
@@ -367,6 +401,7 @@ export type Database = {
           reason: string
           details: string | null
           created_at: string | null
+          community_id: string | null
         }
         Insert: {
           id?: string
@@ -375,6 +410,7 @@ export type Database = {
           reason: string
           details?: string | null
           created_at?: string | null
+          community_id?: string | null
         }
         Update: {
           id?: string
@@ -383,6 +419,7 @@ export type Database = {
           reason?: string
           details?: string | null
           created_at?: string | null
+          community_id?: string | null
         }
         Relationships: []
       }
@@ -434,42 +471,11 @@ export type Database = {
         }
         Relationships: []
       }
-      post_themes: {
-        Row: {
-          id: string
-          name: string
-          display_name: string
-          emoji_set: { emoji: string; label: string; type: string }[]
-          color: string | null
-          is_active: boolean | null
-          display_order: number | null
-        }
-        Insert: {
-          id?: string
-          name: string
-          display_name: string
-          emoji_set: { emoji: string; label: string; type: string }[]
-          color?: string | null
-          is_active?: boolean | null
-          display_order?: number | null
-        }
-        Update: {
-          id?: string
-          name?: string
-          display_name?: string
-          emoji_set?: { emoji: string; label: string; type: string }[]
-          color?: string | null
-          is_active?: boolean | null
-          display_order?: number | null
-        }
-        Relationships: []
-      }
       fragments: {
         Row: {
           id: string
           user_id: string
           community_id: string | null
-          theme_id: string | null
           title: string | null
           content: string
           is_draft: boolean | null
@@ -480,12 +486,15 @@ export type Database = {
           published_at: string | null
           created_at: string | null
           updated_at: string | null
+          series_slug: string | null
+          series_title: string | null
+          series_position: number | null
+          visibility: string
         }
         Insert: {
           id?: string
           user_id: string
           community_id?: string | null
-          theme_id?: string | null
           title?: string | null
           content: string
           is_draft?: boolean | null
@@ -496,12 +505,15 @@ export type Database = {
           published_at?: string | null
           created_at?: string | null
           updated_at?: string | null
+          series_slug?: string | null
+          series_title?: string | null
+          series_position?: number | null
+          visibility?: string
         }
         Update: {
           id?: string
           user_id?: string
           community_id?: string | null
-          theme_id?: string | null
           title?: string | null
           content?: string
           is_draft?: boolean | null
@@ -512,6 +524,10 @@ export type Database = {
           published_at?: string | null
           created_at?: string | null
           updated_at?: string | null
+          series_slug?: string | null
+          series_title?: string | null
+          series_position?: number | null
+          visibility?: string
         }
         Relationships: []
       }
@@ -635,6 +651,39 @@ export type Database = {
           is_deleted?: boolean | null
           created_at?: string | null
           updated_at?: string | null
+        }
+        Relationships: []
+      }
+      moderation_audit_log: {
+        Row: {
+          id: string
+          actor_id: string | null
+          action: string
+          target_type: string | null
+          target_id: string | null
+          reason: string | null
+          metadata: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          actor_id?: string | null
+          action: string
+          target_type?: string | null
+          target_id?: string | null
+          reason?: string | null
+          metadata?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          actor_id?: string | null
+          action?: string
+          target_type?: string | null
+          target_id?: string | null
+          reason?: string | null
+          metadata?: Json
+          created_at?: string
         }
         Relationships: []
       }
@@ -775,6 +824,7 @@ export type Database = {
           updated_at: string
           resolved_at: string | null
           resolved_by: string | null
+          community_id: string | null
         }
         Insert: {
           id?: string
@@ -789,6 +839,7 @@ export type Database = {
           updated_at?: string
           resolved_at?: string | null
           resolved_by?: string | null
+          community_id?: string | null
         }
         Update: {
           id?: string
@@ -803,6 +854,7 @@ export type Database = {
           updated_at?: string
           resolved_at?: string | null
           resolved_by?: string | null
+          community_id?: string | null
         }
         Relationships: []
       }
@@ -846,11 +898,10 @@ export type Database = {
           is_private: boolean | null
           account_status: string | null
           settings: Json | null
-          stripe_customer_id: string | null
+          paddle_customer_id: string | null
           created_at: string | null
           updated_at: string | null
           is_admin: boolean | null
-          is_verified: boolean | null
         }
         Insert: {
           id: string
@@ -994,7 +1045,7 @@ export type Database = {
           display_name: string
           description: string | null
           price_aud_cents: number
-          stripe_price_id: string | null
+          paddle_price_id: string | null
           max_photos: number | null
           features: Json | null
           is_active: boolean | null
@@ -1037,8 +1088,8 @@ export type Database = {
           id: string
           profile_id: string
           package_id: string
-          stripe_subscription_id: string | null
-          stripe_checkout_id: string | null
+          paddle_subscription_id: string | null
+          paddle_checkout_id: string | null
           status: string | null
           current_period_start: string | null
           current_period_end: string | null
@@ -1084,6 +1135,10 @@ export type Database = {
           usage_count: number | null
           created_at: string | null
           colour: string | null
+          slug: string
+          category: string | null
+          is_sensitive: boolean
+          description: string | null
         }
         Insert: {
           id?: string
@@ -1091,6 +1146,10 @@ export type Database = {
           usage_count?: number | null
           created_at?: string | null
           colour?: string | null
+          slug: string
+          category?: string | null
+          is_sensitive?: boolean
+          description?: string | null
         }
         Update: {
           id?: string
@@ -1098,6 +1157,10 @@ export type Database = {
           usage_count?: number | null
           created_at?: string | null
           colour?: string | null
+          slug?: string
+          category?: string | null
+          is_sensitive?: boolean
+          description?: string | null
         }
         Relationships: []
       }

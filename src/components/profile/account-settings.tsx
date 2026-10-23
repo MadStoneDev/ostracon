@@ -24,8 +24,10 @@ import {
 } from "@/components/ui/select";
 import { UserSettings } from "@/types/settings.types";
 import Link from "next/link";
+import ContentTagFilters from "@/components/profile/content-tag-filters";
+import AccountDataControls from "@/components/profile/account-data-controls";
 
-export default function AccountSettings() {
+export default function AccountSettings({ username }: { username?: string } = {}) {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [originalSettings, setOriginalSettings] = useState<UserSettings | null>(
     null,
@@ -563,6 +565,18 @@ export default function AccountSettings() {
           />
         </article>
       </section>
+
+      <ContentTagFilters
+        blocklist={settings.content_tag_blocklist ?? []}
+        mutelist={settings.content_tag_mutelist ?? []}
+        onChange={(blocklist, mutelist) => {
+          updateSetting("content_tag_blocklist", blocklist);
+          updateSetting("content_tag_mutelist", mutelist);
+        }}
+      />
+
+      {username && <AccountDataControls username={username} />}
+
 
       {/* Messaging Settings */}
       <section className="mt-8">

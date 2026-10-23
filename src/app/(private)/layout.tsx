@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 
 import BottomNav from "@/components/ui/bottom-nav";
+import AgeWarningBanner from "@/components/age-warning-banner";
 import { createClient } from "@/utils/supabase/server";
 
 export default async function PrivateLayout({
@@ -21,10 +22,23 @@ export default async function PrivateLayout({
     .eq("id", user!.id)
     .single();
 
+  const { data: ageWarning } = await supabase
+    .from("age_verification_warnings")
+    .select("reason, issued_at")
+    .eq("user_id", user!.id)
+    .is("resolved_at", null)
+    .maybeSingle();
+
   return (
     <div
       className={`flex-grow flex flex-col bg-white dark:bg-dark overflow-y-auto`}
     >
+      {ageWarning && (
+        <AgeWarningBanner
+          reason={ageWarning.reason}
+          issuedAt={ageWarning.issued_at}
+        />
+      )}
       <main className={`flex-grow flex flex-col p-6`}>{children}</main>
 
       {user ? <BottomNav user={user} profile={profile} /> : null}

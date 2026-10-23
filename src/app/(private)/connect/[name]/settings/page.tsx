@@ -5,6 +5,7 @@ import { CommunityRulesEditor } from "@/components/communities/community-rules-e
 import { CommunityMemberManagement } from "@/components/communities/community-member-management";
 import { DeleteCommunityButton } from "@/components/communities/community-delete-button";
 import { CommunityPendingRequests } from "@/components/communities/community-pending-requests";
+import { CommunityBannedUsers } from "@/components/communities/community-banned-users";
 
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -113,6 +114,20 @@ export default async function CommunitySettingsPage({
   // Parse rules from JSONB
   const rules = Array.isArray(community.rules) ? community.rules : [];
 
+  // Fetch banned users
+  const { data: bansRaw } = await supabase
+    .from("community_bans")
+    .select(`user_id, banned_at, banned_by, reason, profiles:user_id (username, avatar_url)`)
+    .eq("community_id", community.id)
+    .order("banned_at", { ascending: false });
+  const bannedUsers = (bansRaw || []).map((b: any) => ({
+    user_id: b.user_id,
+    banned_at: b.banned_at,
+    banned_by: b.banned_by,
+    reason: b.reason,
+    profiles: b.profiles ?? { username: "", avatar_url: null },
+  }));
+
   // Get role counts
   const adminCount = members?.filter((m) => m.role === "admin").length || 0;
   const modCount = members?.filter((m) => m.role === "moderator").length || 0;
@@ -121,13 +136,21 @@ export default async function CommunitySettingsPage({
   return (
     <div className="flex flex-col gap-6 p-4 max-w-4xl mx-auto">
       {/* Back Button */}
-      <Link
-        href={`/connect/${name}`}
-        className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-fit"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Back to {community.display_name}
-      </Link>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <Link
+          href={`/connect/${name}`}
+          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-fit"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to {community.display_name}
+        </Link>
+        <Link
+          href={`/connect/${name}/moderation`}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+        >
+          Reports queue
+        </Link>
+      </div>
 
       {/* Header */}
       <div>
@@ -201,6 +224,15 @@ export default async function CommunitySettingsPage({
           currentUserId={user.id}
           createdBy={community.created_by}
         />
+      </div>
+
+      {/* Banned users */}
+      <div className="border rounded-lg p-4">
+        <h2 className="font-semibold mb-4">Banned users</h2>
+        <p className="text-sm text-muted-foreground mb-4">
+          Users here can't rejoin or post. Unban to restore access.
+        </p>
+        <CommunityBannedUsers communityName={name} bannedUsers={bannedUsers} />
       </div>
 
       {/* Danger Zone */}

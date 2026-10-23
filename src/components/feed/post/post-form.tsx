@@ -28,6 +28,9 @@ import type { User } from "@supabase/supabase-js";
 import type { Database } from "../../../../database.types";
 import TagSelector from "@/components/ui/tag-selector";
 import ThemePicker from "@/components/feed/post/theme-picker";
+import SeriesPicker from "@/components/feed/post/series-picker";
+import SchedulePicker from "@/components/feed/post/schedule-picker";
+import VisibilityPicker, { type Visibility } from "@/components/feed/post/visibility-picker";
 
 type PostSettings = {
   allowReactions: boolean;
@@ -97,7 +100,19 @@ export default function PostForm({
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [selectedThemeId, setSelectedThemeId] = useState<string | null>(
-    post?.theme_id || null,
+    (post as { theme_id?: string | null } | undefined)?.theme_id ?? null,
+  );
+  const [seriesTitle, setSeriesTitle] = useState(post?.series_title || "");
+  const [seriesPosition, setSeriesPosition] = useState<number | null>(
+    post?.series_position ?? null,
+  );
+  const [scheduledFor, setScheduledFor] = useState<string | null>(
+    post?.published_at && new Date(post.published_at).getTime() > Date.now()
+      ? post.published_at
+      : null,
+  );
+  const [visibility, setVisibility] = useState<Visibility>(
+    ((post as { visibility?: Visibility } | undefined)?.visibility ?? "public"),
   );
 
   // Functions
@@ -185,6 +200,10 @@ export default function PostForm({
           isDraft: selectedCommunity === "draft",
           communityId,
           publishedAt: post?.published_at ?? null,
+          seriesTitle,
+          seriesPosition,
+          scheduledFor,
+          visibility,
         });
 
         if (!result.success) {
@@ -217,6 +236,10 @@ export default function PostForm({
           communityId,
           tagIds: selectedTags.map((tag) => tag.id),
           themeId: selectedThemeId || undefined,
+          seriesTitle,
+          seriesPosition,
+          scheduledFor,
+          visibility,
         });
 
         if (!result.success) {
@@ -451,7 +474,7 @@ export default function PostForm({
           >
             {isSubmitting ? (
               <span className={`text-sm`}>
-                {isEditing ? "Updating..." : "Posting..."}
+                {isEditing ? "Updating..." : scheduledFor ? "Scheduling..." : "Posting..."}
               </span>
             ) : (
               <IconSend size={24} strokeWidth={2} />
@@ -475,6 +498,23 @@ export default function PostForm({
             communities={availableCommunities}
             selectedCommunity={selectedCommunity}
             onChange={handleCommunityChange}
+          />
+        </section>
+
+        {/* Series + Schedule + Visibility toolbar */}
+        <section className="flex flex-wrap items-center gap-2">
+          <VisibilityPicker value={visibility} onChange={setVisibility} />
+          <SeriesPicker
+            seriesTitle={seriesTitle}
+            seriesPosition={seriesPosition}
+            onChange={(title, pos) => {
+              setSeriesTitle(title);
+              setSeriesPosition(pos);
+            }}
+          />
+          <SchedulePicker
+            scheduledFor={scheduledFor}
+            onChange={setScheduledFor}
           />
         </section>
 

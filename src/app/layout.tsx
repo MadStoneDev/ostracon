@@ -63,6 +63,8 @@ export default async function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="Ostracon" />
+        <meta name="robots" content="noai, noimageai" />
+        <meta name="googlebot" content="noai, noimageai" />
       </head>
       <body
         className={`relative bg-primary dark:text-light text-dark`}

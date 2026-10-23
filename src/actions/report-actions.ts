@@ -99,3 +99,18 @@ export async function reportUser(
 
   return { success: true };
 }
+
+/**
+ * Shortcut: report a user as being under the 21+ minimum age.
+ * Prefixes the reason with [UNDERAGE] so the admin queue can flag it prominently.
+ */
+export async function reportUnderage(
+  reportedUserId: string,
+  details: string,
+): Promise<ActionResult> {
+  return reportUser(
+    reportedUserId,
+    "[UNDERAGE] User appears to be under 21",
+    details,
+  );
+}

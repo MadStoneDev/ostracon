@@ -29,6 +29,30 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
+  const moderateUploadedImage = async (
+    url: string,
+    context: string,
+  ): Promise<{ ok: boolean; message?: string }> => {
+    try {
+      const res = await fetch("/api/moderation/check-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageUrl: url, context }),
+      });
+      const mod = await res.json();
+      if (mod.blocked) {
+        return {
+          ok: false,
+          message: `Image rejected: ${mod.reasons?.join(", ") || "Not allowed"}`,
+        };
+      }
+      return { ok: true };
+    } catch {
+      // Moderation call failed — err on the side of allowing (logged server-side)
+      return { ok: true };
+    }
+  };
+
   const handleAvatarUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
@@ -40,7 +64,12 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
 
     try {
       const { url } = await uploadFile(file, "ostracon-avatars", "avatars");
-      setAvatarUrl(url);
+      const check = await moderateUploadedImage(url, "avatar");
+      if (!check.ok) {
+        setError(check.message || "Image rejected by moderation");
+      } else {
+        setAvatarUrl(url);
+      }
     } catch {
       setError("Failed to upload avatar");
     }
@@ -59,7 +88,12 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
 
     try {
       const { url } = await uploadFile(file, "ostracon-images", "covers");
-      setCoverUrl(url);
+      const check = await moderateUploadedImage(url, "cover_photo");
+      if (!check.ok) {
+        setError(check.message || "Image rejected by moderation");
+      } else {
+        setCoverUrl(url);
+      }
     } catch {
       setError("Failed to upload cover photo");
     }

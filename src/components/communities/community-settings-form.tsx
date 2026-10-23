@@ -22,6 +22,9 @@ export function CommunitySettingsForm({
   const [description, setDescription] = useState(community.description || "");
   const [isNsfw, setIsNsfw] = useState(community.is_nsfw || false);
   const [joinType, setJoinType] = useState(community.join_type || "open");
+  const [postPermission, setPostPermission] = useState(
+    (community as { post_permission?: string }).post_permission || "members",
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,6 +41,7 @@ export function CommunitySettingsForm({
           description,
           is_nsfw: isNsfw,
           join_type: joinType,
+          post_permission: postPermission,
         }),
       });
 
@@ -158,6 +162,26 @@ export function CommunitySettingsForm({
                 "Admins must approve join requests"}
               {joinType === "paid" &&
                 "Members must pay a fee to join (Not yet available)"}
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="postPermission" className="block text-sm font-medium mb-1">
+              Who can post
+            </label>
+            <select
+              id="postPermission"
+              value={postPermission}
+              onChange={(e) => setPostPermission(e.target.value)}
+              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+              disabled={isSubmitting}
+            >
+              <option value="members">Any member</option>
+              <option value="mods">Moderators and admins only</option>
+            </select>
+            <p className="text-xs text-muted-foreground mt-1">
+              {postPermission === "members" && "Any community member can create posts."}
+              {postPermission === "mods" && "Announcement mode — only mods can post; others can still comment and react."}
             </p>
           </div>
 

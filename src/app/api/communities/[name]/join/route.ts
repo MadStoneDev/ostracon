@@ -33,6 +33,29 @@ export async function POST(
     return NextResponse.json({ error: "Community not found" }, { status: 404 });
   }
 
+  // Check not banned (non-expired ban blocks joining)
+  const { data: ban } = await supabase
+    .from("community_bans")
+    .select("reason, expires_at")
+    .eq("community_id", community.id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (ban) {
+    const expired = ban.expires_at && new Date(ban.expires_at) < new Date();
+    if (!expired) {
+      return NextResponse.json(
+        { error: "You are banned from this community" },
+        { status: 403 },
+      );
+    }
+    await supabase
+      .from("community_bans")
+      .delete()
+      .eq("community_id", community.id)
+      .eq("user_id", user.id);
+  }
+
   // Check not already a member
   const { data: existingMember } = await supabase
     .from("community_members")

@@ -2,6 +2,15 @@
 import Link from "next/link";
 import DOMPurify from "dompurify";
 
+// Convert ||spoiler text|| (and <<spoiler>>) into collapsible spans.
+// Runs before sanitize; the resulting <span class="spoiler"> is allowed through.
+function transformSpoilers(html: string): string {
+  return html
+    .replace(/\|\|([^|\n][^|]*?)\|\|/g, (_m, inner) =>
+      `<span class="spoiler" data-spoiler="1">${inner}</span>`,
+    );
+}
+
 interface HtmlContentProps {
   postId: string;
   content: string;
@@ -42,13 +51,33 @@ export default function HtmlContent({
     }
   }, [content, truncate, isExpanded, maxLines]);
 
-  const sanitizedContent = DOMPurify.sanitize(content, {
+  const sanitizedContent = DOMPurify.sanitize(transformSpoilers(content), {
     ALLOWED_TAGS: [
       "p", "strong", "em", "code", "br", "a", "ul", "ol", "li",
       "h1", "h2", "h3", "h4", "h5", "h6", "span", "pre", "blockquote",
     ],
-    ALLOWED_ATTR: ["href", "target", "rel", "class", "style"],
+    ALLOWED_ATTR: ["href", "target", "rel", "class", "style", "data-spoiler"],
   });
+
+  // Click-to-reveal on spoiler spans
+  useEffect(() => {
+    const root = contentRef.current;
+    if (!root) return;
+    const spoilers = root.querySelectorAll<HTMLElement>("span.spoiler");
+    const handler = (e: Event) => {
+      const el = e.currentTarget as HTMLElement;
+      el.classList.toggle("revealed");
+    };
+    spoilers.forEach((el) => {
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      el.setAttribute("aria-label", el.classList.contains("revealed") ? "Hide spoiler" : "Reveal spoiler");
+      el.addEventListener("click", handler);
+    });
+    return () => {
+      spoilers.forEach((el) => el.removeEventListener("click", handler));
+    };
+  }, [sanitizedContent]);
 
   return (
     <div className="html-content-container">

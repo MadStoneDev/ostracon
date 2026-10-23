@@ -110,3 +110,43 @@
     @apply bg-background text-foreground;
     }
 }
+
+/* Inline spoiler / content-warning wrapper: ||text|| */
+.spoiler {
+    position: relative;
+    background-color: rgb(30, 30, 30);
+    color: transparent;
+    border-radius: 3px;
+    padding: 0 2px;
+    cursor: pointer;
+    transition: color 150ms ease, background-color 150ms ease;
+    user-select: none;
+}
+
+.spoiler::selection {
+    background: transparent;
+}
+
+.dark .spoiler {
+    background-color: rgb(230, 230, 230);
+}
+
+.spoiler:hover {
+    background-color: rgb(60, 60, 60);
+}
+
+.dark .spoiler:hover {
+    background-color: rgb(200, 200, 200);
+}
+
+.spoiler.revealed {
+    background-color: rgba(250, 204, 21, 0.15);
+    color: inherit;
+    user-select: auto;
+    cursor: text;
+}
+
+.spoiler:focus-visible {
+    outline: 2px solid theme("colors.primary");
+    outline-offset: 1px;
+}
