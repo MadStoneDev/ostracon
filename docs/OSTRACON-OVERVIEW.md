@@ -54,8 +54,8 @@
 "Built" means UI and backend both exist and are wired together. I haven't run the app, so this is based on reading the code.
 
 ### Fully built (code complete, wired up)
-- **Posts:** create, edit and delete; drafts; NSFW flag; comments and reactions can be toggled per post; tags; community targeting; scheduled publish via a future `published_at`; per-post visibility (`public` / `followers` / `mutuals` / `ghost`); post themes with themed reaction sets; reposts; series (ordered post collections). See `src/actions/fragment-actions.ts`, `repost-actions.ts`, `series-actions.ts`, `src/components/feed/post/*`, and migrations 005, 006, 009 and 012.
-- **Engagement:** likes and themed reactions, comments with edit history and reactions, and saves/bookmarks (`/profile/saved`).
+- **Posts:** create, edit and delete; drafts; NSFW flag; comments and reactions can be toggled per post; tags; community targeting; scheduled publish via a future `published_at`; per-post visibility (`public` / `followers` / `mutuals` / `ghost`); reposts; series (ordered post collections). See `src/actions/fragment-actions.ts`, `repost-actions.ts`, `series-actions.ts`, `src/components/feed/post/*`, and migrations 005, 009 and 012.
+- **Engagement:** likes, comments with edit history and reactions, and saves/bookmarks (`/profile/saved`).
 - **Feeds and discovery:** Explore ("For You"), Trending (`src/utils/trending.ts`), search across users, posts, communities and tags (`/search`), pull-to-refresh, and a realtime new-posts banner.
 - **Social graph:** follow/unfollow, block, mute, and sensitive-tag blocklist/mutelist filters (`src/utils/social-filter.ts`, `tag-filter.ts`).
 - **Direct messages:** conversations, realtime messages, GIFs, image and voice uploads, message reactions, conversation muting, and a message-request tray for people who don't follow you (migration 015). A DB trigger blocks DMs across a block (migration 014).
@@ -89,15 +89,15 @@
 
 The schema has about 40 public tables. **There is no base "create schema" migration.** The core tables existed before `supabase/migrations/001`, so their full definitions are only in `backup.sql` (a gitignored DB dump from Nov 2025) and `database.types.ts`.
 
-`database.types.ts` is **partly stale**. It includes `visibility` and the series columns, but it lacks `reposts`, `post_themes`, `push_tokens`, `age_verification_warnings`, `fragments.theme_id`, `profiles.is_verified` and `profiles.stripe_customer_id`, and it still lists `paddle_customer_id`.
+`database.types.ts` is **partly stale**. It includes `visibility` and the series columns, but it lacks `reposts`, `push_tokens`, `age_verification_warnings`, `profiles.is_verified` and `profiles.stripe_customer_id`, and it still lists `paddle_customer_id`.
 
 **Core entities and how they relate:**
 
 ```
 profiles (id = auth.users.id)
- ├─ fragments (user_id)          ← posts; optional community_id, theme_id, series_*, visibility
+ ├─ fragments (user_id)          ← posts; optional community_id, series_*, visibility
  │   ├─ fragments_tags → tags     (tags have slug/category/is_sensitive)
- │   ├─ fragment_reactions (+ fragment_reaction_types, post_themes)
+ │   ├─ fragment_reactions (+ fragment_reaction_types)
  │   ├─ fragment_comments → comment_reactions, comment_edit_history
  │   ├─ reposts, saved_fragments
  │   └─ fragment_flags → fragment_flag_resolutions → flag_appeals
@@ -129,7 +129,7 @@ moderation_history, moderation_audit_log
 | 002 | Unique constraints, indexes and cascade deletes |
 | 003 | Trigger-maintained member counts |
 | 004 | Paddle → Stripe columns |
-| 005–009 | Reposts, themes, verification, push tokens, series |
+| 005–009 | Reposts, themes (removed by the 2026 migration 001_remove_post_themes), verification, push tokens, series |
 | 010 | Sensitive tags |
 | 011 | Community bans |
 | 012 | Visibility |

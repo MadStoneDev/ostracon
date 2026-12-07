@@ -75,11 +75,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 - [ ] Toggle reactions open/closed
 - [ ] Select a community (or leave blank for personal)
 - [ ] Select tags
-- [ ] **Select a post theme** — verify theme picker shows (General, Vent, Creative, Discussion)
-- [ ] Click theme → verify it highlights with theme colour
-- [ ] Click again → verify deselection
 - [ ] Publish — verify redirect and post appears in feed
-- [ ] Verify the post's theme is saved (check themed reactions display)
 
 ### 2.2 Draft Posts
 - [ ] Create a post and select "Draft" instead of a community
@@ -90,7 +86,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 
 ### 2.3 Editing a Post
 - [ ] Navigate to your own post
-- [ ] Click edit — verify form pre-fills with existing data (including theme)
+- [ ] Click edit — verify form pre-fills with existing data
 - [ ] Change content
 - [ ] Save — verify changes appear
 
@@ -145,26 +141,18 @@ Manual testing checklist for every feature and flow. Work through each section t
 ## 4. Reactions & Engagement
 
 ### 4.1 Default Like Reaction
-- [ ] On a post without a theme (or "General" theme), click the heart/like button
+- [ ] On a post, click the heart/like button
 - [ ] Verify like count increments
 - [ ] Click again — verify unlike and count decrements
 - [ ] Verify the like count in the right-side stats
 
-### 4.2 Themed Reactions
-- [ ] Find/create a post with "Vent" theme
-- [ ] Verify 4 themed reaction buttons display (Hug, Feel you, Stay strong, Love)
-- [ ] Click each reaction — verify count increments and button highlights
-- [ ] Click again — verify toggle off
-- [ ] Repeat for "Creative" theme (Fire, Clap, Love, Inspire)
-- [ ] Repeat for "Discussion" theme (Agree, Disagree, Thinking, Insightful)
-
-### 4.3 Reposts
+### 4.2 Reposts
 - [ ] On another user's post, click the repost button (loop icon)
 - [ ] Verify button turns green and repost count appears
 - [ ] Click again — verify undo repost
 - [ ] Try reposting your own post — verify it's not allowed (button shouldn't appear)
 
-### 4.4 Saving/Bookmarking Posts
+### 4.3 Saving/Bookmarking Posts
 - [ ] Click save/bookmark on a post
 - [ ] Navigate to profile → Saved tab
 - [ ] Verify saved post appears

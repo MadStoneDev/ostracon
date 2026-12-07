@@ -40,7 +40,6 @@ export type PostSummary = {
   reactions_open: boolean;
   published_at: string | null;
   community_id: string | null;
-  theme_id: string | null;
   author: {
     username: string;
     avatar_url: string | null;
@@ -86,10 +85,3 @@ export type SubscriptionPlan = {
   features: Record<string, unknown> | null;
 };
 
-export type ThemeDefinition = {
-  id: string;
-  name: string;
-  display_name: string;
-  emoji_set: { emoji: string; label: string; type: string }[];
-  color: string | null;
-};

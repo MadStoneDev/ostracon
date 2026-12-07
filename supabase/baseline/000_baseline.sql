@@ -18,6 +18,8 @@
 --   * Data-only statements (002 orphan cleanup, 003/016 backfills) omitted.
 --   * 016's copy_community_to_report() is fixed (see comment on the function).
 --   * The 8 explicit sexual/kink tags from 010's seed are not inserted.
+--   * Post themes (006: post_themes, fragments.theme_id, seed rows) are left
+--     out, per supabase/migrations/001_remove_post_themes.sql.
 --   * The four tables the app listens to over Realtime are added to the
 --     supabase_realtime publication (the old dump had none).
 --
@@ -252,7 +254,6 @@ CREATE TABLE public.fragments (
     published_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now(),
-    theme_id uuid,
     series_slug text,
     series_title text,
     series_position integer,
@@ -515,19 +516,9 @@ CREATE TABLE public.user_reports (
 );
 
 -- ======================================================================
--- TABLES ADDED BY MIGRATIONS (006 post_themes, 005 reposts, 008 push_tokens, 011 community_bans, 013 moderation_audit_log, 017 age_verification_warnings)
+-- TABLES ADDED BY MIGRATIONS (005 reposts, 008 push_tokens, 011 community_bans, 013 moderation_audit_log, 017 age_verification_warnings)
 -- Their keys and foreign keys are in the constraint sections below.
 -- ======================================================================
-
-CREATE TABLE public.post_themes (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    name text NOT NULL,
-    display_name text NOT NULL,
-    emoji_set jsonb DEFAULT '[]'::jsonb NOT NULL,
-    color text,
-    is_active boolean DEFAULT true,
-    display_order integer DEFAULT 0
-);
 
 CREATE TABLE public.reposts (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -751,11 +742,6 @@ ALTER TABLE ONLY public.user_reports
 
 -- Keys for the tables added by migrations (were inline in CREATE TABLE).
 
-ALTER TABLE ONLY public.post_themes
-    ADD CONSTRAINT post_themes_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.post_themes
-    ADD CONSTRAINT post_themes_name_key UNIQUE (name);
 
 ALTER TABLE ONLY public.reposts
     ADD CONSTRAINT reposts_pkey PRIMARY KEY (id);
@@ -1009,11 +995,6 @@ ALTER TABLE ONLY public.user_reports
 
 ALTER TABLE ONLY public.user_reports
     ADD CONSTRAINT user_reports_reporter_id_fkey FOREIGN KEY (reporter_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
--- 006
-
-ALTER TABLE ONLY public.fragments
-    ADD CONSTRAINT fragments_theme_id_fkey FOREIGN KEY (theme_id) REFERENCES public.post_themes(id) ON DELETE SET NULL;
 
 -- 015
 
@@ -2084,8 +2065,6 @@ ALTER TABLE public.user_report_resolutions ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.user_reports ENABLE ROW LEVEL SECURITY;
 
-ALTER TABLE public.post_themes ENABLE ROW LEVEL SECURITY;
-
 ALTER TABLE public.reposts ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.push_tokens ENABLE ROW LEVEL SECURITY;
@@ -2805,11 +2784,6 @@ CREATE POLICY "Authenticated users can create reposts"
 CREATE POLICY "Users can delete own reposts"
   ON reposts FOR DELETE USING (auth.uid() = user_id);
 
--- 006
-
-CREATE POLICY "Anyone can view active themes"
-  ON post_themes FOR SELECT USING (is_active = true);
-
 -- 008
 
 CREATE POLICY "Users can manage own push tokens"
@@ -3147,10 +3121,6 @@ GRANT ALL ON TABLE public.user_reports TO anon;
 GRANT ALL ON TABLE public.user_reports TO authenticated;
 GRANT ALL ON TABLE public.user_reports TO service_role;
 
-GRANT ALL ON TABLE public.post_themes TO anon;
-GRANT ALL ON TABLE public.post_themes TO authenticated;
-GRANT ALL ON TABLE public.post_themes TO service_role;
-
 GRANT ALL ON TABLE public.reposts TO anon;
 GRANT ALL ON TABLE public.reposts TO authenticated;
 GRANT ALL ON TABLE public.reposts TO service_role;
@@ -3316,14 +3286,6 @@ ON CONFLICT (slug) DO UPDATE SET
 -- Reaction types (from backup.sql)
 INSERT INTO public.fragment_reaction_types (id, type, emoji, display_order, is_active) VALUES
   ('daa3148f-b839-4a06-8bb8-319bfe14a5cd', 'like', '👍', '1', 't');
-
--- 006 post themes
-INSERT INTO public.post_themes (name, display_name, emoji_set, color, display_order) VALUES
-  ('general', 'General', '[{"emoji": "\u2764\uFE0F", "label": "Like", "type": "like"}]', null, 0),
-  ('vent', 'Vent', '[{"emoji": "\uD83E\uDD17", "label": "Hug", "type": "hug"}, {"emoji": "\uD83D\uDE14", "label": "Feel you", "type": "feel-you"}, {"emoji": "\uD83D\uDCAA", "label": "Stay strong", "type": "stay-strong"}, {"emoji": "\u2764\uFE0F", "label": "Love", "type": "love"}]', '#8B5CF6', 1),
-  ('creative', 'Creative', '[{"emoji": "\uD83D\uDD25", "label": "Fire", "type": "fire"}, {"emoji": "\uD83D\uDC4F", "label": "Clap", "type": "clap"}, {"emoji": "\u2764\uFE0F", "label": "Love", "type": "love"}, {"emoji": "\u2728", "label": "Inspire", "type": "inspire"}]', '#F59E0B', 2),
-  ('discussion', 'Discussion', '[{"emoji": "\uD83D\uDC4D", "label": "Agree", "type": "agree"}, {"emoji": "\uD83D\uDC4E", "label": "Disagree", "type": "disagree"}, {"emoji": "\uD83E\uDD14", "label": "Thinking", "type": "thinking"}, {"emoji": "\uD83D\uDCA1", "label": "Insightful", "type": "insightful"}]', '#3B82F6', 3)
-ON CONFLICT (name) DO NOTHING;
 
 -- Subscription packages (from backup.sql). stripe_price_id is left NULL: set it per package
 -- from your Stripe dashboard before checkout can work.

@@ -27,7 +27,6 @@ import CommunitySelector from "@/components/ui/community-selector";
 import type { User } from "@supabase/supabase-js";
 import type { Database } from "../../../../database.types";
 import TagSelector from "@/components/ui/tag-selector";
-import ThemePicker from "@/components/feed/post/theme-picker";
 import SeriesPicker from "@/components/feed/post/series-picker";
 import SchedulePicker from "@/components/feed/post/schedule-picker";
 import VisibilityPicker, { type Visibility } from "@/components/feed/post/visibility-picker";
@@ -99,9 +98,6 @@ export default function PostForm({
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [selectedThemeId, setSelectedThemeId] = useState<string | null>(
-    (post as { theme_id?: string | null } | undefined)?.theme_id ?? null,
-  );
   const [seriesTitle, setSeriesTitle] = useState(post?.series_title || "");
   const [seriesPosition, setSeriesPosition] = useState<number | null>(
     post?.series_position ?? null,
@@ -235,7 +231,6 @@ export default function PostForm({
           isDraft: selectedCommunity === "draft",
           communityId,
           tagIds: selectedTags.map((tag) => tag.id),
-          themeId: selectedThemeId || undefined,
           seriesTitle,
           seriesPosition,
           scheduledFor,
@@ -556,15 +551,6 @@ export default function PostForm({
           setSelectedTags(tagsArray);
         }}
       />
-
-      {/* Post Theme */}
-      <div className="mt-4">
-        <label className="block text-sm font-medium mb-2 opacity-60">Post Theme</label>
-        <ThemePicker
-          selectedThemeId={selectedThemeId}
-          onSelect={setSelectedThemeId}
-        />
-      </div>
 
       {/* Delete Post Option (only in edit mode) */}
       {isEditing && (

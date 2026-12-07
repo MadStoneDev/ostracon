@@ -44,7 +44,6 @@ export async function createFragment(data: {
   isDraft: boolean;
   communityId: string;
   tagIds: string[];
-  themeId?: string;
   seriesTitle?: string | null;
   seriesPosition?: number | null;
   scheduledFor?: string | null;
@@ -138,7 +137,6 @@ export async function createFragment(data: {
       is_nsfw: isNsfw,
       is_draft: data.isDraft,
       community_id: data.communityId || "",
-      theme_id: data.themeId || null,
       published_at: publishedAt,
       visibility: data.visibility ?? "public",
       ...series,
