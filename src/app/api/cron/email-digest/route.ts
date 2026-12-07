@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
 import { getResend } from "@/lib/resend";
 
 /**
@@ -14,24 +14,34 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const supabase = await createClient();
+  // Service role: digest preferences live in the owner-only profile_private
+  // table, and auth.admin needs the service key. No user session here.
+  const supabase = createAdminClient();
   const resend = getResend();
 
   try {
     // Get users who want daily digest and have unread notifications
-    const { data: profiles } = await supabase
-      .from("profiles")
-      .select("id, username, settings")
-      .not("settings", "is", null);
+    const { data: rows } = await supabase
+      .from("profile_private")
+      .select("user_id, settings, profiles!inner(username)")
+      .in("settings->>email_digest_frequency", ["daily", "weekly"]);
 
-    if (!profiles) {
+    if (!rows) {
       return NextResponse.json({ sent: 0 });
     }
 
     let sentCount = 0;
 
-    for (const profile of profiles) {
-      const settings = profile.settings as any;
+    for (const row of rows) {
+      const owner = row.profiles as unknown as
+        | { username: string }
+        | { username: string }[]
+        | null;
+      const profile = {
+        id: row.user_id as string,
+        username: (Array.isArray(owner) ? owner[0]?.username : owner?.username) ?? "",
+      };
+      const settings = row.settings as any;
       const frequency = settings?.email_digest_frequency;
 
       if (!frequency || frequency === "never") continue;

@@ -64,14 +64,12 @@ export async function createConversation(
   // 'none' → refuse; 'followers' → only if they follow the sender.
   if (otherParticipants.length === 1) {
     const targetId = otherParticipants[0];
-    const { data: targetProfile } = await supabase
-      .from("profiles")
-      .select("settings")
-      .eq("id", targetId)
-      .single();
+    // Settings are owner-only; this RPC exposes just allow_messages.
+    const { data: allowMessages } = await supabase.rpc("get_allow_messages", {
+      p_user_id: targetId,
+    });
 
-    const allow = (targetProfile?.settings as { allow_messages?: string } | null)?.allow_messages
-      ?? "followers";
+    const allow = (allowMessages as string | null) ?? "followers";
 
     if (allow === "none") {
       return {
@@ -128,6 +126,9 @@ export async function createConversation(
   // Determine whether this conversation needs acceptance from the other side.
   // 1:1 chats from strangers (not followed by the recipient) start as requests;
   // group chats and chats initiated toward a user who follows you are auto-accepted.
+  // The database enforces this: 1:1 inserts always start unaccepted and are
+  // auto-accepted when the recipient's participant row is added if they follow
+  // the initiator; only a non-initiator participant can accept later.
   let isAccepted = true;
   if (!isGroup && otherParticipants.length === 1) {
     const targetId = otherParticipants[0];

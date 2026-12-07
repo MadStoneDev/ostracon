@@ -51,22 +51,23 @@ export async function GET(request: Request) {
     .update({ resolved_at: nowIso, resolution: "suspended" })
     .in("id", warningIds);
 
-  await supabase
-    .from("profiles")
-    .update({ account_status: "suspended" })
-    .in("id", userIds);
+  // Suspend each user. set_account_status() writes the moderation_audit_log
+  // row (system actor: null) in the same transaction as the status change.
+  let suspended = 0;
+  for (const uid of userIds) {
+    const { error } = await supabase.rpc("set_account_status", {
+      p_actor_id: null,
+      p_target_id: uid,
+      p_status: "suspended",
+      p_reason: `Age warning unresolved > ${WARNING_GRACE_DAYS} days`,
+      p_action: "user.age_warning.auto_suspend",
+    });
+    if (error) {
+      console.error(`Failed to suspend ${uid}:`, error);
+    } else {
+      suspended++;
+    }
+  }
 
-  // Audit — use one row per user suspended
-  await supabase.from("moderation_audit_log").insert(
-    userIds.map((uid) => ({
-      actor_id: null,
-      action: "user.age_warning.auto_suspend",
-      target_type: "user",
-      target_id: uid,
-      reason: `Age warning unresolved > ${WARNING_GRACE_DAYS} days`,
-      metadata: {},
-    })),
-  );
-
-  return NextResponse.json({ suspended: userIds.length });
+  return NextResponse.json({ suspended });
 }

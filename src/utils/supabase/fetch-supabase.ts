@@ -32,23 +32,18 @@ export async function fetchUserSettings() {
   const userId = user.id;
 
   const supabase = await createClient();
-  const [{ data: userSettings }, { data: privateProfile }] = await Promise.all([
-    supabase.from("profiles").select("settings").eq("id", userId).single(),
-    // Date of birth is private (owner-only table). Merged into settings so the
-    // NSFW age gate (post page) can read settings.date_of_birth.
-    supabase
-      .from("profile_private")
-      .select("date_of_birth")
-      .eq("user_id", userId)
-      .maybeSingle(),
-  ]);
-
-  if (!userSettings) return userSettings;
+  // Settings and date of birth live in the owner-only profile_private table.
+  // Date of birth is merged into settings so the NSFW age gate (post page) can
+  // read settings.date_of_birth. No row yet means default settings.
+  const { data: privateProfile } = await supabase
+    .from("profile_private")
+    .select("settings, date_of_birth")
+    .eq("user_id", userId)
+    .maybeSingle();
 
   return {
-    ...userSettings,
     settings: {
-      ...((userSettings.settings as Record<string, unknown> | null) ?? {}),
+      ...((privateProfile?.settings as Record<string, unknown> | null) ?? {}),
       date_of_birth: privateProfile?.date_of_birth ?? null,
     },
   };

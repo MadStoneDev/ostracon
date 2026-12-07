@@ -22,6 +22,7 @@ export async function GET() {
 
   const [
     profile,
+    profilePrivate,
     fragments,
     comments,
     reactions,
@@ -37,6 +38,7 @@ export async function GET() {
     communityMemberships,
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+    supabase.from("profile_private").select("*").eq("user_id", user.id).maybeSingle(),
     supabase.from("fragments").select("*").eq("user_id", user.id),
     supabase.from("fragment_comments").select("*").eq("user_id", user.id),
     supabase.from("fragment_reactions").select("*").eq("user_id", user.id),
@@ -60,6 +62,7 @@ export async function GET() {
     user_id: user.id,
     email: user.email,
     profile: profile.data ?? null,
+    profile_private: profilePrivate.data ?? null,
     fragments: fragments.data ?? [],
     comments: comments.data ?? [],
     reactions: reactions.data ?? [],

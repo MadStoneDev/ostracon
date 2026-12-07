@@ -111,12 +111,12 @@ export default function ExploreFeed() {
 
       setCurrentUserId(userData.user.id);
 
-      // Get user settings
+      // Get user settings (owner-only profile_private table)
       const { data: userSettings, error: userError } = await supabase
-        .from("profiles")
+        .from("profile_private")
         .select("settings")
-        .eq("id", userData.user.id)
-        .single();
+        .eq("user_id", userData.user.id)
+        .maybeSingle();
 
       if (!userError && userSettings?.settings) {
         // Type assertion since we know the structure

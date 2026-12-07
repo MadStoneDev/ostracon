@@ -14,11 +14,12 @@ export async function POST() {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }
 
+    // Stripe customer id lives in the owner-only profile_private table
     const { data: profile } = await supabase
-      .from("profiles")
+      .from("profile_private")
       .select("stripe_customer_id")
-      .eq("id", user.id)
-      .single();
+      .eq("user_id", user.id)
+      .maybeSingle();
 
     if (!profile?.stripe_customer_id) {
       return NextResponse.json(

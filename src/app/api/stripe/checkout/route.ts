@@ -24,12 +24,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // Get user profile for Stripe customer
+    // Stripe customer id lives in the owner-only profile_private table
     const { data: profile } = await supabase
-      .from("profiles")
+      .from("profile_private")
       .select("stripe_customer_id")
-      .eq("id", user.id)
-      .single();
+      .eq("user_id", user.id)
+      .maybeSingle();
 
     const customerId = await getOrCreateStripeCustomer(
       user.id,
@@ -40,10 +40,12 @@ export async function POST(request: Request) {
     // Save Stripe customer ID if new
     // (stripe_customer_id is protected in the database: service role only)
     if (!profile?.stripe_customer_id) {
-      await createAdminClient()
-        .from("profiles")
-        .update({ stripe_customer_id: customerId })
-        .eq("id", user.id);
+      const { error: saveError } = await createAdminClient()
+        .from("profile_private")
+        .upsert({ user_id: user.id, stripe_customer_id: customerId });
+      if (saveError) {
+        console.error("Error saving Stripe customer id:", saveError);
+      }
     }
 
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3080";

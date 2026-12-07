@@ -31,8 +31,8 @@ export async function POST(request: Request) {
     );
   }
 
-  // Service role: subscriptions (and stripe_customer_id) are writable only by
-  // the service role. The webhook has no user session.
+  // Service role: subscriptions (and profile_private.stripe_customer_id) are
+  // writable only by the service role. The webhook has no user session.
   const supabase = createAdminClient();
 
   try {
@@ -42,6 +42,21 @@ export async function POST(request: Request) {
         const userId = session.metadata?.supabase_user_id;
 
         if (!userId || !session.subscription) break;
+
+        // Make sure the Stripe customer id is recorded (owner-only table,
+        // service role writes only). Checkout normally saved it already.
+        if (session.customer) {
+          const { data: priv } = await supabase
+            .from("profile_private")
+            .select("stripe_customer_id")
+            .eq("user_id", userId)
+            .maybeSingle();
+          if (!priv?.stripe_customer_id) {
+            await supabase
+              .from("profile_private")
+              .upsert({ user_id: userId, stripe_customer_id: session.customer as string });
+          }
+        }
 
         const subscription = await getStripe().subscriptions.retrieve(
           session.subscription as string,

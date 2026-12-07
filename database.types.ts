@@ -885,6 +885,33 @@ export type Database = {
         }
         Relationships: []
       }
+      profile_private: {
+        Row: {
+          user_id: string
+          date_of_birth: string | null
+          settings: Json
+          stripe_customer_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          date_of_birth?: string | null
+          settings?: Json
+          stripe_customer_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          date_of_birth?: string | null
+          settings?: Json
+          stripe_customer_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           id: string
@@ -893,12 +920,9 @@ export type Database = {
           cover_url: string | null
           cover_position: Json | null
           bio: string | null
-          date_of_birth: string | null
           is_moderator: boolean | null
           is_private: boolean | null
           account_status: string | null
-          settings: Json | null
-          paddle_customer_id: string | null
           created_at: string | null
           updated_at: string | null
           is_admin: boolean | null
@@ -911,12 +935,9 @@ export type Database = {
           cover_url?: string | null
           cover_position?: Json | null
           bio?: string | null
-          date_of_birth?: string | null
           is_moderator?: boolean | null
           is_private?: boolean | null
           account_status?: string | null
-          settings?: Json | null
-          paddle_customer_id?: string | null
           created_at?: string | null
           updated_at?: string | null
           is_admin?: boolean | null
@@ -929,12 +950,9 @@ export type Database = {
           cover_url?: string | null
           cover_position?: Json | null
           bio?: string | null
-          date_of_birth?: string | null
           is_moderator?: boolean | null
           is_private?: boolean | null
           account_status?: string | null
-          settings?: Json | null
-          paddle_customer_id?: string | null
           created_at?: string | null
           updated_at?: string | null
           is_admin?: boolean | null

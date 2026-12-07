@@ -28,12 +28,12 @@ export default async function SubscriptionPage() {
   // Get current subscription
   const currentSubscription = await getUserSubscription(user.id);
 
-  // Check for Stripe customer ID
+  // Check for Stripe customer ID (owner-only profile_private table)
   const { data: profile } = await supabase
-    .from("profiles")
+    .from("profile_private")
     .select("stripe_customer_id")
-    .eq("id", user.id)
-    .single();
+    .eq("user_id", user.id)
+    .maybeSingle();
 
   return (
     <div className="flex flex-col gap-6 p-4 pb-[100px]">

@@ -18,18 +18,13 @@ class SupabaseSettings implements SettingsAPI {
       } = await supabase.auth.getUser();
       if (userError || !user) throw new Error("Not authenticated");
 
-      const [
-        { data: userData, error: settingsError },
-        { data: privateData },
-      ] = await Promise.all([
-        supabase.from("profiles").select("settings").eq("id", user.id).single(),
-        // Date of birth is private (owner-only table), not on profiles
-        supabase
-          .from("profile_private")
-          .select("date_of_birth")
-          .eq("user_id", user.id)
-          .maybeSingle(),
-      ]);
+      // Settings and date of birth live in the owner-only profile_private
+      // table. No row yet means default settings.
+      const { data: privateData, error: settingsError } = await supabase
+        .from("profile_private")
+        .select("settings, date_of_birth")
+        .eq("user_id", user.id)
+        .maybeSingle();
 
       if (settingsError) {
         console.error("Error fetching settings:", settingsError);
@@ -39,7 +34,7 @@ class SupabaseSettings implements SettingsAPI {
       // Merge with default settings and return
       return {
         ...defaultSettings,
-        ...(userData?.settings || {}),
+        ...(privateData?.settings || {}),
         date_of_birth: privateData?.date_of_birth || null,
       };
     } catch (error) {
@@ -61,19 +56,19 @@ class SupabaseSettings implements SettingsAPI {
       } = await supabase.auth.getUser();
       if (userError || !user) throw new Error("Not authenticated");
 
-      // Date of birth lives in profile_private. The database only accepts it
-      // once (and only for users who meet the minimum age).
+      // Settings and date of birth live in profile_private. The database only
+      // accepts date of birth once (and only for users who meet the minimum age),
+      // so it is written separately and a rejection doesn't block other settings.
       if (date_of_birth) {
         await supabase
           .from("profile_private")
           .upsert({ user_id: user.id, date_of_birth });
       }
 
-      // Update settings column for other settings
       const { error: settingsError } = await supabase
-        .from("profiles")
-        .update({ settings: otherSettings })
-        .eq("id", user.id);
+        .from("profile_private")
+        .upsert({ user_id: user.id, settings: otherSettings });
+      if (settingsError) throw settingsError;
     } catch (error) {
       console.error("Could not update settings. Try again later.");
     }

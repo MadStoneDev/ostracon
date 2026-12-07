@@ -109,20 +109,18 @@ export async function setAccountStatus(
 
   // account_status is protected in the database (service role / site admin
   // only). Staff permission is checked above, so write with the service role
-  // so moderators can still suspend and ban.
-  const { error } = await createAdminClient()
-    .from("profiles")
-    .update({ account_status: status })
-    .eq("id", targetUserId);
+  // so moderators can still suspend and ban. set_account_status() updates the
+  // profile and writes the moderation_audit_log row (actor, target, action,
+  // reason) in one transaction: no status change without an audit entry.
+  const { error } = await createAdminClient().rpc("set_account_status", {
+    p_actor_id: ctx.userId,
+    p_target_id: targetUserId,
+    p_status: status,
+    p_reason: reason ?? null,
+    p_action: `user.${status}`,
+  });
 
   if (error) return { success: false, error: error.message };
-
-  await logAdminAction(ctx.userId, {
-    action: `user.${status}`,
-    targetType: "user",
-    targetId: targetUserId,
-    reason,
-  });
 
   revalidatePath("/admin/users");
   return { success: true };
@@ -297,12 +295,21 @@ export async function resolveAgeWarning(
   if (error) return { success: false, error: error.message };
 
   // If the resolution is "suspended", also suspend the account (service role:
-  // account_status is protected in the database, staff checked above)
+  // account_status is protected in the database, staff checked above). The RPC
+  // writes the audit row in the same transaction.
   if (resolution === "suspended") {
-    await createAdminClient()
-      .from("profiles")
-      .update({ account_status: "suspended" })
-      .eq("id", warning.user_id);
+    const { error: suspendError } = await createAdminClient().rpc(
+      "set_account_status",
+      {
+        p_actor_id: ctx.userId,
+        p_target_id: warning.user_id,
+        p_status: "suspended",
+        p_reason: notes ?? null,
+        p_action: "user.suspended",
+        p_metadata: { age_warning_id: warningId },
+      },
+    );
+    if (suspendError) return { success: false, error: suspendError.message };
   }
 
   await logAdminAction(ctx.userId, {

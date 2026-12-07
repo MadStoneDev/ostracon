@@ -23,13 +23,21 @@
 --
 -- Security fixes on top of that (search for "Fix A<n>"):
 --   A1 profiles: trigger stops users changing is_admin, is_moderator,
---      account_status, is_verified, stripe_customer_id (service role/admin only).
+--      account_status, is_verified (service role/admin only).
 --   A2 subscriptions: written only by the service role.
 --   A3 conversation_participants: read only your conversations' participants;
 --      only the conversation initiator inserts participants.
 --   A4 community_members/join requests: scoped to the caller's own community;
 --      self-join only for open communities, as a plain member, when not banned.
---   A5 date of birth moved from profiles to owner-only profile_private.
+--   A5 date of birth, settings (content filters, tag block/mute lists, digest and
+--      notification preferences) and stripe_customer_id moved from profiles to
+--      owner-only profile_private. stripe_customer_id is service-role only.
+--      get_allow_messages() exposes only the allow_messages setting to others.
+--   A11 message requests: only a participant who is not the initiator can set a
+--      conversation to accepted; 1:1 conversations start as requests and are
+--      auto-accepted only when the recipient follows the initiator.
+--   A12 set_account_status(): service-role only; updates account_status and
+--      writes moderation_audit_log in one transaction.
 --   A6 fragments: read policy respects drafts, deleted_at, future published_at
 --      and visibility (authors always see their own).
 --   A7 fragment_comments: soft-deleted comments hidden.
@@ -370,6 +378,119 @@ CREATE FUNCTION public.is_conversation_initiator(p_conversation_id uuid) RETURNS
   );
 $$;
 
+-- Fix A5: other users' settings are private; this exposes only the one value
+-- the DM permission check needs. Defaults to 'followers'.
+CREATE FUNCTION public.get_allow_messages(p_user_id uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path = public
+    AS $$
+  SELECT COALESCE(
+    (SELECT settings ->> 'allow_messages' FROM profile_private WHERE user_id = p_user_id),
+    'followers'
+  );
+$$;
+
+-- Fix A11: message requests. For user requests (anon/authenticated):
+--   * INSERT: a 1:1 conversation always starts as a request (is_accepted false);
+--     initiated_by must be the caller (also enforced by the INSERT policy).
+--   * UPDATE: initiated_by cannot change; is_accepted can only be set to true by
+--     a participant who is not the initiator.
+-- The service role and definer functions (current_user not anon/authenticated)
+-- are not restricted. SECURITY INVOKER.
+CREATE FUNCTION public.guard_conversation_acceptance() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = public
+    AS $$
+BEGIN
+  IF current_user NOT IN ('anon', 'authenticated') THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF NOT COALESCE(NEW.is_group, false) THEN
+      NEW.is_accepted := false;
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NEW.initiated_by IS DISTINCT FROM OLD.initiated_by THEN
+    RAISE EXCEPTION 'initiated_by cannot be changed'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.is_accepted AND NOT OLD.is_accepted THEN
+    IF auth.uid() IS NULL
+       OR OLD.initiated_by IS NOT DISTINCT FROM auth.uid()
+       OR NOT public.is_conversation_participant(OLD.id) THEN
+      RAISE EXCEPTION 'Only the recipient can accept a message request'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+-- Fix A11: auto-accept a 1:1 request when the recipient already follows the
+-- initiator (the rule createConversation used to apply client-side). Runs when
+-- the recipient's participant row is added. SECURITY DEFINER so it can update
+-- the conversation; the guard above lets definer updates through.
+CREATE FUNCTION public.auto_accept_conversation() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = public
+    AS $$
+BEGIN
+  UPDATE conversations c
+  SET is_accepted = true
+  WHERE c.id = NEW.conversation_id
+    AND c.is_accepted = false
+    AND COALESCE(c.is_group, false) = false
+    AND c.initiated_by IS NOT NULL
+    AND c.initiated_by <> NEW.user_id
+    AND EXISTS (
+      SELECT 1 FROM follows f
+      WHERE f.follower_id = NEW.user_id AND f.following_id = c.initiated_by
+    );
+  RETURN NEW;
+END;
+$$;
+
+-- Fix A12: suspend/ban/reactivate with an audit row, atomically. Service role
+-- only: the app checks staff permission, then calls this with the staff user's
+-- id as p_actor_id. Raises (and writes nothing) if the target does not exist.
+CREATE FUNCTION public.set_account_status(
+    p_actor_id uuid,
+    p_target_id uuid,
+    p_status text,
+    p_reason text DEFAULT NULL,
+    p_action text DEFAULT NULL,
+    p_metadata jsonb DEFAULT '{}'::jsonb
+) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path = public
+    AS $$
+BEGIN
+  IF p_status NOT IN ('active', 'suspended', 'banned') THEN
+    RAISE EXCEPTION 'Invalid account status %', p_status USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE profiles SET account_status = p_status WHERE id = p_target_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Profile % not found', p_target_id USING ERRCODE = 'P0002';
+  END IF;
+
+  INSERT INTO moderation_audit_log (actor_id, action, target_type, target_id, reason, metadata)
+  VALUES (
+    p_actor_id,
+    COALESCE(p_action, 'user.' || p_status),
+    'user',
+    p_target_id::text,
+    p_reason,
+    COALESCE(p_metadata, '{}'::jsonb)
+  );
+END;
+$$;
+
 -- The caller's role in a community ('member' | 'moderator' | 'admin'), or NULL.
 CREATE FUNCTION public.community_role(p_community_id uuid) RETURNS text
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -406,16 +527,14 @@ BEGIN
     IF COALESCE(NEW.is_admin, false)
        OR COALESCE(NEW.is_moderator, false)
        OR COALESCE(NEW.is_verified, false)
-       OR COALESCE(NEW.account_status, 'active') <> 'active'
-       OR NEW.stripe_customer_id IS NOT NULL THEN
+       OR COALESCE(NEW.account_status, 'active') <> 'active' THEN
       RAISE EXCEPTION 'Not allowed to set privileged profile fields'
         USING ERRCODE = '42501';
     END IF;
   ELSIF NEW.is_admin IS DISTINCT FROM OLD.is_admin
      OR NEW.is_moderator IS DISTINCT FROM OLD.is_moderator
      OR NEW.account_status IS DISTINCT FROM OLD.account_status
-     OR NEW.is_verified IS DISTINCT FROM OLD.is_verified
-     OR NEW.stripe_customer_id IS DISTINCT FROM OLD.stripe_customer_id THEN
+     OR NEW.is_verified IS DISTINCT FROM OLD.is_verified THEN
     RAISE EXCEPTION 'Not allowed to change privileged profile fields'
       USING ERRCODE = '42501';
   END IF;
@@ -426,7 +545,8 @@ $$;
 
 -- Fix A5 / minimum age: date of birth lives in profile_private. Users may set it
 -- once; after that only the service role or a site admin can change it. Users
--- under 21 cannot store a date of birth. SECURITY INVOKER (see above).
+-- under 21 cannot store a date of birth. stripe_customer_id is service role only
+-- (users can read it, never set it). SECURITY INVOKER (see above).
 CREATE FUNCTION public.guard_profile_private() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = public
@@ -434,7 +554,18 @@ CREATE FUNCTION public.guard_profile_private() RETURNS trigger
 BEGIN
   NEW.updated_at := now();
 
-  IF current_user NOT IN ('anon', 'authenticated') OR public.is_site_admin() THEN
+  IF current_user NOT IN ('anon', 'authenticated') THEN
+    RETURN NEW;
+  END IF;
+
+  IF (TG_OP = 'INSERT' AND NEW.stripe_customer_id IS NOT NULL)
+     OR (TG_OP = 'UPDATE'
+         AND NEW.stripe_customer_id IS DISTINCT FROM OLD.stripe_customer_id) THEN
+    RAISE EXCEPTION 'Not allowed to set stripe_customer_id'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF public.is_site_admin() THEN
     RETURN NEW;
   END IF;
 
@@ -911,11 +1042,9 @@ CREATE TABLE public.profiles (
     is_moderator boolean DEFAULT false,
     is_private boolean DEFAULT false,
     account_status text DEFAULT 'active'::text,
-    settings jsonb DEFAULT '{}'::jsonb,
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now(),
     is_admin boolean DEFAULT false,
-    stripe_customer_id text,
     is_verified boolean DEFAULT false,
     CONSTRAINT profiles_account_status_check CHECK ((account_status = ANY (ARRAY['active'::text, 'suspended'::text, 'banned'::text, 'deactivated'::text]))),
     CONSTRAINT username_format CHECK ((username ~ '^[a-zA-Z0-9_]+$'::text)),
@@ -1105,10 +1234,14 @@ CREATE TABLE public.age_verification_warnings (
     -- distinct). The one-open-warning rule is now idx_age_warnings_open (unique, partial).
 );
 
--- Fix A5: date of birth is private. Only the owner (and the service role) can read it.
+-- Fix A5: private per-user data. Only the owner (and the service role) can read it.
+-- settings: content filters, tag blocklist/mutelist, digest/notification prefs.
+-- stripe_customer_id: readable by the owner, written only by the service role.
 CREATE TABLE public.profile_private (
     user_id uuid NOT NULL PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
     date_of_birth date,
+    settings jsonb DEFAULT '{}'::jsonb NOT NULL,
+    stripe_customer_id text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -1431,7 +1564,7 @@ CREATE INDEX idx_user_reports_reported_user ON public.user_reports USING btree (
 
 -- 004 (idx_subscriptions_status already exists in the dump, so 004's IF NOT EXISTS version was a no-op)
 
-CREATE INDEX idx_profiles_stripe_customer ON public.profiles USING btree (stripe_customer_id) WHERE (stripe_customer_id IS NOT NULL);
+CREATE UNIQUE INDEX idx_profile_private_stripe_customer ON public.profile_private USING btree (stripe_customer_id) WHERE (stripe_customer_id IS NOT NULL);
 
 CREATE INDEX idx_subscriptions_stripe_sub ON public.subscriptions USING btree (stripe_subscription_id) WHERE (stripe_subscription_id IS NOT NULL);
 
@@ -1808,6 +1941,10 @@ CREATE TRIGGER trg_fragment_flags_community BEFORE INSERT ON public.fragment_fla
 CREATE TRIGGER trg_profiles_guard_privileged BEFORE INSERT OR UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.guard_profile_privileged_columns();
 
 CREATE TRIGGER trg_profile_private_guard BEFORE INSERT OR UPDATE ON public.profile_private FOR EACH ROW EXECUTE FUNCTION public.guard_profile_private();
+
+CREATE TRIGGER trg_conversations_acceptance_guard BEFORE INSERT OR UPDATE ON public.conversations FOR EACH ROW EXECUTE FUNCTION public.guard_conversation_acceptance();
+
+CREATE TRIGGER trg_conversation_participants_auto_accept AFTER INSERT ON public.conversation_participants FOR EACH ROW EXECUTE FUNCTION public.auto_accept_conversation();
 
 CREATE TRIGGER trg_age_warning_ack_guard BEFORE UPDATE ON public.age_verification_warnings FOR EACH ROW EXECUTE FUNCTION public.guard_age_warning_ack();
 
@@ -2733,7 +2870,8 @@ CREATE POLICY "Mods manage age warnings"
     )
   );
 
--- profile_private (fix A5): owner-only. No DELETE; rows go with the profile.
+-- profile_private (fix A5): owner-only (date of birth, settings, Stripe customer
+-- id). No DELETE; rows go with the profile.
 
 CREATE POLICY "Users can read own private profile"
   ON profile_private FOR SELECT
@@ -2992,6 +3130,15 @@ GRANT EXECUTE ON FUNCTION public.is_community_creator(uuid) TO anon, authenticat
 GRANT ALL ON FUNCTION public.guard_profile_privileged_columns() TO anon, authenticated, service_role;
 GRANT ALL ON FUNCTION public.guard_profile_private() TO anon, authenticated, service_role;
 GRANT ALL ON FUNCTION public.guard_age_warning_ack() TO anon, authenticated, service_role;
+GRANT ALL ON FUNCTION public.guard_conversation_acceptance() TO anon, authenticated, service_role;
+GRANT ALL ON FUNCTION public.auto_accept_conversation() TO anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.get_allow_messages(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_allow_messages(uuid) TO authenticated, service_role;
+
+-- Fix A12: service role only.
+REVOKE ALL ON FUNCTION public.set_account_status(uuid, uuid, text, text, text, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_account_status(uuid, uuid, text, text, text, jsonb) TO service_role;
 
 -- Fix A8: signed-in users only.
 REVOKE ALL ON FUNCTION public.create_notification(uuid, text, uuid, uuid, uuid) FROM PUBLIC, anon;
@@ -3001,7 +3148,7 @@ GRANT EXECUTE ON FUNCTION public.create_notification(uuid, text, uuid, uuid, uui
 REVOKE INSERT ON TABLE public.notifications FROM anon, authenticated;
 REVOKE INSERT ON TABLE public.comment_edit_history FROM anon, authenticated;
 
--- Fix A5: date of birth table. Never readable by anon.
+-- Fix A5: private profile table. Never readable by anon.
 REVOKE ALL ON TABLE public.profile_private FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.profile_private TO authenticated;
 GRANT ALL ON TABLE public.profile_private TO service_role;
