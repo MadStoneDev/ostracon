@@ -8,7 +8,9 @@
 -- Built from:
 --   * backup.sql (pg_dump of the old database, Nov 2025): public schema only,
 --     no data except seed rows, nothing from auth/storage/realtime/vault etc.
---   * supabase/migrations/001-017, folded in so this is the final schema.
+--   * the original migrations 001-017 (now archived, never to be run, in
+--     supabase/migrations/_archive/archive_*.sql), folded in so this is the
+--     final schema.
 --
 -- Deliberate changes versus "dump + migrations replayed verbatim":
 --   * Duplicates removed: 002's unique constraints and most of its indexes

@@ -9,7 +9,7 @@
 
 **Concept.** Ostracon is a text-first social platform. Users post "fragments", which are rich-text posts. The name comes from the pottery shards used for messages and votes in ancient Greece. The tagline is *"Where every voice finds its space"*, and `src/app/info/page.tsx` describes it as "a safe space for genuine self-expression" that "celebrates the written word".
 
-**Who it's for.** Adults. The app is gated at **21+** (`src/proxy.ts:106`, `src/utils/age.ts:1`). The curated tag vocabulary in `supabase/migrations/010_sensitive_tags.sql` includes trigger warnings (self-harm, abuse, etc.), explicit kink descriptors (BDSM, non-con, dub-con, etc.) and fandom-style themes (slow burn, hurt/comfort, AU). So the audience looks like adult creative writers, venting/journaling users and fan-fiction-adjacent communities, with NSFW content allowed behind an opt-in. This reading of the audience is an inference from the code and copy.
+**Who it's for.** Adults. The app is gated at **21+** (`src/proxy.ts:106`, `src/utils/age.ts:1`). The curated tag vocabulary in `supabase/migrations/_archive/archive_010_sensitive_tags.sql` (now part of `supabase/baseline/000_baseline.sql`) includes trigger warnings (self-harm, abuse, etc.), explicit kink descriptors (BDSM, non-con, dub-con, etc.) and fandom-style themes (slow burn, hurt/comfort, AU). So the audience looks like adult creative writers, venting/journaling users and fan-fiction-adjacent communities, with NSFW content allowed behind an opt-in. This reading of the audience is an inference from the code and copy.
 
 **Core user flow.**
 1. Landing page `/` → "Start Posting" → `/auth` (`/login` and `/register` both redirect there, `next.config.ts`).
@@ -28,7 +28,7 @@
 | UI | Tailwind 3, shadcn/Radix primitives, Tabler and Lucide icons, Framer Motion, cmdk command palette | `components.json`, `src/components/ui/*` |
 | Editor | Lexical rich text, rendered with DOMPurify sanitisation | `src/components/feed/post-editor.tsx`, `html-content-renderer.tsx` |
 | Backend | Next.js server actions (`src/actions/*`) and route handlers (`src/app/api/*`) | — |
-| Database | Supabase Postgres with RLS, plus Supabase Realtime for live messages, notifications and the new-posts banner | `supabase/migrations/*`, `src/providers/realtime-provider.tsx` |
+| Database | Supabase Postgres with RLS, plus Supabase Realtime for live messages, notifications and the new-posts banner | `supabase/baseline/000_baseline.sql`, `supabase/migrations/*`, `src/providers/realtime-provider.tsx` |
 | Auth | Supabase Auth: email OTP/magic link and TOTP MFA. Session checks run in `src/proxy.ts` (Next 16's renamed middleware). | `src/app/(auth)/*` |
 | Rate limiting / PIN lock | Valkey (self-hosted, Redis protocol via ioredis) | `src/utils/rate-limit.ts`, `src/utils/redis/pin-lock.ts`, `src/utils/redis/client.ts` |
 | File storage | Cloudflare R2 (buckets `ostracon-avatars` and `ostracon-images`) through the AWS S3 SDK | `src/lib/r2.ts`, `src/app/api/upload/route.ts` |
@@ -87,7 +87,7 @@
 
 ## 4. Data model
 
-The schema has about 40 public tables. **There is no base "create schema" migration.** The core tables existed before `supabase/migrations/001`, so their full definitions are only in `backup.sql` (a gitignored DB dump from Nov 2025) and `database.types.ts`.
+The schema has about 40 public tables. The full schema is in `supabase/baseline/000_baseline.sql`, built from `backup.sql` (a gitignored DB dump from Nov 2025) with the original migrations 001–017 folded in. Newer changes are in `supabase/migrations/` and are applied after the baseline.
 
 `database.types.ts` is **partly stale**. It includes `visibility` and the series columns, but it lacks `reposts`, `push_tokens`, `age_verification_warnings`, `profiles.is_verified` and `profiles.stripe_customer_id`, and it still lists `paddle_customer_id`.
 
@@ -121,7 +121,7 @@ moderation_history, moderation_audit_log
 
 **Key profile fields:** `username`, `date_of_birth`, `is_admin`, `is_moderator`, `account_status` (`active`/`suspended`/`banned`/`deactivated`), `settings` (JSON holding content filters, digest frequency, etc.).
 
-**Migrations `001`–`017`:**
+**Original migrations `001`–`017`** (archived in `supabase/migrations/_archive/` as `archive_*.sql`; already in the baseline, never run them):
 
 | Migration(s) | What it adds |
 |---|---|
@@ -248,10 +248,10 @@ There's no sitemap and no public post or profile pages. Every content route requ
 10. **DM image/voice uploads skip Sightengine** (`src/app/api/upload/route.ts`).
 11. **Turnstile can be skipped.** `auth/actions.ts:48` only verifies when a token is supplied (`if (turnstileSecret && formData.turnstileToken)`), so a request with no token skips the check. I haven't checked whether another layer catches this **(unverified)**.
 12. **`/admin`, `/appeal` and `/locked` are outside the proxy's protected-route list.** `/admin` guards itself in its layout, but those routes don't get the proxy's age and account-status checks.
-13. **The schema isn't reproducible from the repo.** There's no base migration, and `database.types.ts` is stale (§4).
+13. **`database.types.ts` is stale** (§4). The schema itself is reproducible from `supabase/baseline/000_baseline.sql` plus `supabase/migrations/`.
 14. **Docs drift:**
     - `README.md` is still the create-next-app boilerplate.
-    - `TESTING.md` describes OAuth (absent) and says "migrations (003-008)" (there are 001–017).
+    - `TESTING.md` describes OAuth (absent).
     - `.env.local` mentions Tenor and reCAPTCHA keys, though the code uses Giphy and Turnstile.
 15. **Leftover files:**
     - `bak-components.json` (tracked).

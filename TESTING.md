@@ -4,7 +4,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 
 **Prerequisites:**
 - App running locally (`npm run dev`)
-- Supabase project configured with all migrations (003-008) applied
+- Supabase project configured with `supabase/baseline/000_baseline.sql` and then every migration in `supabase/migrations/` applied in order (not the archived ones in `_archive/`)
 - `.env` populated with all keys from `.env.example`
 - At least 2 test user accounts created
 - Supabase Auth email provider configured (or custom SMTP)
@@ -599,4 +599,4 @@ NEXT_PUBLIC_TENOR_API_KEY=           ⚠️  Optional (GIF picker uses default k
 - [ ] Auth → Redirect URLs includes callback URL
 - [ ] Auth → Providers → Google/GitHub/Apple configured (for OAuth tests)
 - [ ] Storage buckets created: `user.photos`, `avatars`, `covers`, `community.assets`
-- [ ] All migrations (003-008) applied via Supabase dashboard or CLI
+- [ ] Baseline and all `supabase/migrations/*.sql` applied via Supabase dashboard or CLI (never `_archive/`)
