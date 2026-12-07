@@ -59,7 +59,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 - [ ] Lock the account
 - [ ] Verify redirect to `/locked`
 - [ ] Enter wrong PIN 5 times — verify lockout message
-- [ ] Wait 15 minutes or reset via Upstash — unlock with correct PIN
+- [ ] Wait 15 minutes or reset via Valkey (`DEL user:<id>:attempts`) — unlock with correct PIN
 - [ ] Verify redirect to `/explore`
 
 ---
@@ -590,8 +590,7 @@ Before testing, verify these environment variables are configured:
 NEXT_PUBLIC_SUPABASE_URL=            ✅ Required
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= ✅ Required
 NEXT_PUBLIC_SITE_URL=                 ✅ Required (for OAuth redirect)
-UPSTASH_REDIS_REST_URL=              ✅ Required (rate limiting + PIN)
-UPSTASH_REDIS_REST_TOKEN=            ✅ Required
+REDIS_URL=                           ✅ Required (Valkey: rate limiting + PIN)
 SIGHTENGINE_API_USER=                ⚠️  Optional (image moderation disabled without)
 SIGHTENGINE_API_SECRET=              ⚠️  Optional
 STRIPE_SECRET_KEY=                   ⚠️  Optional (subscriptions disabled without)

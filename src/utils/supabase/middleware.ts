@@ -1,7 +1,7 @@
 ﻿import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { isUserLocked } from "@/utils/upstash/redis-lock";
+import { isUserLocked } from "@/utils/redis/pin-lock";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({

@@ -72,7 +72,7 @@ const nextConfig: NextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' *.supabase.co *.supabase.in *.ostracon.app data: blob: *.stripe.com media*.giphy.com i.giphy.com",
               "font-src 'self'",
-              "connect-src 'self' *.supabase.co *.supabase.in *.ostracon.app *.upstash.io wss://*.supabase.co wss://*.ostracon.app api.stripe.com api.giphy.com",
+              "connect-src 'self' *.supabase.co *.supabase.in *.ostracon.app wss://*.supabase.co wss://*.ostracon.app api.stripe.com api.giphy.com",
               "frame-src 'self' js.stripe.com hooks.stripe.com challenges.cloudflare.com",
               "object-src 'none'",
               "base-uri 'self'",

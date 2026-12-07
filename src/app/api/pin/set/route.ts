@@ -2,7 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { pinRateLimiter } from "@/utils/rate-limit";
-import { setUserPin } from "@/utils/upstash/redis-lock";
+import { setUserPin } from "@/utils/redis/pin-lock";
 
 export async function POST(request: Request) {
   const supabase = await createClient();

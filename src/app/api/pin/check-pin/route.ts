@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { createClient } from "@/utils/supabase/server";
-import { userHasPin } from "@/utils/upstash/redis-lock";
+import { userHasPin } from "@/utils/redis/pin-lock";
 
 export async function GET() {
   const supabase = await createClient();

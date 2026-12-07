@@ -9,7 +9,7 @@ import {
   resetPinAttempts,
   lockUserAccount,
   MAX_PIN_ATTEMPTS,
-} from "@/utils/upstash/redis-lock";
+} from "@/utils/redis/pin-lock";
 
 export async function POST(request: Request) {
   const supabase = await createClient();

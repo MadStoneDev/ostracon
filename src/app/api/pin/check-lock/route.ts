@@ -1,12 +1,7 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
-import { Redis } from "@upstash/redis";
 import { createClient } from "@/utils/supabase/server";
-
-const redis = new Redis({
-  url: process.env.UPSTASH_REDIS_REST_URL!,
-  token: process.env.UPSTASH_REDIS_REST_TOKEN!,
-});
+import { isUserLocked } from "@/utils/redis/pin-lock";
 
 export async function GET() {
   const supabase = await createClient();
@@ -20,18 +15,10 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const userId = user.id;
+    // Fails closed: reports locked if Valkey is unreachable
+    const isLocked = await isUserLocked(user.id);
 
-    // Check lock status directly from Redis
-    const lockStatus = await redis.get<string>(`user:${userId}:lock`);
-
-    // Check both "true" string and boolean true for flexibility
-    const isLocked = lockStatus === "true";
-
-    return NextResponse.json({
-      isLocked,
-      rawLockStatus: lockStatus,
-    });
+    return NextResponse.json({ isLocked });
   } catch (error) {
     console.error("Error checking lock status:", error);
     return NextResponse.json(

@@ -308,8 +308,9 @@
 |       |       middleware.ts
 |       |       server.ts
 |       |       
-|       \---upstash
-|               redis-lock.ts
+|       \---redis
+|               client.ts
+|               pin-lock.ts
 |               
 \---supabase
     |   .gitignore

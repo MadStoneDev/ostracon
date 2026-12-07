@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { updateSession } from "@/utils/supabase/middleware";
-import { isUserLocked } from "@/utils/upstash/redis-lock";
+import { isUserLocked } from "@/utils/redis/pin-lock";
 import { calculateAge } from "@/utils/validation";
 import { MIN_AGE } from "@/utils/age";
 

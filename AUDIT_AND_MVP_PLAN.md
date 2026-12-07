@@ -32,7 +32,7 @@
 - **Fix:** Wrap all content with `DOMPurify.sanitize(content)` before rendering. The dependency is already installed but never imported.
 
 ### 1.2 PIN Verification Returns True When No PIN Exists
-- **File:** `src/utils/upstash/redis-lock.ts:29`
+- **File:** `src/utils/redis/pin-lock.ts:29`
 - **Issue:** `verifyUserPin()` returns `true` when no PIN hash is found in Redis.
 - **Impact:** Any user without a PIN set can be "unlocked" by sending any PIN to `/api/pin/unlock`. Combined with the lock endpoint, this is an account takeover vector.
 - **Fix:** Return `false` when `storedHash` is null.
@@ -78,7 +78,7 @@
 ## 3. Medium Security Issues
 
 ### 3.1 Weak PIN Hashing
-- **File:** `src/utils/upstash/redis-lock.ts:8-15`
+- **File:** `src/utils/redis/pin-lock.ts:8-15`
 - **Issue:** PINs hashed with SHA-256 without salt. Only 10,000 possible 4-digit PINs — trivially brute-forceable with a rainbow table.
 - **Fix:** Use PBKDF2 or Argon2 with a random salt per user.
 
