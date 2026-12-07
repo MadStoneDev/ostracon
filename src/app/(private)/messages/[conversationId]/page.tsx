@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { createClient } from "@/utils/supabase/server";
 import ConversationContent from "@/components/messages/conversation-content";
+import RequestItem from "@/components/messages/request-item";
 
 export default async function ConversationPage({
   params,
@@ -48,6 +49,57 @@ export default async function ConversationPage({
       participantError,
     );
     return <div>You don't have access to this conversation</div>;
+  }
+
+  // A pending group invite: no messages until accepted (the database hides
+  // them), so show the invite instead.
+  if (participant.status === "pending") {
+    const { data: invites } = await supabase.rpc("get_my_group_requests");
+    const invite = (
+      (invites ?? []) as {
+        conversation_id: string;
+        title: string | null;
+        initiated_by: string | null;
+        invited_at: string | null;
+        member_ids: string[] | null;
+      }[]
+    ).find((i) => i.conversation_id === conversationId);
+
+    const memberIds = Array.from(
+      new Set(
+        [invite?.initiated_by, ...(invite?.member_ids ?? [])].filter(
+          (id): id is string => !!id && id !== user.id,
+        ),
+      ),
+    );
+    const { data: memberProfiles } = memberIds.length
+      ? await supabase
+          .from("profiles")
+          .select("id, username, avatar_url")
+          .in("id", memberIds)
+      : { data: [] as { id: string; username: string; avatar_url: string | null }[] };
+    const members = memberIds
+      .map((id) => memberProfiles?.find((p) => p.id === id))
+      .filter((p): p is { id: string; username: string; avatar_url: string | null } => !!p);
+
+    return (
+      <div className="h-full flex flex-col">
+        <div className="p-4 border-b border-dark/10 dark:border-light/10">
+          <h1 className="text-xl font-bold">Group invite</h1>
+        </div>
+        <RequestItem
+          conversationId={conversationId}
+          participants={members}
+          preview=""
+          createdAt={invite?.invited_at ?? null}
+          groupInvite={{
+            title: invite?.title ?? null,
+            inviter:
+              members.find((m) => m.id === invite?.initiated_by) ?? null,
+          }}
+        />
+      </div>
+    );
   }
 
   // Get conversation details

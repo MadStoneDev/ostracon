@@ -9,12 +9,26 @@ import {
   isMessageReportReason,
   validateOutgoingMessage,
 } from "@/lib/messages/message-rules";
+import { createDmClassifier } from "@/lib/messages/dm-safety";
+import {
+  BLOCK_EXPLANATIONS,
+  DM_SAFETY_TERMS,
+} from "@/lib/messages/dm-safety-terms";
 
 type ActionResult<T = null> = {
   success: boolean;
   error?: string;
   data?: T;
 };
+
+export type SendMessageResult = ActionResult<SentMessage> & {
+  /** The message had self-harm language: show the sender crisis resources. */
+  showCrisisResources?: boolean;
+  /** Why the message wasn't sent, when the DM safety check blocked it. */
+  blocked?: "threat" | "slur";
+};
+
+const classifyDirectMessage = createDmClassifier(DM_SAFETY_TERMS);
 
 export type SentMessage = {
   id: string;
@@ -35,10 +49,13 @@ const UUID_RE =
  * Send a direct message. Runs on the server so the Valkey "message" rate limit
  * (30/min) and text moderation apply. The insert uses the caller's session, so
  * the messages RLS policies, the block trigger and the database rate/length
- * backstops (migration 002_dm_safety) still apply.
+ * backstops (migrations 002 and 003) still apply.
  *
- * Harmful text is sent (moderation flags, it doesn't remove) and queued in
- * message_reports as an auto-flag for staff.
+ * DM safety tiers (word lists in src/lib/messages/dm-safety-terms.ts):
+ *   - threats and slurs are not sent; the sender gets a plain explanation
+ *   - self-harm language is sent, queued in message_reports at 'critical'
+ *     (top of /admin/reports), and the sender is shown crisis resources
+ *   - anything else is sent; other harmful text is auto-flagged as before
  */
 export async function sendMessage(
   conversationId: string,
@@ -47,7 +64,7 @@ export async function sendMessage(
     messageType: string;
     mediaUrl?: string | null;
   },
-): Promise<ActionResult<SentMessage>> {
+): Promise<SendMessageResult> {
   if (typeof conversationId !== "string" || !UUID_RE.test(conversationId)) {
     return { success: false, error: "Conversation not found" };
   }
@@ -73,7 +90,43 @@ export async function sendMessage(
   if (!validated.ok) return { success: false, error: validated.error };
   const msg = validated.message;
 
-  const textMod = msg.content ? moderateText(msg.content) : null;
+  const safety = classifyDirectMessage(msg.content);
+
+  if (safety.blocked) {
+    // Not sent. Self-harm language in a blocked message still reaches staff,
+    // since nothing else will, but only for a conversation the sender is
+    // really in (this write uses the service role, so RLS won't check it).
+    const { data: isMember } = safety.selfHarm
+      ? await supabase.rpc("is_active_conversation_participant", {
+          p_conversation_id: conversationId,
+        })
+      : { data: false };
+    if (safety.selfHarm && isMember === true) {
+      await queueAutoFlag({
+        message: {
+          id: null,
+          conversation_id: conversationId,
+          sender_id: user.id,
+          content: msg.content,
+          message_type: msg.messageType,
+          media_url: msg.mediaUrl,
+          created_at: null,
+        },
+        reason: "self_harm",
+        details: `Not sent: blocked as a ${safety.blocked}. Contains self-harm language.`,
+        riskLevel: "critical",
+      });
+    }
+    return {
+      success: false,
+      error: BLOCK_EXPLANATIONS[safety.blocked],
+      blocked: safety.blocked,
+      showCrisisResources: safety.selfHarm,
+    };
+  }
+
+  const textMod =
+    msg.content && !safety.selfHarm ? moderateText(msg.content) : null;
 
   const { data: inserted, error } = await supabase
     .from("messages")
@@ -94,11 +147,24 @@ export async function sendMessage(
     return { success: false, error: sendErrorMessage(error) };
   }
 
-  if (textMod?.flagged) {
-    await queueAutoFlag(inserted as SentMessage, textMod.reasons, textMod.riskLevel);
+  const sent = inserted as SentMessage;
+
+  if (safety.selfHarm) {
+    await queueAutoFlag({
+      message: sent,
+      reason: "self_harm",
+      details: "Self-harm language. The sender was shown crisis resources.",
+      riskLevel: "critical",
+    });
+  } else if (textMod?.flagged) {
+    await queueAutoFlag({
+      message: sent,
+      reason: `Auto-flag: ${textMod.reasons.join(", ") || "text moderation"}`,
+      riskLevel: textMod.riskLevel,
+    });
   }
 
-  return { success: true, data: inserted as SentMessage };
+  return { success: true, data: sent, showCrisisResources: safety.selfHarm };
 }
 
 function sendErrorMessage(
@@ -122,15 +188,24 @@ function sendErrorMessage(
 }
 
 /**
- * Queue a message the text moderation flagged. Users can't insert into
- * message_reports, so this uses the service role; a failure is logged and
- * never blocks the send.
+ * Queue a message for staff. Users can't insert into message_reports, so this
+ * uses the service role; a failure is logged and never blocks the send.
+ * message.id is null for a message that was blocked and never stored.
  */
-async function queueAutoFlag(
-  message: SentMessage,
-  reasons: string[],
-  riskLevel: string,
-) {
+async function queueAutoFlag({
+  message,
+  reason,
+  details,
+  riskLevel,
+}: {
+  message: Pick<
+    SentMessage,
+    "conversation_id" | "sender_id" | "content" | "message_type" | "media_url"
+  > & { id: string | null; created_at: string | null };
+  reason: string;
+  details?: string;
+  riskLevel: "low" | "medium" | "high" | "critical";
+}) {
   try {
     const { error } = await createAdminClient().from("message_reports").insert({
       message_id: message.id,
@@ -138,7 +213,8 @@ async function queueAutoFlag(
       reporter_id: null,
       reported_user_id: message.sender_id,
       source: "auto",
-      reason: `Auto-flag: ${reasons.join(", ") || "text moderation"}`,
+      reason,
+      details: details ?? null,
       message_content: message.content,
       message_type: message.message_type,
       media_url: message.media_url,

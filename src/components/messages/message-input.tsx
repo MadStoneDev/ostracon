@@ -63,13 +63,15 @@ export default function MessageInput({
       setPreview(null);
       setAttachmentType(null);
     } catch (error) {
-      // Keep the unsent text and attachment so the user can retry.
+      // Keep the unsent text and attachment so the user can retry. Long
+      // enough to read a "why this wasn't sent" explanation.
       toast({
         title:
           error instanceof Error && error.message
             ? error.message
             : "Failed to send message",
         variant: "destructive",
+        duration: 10000,
       });
     } finally {
       setIsSending(false);

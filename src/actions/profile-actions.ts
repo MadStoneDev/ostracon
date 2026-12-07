@@ -4,6 +4,7 @@ import { createClient } from "@/utils/supabase/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { stripHtml } from "@/utils/validation";
 import { moderateImage } from "@/utils/sightengine";
+import { logImageModeration } from "@/utils/image-moderation-log";
 import { revalidatePath } from "next/cache";
 
 type ActionResult = {
@@ -51,11 +52,11 @@ export async function updateProfile(data: {
         return { success: false, error: "Image rejected: " + modResult.reasons.join(", ") };
       }
       if (modResult.flagged) {
-        // Log to moderation queue but still allow
-        await supabase.from("images_moderation").insert({
+        // Log to moderation queue (service role) but still allow
+        await logImageModeration({
           image_url: data.avatar_url,
           uploaded_by: user.id,
-          reason: modResult.reasons.join(", "),
+          reason: `Avatar: ${modResult.reasons.join(", ")}`,
           risk_level: modResult.riskLevel,
           sightengine_data: modResult.rawData,
           status: "pending",
@@ -73,10 +74,10 @@ export async function updateProfile(data: {
         return { success: false, error: "Image rejected: " + modResult.reasons.join(", ") };
       }
       if (modResult.flagged) {
-        await supabase.from("images_moderation").insert({
+        await logImageModeration({
           image_url: data.cover_url,
           uploaded_by: user.id,
-          reason: modResult.reasons.join(", "),
+          reason: `Cover: ${modResult.reasons.join(", ")}`,
           risk_level: modResult.riskLevel,
           sightengine_data: modResult.rawData,
           status: "pending",

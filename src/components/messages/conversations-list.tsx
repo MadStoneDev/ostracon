@@ -37,7 +37,11 @@ type UserType = {
   avatar_url: string | null;
 };
 
-type RequestConversationType = ConversationType & { created_at?: string | null };
+type RequestConversationType = ConversationType & {
+  created_at?: string | null;
+  /** Set for a pending group invite (no messages are visible yet). */
+  group_invite?: { title: string | null; inviter: UserType | null };
+};
 
 function previewText(msg: MessageType | null): string {
   if (!msg) return "";
@@ -325,7 +329,7 @@ export default function ConversationsList({
                   <div className="text-center py-8 text-dark/60 dark:text-light/60">
                     <p>No pending requests</p>
                     <p className="mt-2 text-sm">
-                      New messages from strangers land here first
+                      New messages from strangers and group invites land here first
                     </p>
                   </div>
                 ) : (
@@ -336,6 +340,7 @@ export default function ConversationsList({
                       participants={conversation.participants}
                       preview={previewText(getLastMessage(conversation))}
                       createdAt={conversation.created_at ?? null}
+                      groupInvite={conversation.group_invite}
                     />
                   ))
                 )}

@@ -37,3 +37,9 @@ run migrations/002_dm_safety.sql
 echo "== re-running 002 (must be a no-op)"
 run migrations/002_dm_safety.sql
 run tests/002_dm_safety.test.sql
+run tests/003_group_requests.pre.sql
+run migrations/003_group_requests.sql
+echo "== re-running 003 (must be a no-op)"
+run migrations/003_group_requests.sql
+run tests/003_group_requests.test.sql
+echo "All database tests passed."

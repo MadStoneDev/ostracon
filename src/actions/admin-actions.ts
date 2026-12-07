@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 type ActionResult = { success: boolean; error?: string };
 
 export async function resolveReport(
-  kind: "auto" | "post" | "user" | "message",
+  kind: "auto" | "post" | "user" | "message" | "image",
   id: string,
   note?: string,
 ): Promise<ActionResult> {
@@ -21,6 +21,23 @@ export async function resolveReport(
       .from("message_reports")
       .update({
         status: "resolved",
+        resolved_at: new Date().toISOString(),
+        resolved_by: ctx.userId,
+        admin_notes: note || null,
+      })
+      .eq("id", id)
+      .select("id");
+    if (error) return { success: false, error: error.message };
+    if (!data || data.length === 0) {
+      return { success: false, error: "Report not found" };
+    }
+  } else if (kind === "image") {
+    // Marked reviewed (status 'approved': the image stays up). Kept, not
+    // deleted, so the flag stays on record.
+    const { data, error } = await supabase
+      .from("images_moderation")
+      .update({
+        status: "approved",
         resolved_at: new Date().toISOString(),
         resolved_by: ctx.userId,
         admin_notes: note || null,

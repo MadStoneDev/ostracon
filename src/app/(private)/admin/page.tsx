@@ -30,6 +30,8 @@ export default async function AdminOverview() {
     posts7d,
     openReports,
     openMessageReports,
+    openSelfHarm,
+    openImageFlags,
     openAppeals,
     openAgeWarnings,
     communities,
@@ -45,10 +47,25 @@ export default async function AdminOverview() {
     ),
     count(supabase, "posts_moderation", (q) => q.eq("status", "pending")),
     count(supabase, "message_reports", (q) => q.eq("status", "pending")),
+    count(supabase, "message_reports", (q) =>
+      q.eq("status", "pending").eq("reason", "self_harm"),
+    ),
+    count(supabase, "images_moderation", (q) => q.eq("status", "pending")),
     count(supabase, "appeals", (q) => q.eq("status", "pending")).catch(() => 0),
     count(supabase, "age_verification_warnings", (q) => q.is("resolved_at", null)),
     count(supabase, "communities", (q) => q),
   ]);
+
+  const queueParts = [
+    openMessageReports > 0 ? `${openMessageReports} DM` : null,
+    openImageFlags > 0 ? `${openImageFlags} image` : null,
+  ].filter(Boolean);
+  const reportsHint =
+    openSelfHarm > 0
+      ? `${openSelfHarm} self-harm · top priority`
+      : queueParts.length > 0
+        ? `Pending moderation queue (${queueParts.join(", ")})`
+        : "Pending moderation queue";
 
   return (
     <div className="grid gap-6">
@@ -79,13 +96,9 @@ export default async function AdminOverview() {
         <StatCard
           icon={<IconFlag3 size={18} />}
           label="Open reports"
-          value={openReports + openMessageReports}
-          hint={
-            openMessageReports > 0
-              ? `Pending moderation queue (${openMessageReports} DM)`
-              : "Pending moderation queue"
-          }
-          emphasis={openReports + openMessageReports > 0}
+          value={openReports + openMessageReports + openImageFlags}
+          hint={reportsHint}
+          emphasis={openReports + openMessageReports + openImageFlags > 0}
           href="/admin/reports"
         />
         <StatCard

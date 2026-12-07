@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { uploadToR2, generateFileKey, type R2Bucket } from "@/lib/r2";
 import { moderateImageBuffer } from "@/utils/sightengine";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { logImageModeration } from "@/utils/image-moderation-log";
 import {
   DM_IMAGE_PREFIX,
   DM_VOICE_PREFIX,
@@ -99,7 +99,6 @@ export async function POST(request: Request) {
         await logImageModeration({
           image_url: `rejected:dm:${key}`,
           uploaded_by: user.id,
-          reported_by: null,
           reason: `DM image rejected: ${mod.reasons.join(", ")}`,
           risk_level: mod.riskLevel,
           sightengine_data: mod.rawData,
@@ -123,7 +122,6 @@ export async function POST(request: Request) {
         await logImageModeration({
           image_url: url,
           uploaded_by: user.id,
-          reported_by: null,
           reason: `DM image: ${mod.reasons.join(", ")}`,
           risk_level: mod.riskLevel,
           sightengine_data: mod.rawData,
@@ -147,29 +145,5 @@ export async function POST(request: Request) {
       { error: "Failed to upload file" },
       { status: 500 },
     );
-  }
-}
-
-/**
- * Users have no INSERT policy on images_moderation, so the queue row is
- * written with the service role. A logging failure never blocks the upload
- * decision.
- */
-async function logImageModeration(row: {
-  image_url: string;
-  uploaded_by: string;
-  reported_by: string | null;
-  reason: string;
-  risk_level: string;
-  sightengine_data: unknown;
-  status: "pending" | "rejected";
-}) {
-  try {
-    const { error } = await createAdminClient()
-      .from("images_moderation")
-      .insert(row);
-    if (error) console.error("[upload] images_moderation insert failed:", error);
-  } catch (error) {
-    console.error("[upload] images_moderation insert failed:", error);
   }
 }

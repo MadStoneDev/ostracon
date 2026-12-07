@@ -74,13 +74,15 @@ export function isAllowedUploadPrefix(prefix: string): boolean {
 
 /**
  * True when `url` is one of this user's own uploads under
- * `<r2PublicUrl>/ostracon-images/<prefix>/<userId>/`.
+ * `<r2PublicUrl>/<bucket>/<prefix>/<userId>/` (bucket defaults to
+ * ostracon-images).
  */
 export function isOwnUpload(
   url: string,
   r2PublicUrl: string,
   prefix: string,
   userId: string,
+  bucket: string = "ostracon-images",
 ): boolean {
   if (!r2PublicUrl || !userId) return false;
   let parsed: URL;
@@ -105,8 +107,24 @@ export function isOwnUpload(
   }
   if (path.includes("..") || path.includes("\\")) return false;
   const basePath = base.pathname.replace(/\/+$/, "");
-  const expected = `${basePath}/ostracon-images/${prefix}/${userId}/`;
+  const expected = `${basePath}/${bucket}/${prefix}/${userId}/`;
   return path.startsWith(expected) && path.length > expected.length;
+}
+
+/**
+ * True when `url` is the user's own avatar, cover or profile photo upload:
+ * the images /api/moderation/check-image is for.
+ */
+export function isOwnProfileImageUpload(
+  url: string,
+  r2PublicUrl: string,
+  userId: string,
+): boolean {
+  return (["ostracon-avatars", "ostracon-images"] as const).some((bucket) =>
+    (["avatars", "covers", "photos"] as const).some((prefix) =>
+      isOwnUpload(url, r2PublicUrl, prefix, userId, bucket),
+    ),
+  );
 }
 
 /** True for a Giphy-hosted https URL (what the GIF picker returns). */

@@ -21,6 +21,7 @@ import { muteConversation, unmuteConversation } from "@/actions/conversation-mut
 import { toggleMessageReaction } from "@/actions/message-reaction-actions";
 import { sendMessage, deleteMessage } from "@/actions/message-actions";
 import ReportMessageDialog from "@/components/messages/report-message-dialog";
+import CrisisResources from "@/components/messages/crisis-resources";
 import { toast } from "@/hooks/use-toast";
 
 // Types
@@ -81,6 +82,9 @@ export default function ConversationContent({
   const [isMuted, setIsMuted] = useState(initialMuted);
   const [reactionsMap, setReactionsMap] = useState<Record<string, ReactionInfo[]>>(initialReactionsMap);
   const [reportingMessage, setReportingMessage] = useState<MessageType | null>(null);
+  // null: hidden; "sent" / "blocked": show crisis resources after a message
+  // with self-harm language.
+  const [crisis, setCrisis] = useState<null | "sent" | "blocked">(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const supabase = createClient();
 
@@ -160,9 +164,10 @@ export default function ConversationContent({
     updateLastRead();
   }, [conversation.id, currentUser.id, supabase]);
 
-  // Sending goes through the sendMessage server action (rate limit, text
-  // moderation, attachment checks). Throws on failure so the input keeps the
-  // unsent text and shows the reason.
+  // Sending goes through the sendMessage server action (rate limit, DM safety
+  // tiers, attachment checks). Throws on failure so the input keeps the
+  // unsent text and shows the reason (for a blocked message, a plain
+  // explanation of why).
   const handleSendMessage = async (
     content: string | null,
     messageType: string,
@@ -175,6 +180,10 @@ export default function ConversationContent({
       messageType,
       mediaUrl,
     });
+
+    if (result.showCrisisResources) {
+      setCrisis(result.success ? "sent" : "blocked");
+    }
 
     if (!result.success || !result.data) {
       throw new Error(result.error || "Failed to send message");
@@ -423,6 +432,13 @@ export default function ConversationContent({
         }
         onClose={() => setReportingMessage(null)}
       />
+
+      {crisis && (
+        <CrisisResources
+          sent={crisis === "sent"}
+          onDismiss={() => setCrisis(null)}
+        />
+      )}
 
       {/* Input */}
       <div className="border-t border-dark/10 dark:border-light/10 p-2">

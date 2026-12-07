@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import {
   validateOutgoingMessage,
   isOwnUpload,
+  isOwnProfileImageUpload,
   isGiphyUrl,
   isAllowedUploadPrefix,
   isMessageReportReason,
@@ -148,4 +149,36 @@ test("report reasons match the database list", () => {
   for (const r of dbReasons) assert.equal(isMessageReportReason(r), true, r);
   assert.equal(isMessageReportReason("nope"), false);
   assert.equal(isMessageReportReason(undefined), false);
+});
+
+test("profile image uploads: own avatar, cover or photo only", () => {
+  assert.equal(
+    isOwnProfileImageUpload(`${R2}/ostracon-avatars/avatars/${USER}/1-a.jpg`, R2, USER),
+    true,
+  );
+  assert.equal(
+    isOwnProfileImageUpload(`${R2}/ostracon-images/covers/${USER}/1-a.jpg`, R2, USER),
+    true,
+  );
+  assert.equal(
+    isOwnProfileImageUpload(`${R2}/ostracon-images/photos/${USER}/1-a.jpg`, R2, USER),
+    true,
+  );
+  // Someone else's, a DM image, another host, or no R2 URL configured.
+  assert.equal(
+    isOwnProfileImageUpload(`${R2}/ostracon-images/photos/${OTHER}/1-a.jpg`, R2, USER),
+    false,
+  );
+  assert.equal(
+    isOwnProfileImageUpload(`${R2}/ostracon-images/messages/${USER}/1-a.jpg`, R2, USER),
+    false,
+  );
+  assert.equal(
+    isOwnProfileImageUpload(`https://evil.example/ostracon-images/photos/${USER}/1-a.jpg`, R2, USER),
+    false,
+  );
+  assert.equal(
+    isOwnProfileImageUpload(`${R2}/ostracon-images/photos/${USER}/1-a.jpg`, "", USER),
+    false,
+  );
 });

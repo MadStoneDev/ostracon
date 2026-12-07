@@ -6,7 +6,7 @@ import { resolveReport, deletePostAsAdmin, resolveCommunityReport } from "@/acti
 import { toast } from "@/hooks/use-toast";
 
 interface Props {
-  kind: "auto" | "post" | "user" | "message";
+  kind: "auto" | "post" | "user" | "message" | "image";
   id: string;
   postId?: string;
   scope?: "site" | "community";

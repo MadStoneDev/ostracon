@@ -75,7 +75,7 @@ export default function ReportButton({
         case "image":
           result = await moderationAPI.reportImage(
             targetId,
-            "",
+            null, // uploader unknown here ("" isn't a valid uuid)
             currentUser.id,
             reason,
           );

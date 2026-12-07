@@ -5,6 +5,7 @@ import {
   IconAlertTriangle,
   IconUserX,
   IconMessageReport,
+  IconPhoto,
 } from "@tabler/icons-react";
 import { MESSAGE_REPORT_REASONS } from "@/lib/messages/message-rules";
 import ReportActions from "@/components/admin/report-actions";
@@ -21,6 +22,13 @@ type MessageInfo = {
   riskLevel: string;
   reporter: { id: string | null; username: string | null };
   reported: { id: string | null; username: string | null };
+};
+
+type ImageInfo = {
+  url: string;
+  riskLevel: string;
+  automatic: boolean;
+  uploader: { id: string | null; username: string | null };
 };
 
 type ProfileRef = { username: string } | { username: string }[] | null;
@@ -42,6 +50,7 @@ export default async function AdminReports() {
     { data: postFlags },
     { data: userReports },
     { data: messageReports },
+    { data: imageFlags },
   ] = await Promise.all([
     supabase
       .from("posts_moderation")
@@ -71,6 +80,15 @@ export default async function AdminReports() {
       .eq("status", "pending")
       .order("created_at", { ascending: false })
       .limit(100),
+    supabase
+      .from("images_moderation")
+      .select(
+        `id, image_url, uploaded_by, reported_by, reason, risk_level, created_at,
+         uploader:profiles!images_moderation_uploaded_by_fkey(username)`,
+      )
+      .eq("status", "pending")
+      .order("created_at", { ascending: false })
+      .limit(100),
   ]);
 
   const rows = [
@@ -86,8 +104,10 @@ export default async function AdminReports() {
       createdAt: r.created_at,
       postId: r.post_id as string | undefined,
       underage: false,
+      priority: false,
       reportedUserId: undefined as string | undefined,
       message: undefined as MessageInfo | undefined,
+      image: undefined as ImageInfo | undefined,
     })),
     ...(postFlags ?? []).map((r) => ({
       key: `postflag-${r.id}`,
@@ -101,8 +121,10 @@ export default async function AdminReports() {
       createdAt: r.created_at,
       postId: r.fragment_id as string | undefined,
       underage: false,
+      priority: false,
       reportedUserId: undefined as string | undefined,
       message: undefined as MessageInfo | undefined,
+      image: undefined as ImageInfo | undefined,
     })),
     ...(userReports ?? []).map((r) => {
       const isUnderage = r.reason?.startsWith("[UNDERAGE]");
@@ -118,30 +140,40 @@ export default async function AdminReports() {
         createdAt: r.created_at,
         postId: undefined as string | undefined,
         underage: !!isUnderage,
+        priority: false,
         reportedUserId: r.reported_user_id,
         message: undefined as MessageInfo | undefined,
+        image: undefined as ImageInfo | undefined,
       };
     }),
     ...(messageReports ?? []).map((r) => {
       const reporterName = usernameOf(r.reporter as ProfileRef);
       const reportedName = usernameOf(r.reported as ProfileRef);
       const isAuto = r.source === "auto";
+      // Self-harm (auto-flagged at 'critical', or reported as self-harm)
+      // goes to the top of the queue.
+      const isSelfHarm = r.reason === "self_harm";
       return {
         key: `message-${r.id}`,
         id: r.id as string,
         kind: "message" as const,
-        title: isAuto
-          ? `DM auto-flag · risk ${r.risk_level}`
-          : `Message reported · risk ${r.risk_level}`,
+        title: isSelfHarm
+          ? isAuto
+            ? "Self-harm language in a DM · top priority"
+            : "Message reported as self-harm · top priority"
+          : isAuto
+            ? `DM auto-flag · risk ${r.risk_level}`
+            : `Message reported · risk ${r.risk_level}`,
         targetHref: `/admin/users?q=${r.reported_user_id ?? ""}`,
         targetLabel: reportedName
           ? `@${reportedName}`
           : `user ${(r.reported_user_id ?? "deleted").slice(0, 8)}`,
-        reason: isAuto ? r.reason : messageReasonLabel(r.reason),
+        reason: messageReasonLabel(r.reason),
         detail: r.details as string | null,
         createdAt: r.created_at as string | null,
         postId: undefined as string | undefined,
         underage: r.reason === "underage",
+        priority: isSelfHarm || r.risk_level === "critical",
         reportedUserId: (r.reported_user_id ?? undefined) as string | undefined,
         message: {
           conversationId: r.conversation_id,
@@ -155,10 +187,48 @@ export default async function AdminReports() {
           reporter: { id: r.reporter_id, username: reporterName },
           reported: { id: r.reported_user_id, username: reportedName },
         } as MessageInfo | undefined,
+        image: undefined as ImageInfo | undefined,
       };
     }),
-  ].sort((a, b) =>
-    (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
+    ...(imageFlags ?? []).map((r) => {
+      const uploaderName = usernameOf(r.uploader as ProfileRef);
+      const automatic = !r.reported_by;
+      return {
+        key: `image-${r.id}`,
+        id: r.id as string,
+        kind: "image" as const,
+        title: automatic
+          ? `Image auto-flag · risk ${r.risk_level}`
+          : `Image reported · risk ${r.risk_level}`,
+        targetHref: r.uploaded_by
+          ? `/admin/users?q=${r.uploaded_by}`
+          : (r.image_url as string),
+        targetLabel: uploaderName
+          ? `@${uploaderName}`
+          : r.uploaded_by
+            ? `user ${(r.uploaded_by as string).slice(0, 8)}`
+            : "open image",
+        reason: r.reason as string,
+        detail: null as string | null,
+        createdAt: r.created_at as string | null,
+        postId: undefined as string | undefined,
+        underage: false,
+        priority: r.risk_level === "critical",
+        reportedUserId: (r.uploaded_by ?? undefined) as string | undefined,
+        message: undefined as MessageInfo | undefined,
+        image: {
+          url: r.image_url,
+          riskLevel: r.risk_level,
+          automatic,
+          uploader: { id: r.uploaded_by, username: uploaderName },
+        } as ImageInfo | undefined,
+      };
+    }),
+  ].sort(
+    (a, b) =>
+      // Top priority first, then newest first.
+      Number(b.priority) - Number(a.priority) ||
+      (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
   );
 
   return (
@@ -186,9 +256,11 @@ export default async function AdminReports() {
             <li
               key={row.key}
               className={`p-4 rounded-xl border transition-colors ${
-                row.underage
-                  ? "border-rose-500/60 bg-rose-500/5 hover:border-rose-500"
-                  : "border-neutral-200 dark:border-neutral-800 hover:border-primary/40"
+                row.priority
+                  ? "border-rose-600 bg-rose-500/10 hover:border-rose-700 border-2"
+                  : row.underage
+                    ? "border-rose-500/60 bg-rose-500/5 hover:border-rose-500"
+                    : "border-neutral-200 dark:border-neutral-800 hover:border-primary/40"
               }`}
             >
               <div className="flex items-start gap-3">
@@ -198,6 +270,8 @@ export default async function AdminReports() {
                       ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
                       : row.kind === "message"
                         ? "bg-sky-500/10 text-sky-600 dark:text-sky-400"
+                        : row.kind === "image"
+                        ? "bg-violet-500/10 text-violet-600 dark:text-violet-400"
                         : row.kind === "user"
                         ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
                         : "bg-primary/10 text-primary"
@@ -207,6 +281,8 @@ export default async function AdminReports() {
                     <IconAlertTriangle size={16} />
                   ) : row.kind === "message" ? (
                     <IconMessageReport size={16} />
+                  ) : row.kind === "image" ? (
+                    <IconPhoto size={16} />
                   ) : row.kind === "user" ? (
                     <IconUserX size={16} />
                   ) : (
@@ -238,6 +314,7 @@ export default async function AdminReports() {
                     <p className="mt-1 text-xs opacity-70 line-clamp-3">{row.detail}</p>
                   )}
                   {row.message && <ReportedMessage info={row.message} />}
+                  {row.image && <ReportedImage info={row.image} />}
                   <ReportActions kind={row.kind} id={row.id} postId={row.postId} />
                   {row.underage && row.reportedUserId && (
                     <IssueAgeWarningButton
@@ -251,6 +328,58 @@ export default async function AdminReports() {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function ReportedImage({ info }: { info: ImageInfo }) {
+  return (
+    <div className="mt-2 flex items-start gap-3 text-xs">
+      <a
+        href={info.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block flex-shrink-0"
+      >
+        {/* Blurred: flagged images can be explicit. Open to view. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={info.url}
+          alt="Flagged image (blurred)"
+          className="w-24 h-24 object-cover rounded-md blur-md hover:blur-none transition"
+          loading="lazy"
+        />
+      </a>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dt className="opacity-60">Uploader</dt>
+        <dd>
+          {info.uploader.id ? (
+            <Link
+              href={`/admin/users?q=${info.uploader.id}`}
+              className="font-mono text-primary hover:underline"
+            >
+              {info.uploader.username
+                ? `@${info.uploader.username}`
+                : info.uploader.id.slice(0, 8)}
+            </Link>
+          ) : (
+            <span className="opacity-60">unknown</span>
+          )}
+        </dd>
+        <dt className="opacity-60">Source</dt>
+        <dd>{info.automatic ? "Sightengine (automatic)" : "User report"}</dd>
+        <dt className="opacity-60">Image</dt>
+        <dd className="break-all">
+          <a
+            href={info.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary hover:underline"
+          >
+            open full size
+          </a>
+        </dd>
+      </dl>
     </div>
   );
 }
@@ -306,7 +435,7 @@ function ReportedMessage({ info }: { info: MessageInfo }) {
         <dd className="font-mono break-all">{info.conversationId}</dd>
         <dt className="opacity-60">Message</dt>
         <dd className="font-mono break-all">
-          {info.messageId ?? "deleted"}
+          {info.messageId ?? "not stored (blocked or deleted)"}
           {info.sentAt && (
             <span className="font-sans opacity-60">
               {" · sent "}

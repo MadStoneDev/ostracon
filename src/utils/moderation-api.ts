@@ -7,7 +7,7 @@ export class ModerationAPI {
 
   async reportImage(
     imageUrl: string,
-    uploadedBy: string,
+    uploadedBy: string | null,
     reportedBy: string | null,
     reason: string,
     sightengineData?: any,

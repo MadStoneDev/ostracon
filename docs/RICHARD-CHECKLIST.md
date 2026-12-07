@@ -3,6 +3,73 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase C.2: group invites, DM tiers, image flags (2026-12-08)
+
+### Do
+
+- [ ] **Run the migration.** In Supabase Studio's SQL editor, paste and run
+      `supabase/migrations/003_group_requests.sql` (after 002). One
+      transaction, safe to run twice. Don't re-run 002 after it. Note the two
+      NOTICEs: `N existing group member(s) moved to pending invites` (members
+      who don't follow the creator and never posted will find the group under
+      Requests) and `N group conversation(s) set to accepted`.
+- [ ] **Deploy the app after the migration.** The new code calls
+      `message_permission()` and `get_my_group_requests()`. Until it's deployed,
+      the old app still works but doesn't list group invites, so pending
+      members won't see their invites (they can't see the group either).
+- [ ] **Review the word lists** in `src/lib/messages/dm-safety-terms.ts`
+      (slurs, threats, self-harm, the block explanations and the crisis
+      resources). They're a starter set. Left out on purpose, add them if you
+      want: reclaimed or ambiguous terms (queer, dyke, "shemale"), "nigga",
+      "fag" (cigarette in AU/UK), ableist words, plain "suicide" (too many news
+      and film mentions) and "kms" (mostly joking; would flood /admin).
+- [ ] **Regenerate `database.types.ts`** for `conversation_participants.status`
+      and the new functions. Your uncommitted changes there were left alone.
+- [ ] **Test on a phone**:
+  - [ ] Make a group with someone who follows you and someone who doesn't
+        (their setting must be "everyone"). The follower sees it at once; the
+        other sees a "Group invite" under Requests with no messages, and
+        opening the group's link shows the invite too.
+  - [ ] Accept it: the full history appears. Decline another: you leave the group.
+  - [ ] Try to add someone set to "nobody" or "followers" who doesn't follow
+        you: the error names them.
+  - [ ] Send "I'll kill you": not sent, explanation shown, text kept.
+  - [ ] Send "I want to die": delivered; a crisis panel (Lifeline 13 11 14,
+        findahelpline.com, 000) appears above the input; `/admin/reports`
+        shows it at the top with a red border; `/admin` shows "1 self-harm ·
+        top priority".
+  - [ ] Upload an avatar/cover/photo Sightengine flags: it appears in
+        `/admin/reports` (blurred thumbnail) and Resolve marks it reviewed.
+
+### Decide
+
+- [ ] **Blocked messages aren't logged**, except ones that also contain
+      self-harm language (those reach /admin as "not stored"). Say if you want
+      every blocked threat or slur logged too, e.g. to spot repeat offenders.
+- [ ] **Resolve on an image flag keeps the image** (status `approved`).
+      There's no "remove image" button yet.
+
+### Fixed along the way (FYI)
+
+- A user could change `conversation_id` on their own participant row and so
+  join any conversation whose id they knew. 003 makes that row read-only
+  except `last_read_at` and accepting an invite.
+- `images_moderation` did have a user INSERT policy, but it let anyone write
+  any row (another uploader, status `approved`, made-up Sightengine data).
+  Users can now only file a pending report in their own name; automatic flags
+  come from the server. And /admin never showed image flags at all (the old
+  moderation dashboard isn't mounted); `/admin/reports` now does.
+- Reporting someone's photo always failed (`uploaded_by: ""` isn't a uuid).
+- `createConversation`'s cleanup after a failed participant insert did
+  nothing (no DELETE policy), leaving an empty conversation behind.
+- `/api/moderation/check-image` accepted any URL; it now takes only your own
+  avatar/cover/photo uploads and is rate limited.
+
+### Found, not fixed
+
+- `message_reactions` INSERT only checks `user_id = auth.uid()`, so anyone
+  who knows a message id can react to it. Small; worth a follow-up.
+
 ## Phase C.1: DM safety (2026-12-08)
 
 ### Do
@@ -43,7 +110,7 @@ decisions. Tick them off as you go and add new sections at the top.
 
 ### Decide
 
-- [ ] **Groups of 3+ still skip the Requests tray and the recipient's
+- [x] *(Done in C.2: per-person group invites.)* **Groups of 3+ still skip the Requests tray and the recipient's
       "allow messages" setting.** That's what you asked for, but anyone can make
       a third account to get a group past the request rules. Options: send
       groups to the Requests tray unless every member follows the creator, or
@@ -66,7 +133,7 @@ decisions. Tick them off as you go and add new sections at the top.
 
 ### Found, not fixed
 
-- `images_moderation` has no INSERT policy for users, so the flags that
+- *(Fixed in C.2.)* `images_moderation` has no INSERT policy for users, so the flags that
   `/api/moderation/check-image` and `updateProfile` write with the user's
   session (avatars, covers, photos) are silently dropped. DM images use the
   service role, so they're logged. Worth a small follow-up.

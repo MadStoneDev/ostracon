@@ -4,6 +4,15 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import ConversationsList from "@/components/messages/conversations-list";
 
+/** A row from get_my_group_requests(): a group invite, without messages. */
+type GroupRequestRow = {
+  conversation_id: string;
+  title: string | null;
+  initiated_by: string | null;
+  invited_at: string | null;
+  member_ids: string[] | null;
+};
+
 export default async function Messages() {
   const supabase = await createClient();
 
@@ -32,7 +41,7 @@ export default async function Messages() {
   // Get all conversations where user is a participant
   const { data: participations, error: participationsError } = await supabase
     .from("conversation_participants")
-    .select("conversation_id, last_read_at")
+    .select("conversation_id, last_read_at, status")
     .eq("user_id", user.id);
 
   if (participationsError) {
@@ -109,7 +118,20 @@ export default async function Messages() {
     );
   }
 
-  const conversationIds = participations?.map((p) => p.conversation_id) || [];
+  // Pending group invites aren't conversations you're in yet: the database
+  // hides their messages and details until you accept, and they're listed
+  // under Requests from get_my_group_requests() instead.
+  const conversationIds =
+    participations
+      ?.filter((p) => p.status !== "pending")
+      .map((p) => p.conversation_id) || [];
+
+  const { data: groupRequestRows, error: groupRequestsError } =
+    await supabase.rpc("get_my_group_requests");
+  if (groupRequestsError) {
+    console.error("Error fetching group invites:", groupRequestsError);
+  }
+  const groupRequests = (groupRequestRows ?? []) as GroupRequestRow[];
 
   // Query muted conversations for current user
   const { data: mutedConversations } = await supabase
@@ -122,7 +144,7 @@ export default async function Messages() {
   );
 
   // If user has no conversations, show empty state
-  if (conversationIds.length === 0) {
+  if (conversationIds.length === 0 && groupRequests.length === 0) {
     return (
       <div className="h-full flex flex-col">
         <div
@@ -197,10 +219,12 @@ export default async function Messages() {
   }
 
   // Get conversation details
-  const { data: conversations, error: conversationsError } = await supabase
-    .from("conversations")
-    .select(
-      `
+  const { data: conversations, error: conversationsError } =
+    conversationIds.length > 0
+      ? await supabase
+          .from("conversations")
+          .select(
+            `
       *,
       conversation_participants!inner (user_id),
       messages (
@@ -214,9 +238,10 @@ export default async function Messages() {
         is_deleted
       )
     `,
-    )
-    .in("id", conversationIds)
-    .order("last_message_at", { ascending: false });
+          )
+          .in("id", conversationIds)
+          .order("last_message_at", { ascending: false })
+      : { data: [] as never[], error: null };
 
   if (conversationsError) {
     console.error("Error fetching conversation details:", conversationsError);
@@ -301,6 +326,13 @@ export default async function Messages() {
     });
   });
 
+  groupRequests.forEach((invite) => {
+    if (invite.initiated_by) otherUserIds.add(invite.initiated_by);
+    (invite.member_ids ?? []).forEach((id) => {
+      if (id !== user.id) otherUserIds.add(id);
+    });
+  });
+
   // Get user profiles for all participants
   const { data: userProfiles, error: userProfilesError } = await supabase
     .from("profiles")
@@ -375,6 +407,30 @@ export default async function Messages() {
       otherConversations.push(enriched);
     }
   });
+
+  // Group invites go first in Requests, inviter first among the members.
+  const groupInvites = groupRequests.map((invite) => {
+    const memberIds = (invite.member_ids ?? []).filter((id) => id !== user.id);
+    const ordered = invite.initiated_by
+      ? [invite.initiated_by, ...memberIds.filter((id) => id !== invite.initiated_by)]
+      : memberIds;
+    return {
+      id: invite.conversation_id,
+      title: invite.title,
+      is_group: true,
+      last_message_at: null,
+      created_at: invite.invited_at,
+      messages: [],
+      participants: ordered.map((id) => userProfilesMap[id]).filter(Boolean),
+      group_invite: {
+        title: invite.title,
+        inviter: invite.initiated_by
+          ? (userProfilesMap[invite.initiated_by] ?? null)
+          : null,
+      },
+    };
+  });
+  requestConversations.unshift(...groupInvites);
 
   return (
     <div className="h-full flex flex-col">

@@ -17,6 +17,8 @@ interface Props {
   participants: UserType[];
   preview: string;
   createdAt: string | null;
+  /** A pending group invite: shown without messages until accepted. */
+  groupInvite?: { title: string | null; inviter: UserType | null };
 }
 
 export default function RequestItem({
@@ -24,12 +26,16 @@ export default function RequestItem({
   participants,
   preview,
   createdAt,
+  groupInvite,
 }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [resolved, setResolved] = useState(false);
 
-  const other = participants[0];
+  const other = groupInvite?.inviter ?? participants[0];
+  const otherMembers = groupInvite
+    ? participants.filter((p) => p.id !== groupInvite.inviter?.id)
+    : [];
 
   const accept = () =>
     start(async () => {
@@ -44,7 +50,14 @@ export default function RequestItem({
     });
 
   const decline = () => {
-    if (!confirm("Decline and delete this request?")) return;
+    if (
+      !confirm(
+        groupInvite
+          ? "Decline this invite? You'll be removed from the group."
+          : "Decline and delete this request?",
+      )
+    )
+      return;
     start(async () => {
       const res = await declineMessageRequest(conversationId);
       if (!res.success) {
@@ -52,6 +65,7 @@ export default function RequestItem({
         return;
       }
       setResolved(true);
+      if (groupInvite) router.push("/messages");
       router.refresh();
     });
   };
@@ -73,7 +87,7 @@ export default function RequestItem({
             @{other?.username ?? "unknown"}
           </span>
           <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
-            Request
+            {groupInvite ? "Group invite" : "Request"}
           </span>
           {createdAt && (
             <span className="text-xs opacity-50 ml-auto">
@@ -85,9 +99,30 @@ export default function RequestItem({
           )}
         </div>
 
-        <p className="mt-1 text-sm opacity-80 line-clamp-2">
-          {preview || <span className="italic opacity-60">(no preview)</span>}
-        </p>
+        {groupInvite ? (
+          <p className="mt-1 text-sm opacity-80 line-clamp-2">
+            Added you to{" "}
+            <span className="font-semibold">
+              {groupInvite.title || "a group chat"}
+            </span>
+            {otherMembers.length > 0 && (
+              <>
+                {" with "}
+                {otherMembers
+                  .slice(0, 3)
+                  .map((p) => `@${p.username}`)
+                  .join(", ")}
+                {otherMembers.length > 3 &&
+                  ` and ${otherMembers.length - 3} more`}
+              </>
+            )}
+            . Accept to see the messages.
+          </p>
+        ) : (
+          <p className="mt-1 text-sm opacity-80 line-clamp-2">
+            {preview || <span className="italic opacity-60">(no preview)</span>}
+          </p>
+        )}
 
         <div className="mt-2 flex items-center gap-2">
           <button
