@@ -2,7 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { pinRateLimiter } from "@/utils/rate-limit";
-import { removeUserPin } from "@/utils/redis/pin-lock";
+import { removeUserPin, setPinEnabled } from "@/utils/redis/pin-lock";
 
 export async function POST() {
   const supabase = await createClient();
@@ -22,8 +22,10 @@ export async function POST() {
 
     const userId = user.id;
 
-    // Remove the PIN for the user
+    // Remove the PIN from Valkey first; only then clear the Supabase flag, so
+    // a failure never leaves a PIN in place without the flag.
     await removeUserPin(userId);
+    await setPinEnabled(userId, false);
 
     return NextResponse.json({ success: true });
   } catch (error) {

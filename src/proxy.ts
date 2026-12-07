@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { updateSession } from "@/utils/supabase/middleware";
-import { isUserLocked } from "@/utils/redis/pin-lock";
+import { getPinLockState } from "@/utils/redis/pin-lock";
 import { calculateAge } from "@/utils/validation";
 import { MIN_AGE } from "@/utils/age";
 
@@ -63,13 +63,15 @@ export async function proxy(request: NextRequest) {
       }
     }
 
-    // Check if user is locked (PIN lock feature)
-    // Do this early, before other checks, but allow /locked page
-    if (path !== "/locked") {
-      const locked = await isUserLocked(user.id);
-      if (locked) {
-        return NextResponse.redirect(new URL("/locked", request.url));
-      }
+    // PIN lock. Users without a PIN skip this (no Valkey call). Users with a
+    // PIN see /unavailable while Valkey is down, rather than being let through
+    // or sent to /locked where unlocking cannot work.
+    const lockState = await getPinLockState(user);
+    if (lockState === "unavailable") {
+      return redirectToUnavailable(request);
+    }
+    if (lockState === "locked" && path !== "/locked") {
+      return NextResponse.redirect(new URL("/locked", request.url));
     }
 
     // Only perform this check on protected routes
@@ -143,6 +145,15 @@ export async function proxy(request: NextRequest) {
     console.error("Proxy error:", error);
     return NextResponse.redirect(new URL("/error", request.url));
   }
+}
+
+function redirectToUnavailable(request: NextRequest) {
+  const url = new URL("/unavailable", request.url);
+  url.searchParams.set(
+    "next",
+    request.nextUrl.pathname + request.nextUrl.search,
+  );
+  return NextResponse.redirect(url);
 }
 
 export const config = {

@@ -2,7 +2,11 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { pinRateLimiter } from "@/utils/rate-limit";
-import { setUserPin } from "@/utils/redis/pin-lock";
+import {
+  removeUserPin,
+  setPinEnabled,
+  setUserPin,
+} from "@/utils/redis/pin-lock";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -31,8 +35,15 @@ export async function POST(request: Request) {
       );
     }
 
-    // Set the PIN for the user
+    // Store the PIN in Valkey, then record in Supabase that the user has one.
+    // If the Supabase write fails, undo the Valkey write so the two agree.
     await setUserPin(userId, pin);
+    try {
+      await setPinEnabled(userId, true);
+    } catch (error) {
+      await removeUserPin(userId).catch(() => {});
+      throw error;
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

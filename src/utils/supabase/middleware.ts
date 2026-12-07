@@ -1,7 +1,7 @@
 ﻿import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { isUserLocked } from "@/utils/redis/pin-lock";
+import { getPinLockState } from "@/utils/redis/pin-lock";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -51,7 +51,20 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user) {
-    const isLocked = await isUserLocked(user.id);
+    const lockState = await getPinLockState(user);
+
+    if (lockState === "unavailable") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/unavailable";
+      url.search = "";
+      url.searchParams.set(
+        "next",
+        request.nextUrl.pathname + request.nextUrl.search,
+      );
+      return NextResponse.redirect(url);
+    }
+
+    const isLocked = lockState === "locked";
 
     if (isLocked && !request.nextUrl.pathname.startsWith("/locked")) {
       const url = request.nextUrl.clone();

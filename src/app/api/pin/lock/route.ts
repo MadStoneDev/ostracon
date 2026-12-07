@@ -2,7 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { pinRateLimiter } from "@/utils/rate-limit";
-import { lockUserAccount } from "@/utils/redis/pin-lock";
+import { lockUserAccount, userHasPin } from "@/utils/redis/pin-lock";
 
 export async function POST() {
   const supabase = await createClient();
@@ -23,7 +23,11 @@ export async function POST() {
 
     const userId = user.id;
 
-    // Lock the user account
+    // Locking without a PIN would leave the account with no way to unlock
+    if (!(await userHasPin(userId))) {
+      return NextResponse.json({ error: "No PIN set" }, { status: 400 });
+    }
+
     await lockUserAccount(userId);
 
     return NextResponse.json({ success: true });

@@ -1,11 +1,19 @@
-﻿import { getRedis } from "@/utils/redis/client";
+﻿import type { User } from "@supabase/supabase-js";
+
+import { getRedis } from "@/utils/redis/client";
+import { createAdminClient } from "@/utils/supabase/admin";
 
 /**
  * PIN lock state, stored in Valkey.
  *
- * Fail closed: `isUserLocked` reports "locked" when Valkey cannot be reached,
- * and every other function throws, so routes return an error instead of
- * unlocking or skipping checks.
+ * Whether a user has a PIN is also recorded in Supabase as
+ * `app_metadata.pin_enabled` (writable only with the service role), so it is
+ * known even when Valkey is down:
+ *  - users without a PIN never touch Valkey on page loads;
+ *  - users with a PIN get "unavailable" while Valkey is unreachable, never a
+ *    silent unlock.
+ * Every other function throws when Valkey is unreachable, so routes return an
+ * error instead of unlocking or skipping checks.
  */
 
 const pinKey = (userId: string) => `user:${userId}:pin`;
@@ -52,13 +60,42 @@ export async function unlockUserAccount(userId: string): Promise<void> {
   await getRedis().del(lockKey(userId));
 }
 
-/** Returns true (locked) if Valkey is unreachable: never fails open. */
-export async function isUserLocked(userId: string): Promise<boolean> {
+/** True if the user has turned on a PIN (read from Supabase, not Valkey). */
+export function isPinEnabled(user: Pick<User, "app_metadata">): boolean {
+  return user.app_metadata?.pin_enabled === true;
+}
+
+/** Records in Supabase whether the user has a PIN. Throws on failure. */
+export async function setPinEnabled(
+  userId: string,
+  enabled: boolean,
+): Promise<void> {
+  const { error } = await createAdminClient().auth.admin.updateUserById(
+    userId,
+    { app_metadata: { pin_enabled: enabled } },
+  );
+  if (error) throw error;
+}
+
+export type PinLockState = "unlocked" | "locked" | "unavailable";
+
+/**
+ * Lock state for page navigation. Users without a PIN are always "unlocked"
+ * and never wait on Valkey. Users with a PIN get "unavailable" while Valkey
+ * is unreachable: never fails open.
+ */
+export async function getPinLockState(
+  user: Pick<User, "id" | "app_metadata">,
+): Promise<PinLockState> {
+  if (!isPinEnabled(user)) return "unlocked";
+
   try {
-    return (await getRedis().get(lockKey(userId))) === "true";
+    return (await getRedis().get(lockKey(user.id))) === "true"
+      ? "locked"
+      : "unlocked";
   } catch (error) {
-    console.error("[pin-lock] lock check failed, treating as locked:", error);
-    return true;
+    console.error("[pin-lock] lock check failed, Valkey unavailable:", error);
+    return "unavailable";
   }
 }
 

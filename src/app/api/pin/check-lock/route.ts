@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createClient } from "@/utils/supabase/server";
-import { isUserLocked } from "@/utils/redis/pin-lock";
+import { getPinLockState } from "@/utils/redis/pin-lock";
 
 export async function GET() {
   const supabase = await createClient();
@@ -15,10 +15,16 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Fails closed: reports locked if Valkey is unreachable
-    const isLocked = await isUserLocked(user.id);
+    const lockState = await getPinLockState(user);
 
-    return NextResponse.json({ isLocked });
+    if (lockState === "unavailable") {
+      return NextResponse.json(
+        { error: "Temporarily unavailable, try again shortly" },
+        { status: 503, headers: { "Retry-After": "30" } },
+      );
+    }
+
+    return NextResponse.json({ isLocked: lockState === "locked" });
   } catch (error) {
     console.error("Error checking lock status:", error);
     return NextResponse.json(

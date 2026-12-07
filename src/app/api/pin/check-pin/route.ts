@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { createClient } from "@/utils/supabase/server";
-import { userHasPin } from "@/utils/redis/pin-lock";
+import { isPinEnabled } from "@/utils/redis/pin-lock";
 
 export async function GET() {
   const supabase = await createClient();
@@ -14,9 +14,8 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const userId = user.id;
-
-    const hasPin = await userHasPin(userId);
+    // Read from Supabase, so this keeps working while Valkey is down
+    const hasPin = isPinEnabled(user);
 
     return NextResponse.json({ hasPin });
   } catch (error) {
