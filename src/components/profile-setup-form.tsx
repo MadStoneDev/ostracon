@@ -5,12 +5,14 @@ import { useToast } from "@/hooks/use-toast";
 
 import { updateProfileSetup } from "@/app/(private)/profile/setup/actions";
 import { YearDatePicker } from "@/components/ui/year-date-picker";
+import TermsCheckbox from "@/components/legal/terms-checkbox";
 
 export default function ProfileSetupForm() {
   const { toast } = useToast();
   const [username, setUsername] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [bio, setBio] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(
     null,
@@ -83,6 +85,16 @@ export default function ProfileSetupForm() {
       return;
     }
 
+    if (!acceptedTerms) {
+      toast({
+        title: "Terms not accepted",
+        description:
+          "Please accept the Terms of Service and Privacy Policy to continue.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -90,6 +102,7 @@ export default function ProfileSetupForm() {
         username,
         dateOfBirth,
         bio: bio.trim() || undefined,
+        acceptedTerms,
       });
 
       if (result.success) {
@@ -252,6 +265,12 @@ export default function ProfileSetupForm() {
           />
         </div>
 
+        <TermsCheckbox
+          checked={acceptedTerms}
+          onChange={setAcceptedTerms}
+          disabled={loading}
+        />
+
         {/* Submit button */}
         <button
           type="submit"
@@ -259,7 +278,8 @@ export default function ProfileSetupForm() {
             loading ||
             !isUsernameFormatValid ||
             usernameAvailable !== true ||
-            !dateOfBirth
+            !dateOfBirth ||
+            !acceptedTerms
           }
           className="w-full py-2 px-4 border border-transparent rounded-md 
                    shadow-sm text-sm font-medium text-white bg-primary 

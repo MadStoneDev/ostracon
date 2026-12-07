@@ -42,6 +42,11 @@ const nextConfig: NextConfig = {
         destination: "/auth",
         permanent: false,
       },
+      {
+        source: "/help",
+        destination: "/support",
+        permanent: false,
+      },
     ];
   },
   async headers() {

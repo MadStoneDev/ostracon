@@ -35,6 +35,7 @@ export default async function AdminOverview() {
     openAppeals,
     openAgeWarnings,
     communities,
+    repeatBlockedSenders,
   ] = await Promise.all([
     count(supabase, "profiles", (q) => q),
     count(supabase, "profiles", (q) => q.gte("created_at", day)),
@@ -54,11 +55,18 @@ export default async function AdminOverview() {
     count(supabase, "appeals", (q) => q.eq("status", "pending")).catch(() => 0),
     count(supabase, "age_verification_warnings", (q) => q.is("resolved_at", null)),
     count(supabase, "communities", (q) => q),
+    // Senders with 3+ blocked DMs in 24 hours (migration 004).
+    supabase
+      .rpc("get_repeat_blocked_dm_senders")
+      .then(({ data }) => (Array.isArray(data) ? data.length : 0)),
   ]);
 
   const queueParts = [
     openMessageReports > 0 ? `${openMessageReports} DM` : null,
     openImageFlags > 0 ? `${openImageFlags} image` : null,
+    repeatBlockedSenders > 0
+      ? `${repeatBlockedSenders} repeat blocked sender${repeatBlockedSenders === 1 ? "" : "s"}`
+      : null,
   ].filter(Boolean);
   const reportsHint =
     openSelfHarm > 0
@@ -96,9 +104,9 @@ export default async function AdminOverview() {
         <StatCard
           icon={<IconFlag3 size={18} />}
           label="Open reports"
-          value={openReports + openMessageReports + openImageFlags}
+          value={openReports + openMessageReports + openImageFlags + repeatBlockedSenders}
           hint={reportsHint}
-          emphasis={openReports + openMessageReports + openImageFlags > 0}
+          emphasis={openReports + openMessageReports + openImageFlags + repeatBlockedSenders > 0}
           href="/admin/reports"
         />
         <StatCard

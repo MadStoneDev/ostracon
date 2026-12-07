@@ -93,14 +93,23 @@ export async function sendMessage(
   const safety = classifyDirectMessage(msg.content);
 
   if (safety.blocked) {
-    // Not sent. Self-harm language in a blocked message still reaches staff,
-    // since nothing else will, but only for a conversation the sender is
-    // really in (this write uses the service role, so RLS won't check it).
-    const { data: isMember } = safety.selfHarm
-      ? await supabase.rpc("is_active_conversation_participant", {
-          p_conversation_id: conversationId,
-        })
-      : { data: false };
+    // Not sent. Every blocked message is logged for staff (blocked_dm_attempts,
+    // migration 004); 3+ in 24 hours puts the sender in /admin/reports. The
+    // conversation id is only recorded for a conversation the sender is
+    // really in (these writes use the service role, so RLS won't check it).
+    const { data: isMember } = await supabase.rpc(
+      "is_active_conversation_participant",
+      { p_conversation_id: conversationId },
+    );
+    await logBlockedMessage({
+      senderId: user.id,
+      conversationId: isMember === true ? conversationId : null,
+      category: safety.blocked,
+      content: msg.content ?? "",
+      selfHarm: safety.selfHarm,
+    });
+    // Self-harm language in a blocked message also reaches the report queue
+    // at top priority, since nothing else will.
     if (safety.selfHarm && isMember === true) {
       await queueAutoFlag({
         message: {
@@ -185,6 +194,34 @@ function sendErrorMessage(
   }
   console.error("Error sending message:", error);
   return "Failed to send message";
+}
+
+/**
+ * Log a DM the safety check refused. Users can't read or write
+ * blocked_dm_attempts, so this uses the service role; a failure is logged and
+ * never changes what the sender sees.
+ */
+async function logBlockedMessage(entry: {
+  senderId: string;
+  conversationId: string | null;
+  category: "threat" | "slur";
+  content: string;
+  selfHarm: boolean;
+}) {
+  try {
+    const { error } = await createAdminClient()
+      .from("blocked_dm_attempts")
+      .insert({
+        sender_id: entry.senderId,
+        conversation_id: entry.conversationId,
+        category: entry.category,
+        content: entry.content,
+        self_harm: entry.selfHarm,
+      });
+    if (error) console.error("[messages] blocked DM log failed:", error);
+  } catch (error) {
+    console.error("[messages] blocked DM log failed:", error);
+  }
 }
 
 /**

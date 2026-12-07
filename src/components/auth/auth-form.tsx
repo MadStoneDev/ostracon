@@ -15,6 +15,10 @@ export default function AuthForm() {
   const [loading, setLoading] = useState(false);
   const [showOTPInput, setShowOTPInput] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  // Tokens are single-use: remount the widget after each request.
+  const [turnstileKey, setTurnstileKey] = useState(0);
+  const needsToken = !!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const waitingForCheck = needsToken && !turnstileToken;
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
@@ -52,6 +56,8 @@ export default function AuthForm() {
       });
     } finally {
       setLoading(false);
+      setTurnstileToken(null);
+      setTurnstileKey((k) => k + 1);
     }
   };
 
@@ -160,6 +166,7 @@ export default function AuthForm() {
           </div>
 
           <Turnstile
+            key={turnstileKey}
             onVerify={setTurnstileToken}
             onExpire={() => setTurnstileToken(null)}
           />
@@ -167,8 +174,8 @@ export default function AuthForm() {
           <BigButton
             type="submit"
             title={loading ? "Sending..." : "Send Sign-In Link"}
-            active={!loading}
-            disabled={loading || email.trim().length === 0}
+            active={!loading && !waitingForCheck}
+            disabled={loading || waitingForCheck || email.trim().length === 0}
             indicator={<IconSend />}
             className={`mt-5`}
           />
@@ -186,6 +193,12 @@ export default function AuthForm() {
             </p>
           </div>
 
+          <Turnstile
+            key={turnstileKey}
+            onVerify={setTurnstileToken}
+            onExpire={() => setTurnstileToken(null)}
+          />
+
           <div className="flex items-center justify-between">
             <button
               type="button"
@@ -197,8 +210,8 @@ export default function AuthForm() {
             <button
               type="button"
               onClick={handleRequestOTP}
-              className="text-primary hover:underline text-sm font-bold"
-              disabled={loading}
+              className="text-primary hover:underline text-sm font-bold disabled:opacity-50"
+              disabled={loading || waitingForCheck}
             >
               {loading ? "Sending..." : "Resend link"}
             </button>

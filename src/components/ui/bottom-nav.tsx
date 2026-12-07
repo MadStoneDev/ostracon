@@ -282,7 +282,7 @@ export default function BottomNav({
           <span>Search</span>
         </Link>
 
-        <Link href={`/help`} className={`flex items-center gap-5`}>
+        <Link href={`/support`} className={`flex items-center gap-5`}>
           <div className={`grid place-content-center w-12 h-12`}>
             <IconInfoCircle size={24} strokeWidth={2} />
           </div>

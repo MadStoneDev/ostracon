@@ -6,6 +6,10 @@ import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { authRateLimiter } from "@/utils/rate-limit";
 import { sendMagicLinkEmail } from "@/lib/email";
+import { headers } from "next/headers";
+import { clientIpFrom, verifyTurnstile } from "@/utils/turnstile";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Rewrite a Supabase-generated action_link to point to our app domain.
@@ -43,27 +47,18 @@ export async function requestOTP(formData: {
   turnstileToken?: string;
 }) {
   try {
-    // Verify Turnstile token (if configured)
-    const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
-    if (turnstileSecret && formData.turnstileToken) {
-      const verifyResponse = await fetch(
-        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            secret: turnstileSecret,
-            response: formData.turnstileToken,
-          }),
-        },
-      );
-      const verifyResult = await verifyResponse.json();
-      if (!verifyResult.success) {
-        return {
-          error: "Bot verification failed. Please try again.",
-          success: false,
-        };
-      }
+    // Turnstile. In production a request without a token is refused (this
+    // action both signs people in and creates accounts).
+    const turnstile = await verifyTurnstile(
+      formData?.turnstileToken,
+      clientIpFrom(await headers()),
+    );
+    if (!turnstile.ok) {
+      return { error: turnstile.error, success: false };
+    }
+
+    if (typeof formData?.email !== "string" || !EMAIL_RE.test(formData.email.trim())) {
+      return { error: "Please enter a valid email address.", success: false };
     }
 
     const { success: rateLimit } = await authRateLimiter.limit(

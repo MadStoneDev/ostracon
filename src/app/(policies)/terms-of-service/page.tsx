@@ -1,6 +1,8 @@
 ﻿import BottomNav from "@/components/ui/bottom-nav";
 import React from "react";
 import Link from "next/link";
+import { MIN_AGE } from "@/utils/age";
+import { SUPPORT_EMAIL, TERMS_LAST_UPDATED } from "@/lib/legal";
 
 export default function TermsOfService() {
   return (
@@ -9,9 +11,11 @@ export default function TermsOfService() {
       <div className="mt-4 flex-grow px-[25px] grid grid-cols-1 items-center max-w-md lg:max-w-xl">
         <h1 className="text-4xl font-serif mb-4">Terms of Service</h1>
         <p className="mb-8">
-          <strong>Last Updated: January 17, 2025</strong>
+          <strong>Last Updated: {TERMS_LAST_UPDATED}</strong>
         </p>
 
+        {/* TODO-RICHARD: these Terms never say who "we" are. Name the legal
+            entity (and ABN) that operates Ostracon, here or in section 13. */}
         <section className="mb-8">
           <h2 className="text-xl font-serif mb-4">1. Agreement to Terms</h2>
           <p className="mb-4">
@@ -25,7 +29,11 @@ export default function TermsOfService() {
           <h2 className="text-xl font-serif mb-4">2. Account Registration</h2>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">
-              You must be 21 years or older to use Ostracon
+              You must be {MIN_AGE} years or older to use Ostracon
+            </li>
+            <li className="mb-2">
+              You must accept these Terms and our Privacy Policy when you
+              create your account, and again when we make material changes
             </li>
             <li className="mb-2">
               You must provide accurate and complete information
@@ -114,6 +122,9 @@ export default function TermsOfService() {
             <li className="mb-2">
               You must respect others' intellectual property rights
             </li>
+            {/* TODO-RICHARD: "DMCA" is a US law. Decide how you handle
+                copyright complaints (e.g. "send infringement notices to
+                support@ostracon.app") and whether to mention the DMCA at all. */}
             <li className="mb-2">DMCA notices will be honored</li>
           </ul>
         </section>
@@ -175,6 +186,10 @@ export default function TermsOfService() {
           </ul>
         </section>
 
+        {/* TODO-RICHARD: section 10 is a list of headings, not terms. Under
+            the Australian Consumer Law some guarantees can't be excluded, so
+            "no warranties of any kind" needs a carve-out. Have the
+            disclaimer, liability cap and indemnity written or reviewed. */}
         <section className="mb-8">
           <h2 className="text-xl font-serif mb-4">
             10. Disclaimers and Limitations
@@ -192,26 +207,52 @@ export default function TermsOfService() {
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">Terms may be updated periodically</li>
             <li className="mb-2">Users will be notified of changes</li>
-            <li className="mb-2">Continued use constitutes acceptance</li>
+            <li className="mb-2">
+              For material changes, we&apos;ll ask you to accept the updated
+              Terms before you continue using Ostracon
+            </li>
             <li className="mb-2">30-day notice for material changes</li>
           </ul>
         </section>
 
         <section className="mb-8">
           <h2 className="text-xl font-serif mb-4">12. Governing Law</h2>
-          <ul className="list-disc ml-6 mb-4">
-            <li className="mb-2">Applicable jurisdiction</li>
-            <li className="mb-2">Dispute resolution procedures</li>
-            <li className="mb-2">Arbitration agreement</li>
-            <li className="mb-2">Class action waiver</li>
-          </ul>
+          <p className="mb-4">
+            These Terms are governed by the laws of Queensland, Australia. You
+            and we submit to the non-exclusive jurisdiction of the courts of
+            Queensland, and the courts that can hear appeals from them.
+          </p>
+          <p className="mb-4">
+            Nothing in these Terms excludes, restricts or modifies any right or
+            remedy you have under the Australian Consumer Law or other laws
+            that can&apos;t be excluded.
+          </p>
+          <p className="mb-4">
+            If you have a dispute with us, please contact us first (see
+            section 13) so we can try to resolve it informally.
+          </p>
+          {/* TODO-RICHARD: the old placeholders listed "arbitration agreement"
+              and "class action waiver". Those are US-style clauses and were
+              removed; decide with a lawyer whether you want any dispute
+              resolution clause (e.g. mediation before court), and whether
+              users outside Australia need anything different. */}
         </section>
 
         <section className="mb-8">
           <h2 className="text-xl font-serif mb-4">13. Contact Information</h2>
           <p className="mb-4">
-            [Contact details for Terms of Service inquiries]
+            Questions about these Terms? Email{" "}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="text-primary font-bold">
+              {SUPPORT_EMAIL}
+            </a>{" "}
+            or use the contact form on our{" "}
+            <Link href="/support" className="text-primary font-bold">
+              support page
+            </Link>
+            .
           </p>
+          {/* TODO-RICHARD: add a postal address or registered business name
+              here if you want one published (e.g. for legal notices). */}
         </section>
       </div>
 
@@ -219,7 +260,7 @@ export default function TermsOfService() {
         className={`px-[25px] flex flex-col justify-center items-start h-[60px]`}
       >
         <p className={`text-xs text-dark/50 dark:text-light/50`}>
-          Copyright © 2025 Ostracon. All rights reserved.
+          Copyright © 2026 Ostracon. All rights reserved.
         </p>
         <div className={`flex gap-2 text-xs`}>
           <Link href={`/privacy-policy`} className={`text-primary font-bold`}>

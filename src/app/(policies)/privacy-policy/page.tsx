@@ -1,6 +1,7 @@
 ﻿import React from "react";
 import BottomNav from "@/components/ui/bottom-nav";
 import Link from "next/link";
+import { PRIVACY_LAST_UPDATED, SUPPORT_EMAIL } from "@/lib/legal";
 
 export default function PrivacyPolicy() {
   return (
@@ -11,7 +12,7 @@ export default function PrivacyPolicy() {
       >
         <h1 className="text-4xl font-serif mb-4">Privacy Policy</h1>
         <p className="mb-8">
-          <strong>Last Updated: January 17, 2025</strong>
+          <strong>Last Updated: {PRIVACY_LAST_UPDATED}</strong>
         </p>
 
         <section className="mb-8">
@@ -220,9 +221,24 @@ export default function PrivacyPolicy() {
 
         <section className="mb-8">
           <h2 className="text-xl font-serif mb-4">10. Contact Us</h2>
-          <Link href={`/support/contact`} className={`text-primary font-bold`}>
-            Go to our support page to contact us.
-          </Link>
+          {/* TODO-RICHARD: Australian Privacy Principles (APP 1.4) expect the
+              entity's name and contact details, how to complain, and that
+              complaints can go to the OAIC (oaic.gov.au). Add the legal
+              entity name (and ABN) here if the Privacy Act applies to you. */}
+          <p className="mb-4">
+            For privacy questions or requests, email{" "}
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className={`text-primary font-bold`}
+            >
+              {SUPPORT_EMAIL}
+            </a>{" "}
+            or use the contact form on our{" "}
+            <Link href={`/support`} className={`text-primary font-bold`}>
+              support page
+            </Link>
+            .
+          </p>
         </section>
       </div>
 
@@ -230,7 +246,7 @@ export default function PrivacyPolicy() {
         className={`px-[25px] flex flex-col justify-center items-start h-[60px]`}
       >
         <p className={`text-xs text-dark/50 dark:text-light/50`}>
-          Copyright © 2025 Ostracon. All rights reserved.
+          Copyright © 2026 Ostracon. All rights reserved.
         </p>
         <div className={`flex gap-2 text-xs`}>
           <Link href={`/privacy-policy`} className={`text-primary font-bold`}>

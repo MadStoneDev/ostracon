@@ -10,6 +10,7 @@ import {
   calculateAge,
 } from "@/utils/validation";
 import { MIN_AGE } from "@/utils/age";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
 
 const MAX_BIO_LENGTH = 500;
 
@@ -17,6 +18,7 @@ export async function updateProfileSetup(formData: {
   username: string;
   dateOfBirth: string;
   bio?: string;
+  acceptedTerms: boolean;
 }) {
   try {
     const supabase = await createClient();
@@ -27,6 +29,13 @@ export async function updateProfileSetup(formData: {
     if (!user) {
       return {
         error: "Not authenticated",
+        success: false,
+      };
+    }
+
+    if (formData.acceptedTerms !== true) {
+      return {
+        error: "Please accept the Terms of Service and Privacy Policy",
         success: false,
       };
     }
@@ -96,6 +105,21 @@ export async function updateProfileSetup(formData: {
       console.error("Profile update error:", error);
       return {
         error: "Failed to update profile",
+        success: false,
+      };
+    }
+
+    // Record which Terms and Privacy Policy they accepted, and when
+    // (migration 004; the database stamps the time).
+    const { error: termsError } = await supabase.rpc("accept_terms", {
+      p_terms_version: TERMS_VERSION,
+      p_privacy_version: PRIVACY_VERSION,
+    });
+
+    if (termsError) {
+      console.error("Terms acceptance error:", termsError);
+      return {
+        error: "Failed to record your acceptance of the Terms",
         success: false,
       };
     }

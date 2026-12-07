@@ -27,7 +27,7 @@ export default function AgeWarningBanner({ reason, issuedAt }: Props) {
             </p>
           )}
           <Link
-            href="/support"
+            href="/support?reason=age#contact-form"
             className="inline-block mt-1 text-xs font-bold underline hover:no-underline"
           >
             Contact support →

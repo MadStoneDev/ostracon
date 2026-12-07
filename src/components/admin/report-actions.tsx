@@ -1,18 +1,32 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { IconCheck, IconTrash } from "@tabler/icons-react";
-import { resolveReport, deletePostAsAdmin, resolveCommunityReport } from "@/actions/admin-actions";
+import { IconCheck, IconPhotoOff, IconTrash } from "@tabler/icons-react";
+import {
+  resolveReport,
+  deletePostAsAdmin,
+  resolveCommunityReport,
+  removeFlaggedImage,
+  type ReportKind,
+} from "@/actions/admin-actions";
 import { toast } from "@/hooks/use-toast";
 
 interface Props {
-  kind: "auto" | "post" | "user" | "message" | "image";
+  kind: ReportKind;
   id: string;
   postId?: string;
+  /** Image flags: offer "Remove image" (deletes it from R2 and everywhere it's used). */
+  canRemoveImage?: boolean;
   scope?: "site" | "community";
 }
 
-export default function ReportActions({ kind, id, postId, scope = "site" }: Props) {
+export default function ReportActions({
+  kind,
+  id,
+  postId,
+  canRemoveImage,
+  scope = "site",
+}: Props) {
   const [pending, start] = useTransition();
   const [note, setNote] = useState("");
 
@@ -31,6 +45,21 @@ export default function ReportActions({ kind, id, postId, scope = "site" }: Prop
     start(async () => {
       const res = await deletePostAsAdmin(postId, note || "admin delete");
       if (!res.success) toast({ title: res.error || "Failed", variant: "destructive" });
+    });
+  };
+
+  const removeImage = () => {
+    if (
+      !confirm(
+        "Remove this image? It's deleted from storage and from every profile, photo, community and message using it. This can't be undone.",
+      )
+    ) {
+      return;
+    }
+    start(async () => {
+      const res = await removeFlaggedImage(id, note || undefined);
+      if (res.success) toast({ title: "Image removed" });
+      else toast({ title: res.error || "Failed", variant: "destructive" });
     });
   };
 
@@ -53,6 +82,17 @@ export default function ReportActions({ kind, id, postId, scope = "site" }: Prop
         <IconCheck size={12} />
         Resolve
       </button>
+      {kind === "image" && canRemoveImage && (
+        <button
+          type="button"
+          onClick={removeImage}
+          disabled={pending}
+          className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50"
+        >
+          <IconPhotoOff size={12} />
+          Remove image
+        </button>
+      )}
       {postId && (
         <button
           type="button"

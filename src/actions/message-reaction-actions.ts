@@ -4,6 +4,9 @@ import { createClient } from "@/utils/supabase/server";
 import { messageRateLimiter } from "@/utils/rate-limit";
 import { isValidEmoji } from "@/utils/validation";
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type ActionResult<T = null> = {
   success: boolean;
   error?: string;
@@ -34,26 +37,23 @@ export async function toggleMessageReaction(
     return { success: false, error: "Too many requests. Please slow down." };
   }
 
-  // Verify user is participant via message → conversation → participants
-  const { data: message } = await supabase
-    .from("messages")
-    .select("conversation_id")
-    .eq("id", messageId)
-    .single();
-
-  if (!message) {
+  if (typeof messageId !== "string" || !UUID_RE.test(messageId)) {
     return { success: false, error: "Message not found" };
   }
 
-  const { data: participant } = await supabase
-    .from("conversation_participants")
-    .select("user_id")
-    .eq("conversation_id", message.conversation_id)
-    .eq("user_id", user.id)
-    .single();
-
-  if (!participant) {
-    return { success: false, error: "You are not a participant in this conversation" };
+  // Only accepted members of the message's conversation can react (pending
+  // group invitees and outsiders can't). The database enforces the same
+  // (message_reactions policies, migration 004).
+  const { data: canReact, error: canReactError } = await supabase.rpc(
+    "can_react_to_message",
+    { p_message_id: messageId },
+  );
+  if (canReactError) {
+    console.error("Error checking reaction permission:", canReactError);
+    return { success: false, error: "Failed to update reaction" };
+  }
+  if (canReact !== true) {
+    return { success: false, error: "Message not found" };
   }
 
   // Get existing reaction row

@@ -57,7 +57,10 @@ export default function Turnstile({ onVerify, onExpire }: TurnstileProps) {
 
     if (window.turnstile) {
       renderWidget();
-    } else if (!document.querySelector('script[src*="turnstile"]')) {
+    } else if (document.querySelector('script[src*="turnstile"]')) {
+      // Script still loading (e.g. the widget was remounted): render on load.
+      window.onTurnstileLoad = renderWidget;
+    } else {
       window.onTurnstileLoad = renderWidget;
       const script = document.createElement("script");
       script.src =

@@ -4,18 +4,50 @@ import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireAdminContext, logAdminAction } from "@/utils/admin";
 import { revalidatePath } from "next/cache";
+import { deleteFromR2 } from "@/lib/r2";
+import { parseR2PublicUrl } from "@/lib/r2-url";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ActionResult = { success: boolean; error?: string };
 
+export type ReportKind =
+  | "auto"
+  | "post"
+  | "user"
+  | "message"
+  | "image"
+  | "dm_blocks";
+
 export async function resolveReport(
-  kind: "auto" | "post" | "user" | "message" | "image",
+  kind: ReportKind,
   id: string,
   note?: string,
 ): Promise<ActionResult> {
   const ctx = await requireAdminContext();
   const supabase = await createClient();
 
-  if (kind === "message") {
+  if (kind === "dm_blocks") {
+    // id is the sender: marks all their unreviewed blocked DMs reviewed.
+    // The log rows are kept.
+    if (!UUID_RE.test(id)) return { success: false, error: "Report not found" };
+    const { data, error } = await supabase.rpc("review_blocked_dms", {
+      p_sender_id: id,
+    });
+    if (error) return { success: false, error: error.message };
+    if (!data) return { success: false, error: "Report not found" };
+    await logAdminAction(ctx.userId, {
+      action: "report.resolve.dm_blocks",
+      targetType: "user",
+      targetId: id,
+      reason: note,
+      metadata: { blocks_reviewed: data },
+    });
+    revalidatePath("/admin/reports");
+    revalidatePath("/admin");
+    return { success: true };
+  } else if (kind === "message") {
     // Kept (not deleted) so the reported message stays on record.
     const { data, error } = await supabase
       .from("message_reports")
@@ -75,6 +107,74 @@ export async function resolveReport(
   });
 
   revalidatePath("/admin/reports");
+  return { success: true };
+}
+
+/**
+ * Remove a flagged image: delete the file from R2, then (in one database
+ * transaction, remove_flagged_image in migration 004) clear every avatar,
+ * cover, profile photo, community image and DM attachment using it, close
+ * its pending flags as 'rejected', and write the moderation_audit_log row.
+ *
+ * R2 goes first: the priority is that the image stops being served. If the
+ * database step then fails, retrying is safe (deleting a missing object
+ * succeeds).
+ */
+export async function removeFlaggedImage(
+  flagId: string,
+  note?: string,
+): Promise<ActionResult> {
+  const ctx = await requireAdminContext();
+  if (typeof flagId !== "string" || !UUID_RE.test(flagId)) {
+    return { success: false, error: "Report not found" };
+  }
+
+  const admin = createAdminClient();
+  const { data: flag, error: readError } = await admin
+    .from("images_moderation")
+    .select("id, image_url")
+    .eq("id", flagId)
+    .maybeSingle();
+  if (readError) return { success: false, error: readError.message };
+  if (!flag) return { success: false, error: "Report not found" };
+
+  const target = parseR2PublicUrl(
+    flag.image_url as string,
+    process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "",
+  );
+  if (!target) {
+    return {
+      success: false,
+      error: "This image isn't stored in our R2 buckets, so it can't be removed here.",
+    };
+  }
+
+  try {
+    await deleteFromR2(target.bucket, target.key);
+  } catch (error) {
+    console.error("[admin] R2 delete failed:", error);
+    return {
+      success: false,
+      error: "Couldn't delete the image from storage. Nothing was changed.",
+    };
+  }
+
+  const { error } = await admin.rpc("remove_flagged_image", {
+    p_actor_id: ctx.userId,
+    p_flag_id: flagId,
+    p_note: note?.trim() || null,
+  });
+  if (error) {
+    console.error("[admin] remove_flagged_image failed:", error);
+    return {
+      success: false,
+      error:
+        "The image was deleted from storage, but its records weren't updated. Try again.",
+    };
+  }
+
+  revalidatePath("/admin/reports");
+  revalidatePath("/admin");
   return { success: true };
 }
 

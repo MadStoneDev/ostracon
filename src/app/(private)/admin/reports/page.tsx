@@ -6,6 +6,7 @@ import {
   IconUserX,
   IconMessageReport,
   IconPhoto,
+  IconMessageOff,
 } from "@tabler/icons-react";
 import { MESSAGE_REPORT_REASONS } from "@/lib/messages/message-rules";
 import ReportActions from "@/components/admin/report-actions";
@@ -24,7 +25,25 @@ type MessageInfo = {
   reported: { id: string | null; username: string | null };
 };
 
+type BlockedAttempt = {
+  id: string;
+  category: "threat" | "slur";
+  content: string;
+  conversation_id: string | null;
+  self_harm: boolean;
+  created_at: string;
+};
+
+type BlockedInfo = {
+  senderId: string;
+  username: string | null;
+  openCount: number;
+  peakInWindow: number;
+  attempts: BlockedAttempt[];
+};
+
 type ImageInfo = {
+  removable: boolean;
   url: string;
   riskLevel: string;
   automatic: boolean;
@@ -51,6 +70,7 @@ export default async function AdminReports() {
     { data: userReports },
     { data: messageReports },
     { data: imageFlags },
+    { data: repeatBlocked, error: repeatBlockedError },
   ] = await Promise.all([
     supabase
       .from("posts_moderation")
@@ -89,7 +109,13 @@ export default async function AdminReports() {
       .eq("status", "pending")
       .order("created_at", { ascending: false })
       .limit(100),
+    // Senders with 3+ blocked DMs in 24 hours (migration 004).
+    supabase.rpc("get_repeat_blocked_dm_senders"),
   ]);
+  if (repeatBlockedError) {
+    console.error("[admin] repeat blocked DM senders:", repeatBlockedError);
+  }
+  const r2Base = (process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "").replace(/\/+$/, "");
 
   const rows = [
     ...(autoFlags ?? []).map((r) => ({
@@ -108,6 +134,7 @@ export default async function AdminReports() {
       reportedUserId: undefined as string | undefined,
       message: undefined as MessageInfo | undefined,
       image: undefined as ImageInfo | undefined,
+      blocks: undefined as BlockedInfo | undefined,
     })),
     ...(postFlags ?? []).map((r) => ({
       key: `postflag-${r.id}`,
@@ -125,6 +152,7 @@ export default async function AdminReports() {
       reportedUserId: undefined as string | undefined,
       message: undefined as MessageInfo | undefined,
       image: undefined as ImageInfo | undefined,
+      blocks: undefined as BlockedInfo | undefined,
     })),
     ...(userReports ?? []).map((r) => {
       const isUnderage = r.reason?.startsWith("[UNDERAGE]");
@@ -144,6 +172,7 @@ export default async function AdminReports() {
         reportedUserId: r.reported_user_id,
         message: undefined as MessageInfo | undefined,
         image: undefined as ImageInfo | undefined,
+        blocks: undefined as BlockedInfo | undefined,
       };
     }),
     ...(messageReports ?? []).map((r) => {
@@ -188,6 +217,7 @@ export default async function AdminReports() {
           reported: { id: r.reported_user_id, username: reportedName },
         } as MessageInfo | undefined,
         image: undefined as ImageInfo | undefined,
+        blocks: undefined as BlockedInfo | undefined,
       };
     }),
     ...(imageFlags ?? []).map((r) => {
@@ -217,11 +247,59 @@ export default async function AdminReports() {
         reportedUserId: (r.uploaded_by ?? undefined) as string | undefined,
         message: undefined as MessageInfo | undefined,
         image: {
+          removable:
+            !!r2Base && (r.image_url as string).startsWith(`${r2Base}/`),
           url: r.image_url,
           riskLevel: r.risk_level,
           automatic,
           uploader: { id: r.uploaded_by, username: uploaderName },
         } as ImageInfo | undefined,
+        blocks: undefined as BlockedInfo | undefined,
+      };
+    }),
+    ...((repeatBlocked ?? []) as {
+      sender_id: string;
+      username: string | null;
+      open_count: number;
+      peak_in_window: number;
+      first_at: string;
+      last_at: string;
+      attempts: BlockedAttempt[];
+    }[]).map((r) => {
+      const threats = r.attempts.filter((a) => a.category === "threat").length;
+      return {
+        key: `dmblocks-${r.sender_id}`,
+        id: r.sender_id,
+        kind: "dm_blocks" as const,
+        title: `Repeated blocked DMs · ${r.peak_in_window} in 24 hours`,
+        targetHref: `/admin/users?q=${r.sender_id}`,
+        targetLabel: r.username
+          ? `@${r.username}`
+          : `user ${r.sender_id.slice(0, 8)}`,
+        reason: [
+          threats > 0 ? `${threats} threat${threats === 1 ? "" : "s"}` : null,
+          r.open_count - threats > 0
+            ? `${r.open_count - threats} slur${r.open_count - threats === 1 ? "" : "s"}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(", ") + " not sent",
+        detail: null as string | null,
+        createdAt: r.last_at as string | null,
+        postId: undefined as string | undefined,
+        underage: false,
+        // Threats go to the top with self-harm.
+        priority: threats > 0,
+        reportedUserId: r.sender_id as string | undefined,
+        message: undefined as MessageInfo | undefined,
+        image: undefined as ImageInfo | undefined,
+        blocks: {
+          senderId: r.sender_id,
+          username: r.username,
+          openCount: r.open_count,
+          peakInWindow: r.peak_in_window,
+          attempts: r.attempts,
+        } as BlockedInfo | undefined,
       };
     }),
   ].sort(
@@ -270,6 +348,8 @@ export default async function AdminReports() {
                       ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
                       : row.kind === "message"
                         ? "bg-sky-500/10 text-sky-600 dark:text-sky-400"
+                        : row.kind === "dm_blocks"
+                        ? "bg-orange-500/10 text-orange-600 dark:text-orange-400"
                         : row.kind === "image"
                         ? "bg-violet-500/10 text-violet-600 dark:text-violet-400"
                         : row.kind === "user"
@@ -281,6 +361,8 @@ export default async function AdminReports() {
                     <IconAlertTriangle size={16} />
                   ) : row.kind === "message" ? (
                     <IconMessageReport size={16} />
+                  ) : row.kind === "dm_blocks" ? (
+                    <IconMessageOff size={16} />
                   ) : row.kind === "image" ? (
                     <IconPhoto size={16} />
                   ) : row.kind === "user" ? (
@@ -315,7 +397,13 @@ export default async function AdminReports() {
                   )}
                   {row.message && <ReportedMessage info={row.message} />}
                   {row.image && <ReportedImage info={row.image} />}
-                  <ReportActions kind={row.kind} id={row.id} postId={row.postId} />
+                  {row.blocks && <BlockedMessages info={row.blocks} />}
+                  <ReportActions
+                    kind={row.kind}
+                    id={row.id}
+                    postId={row.postId}
+                    canRemoveImage={row.image?.removable}
+                  />
                   {row.underage && row.reportedUserId && (
                     <IssueAgeWarningButton
                       userId={row.reportedUserId}
@@ -327,6 +415,49 @@ export default async function AdminReports() {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+function BlockedMessages({ info }: { info: BlockedInfo }) {
+  return (
+    <div className="mt-2 grid gap-2 text-xs">
+      <p className="opacity-70">
+        {info.openCount} blocked message{info.openCount === 1 ? "" : "s"} not yet
+        reviewed. Resolve marks them all reviewed; they stay on record.
+      </p>
+      <ul className="grid gap-1.5">
+        {info.attempts.slice(0, 10).map((a) => (
+          <li
+            key={a.id}
+            className="px-3 py-2 rounded-md bg-neutral-100 dark:bg-neutral-800"
+          >
+            <div className="flex items-center gap-2 opacity-60 mb-0.5">
+              <span className="font-semibold uppercase tracking-wide">
+                {a.category}
+              </span>
+              {a.self_harm && <span>· self-harm language</span>}
+              <span className="ml-auto">
+                {new Date(a.created_at).toLocaleString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+              </span>
+            </div>
+            <p className="text-sm whitespace-pre-wrap break-words">{a.content}</p>
+            {a.conversation_id && (
+              <p className="mt-0.5 font-mono opacity-50 break-all">
+                {a.conversation_id}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      {info.attempts.length > 10 && (
+        <p className="opacity-60">and {info.attempts.length - 10} more</p>
       )}
     </div>
   );

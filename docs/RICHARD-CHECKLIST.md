@@ -3,6 +3,99 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase C.3: support, terms and hardening (2026-12-08)
+
+### Do
+
+- [ ] **Run the migration.** In Supabase Studio's SQL editor, paste and run
+      `supabase/migrations/004_terms_acceptance.sql` (after 003). One
+      transaction, safe to run twice. It adds `terms_acceptances`,
+      `blocked_dm_attempts`, `accept_terms()`, `get_repeat_blocked_dm_senders()`,
+      `review_blocked_dms()`, `remove_flagged_image()`, `can_react_to_message()`
+      and tightens the `message_reactions` policies.
+- [ ] **Deploy the app after the migration.** Then every existing user is sent
+      to `/accept-terms` on their next visit (new users tick the box at profile
+      setup). If the app goes out first, the terms check fails open (logged as
+      `[proxy] terms acceptance check failed`), but blocked DMs aren't logged
+      and Remove image / reactions fail until 004 is in.
+- [ ] **Turnstile keys in production**: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and
+      `TURNSTILE_SECRET_KEY`. Production now refuses sign-in, signup and the
+      contact form without a token, and refuses everything if the secret is
+      missing (fail closed). Check `/auth` and `/support` show the widget
+      after deploying.
+- [ ] **Resend**: `RESEND_API_KEY` set and the `RESEND_FROM_EMAIL` domain
+      verified. Contact messages go to `support@ostracon.app` with Reply-To
+      set to the sender, so replying from Chatwoot reaches them. Check that
+      inbox is connected to Chatwoot.
+- [ ] **R2 key can delete.** "Remove image" deletes from R2 with
+      `R2_ACCESS_KEY_ID`; make sure that token has Object Write/Delete on
+      `ostracon-images` and `ostracon-avatars`.
+- [ ] **Review the legal text.** Search for `TODO-RICHARD` in
+      `src/app/(policies)/`: the operating entity/ABN, DMCA wording, section 10
+      (disclaimers, which the Australian Consumer Law limits), dispute
+      resolution, a notice address, and the APP 1.4 items in the Privacy
+      Policy. I wrote section 12 (Queensland law, non-exclusive jurisdiction,
+      an Australian Consumer Law carve-out, "contact us first") and section 13
+      (support@ostracon.app); have both checked.
+- [ ] **When you change the Terms or Privacy Policy materially**, bump
+      `TERMS_VERSION` / `PRIVACY_VERSION` and the "last updated" dates in
+      `src/lib/legal.ts`. Everyone is asked to accept again.
+- [ ] **Regenerate `database.types.ts`** for the new tables and functions.
+      Your uncommitted `database.types.ts` / `supatypes` changes were left
+      out of my commit again.
+- [ ] **Test on a phone**:
+  - [ ] Existing account: sign in, land on "We've updated our terms", tick,
+        continue to where you were going. A row appears in
+        `terms_acceptances`.
+  - [ ] New account: profile setup won't submit until the box is ticked.
+  - [ ] Send three blocked DMs ("I'll kill you", a slur) within a day:
+        `/admin` counts a repeat blocked sender, `/admin/reports` shows them
+        with each message's text; Resolve clears them.
+  - [ ] On an image flag, "Remove image": the image 404s, the avatar/photo is
+        gone from the profile, and `/admin/audit` has an `image.remove` row.
+  - [ ] Contact form on `/support`: you get "Message sent", and the email
+        arrives in Chatwoot. Send a fourth within 10 minutes: refused.
+  - [ ] The age-warning banner's "Contact support" opens `/support` with
+        "Age Verification" chosen. The menu's Help goes to `/support`.
+
+### Decide
+
+- [ ] **How long to keep blocked DM text.** `blocked_dm_attempts` keeps it
+      until the sender's account is deleted. Say if you want it purged after,
+      say, 90 days.
+- [ ] **Suspended users and appeals.** `/appeal` is now a protected route, so
+      a suspended user is sent to `/error?reason=suspended` like everywhere
+      else and can't open an appeal page. The support FAQ tells them to use
+      the contact form. Say if suspended users should reach `/appeal`.
+- [ ] **Remove image keeps the flag rows** (closed as `rejected`, with your
+      note) and logs what it cleared in `moderation_audit_log`; it deletes the
+      file and every record that uses it (avatar, cover, profile photo,
+      community image; a DM attachment becomes a deleted message). Say if you
+      also want the flag rows deleted.
+
+### Fixed along the way (FYI)
+
+- "Resend link" on `/auth` reused the spent Turnstile token, so it would
+  always have failed once Turnstile is enforced. The widget now re-arms after
+  each request.
+- The menu's Help linked to `/help`, which doesn't exist. It goes to
+  `/support`, and `/help` redirects there.
+- Plain dompurify did nothing on the server (no DOM), so server-rendered
+  post HTML was unsanitised until hydration. `isomorphic-dompurify` (3.19,
+  same dompurify 3.5.1; 4.x needs Node 22.22+) fixes that.
+
+### Found, not fixed
+
+- `verifyOTP` (typed six-digit code sign-in) has no Turnstile check. The UI
+  doesn't use it (sign-in is by link), and it is rate limited per email.
+  Worth removing if you don't plan to offer codes.
+- Post HTML allows the `style` attribute, so a post can restyle itself
+  (e.g. cover the page). Small; consider dropping `style` from
+  `POST_HTML_ALLOWED_ATTR` in `src/utils/sanitize-html.ts`.
+- The minimum age was already 21 everywhere in code and the database; only
+  the ToS text now uses `MIN_AGE`. `docs/OSTRACON-OVERVIEW.md` still
+  describes the old 16+ findings (it's a snapshot).
+
 ## Phase C.2: group invites, DM tiers, image flags (2026-12-08)
 
 ### Do
@@ -43,10 +136,10 @@ decisions. Tick them off as you go and add new sections at the top.
 
 ### Decide
 
-- [ ] **Blocked messages aren't logged**, except ones that also contain
+- [x] *(Done in C.3: every blocked DM is logged.)* **Blocked messages aren't logged**, except ones that also contain
       self-harm language (those reach /admin as "not stored"). Say if you want
       every blocked threat or slur logged too, e.g. to spot repeat offenders.
-- [ ] **Resolve on an image flag keeps the image** (status `approved`).
+- [x] *(Done in C.3: "Remove image".)* **Resolve on an image flag keeps the image** (status `approved`).
       There's no "remove image" button yet.
 
 ### Fixed along the way (FYI)
@@ -67,7 +160,7 @@ decisions. Tick them off as you go and add new sections at the top.
 
 ### Found, not fixed
 
-- `message_reactions` INSERT only checks `user_id = auth.uid()`, so anyone
+- *(Fixed in C.3.)* `message_reactions` INSERT only checks `user_id = auth.uid()`, so anyone
   who knows a message id can react to it. Small; worth a follow-up.
 
 ## Phase C.1: DM safety (2026-12-08)

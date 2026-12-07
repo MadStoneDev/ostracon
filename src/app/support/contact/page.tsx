@@ -1,4 +1,5 @@
 ﻿import React from "react";
+import Link from "next/link";
 import ContactForm from "@/components/auth/contact-form";
 
 export const metadata = {
@@ -7,7 +8,12 @@ export const metadata = {
     "Get in touch with the Ostracon team and let us know how we can help.",
 };
 
-export default function ContactPage() {
+export default async function ContactPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reason?: string }>;
+}) {
+  const { reason } = await searchParams;
   return (
     <main
       className={`flex-grow flex flex-col h-full bg-light dark:bg-dark shadow-xl shadow-neutral-900/30`}
@@ -20,7 +26,14 @@ export default function ContactPage() {
             get back to you as soon as possible.
           </h2>
 
-          <ContactForm />
+          <ContactForm defaultReason={reason} />
+
+          <p className={`mt-6 max-w-sm text-sm`}>
+            Looking for answers or crisis support?{" "}
+            <Link href={`/support`} className={`text-primary font-bold`}>
+              Visit our support page.
+            </Link>
+          </p>
         </article>
       </section>
 
@@ -30,7 +43,7 @@ export default function ContactPage() {
       >
         <section className={`mt-5`}>
           <p className={`text-xs text-dark/50 dark:text-light/50`}>
-            Copyright © 2025 Ostracon. All rights reserved.
+            Copyright © 2026 Ostracon. All rights reserved.
           </p>
         </section>
       </footer>

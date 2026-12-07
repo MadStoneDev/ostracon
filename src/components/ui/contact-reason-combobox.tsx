@@ -3,6 +3,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { IconCheck, IconChevronDown } from "@tabler/icons-react";
+import { SUPPORT_REASONS } from "@/lib/support";
 
 import {
   Command,
@@ -19,16 +20,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
-const reasons = [
-  { value: "account", label: "Account Issues" },
-  { value: "technical", label: "Technical Problems" },
-  { value: "feature", label: "Feature Request" },
-  { value: "report", label: "Report Content/User" },
-  { value: "privacy", label: "Privacy Concerns" },
-  { value: "business", label: "Business Inquiry" },
-  { value: "feedback", label: "General Feedback" },
-  { value: "other", label: "Other" },
-];
+const reasons = SUPPORT_REASONS;
 
 interface ContactReasonProps {
   value: string;

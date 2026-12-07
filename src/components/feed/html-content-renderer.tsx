@@ -1,6 +1,6 @@
 ﻿import React, { useRef, useEffect, useState } from "react";
 import Link from "next/link";
-import DOMPurify from "dompurify";
+import { sanitizePostHtml } from "@/utils/sanitize-html";
 
 // Convert ||spoiler text|| (and <<spoiler>>) into collapsible spans.
 // Runs before sanitize; the resulting <span class="spoiler"> is allowed through.
@@ -51,13 +51,7 @@ export default function HtmlContent({
     }
   }, [content, truncate, isExpanded, maxLines]);
 
-  const sanitizedContent = DOMPurify.sanitize(transformSpoilers(content), {
-    ALLOWED_TAGS: [
-      "p", "strong", "em", "code", "br", "a", "ul", "ol", "li",
-      "h1", "h2", "h3", "h4", "h5", "h6", "span", "pre", "blockquote",
-    ],
-    ALLOWED_ATTR: ["href", "target", "rel", "class", "style", "data-spoiler"],
-  });
+  const sanitizedContent = sanitizePostHtml(transformSpoilers(content));
 
   // Click-to-reveal on spoiler spans
   useEffect(() => {

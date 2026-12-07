@@ -4,13 +4,17 @@ import { updateSession } from "@/utils/supabase/middleware";
 import { getPinLockState } from "@/utils/redis/pin-lock";
 import { calculateAge } from "@/utils/validation";
 import { MIN_AGE } from "@/utils/age";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
 
   const protectedRoutes = [
+    "/admin",
+    "/appeal",
     "/connect",
     "/explore",
+    "/locked",
     "/messages",
     "/notifications",
     "/post",
@@ -75,8 +79,11 @@ export async function proxy(request: NextRequest) {
     }
 
     // Only perform this check on protected routes
-    const [{ data: profile, error }, { data: privateProfile }] =
-      await Promise.all([
+    const [
+      { data: profile, error },
+      { data: privateProfile },
+      { data: termsAccepted, error: termsError },
+    ] = await Promise.all([
         supabase
           .from("profiles")
           .select("id, username, account_status")
@@ -87,6 +94,15 @@ export async function proxy(request: NextRequest) {
           .from("profile_private")
           .select("date_of_birth")
           .eq("user_id", user.id)
+          .maybeSingle(),
+        // Has the user accepted the current Terms and Privacy Policy?
+        supabase
+          .from("terms_acceptances")
+          .select("accepted_at")
+          .eq("user_id", user.id)
+          .eq("terms_version", TERMS_VERSION)
+          .eq("privacy_version", PRIVACY_VERSION)
+          .limit(1)
           .maybeSingle(),
       ]);
     const dateOfBirth: string | null = privateProfile?.date_of_birth ?? null;
@@ -138,6 +154,18 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(
         new URL("/error?reason=deactivated", request.url),
       );
+    }
+
+    // Terms acceptance: anyone who hasn't accepted the current versions is
+    // asked to before going on. New users accept at /profile/setup (above).
+    // A query error (e.g. migration 004 not run yet) lets them through, so a
+    // database problem can't lock everyone out; it is logged.
+    if (termsError) {
+      console.error("[proxy] terms acceptance check failed:", termsError);
+    } else if (!termsAccepted && path !== "/locked") {
+      const url = new URL("/accept-terms", request.url);
+      url.searchParams.set("next", path + request.nextUrl.search);
+      return NextResponse.redirect(url);
     }
 
     return await updateSession(request);

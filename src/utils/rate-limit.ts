@@ -67,3 +67,5 @@ export const writeRateLimiter = new RateLimiter("ratelimit:write", 20, 60_000);
 export const messageRateLimiter = new RateLimiter("ratelimit:message", 30, 60_000);
 export const pinRateLimiter = new RateLimiter("ratelimit:pin", 5, 60_000);
 export const communityRateLimiter = new RateLimiter("ratelimit:community", 10, 60_000);
+/** Contact form: per IP and per email address. */
+export const supportRateLimiter = new RateLimiter("ratelimit:support", 3, 10 * 60_000);
