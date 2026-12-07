@@ -6,7 +6,9 @@
     "dev": "next dev --turbopack --port 3080",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"src/**/*.test.mjs\"",
+    "test:db": "bash scripts/test-db.sh"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",

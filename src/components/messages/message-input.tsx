@@ -6,6 +6,7 @@ import { User } from "@supabase/supabase-js";
 import { toast } from "@/hooks/use-toast";
 import { uploadFile } from "@/utils/upload";
 import GifPicker from "@/components/messages/gif-picker";
+import { MAX_MESSAGE_LENGTH } from "@/lib/messages/message-rules";
 import {
   IconSend,
   IconPhoto,
@@ -15,11 +16,11 @@ import {
 } from "@tabler/icons-react";
 
 type MessageInputProps = {
+  /** Rejects with an Error whose message is shown to the user. */
   onSendMessage: (
     content: string | null,
     messageType: string,
     mediaUrl?: string | null,
-    mediaType?: string | null,
   ) => Promise<void>;
   conversationId: string;
   currentUser: User;
@@ -53,16 +54,7 @@ export default function MessageInput({
     setIsSending(true);
     try {
       if (preview && attachmentType) {
-        await onSendMessage(
-          message.trim() || null,
-          attachmentType,
-          preview,
-          attachmentType === "image"
-            ? "image/jpeg"
-            : attachmentType === "gif"
-              ? "image/gif"
-              : "audio/mpeg",
-        );
+        await onSendMessage(message.trim() || null, attachmentType, preview);
       } else {
         await onSendMessage(message.trim(), "text");
       }
@@ -71,8 +63,14 @@ export default function MessageInput({
       setPreview(null);
       setAttachmentType(null);
     } catch (error) {
-      console.error("Error sending message:", error);
-      toast({ title: "Failed to send message", variant: "destructive" });
+      // Keep the unsent text and attachment so the user can retry.
+      toast({
+        title:
+          error instanceof Error && error.message
+            ? error.message
+            : "Failed to send message",
+        variant: "destructive",
+      });
     } finally {
       setIsSending(false);
     }
@@ -116,8 +114,14 @@ export default function MessageInput({
       setPreview(url);
       setAttachmentType("image");
     } catch (error) {
-      console.error("Error uploading file:", error);
-      toast({ title: "Failed to upload file", variant: "destructive" });
+      // DM images are checked before they're stored; show why one was refused.
+      toast({
+        title:
+          error instanceof Error && error.message
+            ? error.message
+            : "Failed to upload image",
+        variant: "destructive",
+      });
     } finally {
       setIsUploading(false);
       // Clear the input
@@ -281,6 +285,7 @@ export default function MessageInput({
         <div className="flex-grow flex items-center border rounded-full px-3 py-2 focus-within:border-primary">
           <textarea
             value={message}
+            maxLength={MAX_MESSAGE_LENGTH}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={isRecording ? "Recording..." : "Type a message..."}

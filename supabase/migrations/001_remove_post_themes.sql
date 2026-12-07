@@ -23,8 +23,8 @@ BEGIN;
 ALTER TABLE public.fragments DROP CONSTRAINT IF EXISTS fragments_theme_id_fkey;
 ALTER TABLE public.fragments DROP COLUMN IF EXISTS theme_id;
 
--- 2. post_themes (policy, grants and seed rows go with it)
-DROP POLICY IF EXISTS "Anyone can view active themes" ON public.post_themes;
+-- 2. post_themes (policy, grants and seed rows go with it). No separate
+--    DROP POLICY: it errors when the table is already gone, even with IF EXISTS.
 DROP TABLE IF EXISTS public.post_themes;
 
 -- 3. Themed reaction types. The theme emoji sets lived in post_themes.emoji_set;

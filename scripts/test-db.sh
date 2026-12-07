@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Database tests: starts a throwaway Supabase Postgres container, applies the
+# baseline and migrations in order, then runs supabase/tests/*.test.sql.
+# Needs Docker. Usage: npm run test:db
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+IMAGE="${SUPABASE_PG_IMAGE:-public.ecr.aws/supabase/postgres:15.8.1.085}"
+NAME="ostracon-dbtest-$$"
+
+cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+docker run -d --name "$NAME" -e POSTGRES_PASSWORD=postgres \
+  -v "$ROOT/supabase:/work:ro" "$IMAGE" >/dev/null
+
+echo "Waiting for Postgres..."
+for _ in $(seq 1 90); do
+  if docker exec "$NAME" pg_isready -U postgres -h localhost >/dev/null 2>&1 \
+     && docker exec "$NAME" psql -U postgres -h localhost -tAc "select 1 from pg_roles where rolname='authenticated'" 2>/dev/null | grep -q 1; then
+    break
+  fi
+  sleep 1
+done
+sleep 2
+
+run() {
+  echo "== $1"
+  docker exec -e PGPASSWORD=postgres "$NAME" \
+    psql -U postgres -h localhost -d postgres -v ON_ERROR_STOP=1 -q -f "/work/$1"
+}
+
+run baseline/000_baseline.sql
+run migrations/001_remove_post_themes.sql
+run tests/002_dm_safety.pre.sql
+run migrations/002_dm_safety.sql
+echo "== re-running 002 (must be a no-op)"
+run migrations/002_dm_safety.sql
+run tests/002_dm_safety.test.sql

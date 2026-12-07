@@ -36,11 +36,27 @@ export async function createConversation(
   }
 
   // Prevent self-only conversations
-  const otherParticipants = participantIds.filter((id) => id !== user.id);
+  const otherParticipants = Array.from(
+    new Set(participantIds.filter((id) => id !== user.id)),
+  );
   if (otherParticipants.length === 0) {
     return {
       success: false,
       error: "You must include at least one other participant",
+    };
+  }
+
+  // A group needs 3 or more people (you plus 2). With only one other person
+  // it is a 1:1 chat and follows the normal message-request rules; the
+  // database enforces the same rule (migration 002_dm_safety).
+  if (isGroup && otherParticipants.length < 2) {
+    isGroup = false;
+    title = undefined;
+  }
+  if (!isGroup && otherParticipants.length > 1) {
+    return {
+      success: false,
+      error: "Start a group chat to message more than one person",
     };
   }
 
@@ -125,10 +141,11 @@ export async function createConversation(
 
   // Determine whether this conversation needs acceptance from the other side.
   // 1:1 chats from strangers (not followed by the recipient) start as requests;
-  // group chats and chats initiated toward a user who follows you are auto-accepted.
-  // The database enforces this: 1:1 inserts always start unaccepted and are
-  // auto-accepted when the recipient's participant row is added if they follow
-  // the initiator; only a non-initiator participant can accept later.
+  // groups of 3+ and chats initiated toward a user who follows you are
+  // auto-accepted. The database decides: every conversation a user inserts
+  // starts unaccepted and is accepted when the participant rows meet these
+  // rules; only a non-initiator participant can accept later. The value sent
+  // here is a hint only.
   let isAccepted = true;
   if (!isGroup && otherParticipants.length === 1) {
     const targetId = otherParticipants[0];

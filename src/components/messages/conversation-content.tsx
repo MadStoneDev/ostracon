@@ -7,12 +7,20 @@ import React, { useState, useEffect, useRef } from "react";
 import { User } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/client";
 
-import { IconArrowLeft, IconBell, IconBellOff } from "@tabler/icons-react";
+import {
+  IconArrowLeft,
+  IconBell,
+  IconBellOff,
+  IconDotsVertical,
+  IconFlag,
+} from "@tabler/icons-react";
 import UserAvatar from "@/components/ui/user-avatar";
 import MessageInput from "@/components/messages/message-input";
 import { formatMessageTime, formatDateForGrouping } from "@/utils/format-time";
 import { muteConversation, unmuteConversation } from "@/actions/conversation-mute-actions";
 import { toggleMessageReaction } from "@/actions/message-reaction-actions";
+import { sendMessage, deleteMessage } from "@/actions/message-actions";
+import ReportMessageDialog from "@/components/messages/report-message-dialog";
 import { toast } from "@/hooks/use-toast";
 
 // Types
@@ -72,6 +80,7 @@ export default function ConversationContent({
   const [loadingMoreMessages, setLoadingMoreMessages] = useState(false);
   const [isMuted, setIsMuted] = useState(initialMuted);
   const [reactionsMap, setReactionsMap] = useState<Record<string, ReactionInfo[]>>(initialReactionsMap);
+  const [reportingMessage, setReportingMessage] = useState<MessageType | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const supabase = createClient();
 
@@ -88,7 +97,10 @@ export default function ConversationContent({
           filter: `conversation_id=eq.${conversation.id}`,
         },
         (payload) => {
-          setMessages((prev) => [...prev, payload.new as MessageType]);
+          const incoming = payload.new as MessageType;
+          setMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming],
+          );
         },
       )
       .on(
@@ -148,40 +160,30 @@ export default function ConversationContent({
     updateLastRead();
   }, [conversation.id, currentUser.id, supabase]);
 
+  // Sending goes through the sendMessage server action (rate limit, text
+  // moderation, attachment checks). Throws on failure so the input keeps the
+  // unsent text and shows the reason.
   const handleSendMessage = async (
     content: string | null,
     messageType: string,
     mediaUrl: string | null = null,
-    mediaType: string | null = null,
   ) => {
     if (!content && !mediaUrl) return;
 
-    try {
-      const { data, error } = await supabase
-        .from("messages")
-        .insert([
-          {
-            conversation_id: conversation.id,
-            content,
-            sender_id: currentUser.id,
-            message_type: messageType,
-            media_url: mediaUrl,
-            media_type: mediaType,
-          },
-        ])
-        .select();
+    const result = await sendMessage(conversation.id, {
+      content,
+      messageType,
+      mediaUrl,
+    });
 
-      if (error) throw error;
-
-      // Update the conversation's last_message_at
-      await supabase
-        .from("conversations")
-        .update({ last_message_at: new Date().toISOString() })
-        .eq("id", conversation.id);
-    } catch (error) {
-      console.error("Error sending message:", error);
-      toast({ title: "Failed to send message", variant: "destructive" });
+    if (!result.success || !result.data) {
+      throw new Error(result.error || "Failed to send message");
     }
+
+    const sent = result.data as MessageType;
+    setMessages((prev) =>
+      prev.some((m) => m.id === sent.id) ? prev : [...prev, sent],
+    );
   };
 
   const loadMoreMessages = async () => {
@@ -221,23 +223,19 @@ export default function ConversationContent({
 
   // Delete a message
   const handleDeleteMessage = async (messageId: string) => {
-    try {
-      await supabase
-        .from("messages")
-        .update({ is_deleted: true })
-        .eq("id", messageId)
-        .eq("sender_id", currentUser.id);
-
-      // Update local state
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === messageId ? { ...msg, is_deleted: true } : msg,
-        ),
-      );
-    } catch (error) {
-      console.error("Error deleting message:", error);
-      toast({ title: "Failed to delete message", variant: "destructive" });
+    const result = await deleteMessage(messageId);
+    if (!result.success) {
+      toast({
+        title: result.error || "Failed to delete message",
+        variant: "destructive",
+      });
+      return;
     }
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.id === messageId ? { ...msg, is_deleted: true } : msg,
+      ),
+    );
   };
 
   const handleToggleMute = async () => {
@@ -402,6 +400,7 @@ export default function ConversationContent({
                     }
                     showSender={conversation.is_group}
                     onDelete={() => handleDeleteMessage(message.id)}
+                    onReport={() => setReportingMessage(message)}
                     reactions={reactionsMap[message.id] || []}
                     onToggleReaction={(emoji) => handleToggleReaction(message.id, emoji)}
                   />
@@ -413,6 +412,17 @@ export default function ConversationContent({
           </div>
         )}
       </div>
+
+      <ReportMessageDialog
+        key={reportingMessage?.id ?? "none"}
+        message={reportingMessage}
+        senderName={
+          conversation.participants.find(
+            (p) => p.id === reportingMessage?.sender_id,
+          )?.username
+        }
+        onClose={() => setReportingMessage(null)}
+      />
 
       {/* Input */}
       <div className="border-t border-dark/10 dark:border-light/10 p-2">
@@ -432,6 +442,7 @@ function MessageBubble({
   senderProfile,
   showSender,
   onDelete,
+  onReport,
   reactions,
   onToggleReaction,
 }: {
@@ -440,10 +451,29 @@ function MessageBubble({
   senderProfile: UserType | undefined;
   showSender: boolean | null;
   onDelete: () => void;
+  onReport: () => void;
   reactions: ReactionInfo[];
   onToggleReaction: (emoji: string) => void;
 }) {
   const [showOptions, setShowOptions] = useState(false);
+  const longPressTimer = useRef<number | null>(null);
+
+  // Long-press (touch) opens the same actions the hover shows on desktop.
+  const startLongPress = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse") return;
+    cancelLongPress();
+    longPressTimer.current = window.setTimeout(() => {
+      setShowOptions(true);
+      longPressTimer.current = null;
+    }, 500);
+  };
+  const cancelLongPress = () => {
+    if (longPressTimer.current) {
+      window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  };
+  useEffect(() => cancelLongPress, []);
 
   const messageTime = formatMessageTime(new Date(message.created_at));
 
@@ -512,6 +542,15 @@ function MessageBubble({
       className={`mb-3 flex ${isOwnMessage ? "justify-end" : "justify-start"}`}
       onMouseEnter={() => setShowOptions(true)}
       onMouseLeave={() => setShowOptions(false)}
+      onPointerDown={startLongPress}
+      onPointerUp={cancelLongPress}
+      onPointerCancel={cancelLongPress}
+      onPointerMove={cancelLongPress}
+      onContextMenu={(e) => {
+        if (message.is_deleted) return;
+        e.preventDefault();
+        setShowOptions(true);
+      }}
     >
       <div
         className={`flex ${
@@ -545,6 +584,20 @@ function MessageBubble({
 
             {renderMessageContent()}
 
+            {!message.is_deleted && (
+              <button
+                type="button"
+                onClick={() => setShowOptions((v) => !v)}
+                className={`absolute top-1 ${
+                  isOwnMessage ? "-left-7" : "-right-7"
+                } p-1 rounded-full text-dark/40 dark:text-light/40 hover:bg-dark/10 dark:hover:bg-light/10`}
+                aria-label="Message options"
+                title="Message options"
+              >
+                <IconDotsVertical size={14} />
+              </button>
+            )}
+
             <div
               className={`text-xs ${
                 isOwnMessage ? "text-white/80" : "text-dark/60 dark:text-light/60"
@@ -556,12 +609,24 @@ function MessageBubble({
             {/* Action buttons on hover */}
             {showOptions && !message.is_deleted && (
               <div className={`absolute -top-7 ${isOwnMessage ? "right-0" : "left-0"} flex gap-1`}>
-                {isOwnMessage && (
+                {isOwnMessage ? (
                   <button
                     onClick={onDelete}
                     className="px-2 py-0.5 bg-red-500 text-white text-xs rounded"
                   >
                     Delete
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setShowOptions(false);
+                      onReport();
+                    }}
+                    className="flex items-center gap-1 px-2 py-0.5 bg-white dark:bg-dark text-red-600 dark:text-red-400 text-xs rounded shadow"
+                    title="Report message"
+                  >
+                    <IconFlag size={12} />
+                    Report
                   </button>
                 )}
                 <div className="flex gap-0.5 bg-white dark:bg-dark rounded-full shadow px-1 py-0.5">

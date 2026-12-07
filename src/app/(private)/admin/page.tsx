@@ -29,6 +29,7 @@ export default async function AdminOverview() {
     posts1d,
     posts7d,
     openReports,
+    openMessageReports,
     openAppeals,
     openAgeWarnings,
     communities,
@@ -43,6 +44,7 @@ export default async function AdminOverview() {
       q.eq("is_draft", false).gte("published_at", week),
     ),
     count(supabase, "posts_moderation", (q) => q.eq("status", "pending")),
+    count(supabase, "message_reports", (q) => q.eq("status", "pending")),
     count(supabase, "appeals", (q) => q.eq("status", "pending")).catch(() => 0),
     count(supabase, "age_verification_warnings", (q) => q.is("resolved_at", null)),
     count(supabase, "communities", (q) => q),
@@ -77,9 +79,13 @@ export default async function AdminOverview() {
         <StatCard
           icon={<IconFlag3 size={18} />}
           label="Open reports"
-          value={openReports}
-          hint="Pending moderation queue"
-          emphasis={openReports > 0}
+          value={openReports + openMessageReports}
+          hint={
+            openMessageReports > 0
+              ? `Pending moderation queue (${openMessageReports} DM)`
+              : "Pending moderation queue"
+          }
+          emphasis={openReports + openMessageReports > 0}
           href="/admin/reports"
         />
         <StatCard

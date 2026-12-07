@@ -18,6 +18,9 @@ export type ImageModerationResult = {
   rawData: any;
 };
 
+const SIGHTENGINE_MODELS =
+  "nudity-2.1,gore-2.0,self-harm,violence,recreational_drug,weapon,medical";
+
 /**
  * Check an image URL against Sightengine moderation.
  *
@@ -48,7 +51,7 @@ export async function moderateImage(
   try {
     const params = new URLSearchParams({
       url: imageUrl,
-      models: "nudity-2.1,gore-2.0,self-harm,violence,recreational_drug,weapon,medical",
+      models: SIGHTENGINE_MODELS,
       api_user: apiUser,
       api_secret: apiSecret,
     });
@@ -81,6 +84,87 @@ export async function moderateImage(
       reasons: [],
       rawData: null,
     };
+  }
+}
+
+export type ImageBufferModerationResult = ImageModerationResult & {
+  /**
+   * True when the image could not be checked (Sightengine unreachable, an API
+   * error, or no credentials in production). Callers that must not store
+   * unchecked images treat this as a rejection.
+   */
+  unchecked: boolean;
+};
+
+/**
+ * Check image bytes with Sightengine before they are stored anywhere.
+ * Used for DM images: the file is posted to Sightengine directly, so a
+ * rejected image never reaches R2.
+ *
+ * Unlike moderateImage, a failed check reports `unchecked: true` rather than
+ * passing. Without credentials it passes only outside production.
+ */
+export async function moderateImageBuffer(
+  bytes: Uint8Array,
+  filename: string,
+  contentType: string,
+): Promise<ImageBufferModerationResult> {
+  const apiUser = process.env.SIGHTENGINE_API_USER;
+  const apiSecret = process.env.SIGHTENGINE_API_SECRET;
+  const pass: ImageBufferModerationResult = {
+    blocked: false,
+    flagged: false,
+    nsfw: false,
+    riskLevel: "low",
+    reasons: [],
+    rawData: null,
+    unchecked: false,
+  };
+  const unchecked: ImageBufferModerationResult = {
+    ...pass,
+    reasons: ["Image could not be checked"],
+    unchecked: true,
+  };
+
+  if (!apiUser || !apiSecret) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("Sightengine credentials not configured; refusing image");
+      return unchecked;
+    }
+    console.warn("Sightengine credentials not configured, skipping moderation");
+    return pass;
+  }
+
+  try {
+    const form = new FormData();
+    form.append(
+      "media",
+      new Blob([bytes as BlobPart], { type: contentType }),
+      filename || "image",
+    );
+    form.append("models", SIGHTENGINE_MODELS);
+    form.append("api_user", apiUser);
+    form.append("api_secret", apiSecret);
+
+    const response = await fetch("https://api.sightengine.com/1.0/check.json", {
+      method: "POST",
+      body: form,
+    });
+
+    if (!response.ok) {
+      console.error("Sightengine API error:", response.status);
+      return unchecked;
+    }
+
+    const data = await response.json();
+    if (data?.status !== "success") {
+      console.error("Sightengine check failed:", data?.error?.message ?? data);
+      return unchecked;
+    }
+    return { ...analyseImageResult(data), unchecked: false };
+  } catch (error) {
+    console.error("Error calling Sightengine:", error);
+    return unchecked;
   }
 }
 

@@ -8,14 +8,30 @@ import { revalidatePath } from "next/cache";
 type ActionResult = { success: boolean; error?: string };
 
 export async function resolveReport(
-  kind: "auto" | "post" | "user",
+  kind: "auto" | "post" | "user" | "message",
   id: string,
   note?: string,
 ): Promise<ActionResult> {
   const ctx = await requireAdminContext();
   const supabase = await createClient();
 
-  if (kind === "auto") {
+  if (kind === "message") {
+    // Kept (not deleted) so the reported message stays on record.
+    const { data, error } = await supabase
+      .from("message_reports")
+      .update({
+        status: "resolved",
+        resolved_at: new Date().toISOString(),
+        resolved_by: ctx.userId,
+        admin_notes: note || null,
+      })
+      .eq("id", id)
+      .select("id");
+    if (error) return { success: false, error: error.message };
+    if (!data || data.length === 0) {
+      return { success: false, error: "Report not found" };
+    }
+  } else if (kind === "auto") {
     const { error } = await supabase
       .from("posts_moderation")
       .update({
