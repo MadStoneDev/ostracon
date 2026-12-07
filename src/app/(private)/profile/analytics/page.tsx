@@ -50,7 +50,7 @@ export default async function UserAnalyticsPage() {
     // Followers
     supabase
       .from("follows")
-      .select("id", { count: "exact" })
+      .select("follower_id", { count: "exact" })
       .eq("following_id", user.id),
     // Reactions with timestamps for best-time analysis (last 90 days)
     supabase

@@ -25,7 +25,7 @@ export default function TermsOfService() {
           <h2 className="text-xl font-serif mb-4">2. Account Registration</h2>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">
-              You must be 16 years or older to use Ostracon
+              You must be 21 years or older to use Ostracon
             </li>
             <li className="mb-2">
               You must provide accurate and complete information

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { getStripe } from "@/lib/stripe";
-import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
 
 export async function POST(request: Request) {
   const body = await request.text();
@@ -31,7 +31,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const supabase = await createClient();
+  // Service role: subscriptions (and stripe_customer_id) are writable only by
+  // the service role. The webhook has no user session.
+  const supabase = createAdminClient();
 
   try {
     switch (event.type) {

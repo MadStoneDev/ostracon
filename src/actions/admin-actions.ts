@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
 import { requireAdminContext, logAdminAction } from "@/utils/admin";
 import { revalidatePath } from "next/cache";
 
@@ -105,9 +106,11 @@ export async function setAccountStatus(
   reason?: string,
 ): Promise<ActionResult> {
   const ctx = await requireAdminContext();
-  const supabase = await createClient();
 
-  const { error } = await supabase
+  // account_status is protected in the database (service role / site admin
+  // only). Staff permission is checked above, so write with the service role
+  // so moderators can still suspend and ban.
+  const { error } = await createAdminClient()
     .from("profiles")
     .update({ account_status: status })
     .eq("id", targetUserId);
@@ -249,10 +252,9 @@ export async function issueAgeWarning(
   if (error) return { success: false, error: error.message };
 
   // Drop a notification so the user sees it immediately
-  await supabase.from("notifications").insert({
-    user_id: targetUserId,
-    actor_id: ctx.userId,
-    type: "age_warning",
+  await supabase.rpc("create_notification", {
+    p_user_id: targetUserId,
+    p_type: "age_warning",
   });
 
   await logAdminAction(ctx.userId, {
@@ -294,9 +296,10 @@ export async function resolveAgeWarning(
 
   if (error) return { success: false, error: error.message };
 
-  // If the resolution is "suspended", also suspend the account
+  // If the resolution is "suspended", also suspend the account (service role:
+  // account_status is protected in the database, staff checked above)
   if (resolution === "suspended") {
-    await supabase
+    await createAdminClient()
       .from("profiles")
       .update({ account_status: "suspended" })
       .eq("id", warning.user_id);

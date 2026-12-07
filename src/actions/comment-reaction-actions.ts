@@ -73,12 +73,11 @@ export async function toggleCommentReaction(
         .single();
 
       if (comment && comment.user_id !== user.id) {
-        await supabase.from("notifications").insert({
-          user_id: comment.user_id,
-          actor_id: user.id,
-          type: "comment_reaction",
-          fragment_id: comment.fragment_id,
-          comment_id: commentId,
+        await supabase.rpc("create_notification", {
+          p_user_id: comment.user_id,
+          p_type: "comment_reaction",
+          p_fragment_id: comment.fragment_id,
+          p_comment_id: commentId,
         });
       }
     }

@@ -82,7 +82,7 @@ export default async function CommunityPage({ params }: CommunityPageProps) {
     if (!isMember) {
       const { data: joinRequest } = await supabase
         .from("community_join_requests")
-        .select("id")
+        .select("user_id")
         .eq("community_id", community.id)
         .eq("user_id", user.id)
         .eq("status", "pending")
@@ -138,7 +138,7 @@ export default async function CommunityPage({ params }: CommunityPageProps) {
             >
               Request Pending
             </button>
-          ) : community.join_type === "private" ? (
+          ) : community.join_type === "approval_required" ? (
             <CommunityJoinRequestButton communityName={name} />
           ) : (
             <form action={`/api/communities/${name}/join`} method="POST">

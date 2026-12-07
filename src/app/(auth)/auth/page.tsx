@@ -29,7 +29,7 @@ export default function AuthPage() {
                 lineHeight: "1rem",
               }}
             >
-              By continuing, you confirm that you are 16 years of age or older
+              By continuing, you confirm that you are 21 years of age or older
               and agree to Ostracon's{" "}
               <a href={`/terms-of-service`} className="text-primary font-bold">
                 Terms of Service

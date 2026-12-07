@@ -59,7 +59,7 @@ export async function POST(
   // Check not already a member
   const { data: existingMember } = await supabase
     .from("community_members")
-    .select("id")
+    .select("user_id")
     .eq("community_id", community.id)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -68,11 +68,11 @@ export async function POST(
     return NextResponse.json({ error: "Already a member" }, { status: 400 });
   }
 
-  if (community.join_type === "private") {
+  if (community.join_type === "approval_required") {
     // Check no pending request
     const { data: existingRequest } = await supabase
       .from("community_join_requests")
-      .select("id")
+      .select("user_id")
       .eq("community_id", community.id)
       .eq("user_id", user.id)
       .eq("status", "pending")

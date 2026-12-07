@@ -1,4 +1,8 @@
-export const NSFW_MIN_AGE = 21;
+/** Minimum age to use Ostracon at all (also enforced in the database). */
+export const MIN_AGE = 21;
+
+/** Minimum age to view adult (NSFW) posts. */
+export const NSFW_MIN_AGE = MIN_AGE;
 
 export function calculateAge(dob: string | null | undefined): number | null {
   if (!dob) return null;

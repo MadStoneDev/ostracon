@@ -18,11 +18,18 @@ class SupabaseSettings implements SettingsAPI {
       } = await supabase.auth.getUser();
       if (userError || !user) throw new Error("Not authenticated");
 
-      const { data: userData, error: settingsError } = await supabase
-        .from("profiles")
-        .select("date_of_birth, settings")
-        .eq("id", user.id)
-        .single();
+      const [
+        { data: userData, error: settingsError },
+        { data: privateData },
+      ] = await Promise.all([
+        supabase.from("profiles").select("settings").eq("id", user.id).single(),
+        // Date of birth is private (owner-only table), not on profiles
+        supabase
+          .from("profile_private")
+          .select("date_of_birth")
+          .eq("user_id", user.id)
+          .maybeSingle(),
+      ]);
 
       if (settingsError) {
         console.error("Error fetching settings:", settingsError);
@@ -33,7 +40,7 @@ class SupabaseSettings implements SettingsAPI {
       return {
         ...defaultSettings,
         ...(userData?.settings || {}),
-        date_of_birth: userData?.date_of_birth || null,
+        date_of_birth: privateData?.date_of_birth || null,
       };
     } catch (error) {
       console.error("Error in getUserSettings:", error);
@@ -54,11 +61,13 @@ class SupabaseSettings implements SettingsAPI {
       } = await supabase.auth.getUser();
       if (userError || !user) throw new Error("Not authenticated");
 
-      // Update profiles table directly for date_of_birth
-      const { error: dateError } = await supabase
-        .from("profiles")
-        .update({ date_of_birth })
-        .eq("id", user.id);
+      // Date of birth lives in profile_private. The database only accepts it
+      // once (and only for users who meet the minimum age).
+      if (date_of_birth) {
+        await supabase
+          .from("profile_private")
+          .upsert({ user_id: user.id, date_of_birth });
+      }
 
       // Update settings column for other settings
       const { error: settingsError } = await supabase

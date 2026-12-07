@@ -29,7 +29,7 @@ async function getPostById(postId: string) {
         username,
         avatar_url
       ),
-      communities:communities_id (
+      communities:community_id (
         id,
         name
       )

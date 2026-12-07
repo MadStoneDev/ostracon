@@ -106,12 +106,13 @@ export async function createNotification(data: {
     return { success: true };
   }
 
-  const { error } = await supabase.from("notifications").insert({
-    user_id: data.userId,
-    actor_id: data.actorId,
-    type: data.type,
-    fragment_id: data.fragmentId || null,
-    comment_id: data.commentId || null,
+  // The database sets the actor to the signed-in user and checks the event is
+  // real; data.actorId is only used for the self-notification shortcut above.
+  const { error } = await supabase.rpc("create_notification", {
+    p_user_id: data.userId,
+    p_type: data.type,
+    p_fragment_id: data.fragmentId || null,
+    p_comment_id: data.commentId || null,
   });
 
   if (error) {

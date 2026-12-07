@@ -48,20 +48,19 @@ export async function POST(
   const body = await request.json();
   const { approve } = body;
 
-  // Delete the join request
-  const { error: deleteError } = await supabase
+  // The join request must still exist while we add the member and notify:
+  // the database only lets a mod add someone who has a request, and only
+  // allows the notification while the request exists. Delete it last.
+  const { data: joinRequest } = await supabase
     .from("community_join_requests")
-    .delete()
+    .select("user_id")
     .eq("community_id", community.id)
     .eq("user_id", userId)
-    .eq("status", "pending");
+    .eq("status", "pending")
+    .maybeSingle();
 
-  if (deleteError) {
-    console.error("Error deleting join request:", deleteError);
-    return NextResponse.json(
-      { error: "Failed to process request" },
-      { status: 500 },
-    );
+  if (!joinRequest) {
+    return NextResponse.json({ error: "Join request not found" }, { status: 404 });
   }
 
   if (approve) {
@@ -83,23 +82,29 @@ export async function POST(
     }
 
     // member_count is maintained automatically by database trigger
-
-    // Notify the user
-    await supabase.from("notifications").insert({
-      user_id: userId,
-      actor_id: user.id,
-      type: "community_join_approved",
-    });
-
-    return NextResponse.json({ status: "approved" });
-  } else {
-    // Notify the user of rejection
-    await supabase.from("notifications").insert({
-      user_id: userId,
-      actor_id: user.id,
-      type: "community_join_rejected",
-    });
-
-    return NextResponse.json({ status: "rejected" });
   }
+
+  // Notify the user
+  await supabase.rpc("create_notification", {
+    p_user_id: userId,
+    p_type: approve ? "community_join_approved" : "community_join_rejected",
+  });
+
+  // Delete the join request
+  const { error: deleteError } = await supabase
+    .from("community_join_requests")
+    .delete()
+    .eq("community_id", community.id)
+    .eq("user_id", userId)
+    .eq("status", "pending");
+
+  if (deleteError) {
+    console.error("Error deleting join request:", deleteError);
+    return NextResponse.json(
+      { error: "Failed to process request" },
+      { status: 500 },
+    );
+  }
+
+  return NextResponse.json({ status: approve ? "approved" : "rejected" });
 }

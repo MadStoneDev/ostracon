@@ -192,7 +192,7 @@ export default async function CommunitySettingsPage({
       </div>
 
       {/* Pending Join Requests (private communities) */}
-      {community.join_type === "private" && (joinRequests?.length ?? 0) > 0 && (
+      {community.join_type === "approval_required" && (joinRequests?.length ?? 0) > 0 && (
         <CommunityPendingRequests
           communityName={name}
           requests={joinRequests || []}

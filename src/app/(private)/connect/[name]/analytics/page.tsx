@@ -71,7 +71,7 @@ export default async function CommunityAnalyticsPage({
       // Recent members (joined in last 30 days)
       supabase
         .from("community_members")
-        .select("id", { count: "exact" })
+        .select("user_id", { count: "exact" })
         .eq("community_id", community.id)
         .gte("joined_at", thirtyDaysAgo),
       // Top posters

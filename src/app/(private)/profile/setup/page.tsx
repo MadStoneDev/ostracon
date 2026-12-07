@@ -1,6 +1,8 @@
 ﻿import ProfileSetupForm from "@/components/profile-setup-form";
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
+import { calculateAge } from "@/utils/validation";
+import { MIN_AGE } from "@/utils/age";
 
 export const metadata = {
   title: "Complete Your Ostracon Profile",
@@ -17,25 +19,26 @@ export default async function ProfileSetup() {
     redirect("/auth");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("username, date_of_birth")
-    .eq("id", user.id)
-    .single();
+  const [{ data: profile }, { data: privateProfile }] = await Promise.all([
+    supabase.from("profiles").select("username").eq("id", user.id).maybeSingle(),
+    supabase
+      .from("profile_private")
+      .select("date_of_birth")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+  ]);
+  const dateOfBirth: string | null = privateProfile?.date_of_birth ?? null;
 
   // If profile is fully set up, redirect to explore
-  if (profile?.username && profile?.date_of_birth) {
+  if (profile?.username && dateOfBirth) {
     redirect("/explore");
   }
 
-  // If user is under 21, redirect to age restriction page
-  if (profile?.date_of_birth) {
-    const birthDate = new Date(profile.date_of_birth);
-    const ageDifMs = Date.now() - birthDate.getTime();
-    const ageDate = new Date(ageDifMs);
-    const age = Math.abs(ageDate.getUTCFullYear() - 1970);
+  // If user is under the minimum age, redirect to age restriction page
+  if (dateOfBirth) {
+    const age = calculateAge(new Date(dateOfBirth));
 
-    if (age < 21) {
+    if (age < MIN_AGE) {
       redirect("/age-restricted");
     }
   }

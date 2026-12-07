@@ -47,7 +47,7 @@ export async function toggleMessageReaction(
 
   const { data: participant } = await supabase
     .from("conversation_participants")
-    .select("id")
+    .select("user_id")
     .eq("conversation_id", message.conversation_id)
     .eq("user_id", user.id)
     .single();
@@ -59,7 +59,7 @@ export async function toggleMessageReaction(
   // Get existing reaction row
   const { data: existing } = await supabase
     .from("message_reactions")
-    .select("id, emojis")
+    .select("emojis")
     .eq("message_id", messageId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -81,7 +81,8 @@ export async function toggleMessageReaction(
       const { error } = await supabase
         .from("message_reactions")
         .delete()
-        .eq("id", existing.id);
+        .eq("message_id", messageId)
+        .eq("user_id", user.id);
 
       if (error) {
         console.error("Error removing message reaction:", error);
@@ -94,7 +95,8 @@ export async function toggleMessageReaction(
       const { error } = await supabase
         .from("message_reactions")
         .update({ emojis: currentEmojis })
-        .eq("id", existing.id);
+        .eq("message_id", messageId)
+        .eq("user_id", user.id);
 
       if (error) {
         console.error("Error updating message reaction:", error);

@@ -48,10 +48,9 @@ export async function followUser(
   }
 
   // Create notification for target user
-  await supabase.from("notifications").insert({
-    user_id: targetUserId,
-    actor_id: user.id,
-    type: "follow",
+  await supabase.rpc("create_notification", {
+    p_user_id: targetUserId,
+    p_type: "follow",
   });
 
   revalidatePath("/");

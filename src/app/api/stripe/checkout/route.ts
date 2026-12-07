@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
 import { getStripe, getOrCreateStripeCustomer } from "@/lib/stripe";
 
 export async function POST(request: Request) {
@@ -37,8 +38,9 @@ export async function POST(request: Request) {
     );
 
     // Save Stripe customer ID if new
+    // (stripe_customer_id is protected in the database: service role only)
     if (!profile?.stripe_customer_id) {
-      await supabase
+      await createAdminClient()
         .from("profiles")
         .update({ stripe_customer_id: customerId })
         .eq("id", user.id);

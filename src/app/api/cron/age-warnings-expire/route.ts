@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
 
 /**
  * Auto-suspend accounts whose age-verification warning has been unresolved
@@ -13,7 +13,10 @@ const WARNING_GRACE_DAYS = 7;
 
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (
+    !process.env.CRON_SECRET ||
+    authHeader !== `Bearer ${process.env.CRON_SECRET}`
+  ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -21,7 +24,9 @@ export async function GET(request: Request) {
     Date.now() - WARNING_GRACE_DAYS * 86400000,
   ).toISOString();
 
-  const supabase = await createClient();
+  // Service role: account_status is protected in the database, and the cron
+  // has no user session.
+  const supabase = createAdminClient();
 
   const { data: expired, error } = await supabase
     .from("age_verification_warnings")

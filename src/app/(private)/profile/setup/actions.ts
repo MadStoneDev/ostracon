@@ -9,9 +9,9 @@ import {
   stripHtml,
   calculateAge,
 } from "@/utils/validation";
+import { MIN_AGE } from "@/utils/age";
 
 const MAX_BIO_LENGTH = 500;
-const MIN_AGE = 16;
 
 export async function updateProfileSetup(formData: {
   username: string;
@@ -89,7 +89,6 @@ export async function updateProfileSetup(formData: {
     const { error } = await supabase.from("profiles").upsert({
       id: user.id,
       username: formData.username,
-      date_of_birth: formData.dateOfBirth,
       bio: sanitisedBio,
     });
 
@@ -97,6 +96,21 @@ export async function updateProfileSetup(formData: {
       console.error("Profile update error:", error);
       return {
         error: "Failed to update profile",
+        success: false,
+      };
+    }
+
+    // Date of birth is private: stored in profile_private (owner-only).
+    // The database refuses changes once it is set, and anyone under MIN_AGE.
+    const { error: dobError } = await supabase.from("profile_private").upsert({
+      user_id: user.id,
+      date_of_birth: formData.dateOfBirth,
+    });
+
+    if (dobError) {
+      console.error("Date of birth update error:", dobError);
+      return {
+        error: "Failed to save date of birth",
         success: false,
       };
     }

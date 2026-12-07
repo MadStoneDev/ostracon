@@ -8,13 +8,13 @@ export default async function AdminAppeals() {
   const [{ data: flagAppeals }, { data: reportAppeals }] = await Promise.all([
     supabase
       .from("flag_appeals")
-      .select("id, reason, status, created_at, appealed_by")
+      .select("id, reason, status, created_at, user_id")
       .eq("status", "pending")
       .order("created_at", { ascending: false })
       .limit(50),
     supabase
       .from("report_appeals")
-      .select("id, reason, status, created_at, appealed_by")
+      .select("id, reason, status, created_at, user_id")
       .eq("status", "pending")
       .order("created_at", { ascending: false })
       .limit(50),
@@ -27,7 +27,7 @@ export default async function AdminAppeals() {
       id: a.id,
       reason: a.reason,
       createdAt: a.created_at,
-      appealedBy: a.appealed_by,
+      appealedBy: a.user_id,
     })),
     ...(reportAppeals ?? []).map((a) => ({
       key: `report-${a.id}`,
@@ -35,7 +35,7 @@ export default async function AdminAppeals() {
       id: a.id,
       reason: a.reason,
       createdAt: a.created_at,
-      appealedBy: a.appealed_by,
+      appealedBy: a.user_id,
     })),
   ].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 

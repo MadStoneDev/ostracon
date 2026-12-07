@@ -194,16 +194,16 @@ export default function PrivacyPolicy() {
           <h2 className="text-xl font-serif mb-4">8. Children's Privacy</h2>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">
-              Ostracon is not intended for users under 16
+              Ostracon is not intended for users under 21
             </li>
             <li className="mb-2">
-              We do not knowingly collect information from children under 16
+              We do not knowingly collect information from anyone under 21
             </li>
             <li className="mb-2">
-              Accounts of users found to be under 16 will be terminated
+              Accounts of users found to be under 21 will be terminated
             </li>
             <li className="mb-2">
-              We will delete any information collected from users under 16
+              We will delete any information collected from users under 21
             </li>
           </ul>
         </section>

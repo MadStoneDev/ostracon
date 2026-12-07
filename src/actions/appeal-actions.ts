@@ -201,10 +201,9 @@ export async function reviewAppeal(
   }
 
   // Create notification for the appealer
-  await supabase.from("notifications").insert({
-    user_id: appeal.user_id,
-    actor_id: user.id,
-    type: approved ? "appeal_approved" : "appeal_rejected",
+  await supabase.rpc("create_notification", {
+    p_user_id: appeal.user_id,
+    p_type: approved ? "appeal_approved" : "appeal_rejected",
   });
 
   return { success: true };

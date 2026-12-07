@@ -1,6 +1,8 @@
 ﻿// app/age-restricted/page.tsx
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
+import { calculateAge } from "@/utils/validation";
+import { MIN_AGE } from "@/utils/age";
 
 export default async function AgeRestrictedPage() {
   const supabase = await createClient();
@@ -12,20 +14,17 @@ export default async function AgeRestrictedPage() {
     redirect("/auth");
   }
 
-  const { data: profile } = await supabase
-    .from("users")
+  const { data: privateProfile } = await supabase
+    .from("profile_private")
     .select("date_of_birth")
-    .eq("id", user.id)
-    .single();
+    .eq("user_id", user.id)
+    .maybeSingle();
 
   // Additional age check
-  if (profile?.date_of_birth) {
-    const birthDate = new Date(profile.date_of_birth);
-    const ageDifMs = Date.now() - birthDate.getTime();
-    const ageDate = new Date(ageDifMs);
-    const age = Math.abs(ageDate.getUTCFullYear() - 1970);
+  if (privateProfile?.date_of_birth) {
+    const age = calculateAge(new Date(privateProfile.date_of_birth));
 
-    if (age >= 21) {
+    if (age >= MIN_AGE) {
       redirect("/profile/setup");
     }
   }
@@ -35,7 +34,7 @@ export default async function AgeRestrictedPage() {
       <div className="text-center">
         <h1 className="text-4xl font-bold mb-4">Age Restriction</h1>
         <p className="mb-6">
-          Ostracon is only available to users 21 years and older.
+          Ostracon is only available to users {MIN_AGE} years and older.
         </p>
         <p className="text-sm text-gray-600">
           We appreciate your understanding and look forward to welcoming you

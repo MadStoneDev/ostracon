@@ -364,11 +364,10 @@ export async function toggleFragmentReaction(
         .single();
 
       if (fragment && fragment.user_id !== user.id) {
-        await supabase.from("notifications").insert({
-          user_id: fragment.user_id,
-          actor_id: user.id,
-          type: "reaction",
-          fragment_id: fragmentId,
+        await supabase.rpc("create_notification", {
+          p_user_id: fragment.user_id,
+          p_type: "reaction",
+          p_fragment_id: fragmentId,
         });
       }
     }

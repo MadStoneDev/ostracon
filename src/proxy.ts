@@ -3,6 +3,7 @@ import { createClient } from "@/utils/supabase/server";
 import { updateSession } from "@/utils/supabase/middleware";
 import { isUserLocked } from "@/utils/upstash/redis-lock";
 import { calculateAge } from "@/utils/validation";
+import { MIN_AGE } from "@/utils/age";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
@@ -72,16 +73,26 @@ export async function proxy(request: NextRequest) {
     }
 
     // Only perform this check on protected routes
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .select("id, username, date_of_birth, account_status")
-      .eq("id", user.id)
-      .maybeSingle();
+    const [{ data: profile, error }, { data: privateProfile }] =
+      await Promise.all([
+        supabase
+          .from("profiles")
+          .select("id, username, account_status")
+          .eq("id", user.id)
+          .maybeSingle(),
+        // Date of birth is private (owner-only table), not on profiles
+        supabase
+          .from("profile_private")
+          .select("date_of_birth")
+          .eq("user_id", user.id)
+          .maybeSingle(),
+      ]);
+    const dateOfBirth: string | null = privateProfile?.date_of_birth ?? null;
 
     // Allow profile setup page through — new users need to reach it
     if (path === "/profile/setup") {
       // If profile is fully set up, redirect to explore
-      if (profile?.username && profile?.date_of_birth) {
+      if (profile?.username && dateOfBirth) {
         return NextResponse.redirect(new URL("/explore", request.url));
       }
       // Otherwise let them through to complete setup (even if no profile row exists)
@@ -95,15 +106,15 @@ export async function proxy(request: NextRequest) {
     }
 
     // For all other protected routes, require completed profile
-    if (!profile.username || !profile.date_of_birth) {
+    if (!profile.username || !dateOfBirth) {
       return NextResponse.redirect(new URL("/profile/setup", request.url));
     }
 
     // Age check
-    const birthDate = new Date(profile.date_of_birth);
+    const birthDate = new Date(dateOfBirth);
     const age = calculateAge(birthDate);
 
-    if (age < 21) {
+    if (age < MIN_AGE) {
       return NextResponse.redirect(new URL("/age-restricted", request.url));
     }
 

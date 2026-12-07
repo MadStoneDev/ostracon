@@ -31,7 +31,7 @@ export async function muteConversation(
   // Verify user is a participant in this conversation
   const { data: participant } = await supabase
     .from("conversation_participants")
-    .select("id")
+    .select("user_id")
     .eq("conversation_id", conversationId)
     .eq("user_id", user.id)
     .single();

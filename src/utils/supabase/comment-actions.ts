@@ -187,13 +187,11 @@ export async function addComment(formData: FormData) {
 
     if (postData && postData.user_id !== user.id) {
       // Only create notification if the commenter is not the post owner
-      await supabase.from("notifications").insert({
-        user_id: postData.user_id,
-        actor_id: user.id,
-        fragment_id: postId,
-        comment_id: commentData?.id ?? null,
-        type: "comment",
-        read: false,
+      await supabase.rpc("create_notification", {
+        p_user_id: postData.user_id,
+        p_type: "comment",
+        p_fragment_id: postId,
+        p_comment_id: commentData?.id ?? null,
       });
     }
 
@@ -290,11 +288,8 @@ export async function editComment(commentId: string, newContent: string) {
       return { success: false, error: "Not authorized to edit this comment" };
     }
 
-    // Insert previous content into edit history
-    await supabase.from("comment_edit_history").insert({
-      comment_id: commentId,
-      previous_content: comment.content,
-    });
+    // Edit history is written by the database (track_comment_edit trigger)
+    // when the content changes; users cannot insert history rows directly.
 
     // Update the comment
     const { error: updateError } = await supabase

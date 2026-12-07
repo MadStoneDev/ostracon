@@ -98,7 +98,7 @@ export default async function ConversationPage({
   // Check if conversation is muted
   const { data: mutedData } = await supabase
     .from("muted_conversations")
-    .select("id")
+    .select("user_id")
     .eq("user_id", user.id)
     .eq("conversation_id", conversationId)
     .maybeSingle();

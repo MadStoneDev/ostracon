@@ -35,7 +35,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 - [ ] On first login, verify redirect to `/profile/setup`
 - [ ] Enter a username — verify format validation (alphanumeric, 3-20 chars)
 - [ ] Try a reserved username (e.g., "admin") — verify rejection
-- [ ] Enter date of birth — verify age gate (must be 16+, 21+ for full access)
+- [ ] Enter date of birth — verify age gate (must be 21+; under 21 is refused)
 - [ ] Optionally enter bio — verify HTML is stripped
 - [ ] Submit — verify redirect to `/explore`
 
