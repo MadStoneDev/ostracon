@@ -66,6 +66,1229 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
 
 -- ======================================================================
+-- TABLES (from backup.sql, with migration columns folded in)
+-- ======================================================================
+
+CREATE TABLE public.blocked_users (
+    blocker_id uuid NOT NULL,
+    blocked_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT blocked_users_check CHECK ((blocker_id <> blocked_id))
+);
+
+CREATE TABLE public.comment_edit_history (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    comment_id uuid NOT NULL,
+    previous_content text NOT NULL,
+    edited_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.comment_reactions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    comment_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    type uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.communities (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL,
+    display_name text NOT NULL,
+    description text,
+    avatar_url text,
+    cover_url text,
+    cover_position jsonb DEFAULT '{"x": 0, "y": 0}'::jsonb,
+    is_nsfw boolean DEFAULT false,
+    rules jsonb DEFAULT '[]'::jsonb,
+    join_type text DEFAULT 'open'::text,
+    join_fee numeric DEFAULT 0,
+    member_count integer DEFAULT 0,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    post_permission text DEFAULT 'members'::text NOT NULL,
+    CONSTRAINT communities_join_type_check CHECK ((join_type = ANY (ARRAY['open'::text, 'approval_required'::text, 'paid'::text]))),
+    CONSTRAINT name_format CHECK ((name ~ '^[a-z0-9-]+$'::text)),
+    CONSTRAINT name_length CHECK (((char_length(name) >= 3) AND (char_length(name) <= 50))),
+    CONSTRAINT communities_post_permission_valid CHECK ((post_permission = ANY (ARRAY['members'::text, 'mods'::text, 'approval'::text])))
+);
+
+-- status/created_at match the code (requested_at was never read by the code;
+-- the UI maps created_at to its own requested_at field).
+CREATE TABLE public.community_join_requests (
+    community_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    message text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT community_join_requests_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))
+);
+
+CREATE TABLE public.community_members (
+    user_id uuid NOT NULL,
+    community_id uuid NOT NULL,
+    role text DEFAULT 'member'::text,
+    show_in_feed boolean DEFAULT true,
+    joined_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT community_members_role_check CHECK ((role = ANY (ARRAY['member'::text, 'moderator'::text, 'admin'::text])))
+);
+
+CREATE TABLE public.conversation_participants (
+    conversation_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    last_read_at timestamp with time zone,
+    joined_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.conversations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    title text,
+    is_group boolean DEFAULT false,
+    last_message_at timestamp with time zone,
+    last_message_preview text,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    is_accepted boolean DEFAULT true NOT NULL,
+    initiated_by uuid
+);
+
+-- appealed_by renamed to user_id, reviewer_notes added and status widened to
+-- match the code (appeal-actions.ts, moderation-dashboard.tsx).
+CREATE TABLE public.flag_appeals (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    resolution_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    reason text NOT NULL,
+    status text DEFAULT 'pending'::text,
+    reviewed_by uuid,
+    reviewed_at timestamp with time zone,
+    review_notes jsonb DEFAULT '[]'::jsonb,
+    reviewer_notes text,
+    created_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT flag_appeals_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'reviewing'::text, 'approved'::text, 'rejected'::text, 'upheld'::text, 'overturned'::text])))
+);
+
+CREATE TABLE public.follows (
+    follower_id uuid NOT NULL,
+    following_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT follows_check CHECK ((follower_id <> following_id))
+);
+
+CREATE TABLE public.fragment_comments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    fragment_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    parent_id uuid,
+    content text NOT NULL,
+    is_edited boolean DEFAULT false,
+    deleted_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT comment_length CHECK ((char_length(content) > 0))
+);
+
+CREATE TABLE public.fragment_flag_resolutions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    fragment_id uuid NOT NULL,
+    status text DEFAULT 'pending'::text,
+    action_taken text,
+    flag_count integer DEFAULT 0,
+    priority text GENERATED ALWAYS AS (
+CASE
+    WHEN (flag_count >= 10) THEN 'urgent'::text
+    WHEN (flag_count >= 5) THEN 'high'::text
+    WHEN (flag_count >= 3) THEN 'medium'::text
+    ELSE 'low'::text
+END) STORED,
+    resolved_by uuid,
+    resolved_at timestamp with time zone,
+    resolution text,
+    resolution_notes jsonb DEFAULT '[]'::jsonb,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT fragment_flag_resolutions_action_taken_check CHECK ((action_taken = ANY (ARRAY['removed'::text, 'warning_issued'::text, 'no_action'::text, 'edited'::text, 'nsfw_marked'::text]))),
+    CONSTRAINT fragment_flag_resolutions_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'under_review'::text, 'resolved'::text, 'appealed'::text])))
+);
+
+CREATE TABLE public.fragment_flags (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    reporter_id uuid NOT NULL,
+    fragment_id uuid NOT NULL,
+    reason text NOT NULL,
+    details text,
+    created_at timestamp with time zone DEFAULT now(),
+    community_id uuid
+);
+
+CREATE TABLE public.fragment_reaction_types (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    type text NOT NULL,
+    emoji text,
+    display_order integer DEFAULT 0,
+    is_active boolean DEFAULT true
+);
+
+CREATE TABLE public.fragment_reactions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    fragment_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    type uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.fragments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    community_id uuid,
+    title text,
+    content text NOT NULL,
+    is_draft boolean DEFAULT false,
+    is_nsfw boolean DEFAULT false,
+    reactions_open boolean DEFAULT true,
+    comments_open boolean DEFAULT true,
+    deleted_at timestamp with time zone,
+    published_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    theme_id uuid,
+    series_slug text,
+    series_title text,
+    series_position integer,
+    visibility text DEFAULT 'public'::text NOT NULL,
+    CONSTRAINT content_length CHECK ((char_length(content) > 0)),
+    CONSTRAINT fragments_series_slug_format CHECK (((series_slug IS NULL) OR (series_slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text))),
+    CONSTRAINT fragments_series_title_with_slug CHECK ((((series_slug IS NULL) AND (series_title IS NULL)) OR ((series_slug IS NOT NULL) AND (series_title IS NOT NULL)))),
+    CONSTRAINT fragments_series_position_requires_slug CHECK (((series_position IS NULL) OR (series_slug IS NOT NULL))),
+    CONSTRAINT fragments_visibility_valid CHECK ((visibility = ANY (ARRAY['public'::text, 'followers'::text, 'mutuals'::text, 'ghost'::text])))
+);
+
+CREATE TABLE public.fragments_tags (
+    fragment_id uuid NOT NULL,
+    tag_id uuid NOT NULL
+);
+
+CREATE TABLE public.images_moderation (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    image_url text NOT NULL,
+    uploaded_by uuid,
+    reported_by uuid,
+    assigned_to uuid,
+    reason text NOT NULL,
+    risk_level text DEFAULT 'medium'::text NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    sightengine_data jsonb,
+    admin_notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    resolved_at timestamp with time zone,
+    resolved_by uuid,
+    CONSTRAINT images_moderation_risk_level_check CHECK ((risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text]))),
+    CONSTRAINT images_moderation_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'escalated'::text])))
+);
+
+CREATE TABLE public.message_reactions (
+    message_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    emojis jsonb DEFAULT '[]'::jsonb,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.messages (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    conversation_id uuid NOT NULL,
+    sender_id uuid,
+    content text,
+    message_type text DEFAULT 'text'::text,
+    media_url text,
+    media_type text,
+    is_deleted boolean DEFAULT false,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT messages_message_type_check CHECK ((message_type = ANY (ARRAY['text'::text, 'image'::text, 'gif'::text, 'voice'::text, 'file'::text, 'system'::text])))
+);
+
+CREATE TABLE public.moderation_history (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    moderator_id uuid NOT NULL,
+    action_type text NOT NULL,
+    fragment_id uuid,
+    user_id uuid,
+    flag_id uuid,
+    report_id uuid,
+    resolution_id uuid,
+    appeal_id uuid,
+    action_details jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.muted_conversations (
+    user_id uuid NOT NULL,
+    conversation_id uuid NOT NULL,
+    muted_until timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.muted_users (
+    muter_id uuid NOT NULL,
+    muted_id uuid NOT NULL,
+    muted_until timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT muted_users_check CHECK ((muter_id <> muted_id))
+);
+
+CREATE TABLE public.notifications (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    actor_id uuid,
+    type text NOT NULL,
+    fragment_id uuid,
+    comment_id uuid,
+    conversation_id uuid,
+    read boolean DEFAULT false,
+    expires_at timestamp with time zone DEFAULT (now() + '90 days'::interval),
+    created_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT notifications_type_check CHECK ((type = ANY (ARRAY['like'::text, 'reaction'::text, 'comment'::text, 'comment_reaction'::text, 'follow'::text, 'repost'::text, 'message'::text, 'mention'::text, 'community_invite'::text, 'community_join_approved'::text, 'community_join_rejected'::text, 'appeal_approved'::text, 'appeal_rejected'::text, 'age_warning'::text, 'moderation_action'::text])))
+);
+
+CREATE TABLE public.posts_moderation (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    post_id uuid NOT NULL,
+    reported_by uuid,
+    assigned_to uuid,
+    reason text NOT NULL,
+    risk_level text DEFAULT 'medium'::text NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    admin_notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    resolved_at timestamp with time zone,
+    resolved_by uuid,
+    community_id uuid,
+    CONSTRAINT posts_moderation_risk_level_check CHECK ((risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text]))),
+    CONSTRAINT posts_moderation_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'escalated'::text, 'resolved'::text])))
+);
+
+CREATE TABLE public.profile_photos (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    photo_url text NOT NULL,
+    display_order integer DEFAULT 0,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.profiles (
+    id uuid NOT NULL,
+    username text NOT NULL,
+    avatar_url text,
+    cover_url text,
+    cover_position jsonb DEFAULT '{"x": 0, "y": 0}'::jsonb,
+    bio text,
+    is_moderator boolean DEFAULT false,
+    is_private boolean DEFAULT false,
+    account_status text DEFAULT 'active'::text,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    is_admin boolean DEFAULT false,
+    is_verified boolean DEFAULT false,
+    CONSTRAINT profiles_account_status_check CHECK ((account_status = ANY (ARRAY['active'::text, 'suspended'::text, 'banned'::text, 'deactivated'::text]))),
+    CONSTRAINT username_format CHECK ((username ~ '^[a-zA-Z0-9_]+$'::text)),
+    CONSTRAINT username_length CHECK (((char_length(username) >= 3) AND (char_length(username) <= 30)))
+);
+
+CREATE TABLE public.profiles_moderation (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    reported_user_id uuid NOT NULL,
+    reported_by uuid,
+    assigned_to uuid,
+    reason text NOT NULL,
+    risk_level text DEFAULT 'medium'::text NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    admin_notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    resolved_at timestamp with time zone,
+    resolved_by uuid,
+    CONSTRAINT profiles_moderation_risk_level_check CHECK ((risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text]))),
+    CONSTRAINT profiles_moderation_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'escalated'::text])))
+);
+
+-- Same changes as flag_appeals.
+CREATE TABLE public.report_appeals (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    resolution_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    reason text NOT NULL,
+    status text DEFAULT 'pending'::text,
+    reviewed_by uuid,
+    reviewed_at timestamp with time zone,
+    review_notes jsonb DEFAULT '[]'::jsonb,
+    reviewer_notes text,
+    created_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT report_appeals_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'reviewing'::text, 'approved'::text, 'rejected'::text, 'upheld'::text, 'overturned'::text])))
+);
+
+CREATE TABLE public.saved_fragments (
+    user_id uuid NOT NULL,
+    fragment_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.subscription_packages (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL,
+    display_name text NOT NULL,
+    description text,
+    price_aud_cents integer DEFAULT 0 NOT NULL,
+    max_photos integer DEFAULT 3,
+    features jsonb DEFAULT '{}'::jsonb,
+    is_active boolean DEFAULT true,
+    display_order integer DEFAULT 0,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    stripe_price_id text
+);
+
+CREATE TABLE public.subscriptions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    profile_id uuid NOT NULL,
+    package_id uuid NOT NULL,
+    status text DEFAULT 'active'::text,
+    current_period_start timestamp with time zone,
+    current_period_end timestamp with time zone,
+    cancel_at timestamp with time zone,
+    cancelled_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    stripe_subscription_id text,
+    stripe_checkout_id text,
+    CONSTRAINT subscriptions_status_check CHECK ((status = ANY (ARRAY['active'::text, 'cancelled'::text, 'expired'::text, 'past_due'::text, 'paused'::text])))
+);
+
+CREATE TABLE public.tags (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tag text NOT NULL,
+    usage_count integer DEFAULT 0,
+    created_at timestamp with time zone DEFAULT now(),
+    colour text,
+    slug text NOT NULL,
+    category text,
+    is_sensitive boolean DEFAULT false NOT NULL,
+    description text,
+    CONSTRAINT tags_slug_format CHECK ((slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text)),
+    CONSTRAINT tags_category_valid CHECK (((category IS NULL) OR (category = ANY (ARRAY['kink'::text, 'trigger'::text, 'theme'::text]))))
+);
+
+CREATE TABLE public.user_report_resolutions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    reported_user_id uuid NOT NULL,
+    status text DEFAULT 'pending'::text,
+    action_taken text,
+    report_count integer DEFAULT 0,
+    priority text GENERATED ALWAYS AS (
+CASE
+    WHEN (report_count >= 10) THEN 'urgent'::text
+    WHEN (report_count >= 5) THEN 'high'::text
+    WHEN (report_count >= 3) THEN 'medium'::text
+    ELSE 'low'::text
+END) STORED,
+    resolved_by uuid,
+    resolved_at timestamp with time zone,
+    resolution text,
+    resolution_notes jsonb DEFAULT '[]'::jsonb,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT user_report_resolutions_action_taken_check CHECK ((action_taken = ANY (ARRAY['banned'::text, 'suspended'::text, 'warning'::text, 'no_action'::text]))),
+    CONSTRAINT user_report_resolutions_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'under_review'::text, 'resolved'::text, 'appealed'::text])))
+);
+
+CREATE TABLE public.user_reports (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    reporter_id uuid NOT NULL,
+    reported_user_id uuid NOT NULL,
+    reason text NOT NULL,
+    details text,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+-- ======================================================================
+-- TABLES ADDED BY MIGRATIONS (006 post_themes, 005 reposts, 008 push_tokens, 011 community_bans, 013 moderation_audit_log, 017 age_verification_warnings)
+-- Their keys and foreign keys are in the constraint sections below.
+-- ======================================================================
+
+CREATE TABLE public.post_themes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL,
+    display_name text NOT NULL,
+    emoji_set jsonb DEFAULT '[]'::jsonb NOT NULL,
+    color text,
+    is_active boolean DEFAULT true,
+    display_order integer DEFAULT 0
+);
+
+CREATE TABLE public.reposts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    original_fragment_id uuid NOT NULL,
+    comment text,
+    created_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.push_tokens (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    token text NOT NULL,
+    platform text DEFAULT 'web'::text NOT NULL, -- 'web', 'ios', 'android'
+    created_at timestamp with time zone DEFAULT now(),
+    last_used_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.community_bans (
+    community_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    banned_by uuid,
+    reason text,
+    banned_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone
+);
+
+CREATE TABLE public.moderation_audit_log (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    actor_id uuid,
+    action text NOT NULL,      -- e.g. 'user.ban', 'user.promote', 'post.delete', 'report.resolve'
+    target_type text,          -- 'user' | 'post' | 'comment' | 'community' | 'report' | 'appeal'
+    target_id text,            -- free-form id of the affected entity
+    reason text,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE public.age_verification_warnings (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    issued_by uuid,
+    report_id uuid,            -- source user_report id (soft ref; may be deleted)
+    reason text,
+    issued_at timestamp with time zone DEFAULT now() NOT NULL,
+    acknowledged_at timestamp with time zone,
+    resolved_at timestamp with time zone,
+    resolution text            -- 'verified', 'suspended', 'dismissed'
+    -- 017's UNIQUE (user_id, resolved_at) never fired for open warnings (NULLs are
+    -- distinct). The one-open-warning rule is now idx_age_warnings_open (unique, partial).
+);
+
+-- Fix A5: private per-user data. Only the owner (and the service role) can read it.
+-- settings: content filters, tag blocklist/mutelist, digest/notification prefs.
+-- stripe_customer_id: readable by the owner, written only by the service role.
+CREATE TABLE public.profile_private (
+    user_id uuid NOT NULL,
+    date_of_birth date,
+    settings jsonb DEFAULT '{}'::jsonb NOT NULL,
+    stripe_customer_id text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+-- ======================================================================
+-- VIEWS
+-- ======================================================================
+
+CREATE VIEW public.tag_count_discrepancies AS
+ SELECT t.id,
+    t.tag,
+    t.usage_count AS stored_count,
+    count(ft.tag_id) AS actual_count,
+    (t.usage_count - count(ft.tag_id)) AS difference
+   FROM (public.tags t
+     LEFT JOIN public.fragments_tags ft ON ((ft.tag_id = t.id)))
+  GROUP BY t.id, t.tag, t.usage_count
+ HAVING (t.usage_count <> count(ft.tag_id));
+
+-- ======================================================================
+-- PRIMARY KEYS AND UNIQUE CONSTRAINTS
+-- ======================================================================
+
+ALTER TABLE ONLY public.blocked_users
+    ADD CONSTRAINT blocked_users_pkey PRIMARY KEY (blocker_id, blocked_id);
+
+ALTER TABLE ONLY public.comment_edit_history
+    ADD CONSTRAINT comment_edit_history_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.comment_reactions
+    ADD CONSTRAINT comment_reactions_comment_id_user_id_type_key UNIQUE (comment_id, user_id, type);
+
+ALTER TABLE ONLY public.comment_reactions
+    ADD CONSTRAINT comment_reactions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.communities
+    ADD CONSTRAINT communities_name_key UNIQUE (name);
+
+ALTER TABLE ONLY public.communities
+    ADD CONSTRAINT communities_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.community_join_requests
+    ADD CONSTRAINT community_join_requests_pkey PRIMARY KEY (community_id, user_id);
+
+ALTER TABLE ONLY public.community_members
+    ADD CONSTRAINT community_members_pkey PRIMARY KEY (user_id, community_id);
+
+ALTER TABLE ONLY public.conversation_participants
+    ADD CONSTRAINT conversation_participants_pkey PRIMARY KEY (conversation_id, user_id);
+
+ALTER TABLE ONLY public.conversations
+    ADD CONSTRAINT conversations_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.flag_appeals
+    ADD CONSTRAINT flag_appeals_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.follows
+    ADD CONSTRAINT follows_pkey PRIMARY KEY (follower_id, following_id);
+
+ALTER TABLE ONLY public.fragment_comments
+    ADD CONSTRAINT fragment_comments_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fragment_flag_resolutions
+    ADD CONSTRAINT fragment_flag_resolutions_fragment_id_key UNIQUE (fragment_id);
+
+ALTER TABLE ONLY public.fragment_flag_resolutions
+    ADD CONSTRAINT fragment_flag_resolutions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fragment_flags
+    ADD CONSTRAINT fragment_flags_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fragment_flags
+    ADD CONSTRAINT fragment_flags_reporter_id_fragment_id_key UNIQUE (reporter_id, fragment_id);
+
+ALTER TABLE ONLY public.fragment_reaction_types
+    ADD CONSTRAINT fragment_reaction_types_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fragment_reaction_types
+    ADD CONSTRAINT fragment_reaction_types_type_key UNIQUE (type);
+
+ALTER TABLE ONLY public.fragment_reactions
+    ADD CONSTRAINT fragment_reactions_fragment_id_user_id_type_key UNIQUE (fragment_id, user_id, type);
+
+ALTER TABLE ONLY public.fragment_reactions
+    ADD CONSTRAINT fragment_reactions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fragments
+    ADD CONSTRAINT fragments_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.fragments_tags
+    ADD CONSTRAINT fragments_tags_pkey PRIMARY KEY (fragment_id, tag_id);
+
+ALTER TABLE ONLY public.images_moderation
+    ADD CONSTRAINT images_moderation_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.message_reactions
+    ADD CONSTRAINT message_reactions_pkey PRIMARY KEY (message_id, user_id);
+
+ALTER TABLE ONLY public.messages
+    ADD CONSTRAINT messages_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.moderation_history
+    ADD CONSTRAINT moderation_history_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.muted_conversations
+    ADD CONSTRAINT muted_conversations_pkey PRIMARY KEY (user_id, conversation_id);
+
+ALTER TABLE ONLY public.muted_users
+    ADD CONSTRAINT muted_users_pkey PRIMARY KEY (muter_id, muted_id);
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.posts_moderation
+    ADD CONSTRAINT posts_moderation_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.profile_photos
+    ADD CONSTRAINT profile_photos_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.profiles_moderation
+    ADD CONSTRAINT profiles_moderation_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.profiles
+    ADD CONSTRAINT profiles_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.profiles
+    ADD CONSTRAINT profiles_username_key UNIQUE (username);
+
+ALTER TABLE ONLY public.report_appeals
+    ADD CONSTRAINT report_appeals_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.saved_fragments
+    ADD CONSTRAINT saved_fragments_pkey PRIMARY KEY (user_id, fragment_id);
+
+ALTER TABLE ONLY public.subscription_packages
+    ADD CONSTRAINT subscription_packages_name_key UNIQUE (name);
+
+ALTER TABLE ONLY public.subscription_packages
+    ADD CONSTRAINT subscription_packages_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.subscriptions
+    ADD CONSTRAINT subscriptions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.tags
+    ADD CONSTRAINT tags_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.tags
+    ADD CONSTRAINT tags_tag_key UNIQUE (tag);
+
+ALTER TABLE ONLY public.user_report_resolutions
+    ADD CONSTRAINT user_report_resolutions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.user_report_resolutions
+    ADD CONSTRAINT user_report_resolutions_reported_user_id_key UNIQUE (reported_user_id);
+
+ALTER TABLE ONLY public.user_reports
+    ADD CONSTRAINT user_reports_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.user_reports
+    ADD CONSTRAINT user_reports_reporter_id_reported_user_id_key UNIQUE (reporter_id, reported_user_id);
+
+-- Keys for the tables added by migrations (were inline in CREATE TABLE).
+
+ALTER TABLE ONLY public.post_themes
+    ADD CONSTRAINT post_themes_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.post_themes
+    ADD CONSTRAINT post_themes_name_key UNIQUE (name);
+
+ALTER TABLE ONLY public.reposts
+    ADD CONSTRAINT reposts_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.reposts
+    ADD CONSTRAINT reposts_user_id_original_fragment_id_key UNIQUE (user_id, original_fragment_id);
+
+ALTER TABLE ONLY public.push_tokens
+    ADD CONSTRAINT push_tokens_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.push_tokens
+    ADD CONSTRAINT push_tokens_user_id_token_key UNIQUE (user_id, token);
+
+ALTER TABLE ONLY public.community_bans
+    ADD CONSTRAINT community_bans_pkey PRIMARY KEY (community_id, user_id);
+
+ALTER TABLE ONLY public.moderation_audit_log
+    ADD CONSTRAINT moderation_audit_log_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.age_verification_warnings
+    ADD CONSTRAINT age_verification_warnings_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.profile_private
+    ADD CONSTRAINT profile_private_pkey PRIMARY KEY (user_id);
+
+-- ======================================================================
+-- FOREIGN KEYS (002 delete-rule changes applied in place)
+-- ======================================================================
+
+ALTER TABLE ONLY public.blocked_users
+    ADD CONSTRAINT blocked_users_blocked_id_fkey FOREIGN KEY (blocked_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.blocked_users
+    ADD CONSTRAINT blocked_users_blocker_id_fkey FOREIGN KEY (blocker_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.comment_edit_history
+    ADD CONSTRAINT comment_edit_history_comment_id_fkey FOREIGN KEY (comment_id) REFERENCES public.fragment_comments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.comment_reactions
+    ADD CONSTRAINT comment_reactions_comment_id_fkey FOREIGN KEY (comment_id) REFERENCES public.fragment_comments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.comment_reactions
+    ADD CONSTRAINT comment_reactions_type_fkey FOREIGN KEY (type) REFERENCES public.fragment_reaction_types(id);
+
+ALTER TABLE ONLY public.comment_reactions
+    ADD CONSTRAINT comment_reactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.communities
+    ADD CONSTRAINT communities_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.community_join_requests
+    ADD CONSTRAINT community_join_requests_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.community_join_requests
+    ADD CONSTRAINT community_join_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.community_members
+    ADD CONSTRAINT community_members_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.community_members
+    ADD CONSTRAINT community_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.conversation_participants
+    ADD CONSTRAINT conversation_participants_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.conversation_participants
+    ADD CONSTRAINT conversation_participants_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.flag_appeals
+    ADD CONSTRAINT flag_appeals_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.flag_appeals
+    ADD CONSTRAINT flag_appeals_resolution_id_fkey FOREIGN KEY (resolution_id) REFERENCES public.fragment_flag_resolutions(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.flag_appeals
+    ADD CONSTRAINT flag_appeals_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.follows
+    ADD CONSTRAINT follows_follower_id_fkey FOREIGN KEY (follower_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.follows
+    ADD CONSTRAINT follows_following_id_fkey FOREIGN KEY (following_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragment_comments
+    ADD CONSTRAINT fragment_comments_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragment_comments
+    ADD CONSTRAINT fragment_comments_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES public.fragment_comments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragment_comments
+    ADD CONSTRAINT fragment_comments_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragment_flag_resolutions
+    ADD CONSTRAINT fragment_flag_resolutions_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragment_flag_resolutions
+    ADD CONSTRAINT fragment_flag_resolutions_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.fragment_flags
+    ADD CONSTRAINT fragment_flags_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragment_flags
+    ADD CONSTRAINT fragment_flags_reporter_id_fkey FOREIGN KEY (reporter_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragment_reactions
+    ADD CONSTRAINT fragment_reactions_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragment_reactions
+    ADD CONSTRAINT fragment_reactions_type_fkey FOREIGN KEY (type) REFERENCES public.fragment_reaction_types(id);
+
+ALTER TABLE ONLY public.fragment_reactions
+    ADD CONSTRAINT fragment_reactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragments
+    ADD CONSTRAINT fragments_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.fragments_tags
+    ADD CONSTRAINT fragments_tags_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragments_tags
+    ADD CONSTRAINT fragments_tags_tag_id_fkey FOREIGN KEY (tag_id) REFERENCES public.tags(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragments
+    ADD CONSTRAINT fragments_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.images_moderation
+    ADD CONSTRAINT images_moderation_assigned_to_fkey FOREIGN KEY (assigned_to) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.images_moderation
+    ADD CONSTRAINT images_moderation_reported_by_fkey FOREIGN KEY (reported_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.images_moderation
+    ADD CONSTRAINT images_moderation_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.images_moderation
+    ADD CONSTRAINT images_moderation_uploaded_by_fkey FOREIGN KEY (uploaded_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.message_reactions
+    ADD CONSTRAINT message_reactions_message_id_fkey FOREIGN KEY (message_id) REFERENCES public.messages(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.message_reactions
+    ADD CONSTRAINT message_reactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.messages
+    ADD CONSTRAINT messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.messages
+    ADD CONSTRAINT messages_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.moderation_history
+    ADD CONSTRAINT moderation_history_flag_id_fkey FOREIGN KEY (flag_id) REFERENCES public.fragment_flags(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.moderation_history
+    ADD CONSTRAINT moderation_history_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.moderation_history
+    ADD CONSTRAINT moderation_history_moderator_id_fkey FOREIGN KEY (moderator_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.moderation_history
+    ADD CONSTRAINT moderation_history_report_id_fkey FOREIGN KEY (report_id) REFERENCES public.user_reports(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.moderation_history
+    ADD CONSTRAINT moderation_history_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.muted_conversations
+    ADD CONSTRAINT muted_conversations_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.muted_conversations
+    ADD CONSTRAINT muted_conversations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.muted_users
+    ADD CONSTRAINT muted_users_muted_id_fkey FOREIGN KEY (muted_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.muted_users
+    ADD CONSTRAINT muted_users_muter_id_fkey FOREIGN KEY (muter_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_comment_id_fkey FOREIGN KEY (comment_id) REFERENCES public.fragment_comments(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.posts_moderation
+    ADD CONSTRAINT posts_moderation_assigned_to_fkey FOREIGN KEY (assigned_to) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.posts_moderation
+    ADD CONSTRAINT posts_moderation_post_id_fkey FOREIGN KEY (post_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.posts_moderation
+    ADD CONSTRAINT posts_moderation_reported_by_fkey FOREIGN KEY (reported_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.posts_moderation
+    ADD CONSTRAINT posts_moderation_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.profile_photos
+    ADD CONSTRAINT profile_photos_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.profiles
+    ADD CONSTRAINT profiles_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.profiles_moderation
+    ADD CONSTRAINT profiles_moderation_assigned_to_fkey FOREIGN KEY (assigned_to) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.profiles_moderation
+    ADD CONSTRAINT profiles_moderation_reported_by_fkey FOREIGN KEY (reported_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.profiles_moderation
+    ADD CONSTRAINT profiles_moderation_reported_user_id_fkey FOREIGN KEY (reported_user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.profiles_moderation
+    ADD CONSTRAINT profiles_moderation_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.report_appeals
+    ADD CONSTRAINT report_appeals_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.report_appeals
+    ADD CONSTRAINT report_appeals_resolution_id_fkey FOREIGN KEY (resolution_id) REFERENCES public.user_report_resolutions(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.report_appeals
+    ADD CONSTRAINT report_appeals_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.saved_fragments
+    ADD CONSTRAINT saved_fragments_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.saved_fragments
+    ADD CONSTRAINT saved_fragments_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.subscriptions
+    ADD CONSTRAINT subscriptions_package_id_fkey FOREIGN KEY (package_id) REFERENCES public.subscription_packages(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.subscriptions
+    ADD CONSTRAINT subscriptions_profile_id_fkey FOREIGN KEY (profile_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.user_report_resolutions
+    ADD CONSTRAINT user_report_resolutions_reported_user_id_fkey FOREIGN KEY (reported_user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.user_report_resolutions
+    ADD CONSTRAINT user_report_resolutions_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.user_reports
+    ADD CONSTRAINT user_reports_reported_user_id_fkey FOREIGN KEY (reported_user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.user_reports
+    ADD CONSTRAINT user_reports_reporter_id_fkey FOREIGN KEY (reporter_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+-- 006
+
+ALTER TABLE ONLY public.fragments
+    ADD CONSTRAINT fragments_theme_id_fkey FOREIGN KEY (theme_id) REFERENCES public.post_themes(id) ON DELETE SET NULL;
+
+-- 015
+
+ALTER TABLE ONLY public.conversations
+    ADD CONSTRAINT conversations_initiated_by_fkey FOREIGN KEY (initiated_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+-- 016
+
+ALTER TABLE ONLY public.posts_moderation
+    ADD CONSTRAINT posts_moderation_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.fragment_flags
+    ADD CONSTRAINT fragment_flags_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE CASCADE;
+
+-- Foreign keys for the tables added by migrations (were inline in CREATE TABLE).
+
+ALTER TABLE ONLY public.reposts
+    ADD CONSTRAINT reposts_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.reposts
+    ADD CONSTRAINT reposts_original_fragment_id_fkey FOREIGN KEY (original_fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.push_tokens
+    ADD CONSTRAINT push_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.community_bans
+    ADD CONSTRAINT community_bans_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.community_bans
+    ADD CONSTRAINT community_bans_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.community_bans
+    ADD CONSTRAINT community_bans_banned_by_fkey FOREIGN KEY (banned_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.moderation_audit_log
+    ADD CONSTRAINT moderation_audit_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.age_verification_warnings
+    ADD CONSTRAINT age_verification_warnings_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.age_verification_warnings
+    ADD CONSTRAINT age_verification_warnings_issued_by_fkey FOREIGN KEY (issued_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.profile_private
+    ADD CONSTRAINT profile_private_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+
+-- ======================================================================
+-- INDEXES
+-- ======================================================================
+
+CREATE INDEX idx_blocked_users_blocked ON public.blocked_users USING btree (blocked_id);
+
+CREATE INDEX idx_blocked_users_blocker ON public.blocked_users USING btree (blocker_id);
+
+CREATE INDEX idx_comment_edit_history_comment ON public.comment_edit_history USING btree (comment_id, edited_at DESC);
+
+CREATE INDEX idx_comment_reactions_comment ON public.comment_reactions USING btree (comment_id);
+
+CREATE INDEX idx_communities_created_by ON public.communities USING btree (created_by);
+
+CREATE INDEX idx_communities_member_count ON public.communities USING btree (member_count DESC);
+
+CREATE INDEX idx_communities_name ON public.communities USING btree (name);
+
+CREATE INDEX idx_community_join_requests_community ON public.community_join_requests USING btree (community_id);
+
+CREATE INDEX idx_community_join_requests_user ON public.community_join_requests USING btree (user_id);
+
+CREATE INDEX idx_community_members_community ON public.community_members USING btree (community_id, role);
+
+CREATE INDEX idx_community_members_feed ON public.community_members USING btree (user_id, show_in_feed) WHERE (show_in_feed = true);
+
+CREATE INDEX idx_community_members_user ON public.community_members USING btree (user_id);
+
+CREATE INDEX idx_conversation_participants_conv ON public.conversation_participants USING btree (conversation_id);
+
+CREATE INDEX idx_conversation_participants_user ON public.conversation_participants USING btree (user_id, last_read_at);
+
+CREATE INDEX idx_conversations_updated ON public.conversations USING btree (last_message_at DESC NULLS LAST);
+
+CREATE INDEX idx_flag_appeals_status ON public.flag_appeals USING btree (status, created_at DESC) WHERE (status = ANY (ARRAY['pending'::text, 'reviewing'::text]));
+
+CREATE INDEX idx_follows_follower ON public.follows USING btree (follower_id, created_at DESC);
+
+CREATE INDEX idx_follows_following ON public.follows USING btree (following_id, created_at DESC);
+
+CREATE INDEX idx_fragment_comments_fragment ON public.fragment_comments USING btree (fragment_id, created_at DESC) WHERE (deleted_at IS NULL);
+
+CREATE INDEX idx_fragment_comments_parent ON public.fragment_comments USING btree (parent_id, created_at DESC) WHERE ((parent_id IS NOT NULL) AND (deleted_at IS NULL));
+
+CREATE INDEX idx_fragment_comments_user ON public.fragment_comments USING btree (user_id, created_at DESC) WHERE (deleted_at IS NULL);
+
+CREATE INDEX idx_fragment_flags_fragment ON public.fragment_flags USING btree (fragment_id, created_at DESC);
+
+CREATE INDEX idx_fragment_flags_reporter ON public.fragment_flags USING btree (reporter_id, created_at DESC);
+
+CREATE INDEX idx_fragment_reactions_fragment ON public.fragment_reactions USING btree (fragment_id, type);
+
+CREATE INDEX idx_fragment_reactions_user ON public.fragment_reactions USING btree (user_id, created_at DESC);
+
+CREATE INDEX idx_fragment_resolutions_assigned ON public.fragment_flag_resolutions USING btree (resolved_by, created_at DESC) WHERE (resolved_by IS NOT NULL);
+
+CREATE INDEX idx_fragment_resolutions_status ON public.fragment_flag_resolutions USING btree (status, priority, created_at DESC) WHERE (status = ANY (ARRAY['pending'::text, 'under_review'::text, 'appealed'::text]));
+
+CREATE INDEX idx_fragments_community ON public.fragments USING btree (community_id, created_at DESC) WHERE ((deleted_at IS NULL) AND (is_draft = false));
+
+CREATE INDEX idx_fragments_community_published ON public.fragments USING btree (community_id, published_at DESC) WHERE ((deleted_at IS NULL) AND (is_draft = false) AND (community_id IS NOT NULL));
+
+CREATE INDEX idx_fragments_created ON public.fragments USING btree (created_at DESC) WHERE ((deleted_at IS NULL) AND (is_draft = false));
+
+CREATE INDEX idx_fragments_drafts ON public.fragments USING btree (user_id, created_at DESC) WHERE ((is_draft = true) AND (deleted_at IS NULL));
+
+CREATE INDEX idx_fragments_nsfw ON public.fragments USING btree (is_nsfw, published_at DESC) WHERE ((is_nsfw = true) AND (deleted_at IS NULL) AND (is_draft = false));
+
+CREATE INDEX idx_fragments_published ON public.fragments USING btree (published_at DESC) WHERE ((deleted_at IS NULL) AND (is_draft = false) AND (published_at IS NOT NULL));
+
+CREATE INDEX idx_fragments_tags_fragment ON public.fragments_tags USING btree (fragment_id);
+
+CREATE INDEX idx_fragments_tags_tag ON public.fragments_tags USING btree (tag_id);
+
+CREATE INDEX idx_fragments_user ON public.fragments USING btree (user_id, created_at DESC) WHERE (deleted_at IS NULL);
+
+CREATE INDEX idx_images_moderation_assigned ON public.images_moderation USING btree (assigned_to) WHERE (assigned_to IS NOT NULL);
+
+CREATE INDEX idx_images_moderation_status ON public.images_moderation USING btree (status) WHERE (status = 'pending'::text);
+
+CREATE INDEX idx_messages_conversation ON public.messages USING btree (conversation_id, created_at DESC) WHERE (is_deleted = false);
+
+CREATE INDEX idx_messages_sender ON public.messages USING btree (sender_id, created_at DESC) WHERE (is_deleted = false);
+
+CREATE INDEX idx_mod_history_action_type ON public.moderation_history USING btree (action_type, created_at DESC);
+
+CREATE INDEX idx_mod_history_fragment ON public.moderation_history USING btree (fragment_id, created_at DESC) WHERE (fragment_id IS NOT NULL);
+
+CREATE INDEX idx_mod_history_moderator ON public.moderation_history USING btree (moderator_id, created_at DESC);
+
+CREATE INDEX idx_mod_history_user ON public.moderation_history USING btree (user_id, created_at DESC) WHERE (user_id IS NOT NULL);
+
+CREATE INDEX idx_muted_conversations_user ON public.muted_conversations USING btree (user_id);
+
+CREATE INDEX idx_muted_users_muted ON public.muted_users USING btree (muted_id);
+
+CREATE INDEX idx_muted_users_muter ON public.muted_users USING btree (muter_id);
+
+CREATE INDEX idx_notifications_expired ON public.notifications USING btree (expires_at);
+
+CREATE INDEX idx_notifications_user_all ON public.notifications USING btree (user_id, created_at DESC);
+
+CREATE INDEX idx_notifications_user_unread ON public.notifications USING btree (user_id, created_at DESC) WHERE (read = false);
+
+CREATE INDEX idx_posts_moderation_assigned ON public.posts_moderation USING btree (assigned_to) WHERE (assigned_to IS NOT NULL);
+
+CREATE INDEX idx_posts_moderation_status ON public.posts_moderation USING btree (status) WHERE (status = 'pending'::text);
+
+-- (idx_profile_photos_user_order from the dump was identical to this one and is dropped.)
+CREATE INDEX idx_profile_photos_user ON public.profile_photos USING btree (user_id, display_order);
+
+CREATE INDEX idx_profiles_account_status ON public.profiles USING btree (account_status) WHERE (account_status <> 'active'::text);
+
+CREATE INDEX idx_profiles_moderation_assigned ON public.profiles_moderation USING btree (assigned_to) WHERE (assigned_to IS NOT NULL);
+
+CREATE INDEX idx_profiles_moderation_status ON public.profiles_moderation USING btree (status) WHERE (status = 'pending'::text);
+
+CREATE INDEX idx_profiles_moderator ON public.profiles USING btree (is_moderator) WHERE (is_moderator = true);
+
+CREATE INDEX idx_profiles_moderator_admin ON public.profiles USING btree (is_moderator, is_admin) WHERE ((is_moderator = true) OR (is_admin = true));
+
+CREATE INDEX idx_profiles_username ON public.profiles USING btree (username);
+
+CREATE INDEX idx_report_appeals_status ON public.report_appeals USING btree (status, created_at DESC) WHERE (status = ANY (ARRAY['pending'::text, 'reviewing'::text]));
+
+CREATE INDEX idx_saved_fragments_fragment ON public.saved_fragments USING btree (fragment_id);
+
+CREATE INDEX idx_saved_fragments_user ON public.saved_fragments USING btree (user_id, created_at DESC);
+
+CREATE INDEX idx_subscription_packages_active ON public.subscription_packages USING btree (is_active, display_order) WHERE (is_active = true);
+
+CREATE INDEX idx_subscriptions_profile ON public.subscriptions USING btree (profile_id, status, current_period_end);
+
+CREATE INDEX idx_subscriptions_status ON public.subscriptions USING btree (status, current_period_end) WHERE (status = 'active'::text);
+
+CREATE UNIQUE INDEX idx_tags_tag_lower ON public.tags USING btree (lower(tag));
+
+CREATE INDEX idx_tags_usage ON public.tags USING btree (usage_count DESC);
+
+CREATE INDEX idx_user_reports_reporter ON public.user_reports USING btree (reporter_id, created_at DESC);
+
+CREATE INDEX idx_user_reports_user ON public.user_reports USING btree (reported_user_id, created_at DESC);
+
+CREATE INDEX idx_user_resolutions_assigned ON public.user_report_resolutions USING btree (resolved_by, created_at DESC) WHERE (resolved_by IS NOT NULL);
+
+CREATE INDEX idx_user_resolutions_status ON public.user_report_resolutions USING btree (status, priority, created_at DESC) WHERE (status = ANY (ARRAY['pending'::text, 'under_review'::text, 'appealed'::text]));
+
+-- 002 (only those not already in the dump by name or identical definition)
+
+CREATE INDEX idx_fragments_user_published ON public.fragments USING btree (user_id, published_at DESC) WHERE ((is_draft = false) AND (deleted_at IS NULL));
+
+CREATE INDEX idx_fragments_published_at ON public.fragments USING btree (published_at DESC) WHERE ((is_draft = false) AND (deleted_at IS NULL));
+
+CREATE INDEX idx_fragment_comments_fragment_created ON public.fragment_comments USING btree (fragment_id, created_at DESC);
+
+CREATE INDEX idx_messages_conversation_created ON public.messages USING btree (conversation_id, created_at DESC);
+
+CREATE INDEX idx_user_reports_reported_user ON public.user_reports USING btree (reported_user_id);
+
+-- 004 (idx_subscriptions_status already exists in the dump, so 004's IF NOT EXISTS version was a no-op)
+
+CREATE UNIQUE INDEX idx_profile_private_stripe_customer ON public.profile_private USING btree (stripe_customer_id) WHERE (stripe_customer_id IS NOT NULL);
+
+CREATE INDEX idx_subscriptions_stripe_sub ON public.subscriptions USING btree (stripe_subscription_id) WHERE (stripe_subscription_id IS NOT NULL);
+
+-- 005
+
+CREATE INDEX idx_reposts_user ON public.reposts USING btree (user_id, created_at DESC);
+
+CREATE INDEX idx_reposts_fragment ON public.reposts USING btree (original_fragment_id);
+
+-- 007
+
+CREATE INDEX idx_profiles_verified ON public.profiles USING btree (is_verified) WHERE (is_verified = true);
+
+-- 008
+
+CREATE INDEX idx_push_tokens_user ON public.push_tokens USING btree (user_id);
+
+-- 009
+
+CREATE INDEX idx_fragments_user_series ON public.fragments USING btree (user_id, series_slug, series_position) WHERE ((series_slug IS NOT NULL) AND (deleted_at IS NULL));
+
+CREATE INDEX idx_fragments_user_series_title ON public.fragments USING btree (user_id, series_title) WHERE (series_slug IS NOT NULL);
+
+-- 010
+
+CREATE UNIQUE INDEX tags_slug_key ON public.tags USING btree (slug);
+
+CREATE INDEX idx_tags_sensitive ON public.tags USING btree (is_sensitive) WHERE (is_sensitive = true);
+
+-- 011
+
+CREATE INDEX idx_community_bans_user ON public.community_bans USING btree (user_id);
+
+CREATE INDEX idx_community_bans_community ON public.community_bans USING btree (community_id);
+
+-- 012
+
+CREATE INDEX idx_fragments_visibility_published ON public.fragments USING btree (visibility, published_at DESC) WHERE ((is_draft = false) AND (deleted_at IS NULL));
+
+-- 013
+
+CREATE INDEX idx_audit_created ON public.moderation_audit_log USING btree (created_at DESC);
+
+CREATE INDEX idx_audit_actor ON public.moderation_audit_log USING btree (actor_id, created_at DESC);
+
+CREATE INDEX idx_audit_target ON public.moderation_audit_log USING btree (target_type, target_id);
+
+CREATE INDEX idx_audit_action ON public.moderation_audit_log USING btree (action, created_at DESC);
+
+-- 015
+
+CREATE INDEX idx_conversations_pending ON public.conversations USING btree (is_accepted) WHERE (is_accepted = false);
+
+-- 016
+
+CREATE INDEX idx_posts_moderation_community ON public.posts_moderation USING btree (community_id, status);
+
+CREATE INDEX idx_fragment_flags_community ON public.fragment_flags USING btree (community_id, created_at DESC);
+
+-- 017
+
+CREATE INDEX idx_age_warnings_user ON public.age_verification_warnings USING btree (user_id);
+
+-- Fix A9: at most one open (unresolved) warning per user.
+CREATE UNIQUE INDEX idx_age_warnings_open ON public.age_verification_warnings USING btree (user_id) WHERE (resolved_at IS NULL);
+
+-- ======================================================================
 -- FUNCTIONS
 -- ======================================================================
 
@@ -716,1167 +1939,6 @@ BEGIN
   RETURN v_id;
 END;
 $$;
-
--- ======================================================================
--- TABLES (from backup.sql, with migration columns folded in)
--- ======================================================================
-
-CREATE TABLE public.blocked_users (
-    blocker_id uuid NOT NULL,
-    blocked_id uuid NOT NULL,
-    created_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT blocked_users_check CHECK ((blocker_id <> blocked_id))
-);
-
-CREATE TABLE public.comment_edit_history (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    comment_id uuid NOT NULL,
-    previous_content text NOT NULL,
-    edited_at timestamp with time zone DEFAULT now()
-);
-
-CREATE TABLE public.comment_reactions (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    comment_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    type uuid NOT NULL,
-    created_at timestamp with time zone DEFAULT now()
-);
-
-CREATE TABLE public.communities (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    name text NOT NULL,
-    display_name text NOT NULL,
-    description text,
-    avatar_url text,
-    cover_url text,
-    cover_position jsonb DEFAULT '{"x": 0, "y": 0}'::jsonb,
-    is_nsfw boolean DEFAULT false,
-    rules jsonb DEFAULT '[]'::jsonb,
-    join_type text DEFAULT 'open'::text,
-    join_fee numeric DEFAULT 0,
-    member_count integer DEFAULT 0,
-    created_by uuid,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now(),
-    post_permission text DEFAULT 'members'::text NOT NULL,
-    CONSTRAINT communities_join_type_check CHECK ((join_type = ANY (ARRAY['open'::text, 'approval_required'::text, 'paid'::text]))),
-    CONSTRAINT name_format CHECK ((name ~ '^[a-z0-9-]+$'::text)),
-    CONSTRAINT name_length CHECK (((char_length(name) >= 3) AND (char_length(name) <= 50))),
-    CONSTRAINT communities_post_permission_valid CHECK ((post_permission = ANY (ARRAY['members'::text, 'mods'::text, 'approval'::text])))
-);
-
--- status/created_at match the code (requested_at was never read by the code;
--- the UI maps created_at to its own requested_at field).
-CREATE TABLE public.community_join_requests (
-    community_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    message text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT community_join_requests_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))
-);
-
-CREATE TABLE public.community_members (
-    user_id uuid NOT NULL,
-    community_id uuid NOT NULL,
-    role text DEFAULT 'member'::text,
-    show_in_feed boolean DEFAULT true,
-    joined_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT community_members_role_check CHECK ((role = ANY (ARRAY['member'::text, 'moderator'::text, 'admin'::text])))
-);
-
-CREATE TABLE public.conversation_participants (
-    conversation_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    last_read_at timestamp with time zone,
-    joined_at timestamp with time zone DEFAULT now()
-);
-
-CREATE TABLE public.conversations (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    title text,
-    is_group boolean DEFAULT false,
-    last_message_at timestamp with time zone,
-    last_message_preview text,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now(),
-    is_accepted boolean DEFAULT true NOT NULL,
-    initiated_by uuid
-);
-
--- appealed_by renamed to user_id, reviewer_notes added and status widened to
--- match the code (appeal-actions.ts, moderation-dashboard.tsx).
-CREATE TABLE public.flag_appeals (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    resolution_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    reason text NOT NULL,
-    status text DEFAULT 'pending'::text,
-    reviewed_by uuid,
-    reviewed_at timestamp with time zone,
-    review_notes jsonb DEFAULT '[]'::jsonb,
-    reviewer_notes text,
-    created_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT flag_appeals_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'reviewing'::text, 'approved'::text, 'rejected'::text, 'upheld'::text, 'overturned'::text])))
-);
-
-CREATE TABLE public.follows (
-    follower_id uuid NOT NULL,
-    following_id uuid NOT NULL,
-    created_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT follows_check CHECK ((follower_id <> following_id))
-);
-
-CREATE TABLE public.fragment_comments (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    fragment_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    parent_id uuid,
-    content text NOT NULL,
-    is_edited boolean DEFAULT false,
-    deleted_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT comment_length CHECK ((char_length(content) > 0))
-);
-
-CREATE TABLE public.fragment_flag_resolutions (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    fragment_id uuid NOT NULL,
-    status text DEFAULT 'pending'::text,
-    action_taken text,
-    flag_count integer DEFAULT 0,
-    priority text GENERATED ALWAYS AS (
-CASE
-    WHEN (flag_count >= 10) THEN 'urgent'::text
-    WHEN (flag_count >= 5) THEN 'high'::text
-    WHEN (flag_count >= 3) THEN 'medium'::text
-    ELSE 'low'::text
-END) STORED,
-    resolved_by uuid,
-    resolved_at timestamp with time zone,
-    resolution text,
-    resolution_notes jsonb DEFAULT '[]'::jsonb,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT fragment_flag_resolutions_action_taken_check CHECK ((action_taken = ANY (ARRAY['removed'::text, 'warning_issued'::text, 'no_action'::text, 'edited'::text, 'nsfw_marked'::text]))),
-    CONSTRAINT fragment_flag_resolutions_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'under_review'::text, 'resolved'::text, 'appealed'::text])))
-);
-
-CREATE TABLE public.fragment_flags (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    reporter_id uuid NOT NULL,
-    fragment_id uuid NOT NULL,
-    reason text NOT NULL,
-    details text,
-    created_at timestamp with time zone DEFAULT now(),
-    community_id uuid
-);
-
-CREATE TABLE public.fragment_reaction_types (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    type text NOT NULL,
-    emoji text,
-    display_order integer DEFAULT 0,
-    is_active boolean DEFAULT true
-);
-
-CREATE TABLE public.fragment_reactions (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    fragment_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    type uuid NOT NULL,
-    created_at timestamp with time zone DEFAULT now()
-);
-
-CREATE TABLE public.fragments (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    user_id uuid NOT NULL,
-    community_id uuid,
-    title text,
-    content text NOT NULL,
-    is_draft boolean DEFAULT false,
-    is_nsfw boolean DEFAULT false,
-    reactions_open boolean DEFAULT true,
-    comments_open boolean DEFAULT true,
-    deleted_at timestamp with time zone,
-    published_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now(),
-    theme_id uuid,
-    series_slug text,
-    series_title text,
-    series_position integer,
-    visibility text DEFAULT 'public'::text NOT NULL,
-    CONSTRAINT content_length CHECK ((char_length(content) > 0)),
-    CONSTRAINT fragments_series_slug_format CHECK (((series_slug IS NULL) OR (series_slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text))),
-    CONSTRAINT fragments_series_title_with_slug CHECK ((((series_slug IS NULL) AND (series_title IS NULL)) OR ((series_slug IS NOT NULL) AND (series_title IS NOT NULL)))),
-    CONSTRAINT fragments_series_position_requires_slug CHECK (((series_position IS NULL) OR (series_slug IS NOT NULL))),
-    CONSTRAINT fragments_visibility_valid CHECK ((visibility = ANY (ARRAY['public'::text, 'followers'::text, 'mutuals'::text, 'ghost'::text])))
-);
-
-CREATE TABLE public.fragments_tags (
-    fragment_id uuid NOT NULL,
-    tag_id uuid NOT NULL
-);
-
-CREATE TABLE public.images_moderation (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    image_url text NOT NULL,
-    uploaded_by uuid,
-    reported_by uuid,
-    assigned_to uuid,
-    reason text NOT NULL,
-    risk_level text DEFAULT 'medium'::text NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    sightengine_data jsonb,
-    admin_notes text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    resolved_at timestamp with time zone,
-    resolved_by uuid,
-    CONSTRAINT images_moderation_risk_level_check CHECK ((risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text]))),
-    CONSTRAINT images_moderation_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'escalated'::text])))
-);
-
-CREATE TABLE public.message_reactions (
-    message_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    emojis jsonb DEFAULT '[]'::jsonb,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now()
-);
-
-CREATE TABLE public.messages (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    conversation_id uuid NOT NULL,
-    sender_id uuid,
-    content text,
-    message_type text DEFAULT 'text'::text,
-    media_url text,
-    media_type text,
-    is_deleted boolean DEFAULT false,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT messages_message_type_check CHECK ((message_type = ANY (ARRAY['text'::text, 'image'::text, 'gif'::text, 'voice'::text, 'file'::text, 'system'::text])))
-);
-
-CREATE TABLE public.moderation_history (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    moderator_id uuid NOT NULL,
-    action_type text NOT NULL,
-    fragment_id uuid,
-    user_id uuid,
-    flag_id uuid,
-    report_id uuid,
-    resolution_id uuid,
-    appeal_id uuid,
-    action_details jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now()
-);
-
-CREATE TABLE public.muted_conversations (
-    user_id uuid NOT NULL,
-    conversation_id uuid NOT NULL,
-    muted_until timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now()
-);
-
-CREATE TABLE public.muted_users (
-    muter_id uuid NOT NULL,
-    muted_id uuid NOT NULL,
-    muted_until timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT muted_users_check CHECK ((muter_id <> muted_id))
-);
-
-CREATE TABLE public.notifications (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    user_id uuid NOT NULL,
-    actor_id uuid,
-    type text NOT NULL,
-    fragment_id uuid,
-    comment_id uuid,
-    conversation_id uuid,
-    read boolean DEFAULT false,
-    expires_at timestamp with time zone DEFAULT (now() + '90 days'::interval),
-    created_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT notifications_type_check CHECK ((type = ANY (ARRAY['like'::text, 'reaction'::text, 'comment'::text, 'comment_reaction'::text, 'follow'::text, 'repost'::text, 'message'::text, 'mention'::text, 'community_invite'::text, 'community_join_approved'::text, 'community_join_rejected'::text, 'appeal_approved'::text, 'appeal_rejected'::text, 'age_warning'::text, 'moderation_action'::text])))
-);
-
-CREATE TABLE public.posts_moderation (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    post_id uuid NOT NULL,
-    reported_by uuid,
-    assigned_to uuid,
-    reason text NOT NULL,
-    risk_level text DEFAULT 'medium'::text NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    admin_notes text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    resolved_at timestamp with time zone,
-    resolved_by uuid,
-    community_id uuid,
-    CONSTRAINT posts_moderation_risk_level_check CHECK ((risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text]))),
-    CONSTRAINT posts_moderation_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'escalated'::text, 'resolved'::text])))
-);
-
-CREATE TABLE public.profile_photos (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    user_id uuid NOT NULL,
-    photo_url text NOT NULL,
-    display_order integer DEFAULT 0,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now()
-);
-
-CREATE TABLE public.profiles (
-    id uuid NOT NULL,
-    username text NOT NULL,
-    avatar_url text,
-    cover_url text,
-    cover_position jsonb DEFAULT '{"x": 0, "y": 0}'::jsonb,
-    bio text,
-    is_moderator boolean DEFAULT false,
-    is_private boolean DEFAULT false,
-    account_status text DEFAULT 'active'::text,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now(),
-    is_admin boolean DEFAULT false,
-    is_verified boolean DEFAULT false,
-    CONSTRAINT profiles_account_status_check CHECK ((account_status = ANY (ARRAY['active'::text, 'suspended'::text, 'banned'::text, 'deactivated'::text]))),
-    CONSTRAINT username_format CHECK ((username ~ '^[a-zA-Z0-9_]+$'::text)),
-    CONSTRAINT username_length CHECK (((char_length(username) >= 3) AND (char_length(username) <= 30)))
-);
-
-CREATE TABLE public.profiles_moderation (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    reported_user_id uuid NOT NULL,
-    reported_by uuid,
-    assigned_to uuid,
-    reason text NOT NULL,
-    risk_level text DEFAULT 'medium'::text NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    admin_notes text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    resolved_at timestamp with time zone,
-    resolved_by uuid,
-    CONSTRAINT profiles_moderation_risk_level_check CHECK ((risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text]))),
-    CONSTRAINT profiles_moderation_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'escalated'::text])))
-);
-
--- Same changes as flag_appeals.
-CREATE TABLE public.report_appeals (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    resolution_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    reason text NOT NULL,
-    status text DEFAULT 'pending'::text,
-    reviewed_by uuid,
-    reviewed_at timestamp with time zone,
-    review_notes jsonb DEFAULT '[]'::jsonb,
-    reviewer_notes text,
-    created_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT report_appeals_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'reviewing'::text, 'approved'::text, 'rejected'::text, 'upheld'::text, 'overturned'::text])))
-);
-
-CREATE TABLE public.saved_fragments (
-    user_id uuid NOT NULL,
-    fragment_id uuid NOT NULL,
-    created_at timestamp with time zone DEFAULT now()
-);
-
-CREATE TABLE public.subscription_packages (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    name text NOT NULL,
-    display_name text NOT NULL,
-    description text,
-    price_aud_cents integer DEFAULT 0 NOT NULL,
-    max_photos integer DEFAULT 3,
-    features jsonb DEFAULT '{}'::jsonb,
-    is_active boolean DEFAULT true,
-    display_order integer DEFAULT 0,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now(),
-    stripe_price_id text
-);
-
-CREATE TABLE public.subscriptions (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    profile_id uuid NOT NULL,
-    package_id uuid NOT NULL,
-    status text DEFAULT 'active'::text,
-    current_period_start timestamp with time zone,
-    current_period_end timestamp with time zone,
-    cancel_at timestamp with time zone,
-    cancelled_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now(),
-    stripe_subscription_id text,
-    stripe_checkout_id text,
-    CONSTRAINT subscriptions_status_check CHECK ((status = ANY (ARRAY['active'::text, 'cancelled'::text, 'expired'::text, 'past_due'::text, 'paused'::text])))
-);
-
-CREATE TABLE public.tags (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    tag text NOT NULL,
-    usage_count integer DEFAULT 0,
-    created_at timestamp with time zone DEFAULT now(),
-    colour text,
-    slug text NOT NULL,
-    category text,
-    is_sensitive boolean DEFAULT false NOT NULL,
-    description text,
-    CONSTRAINT tags_slug_format CHECK ((slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text)),
-    CONSTRAINT tags_category_valid CHECK (((category IS NULL) OR (category = ANY (ARRAY['kink'::text, 'trigger'::text, 'theme'::text]))))
-);
-
-CREATE TABLE public.user_report_resolutions (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    reported_user_id uuid NOT NULL,
-    status text DEFAULT 'pending'::text,
-    action_taken text,
-    report_count integer DEFAULT 0,
-    priority text GENERATED ALWAYS AS (
-CASE
-    WHEN (report_count >= 10) THEN 'urgent'::text
-    WHEN (report_count >= 5) THEN 'high'::text
-    WHEN (report_count >= 3) THEN 'medium'::text
-    ELSE 'low'::text
-END) STORED,
-    resolved_by uuid,
-    resolved_at timestamp with time zone,
-    resolution text,
-    resolution_notes jsonb DEFAULT '[]'::jsonb,
-    created_at timestamp with time zone DEFAULT now(),
-    updated_at timestamp with time zone DEFAULT now(),
-    CONSTRAINT user_report_resolutions_action_taken_check CHECK ((action_taken = ANY (ARRAY['banned'::text, 'suspended'::text, 'warning'::text, 'no_action'::text]))),
-    CONSTRAINT user_report_resolutions_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'under_review'::text, 'resolved'::text, 'appealed'::text])))
-);
-
-CREATE TABLE public.user_reports (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    reporter_id uuid NOT NULL,
-    reported_user_id uuid NOT NULL,
-    reason text NOT NULL,
-    details text,
-    created_at timestamp with time zone DEFAULT now()
-);
-
--- ======================================================================
--- TABLES ADDED BY MIGRATIONS (006 post_themes, 005 reposts, 008 push_tokens, 011 community_bans, 013 moderation_audit_log, 017 age_verification_warnings)
--- ======================================================================
-
-CREATE TABLE public.post_themes (
-    id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
-    name text NOT NULL UNIQUE,
-    display_name text NOT NULL,
-    emoji_set jsonb DEFAULT '[]'::jsonb NOT NULL,
-    color text,
-    is_active boolean DEFAULT true,
-    display_order integer DEFAULT 0
-);
-
-CREATE TABLE public.reposts (
-    id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
-    user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-    original_fragment_id uuid NOT NULL REFERENCES public.fragments(id) ON DELETE CASCADE,
-    comment text,
-    created_at timestamp with time zone DEFAULT now(),
-    UNIQUE (user_id, original_fragment_id)
-);
-
-CREATE TABLE public.push_tokens (
-    id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
-    user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-    token text NOT NULL,
-    platform text DEFAULT 'web'::text NOT NULL, -- 'web', 'ios', 'android'
-    created_at timestamp with time zone DEFAULT now(),
-    last_used_at timestamp with time zone DEFAULT now(),
-    UNIQUE (user_id, token)
-);
-
-CREATE TABLE public.community_bans (
-    community_id uuid NOT NULL REFERENCES public.communities(id) ON DELETE CASCADE,
-    user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-    banned_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
-    reason text,
-    banned_at timestamp with time zone DEFAULT now() NOT NULL,
-    expires_at timestamp with time zone,
-    PRIMARY KEY (community_id, user_id)
-);
-
-CREATE TABLE public.moderation_audit_log (
-    id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
-    actor_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
-    action text NOT NULL,      -- e.g. 'user.ban', 'user.promote', 'post.delete', 'report.resolve'
-    target_type text,          -- 'user' | 'post' | 'comment' | 'community' | 'report' | 'appeal'
-    target_id text,            -- free-form id of the affected entity
-    reason text,
-    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE TABLE public.age_verification_warnings (
-    id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
-    user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-    issued_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
-    report_id uuid,            -- source user_report id (soft ref; may be deleted)
-    reason text,
-    issued_at timestamp with time zone DEFAULT now() NOT NULL,
-    acknowledged_at timestamp with time zone,
-    resolved_at timestamp with time zone,
-    resolution text            -- 'verified', 'suspended', 'dismissed'
-    -- 017's UNIQUE (user_id, resolved_at) never fired for open warnings (NULLs are
-    -- distinct). The one-open-warning rule is now idx_age_warnings_open (unique, partial).
-);
-
--- Fix A5: private per-user data. Only the owner (and the service role) can read it.
--- settings: content filters, tag blocklist/mutelist, digest/notification prefs.
--- stripe_customer_id: readable by the owner, written only by the service role.
-CREATE TABLE public.profile_private (
-    user_id uuid NOT NULL PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
-    date_of_birth date,
-    settings jsonb DEFAULT '{}'::jsonb NOT NULL,
-    stripe_customer_id text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
--- ======================================================================
--- VIEWS
--- ======================================================================
-
-CREATE VIEW public.tag_count_discrepancies AS
- SELECT t.id,
-    t.tag,
-    t.usage_count AS stored_count,
-    count(ft.tag_id) AS actual_count,
-    (t.usage_count - count(ft.tag_id)) AS difference
-   FROM (public.tags t
-     LEFT JOIN public.fragments_tags ft ON ((ft.tag_id = t.id)))
-  GROUP BY t.id, t.tag, t.usage_count
- HAVING (t.usage_count <> count(ft.tag_id));
-
--- ======================================================================
--- PRIMARY KEYS AND UNIQUE CONSTRAINTS
--- ======================================================================
-
-ALTER TABLE ONLY public.blocked_users
-    ADD CONSTRAINT blocked_users_pkey PRIMARY KEY (blocker_id, blocked_id);
-
-ALTER TABLE ONLY public.comment_edit_history
-    ADD CONSTRAINT comment_edit_history_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.comment_reactions
-    ADD CONSTRAINT comment_reactions_comment_id_user_id_type_key UNIQUE (comment_id, user_id, type);
-
-ALTER TABLE ONLY public.comment_reactions
-    ADD CONSTRAINT comment_reactions_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.communities
-    ADD CONSTRAINT communities_name_key UNIQUE (name);
-
-ALTER TABLE ONLY public.communities
-    ADD CONSTRAINT communities_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.community_join_requests
-    ADD CONSTRAINT community_join_requests_pkey PRIMARY KEY (community_id, user_id);
-
-ALTER TABLE ONLY public.community_members
-    ADD CONSTRAINT community_members_pkey PRIMARY KEY (user_id, community_id);
-
-ALTER TABLE ONLY public.conversation_participants
-    ADD CONSTRAINT conversation_participants_pkey PRIMARY KEY (conversation_id, user_id);
-
-ALTER TABLE ONLY public.conversations
-    ADD CONSTRAINT conversations_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.flag_appeals
-    ADD CONSTRAINT flag_appeals_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.follows
-    ADD CONSTRAINT follows_pkey PRIMARY KEY (follower_id, following_id);
-
-ALTER TABLE ONLY public.fragment_comments
-    ADD CONSTRAINT fragment_comments_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.fragment_flag_resolutions
-    ADD CONSTRAINT fragment_flag_resolutions_fragment_id_key UNIQUE (fragment_id);
-
-ALTER TABLE ONLY public.fragment_flag_resolutions
-    ADD CONSTRAINT fragment_flag_resolutions_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.fragment_flags
-    ADD CONSTRAINT fragment_flags_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.fragment_flags
-    ADD CONSTRAINT fragment_flags_reporter_id_fragment_id_key UNIQUE (reporter_id, fragment_id);
-
-ALTER TABLE ONLY public.fragment_reaction_types
-    ADD CONSTRAINT fragment_reaction_types_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.fragment_reaction_types
-    ADD CONSTRAINT fragment_reaction_types_type_key UNIQUE (type);
-
-ALTER TABLE ONLY public.fragment_reactions
-    ADD CONSTRAINT fragment_reactions_fragment_id_user_id_type_key UNIQUE (fragment_id, user_id, type);
-
-ALTER TABLE ONLY public.fragment_reactions
-    ADD CONSTRAINT fragment_reactions_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.fragments
-    ADD CONSTRAINT fragments_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.fragments_tags
-    ADD CONSTRAINT fragments_tags_pkey PRIMARY KEY (fragment_id, tag_id);
-
-ALTER TABLE ONLY public.images_moderation
-    ADD CONSTRAINT images_moderation_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.message_reactions
-    ADD CONSTRAINT message_reactions_pkey PRIMARY KEY (message_id, user_id);
-
-ALTER TABLE ONLY public.messages
-    ADD CONSTRAINT messages_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.moderation_history
-    ADD CONSTRAINT moderation_history_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.muted_conversations
-    ADD CONSTRAINT muted_conversations_pkey PRIMARY KEY (user_id, conversation_id);
-
-ALTER TABLE ONLY public.muted_users
-    ADD CONSTRAINT muted_users_pkey PRIMARY KEY (muter_id, muted_id);
-
-ALTER TABLE ONLY public.notifications
-    ADD CONSTRAINT notifications_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.posts_moderation
-    ADD CONSTRAINT posts_moderation_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.profile_photos
-    ADD CONSTRAINT profile_photos_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.profiles_moderation
-    ADD CONSTRAINT profiles_moderation_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.profiles
-    ADD CONSTRAINT profiles_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.profiles
-    ADD CONSTRAINT profiles_username_key UNIQUE (username);
-
-ALTER TABLE ONLY public.report_appeals
-    ADD CONSTRAINT report_appeals_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.saved_fragments
-    ADD CONSTRAINT saved_fragments_pkey PRIMARY KEY (user_id, fragment_id);
-
-ALTER TABLE ONLY public.subscription_packages
-    ADD CONSTRAINT subscription_packages_name_key UNIQUE (name);
-
-ALTER TABLE ONLY public.subscription_packages
-    ADD CONSTRAINT subscription_packages_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.subscriptions
-    ADD CONSTRAINT subscriptions_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.tags
-    ADD CONSTRAINT tags_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.tags
-    ADD CONSTRAINT tags_tag_key UNIQUE (tag);
-
-ALTER TABLE ONLY public.user_report_resolutions
-    ADD CONSTRAINT user_report_resolutions_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.user_report_resolutions
-    ADD CONSTRAINT user_report_resolutions_reported_user_id_key UNIQUE (reported_user_id);
-
-ALTER TABLE ONLY public.user_reports
-    ADD CONSTRAINT user_reports_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY public.user_reports
-    ADD CONSTRAINT user_reports_reporter_id_reported_user_id_key UNIQUE (reporter_id, reported_user_id);
-
--- ======================================================================
--- INDEXES
--- ======================================================================
-
-CREATE INDEX idx_blocked_users_blocked ON public.blocked_users USING btree (blocked_id);
-
-CREATE INDEX idx_blocked_users_blocker ON public.blocked_users USING btree (blocker_id);
-
-CREATE INDEX idx_comment_edit_history_comment ON public.comment_edit_history USING btree (comment_id, edited_at DESC);
-
-CREATE INDEX idx_comment_reactions_comment ON public.comment_reactions USING btree (comment_id);
-
-CREATE INDEX idx_communities_created_by ON public.communities USING btree (created_by);
-
-CREATE INDEX idx_communities_member_count ON public.communities USING btree (member_count DESC);
-
-CREATE INDEX idx_communities_name ON public.communities USING btree (name);
-
-CREATE INDEX idx_community_join_requests_community ON public.community_join_requests USING btree (community_id);
-
-CREATE INDEX idx_community_join_requests_user ON public.community_join_requests USING btree (user_id);
-
-CREATE INDEX idx_community_members_community ON public.community_members USING btree (community_id, role);
-
-CREATE INDEX idx_community_members_feed ON public.community_members USING btree (user_id, show_in_feed) WHERE (show_in_feed = true);
-
-CREATE INDEX idx_community_members_user ON public.community_members USING btree (user_id);
-
-CREATE INDEX idx_conversation_participants_conv ON public.conversation_participants USING btree (conversation_id);
-
-CREATE INDEX idx_conversation_participants_user ON public.conversation_participants USING btree (user_id, last_read_at);
-
-CREATE INDEX idx_conversations_updated ON public.conversations USING btree (last_message_at DESC NULLS LAST);
-
-CREATE INDEX idx_flag_appeals_status ON public.flag_appeals USING btree (status, created_at DESC) WHERE (status = ANY (ARRAY['pending'::text, 'reviewing'::text]));
-
-CREATE INDEX idx_follows_follower ON public.follows USING btree (follower_id, created_at DESC);
-
-CREATE INDEX idx_follows_following ON public.follows USING btree (following_id, created_at DESC);
-
-CREATE INDEX idx_fragment_comments_fragment ON public.fragment_comments USING btree (fragment_id, created_at DESC) WHERE (deleted_at IS NULL);
-
-CREATE INDEX idx_fragment_comments_parent ON public.fragment_comments USING btree (parent_id, created_at DESC) WHERE ((parent_id IS NOT NULL) AND (deleted_at IS NULL));
-
-CREATE INDEX idx_fragment_comments_user ON public.fragment_comments USING btree (user_id, created_at DESC) WHERE (deleted_at IS NULL);
-
-CREATE INDEX idx_fragment_flags_fragment ON public.fragment_flags USING btree (fragment_id, created_at DESC);
-
-CREATE INDEX idx_fragment_flags_reporter ON public.fragment_flags USING btree (reporter_id, created_at DESC);
-
-CREATE INDEX idx_fragment_reactions_fragment ON public.fragment_reactions USING btree (fragment_id, type);
-
-CREATE INDEX idx_fragment_reactions_user ON public.fragment_reactions USING btree (user_id, created_at DESC);
-
-CREATE INDEX idx_fragment_resolutions_assigned ON public.fragment_flag_resolutions USING btree (resolved_by, created_at DESC) WHERE (resolved_by IS NOT NULL);
-
-CREATE INDEX idx_fragment_resolutions_status ON public.fragment_flag_resolutions USING btree (status, priority, created_at DESC) WHERE (status = ANY (ARRAY['pending'::text, 'under_review'::text, 'appealed'::text]));
-
-CREATE INDEX idx_fragments_community ON public.fragments USING btree (community_id, created_at DESC) WHERE ((deleted_at IS NULL) AND (is_draft = false));
-
-CREATE INDEX idx_fragments_community_published ON public.fragments USING btree (community_id, published_at DESC) WHERE ((deleted_at IS NULL) AND (is_draft = false) AND (community_id IS NOT NULL));
-
-CREATE INDEX idx_fragments_created ON public.fragments USING btree (created_at DESC) WHERE ((deleted_at IS NULL) AND (is_draft = false));
-
-CREATE INDEX idx_fragments_drafts ON public.fragments USING btree (user_id, created_at DESC) WHERE ((is_draft = true) AND (deleted_at IS NULL));
-
-CREATE INDEX idx_fragments_nsfw ON public.fragments USING btree (is_nsfw, published_at DESC) WHERE ((is_nsfw = true) AND (deleted_at IS NULL) AND (is_draft = false));
-
-CREATE INDEX idx_fragments_published ON public.fragments USING btree (published_at DESC) WHERE ((deleted_at IS NULL) AND (is_draft = false) AND (published_at IS NOT NULL));
-
-CREATE INDEX idx_fragments_tags_fragment ON public.fragments_tags USING btree (fragment_id);
-
-CREATE INDEX idx_fragments_tags_tag ON public.fragments_tags USING btree (tag_id);
-
-CREATE INDEX idx_fragments_user ON public.fragments USING btree (user_id, created_at DESC) WHERE (deleted_at IS NULL);
-
-CREATE INDEX idx_images_moderation_assigned ON public.images_moderation USING btree (assigned_to) WHERE (assigned_to IS NOT NULL);
-
-CREATE INDEX idx_images_moderation_status ON public.images_moderation USING btree (status) WHERE (status = 'pending'::text);
-
-CREATE INDEX idx_messages_conversation ON public.messages USING btree (conversation_id, created_at DESC) WHERE (is_deleted = false);
-
-CREATE INDEX idx_messages_sender ON public.messages USING btree (sender_id, created_at DESC) WHERE (is_deleted = false);
-
-CREATE INDEX idx_mod_history_action_type ON public.moderation_history USING btree (action_type, created_at DESC);
-
-CREATE INDEX idx_mod_history_fragment ON public.moderation_history USING btree (fragment_id, created_at DESC) WHERE (fragment_id IS NOT NULL);
-
-CREATE INDEX idx_mod_history_moderator ON public.moderation_history USING btree (moderator_id, created_at DESC);
-
-CREATE INDEX idx_mod_history_user ON public.moderation_history USING btree (user_id, created_at DESC) WHERE (user_id IS NOT NULL);
-
-CREATE INDEX idx_muted_conversations_user ON public.muted_conversations USING btree (user_id);
-
-CREATE INDEX idx_muted_users_muted ON public.muted_users USING btree (muted_id);
-
-CREATE INDEX idx_muted_users_muter ON public.muted_users USING btree (muter_id);
-
-CREATE INDEX idx_notifications_expired ON public.notifications USING btree (expires_at);
-
-CREATE INDEX idx_notifications_user_all ON public.notifications USING btree (user_id, created_at DESC);
-
-CREATE INDEX idx_notifications_user_unread ON public.notifications USING btree (user_id, created_at DESC) WHERE (read = false);
-
-CREATE INDEX idx_posts_moderation_assigned ON public.posts_moderation USING btree (assigned_to) WHERE (assigned_to IS NOT NULL);
-
-CREATE INDEX idx_posts_moderation_status ON public.posts_moderation USING btree (status) WHERE (status = 'pending'::text);
-
--- (idx_profile_photos_user_order from the dump was identical to this one and is dropped.)
-CREATE INDEX idx_profile_photos_user ON public.profile_photos USING btree (user_id, display_order);
-
-CREATE INDEX idx_profiles_account_status ON public.profiles USING btree (account_status) WHERE (account_status <> 'active'::text);
-
-CREATE INDEX idx_profiles_moderation_assigned ON public.profiles_moderation USING btree (assigned_to) WHERE (assigned_to IS NOT NULL);
-
-CREATE INDEX idx_profiles_moderation_status ON public.profiles_moderation USING btree (status) WHERE (status = 'pending'::text);
-
-CREATE INDEX idx_profiles_moderator ON public.profiles USING btree (is_moderator) WHERE (is_moderator = true);
-
-CREATE INDEX idx_profiles_moderator_admin ON public.profiles USING btree (is_moderator, is_admin) WHERE ((is_moderator = true) OR (is_admin = true));
-
-CREATE INDEX idx_profiles_username ON public.profiles USING btree (username);
-
-CREATE INDEX idx_report_appeals_status ON public.report_appeals USING btree (status, created_at DESC) WHERE (status = ANY (ARRAY['pending'::text, 'reviewing'::text]));
-
-CREATE INDEX idx_saved_fragments_fragment ON public.saved_fragments USING btree (fragment_id);
-
-CREATE INDEX idx_saved_fragments_user ON public.saved_fragments USING btree (user_id, created_at DESC);
-
-CREATE INDEX idx_subscription_packages_active ON public.subscription_packages USING btree (is_active, display_order) WHERE (is_active = true);
-
-CREATE INDEX idx_subscriptions_profile ON public.subscriptions USING btree (profile_id, status, current_period_end);
-
-CREATE INDEX idx_subscriptions_status ON public.subscriptions USING btree (status, current_period_end) WHERE (status = 'active'::text);
-
-CREATE UNIQUE INDEX idx_tags_tag_lower ON public.tags USING btree (lower(tag));
-
-CREATE INDEX idx_tags_usage ON public.tags USING btree (usage_count DESC);
-
-CREATE INDEX idx_user_reports_reporter ON public.user_reports USING btree (reporter_id, created_at DESC);
-
-CREATE INDEX idx_user_reports_user ON public.user_reports USING btree (reported_user_id, created_at DESC);
-
-CREATE INDEX idx_user_resolutions_assigned ON public.user_report_resolutions USING btree (resolved_by, created_at DESC) WHERE (resolved_by IS NOT NULL);
-
-CREATE INDEX idx_user_resolutions_status ON public.user_report_resolutions USING btree (status, priority, created_at DESC) WHERE (status = ANY (ARRAY['pending'::text, 'under_review'::text, 'appealed'::text]));
-
--- 002 (only those not already in the dump by name or identical definition)
-
-CREATE INDEX idx_fragments_user_published ON public.fragments USING btree (user_id, published_at DESC) WHERE ((is_draft = false) AND (deleted_at IS NULL));
-
-CREATE INDEX idx_fragments_published_at ON public.fragments USING btree (published_at DESC) WHERE ((is_draft = false) AND (deleted_at IS NULL));
-
-CREATE INDEX idx_fragment_comments_fragment_created ON public.fragment_comments USING btree (fragment_id, created_at DESC);
-
-CREATE INDEX idx_messages_conversation_created ON public.messages USING btree (conversation_id, created_at DESC);
-
-CREATE INDEX idx_user_reports_reported_user ON public.user_reports USING btree (reported_user_id);
-
--- 004 (idx_subscriptions_status already exists in the dump, so 004's IF NOT EXISTS version was a no-op)
-
-CREATE UNIQUE INDEX idx_profile_private_stripe_customer ON public.profile_private USING btree (stripe_customer_id) WHERE (stripe_customer_id IS NOT NULL);
-
-CREATE INDEX idx_subscriptions_stripe_sub ON public.subscriptions USING btree (stripe_subscription_id) WHERE (stripe_subscription_id IS NOT NULL);
-
--- 005
-
-CREATE INDEX idx_reposts_user ON public.reposts USING btree (user_id, created_at DESC);
-
-CREATE INDEX idx_reposts_fragment ON public.reposts USING btree (original_fragment_id);
-
--- 007
-
-CREATE INDEX idx_profiles_verified ON public.profiles USING btree (is_verified) WHERE (is_verified = true);
-
--- 008
-
-CREATE INDEX idx_push_tokens_user ON public.push_tokens USING btree (user_id);
-
--- 009
-
-CREATE INDEX idx_fragments_user_series ON public.fragments USING btree (user_id, series_slug, series_position) WHERE ((series_slug IS NOT NULL) AND (deleted_at IS NULL));
-
-CREATE INDEX idx_fragments_user_series_title ON public.fragments USING btree (user_id, series_title) WHERE (series_slug IS NOT NULL);
-
--- 010
-
-CREATE UNIQUE INDEX tags_slug_key ON public.tags USING btree (slug);
-
-CREATE INDEX idx_tags_sensitive ON public.tags USING btree (is_sensitive) WHERE (is_sensitive = true);
-
--- 011
-
-CREATE INDEX idx_community_bans_user ON public.community_bans USING btree (user_id);
-
-CREATE INDEX idx_community_bans_community ON public.community_bans USING btree (community_id);
-
--- 012
-
-CREATE INDEX idx_fragments_visibility_published ON public.fragments USING btree (visibility, published_at DESC) WHERE ((is_draft = false) AND (deleted_at IS NULL));
-
--- 013
-
-CREATE INDEX idx_audit_created ON public.moderation_audit_log USING btree (created_at DESC);
-
-CREATE INDEX idx_audit_actor ON public.moderation_audit_log USING btree (actor_id, created_at DESC);
-
-CREATE INDEX idx_audit_target ON public.moderation_audit_log USING btree (target_type, target_id);
-
-CREATE INDEX idx_audit_action ON public.moderation_audit_log USING btree (action, created_at DESC);
-
--- 015
-
-CREATE INDEX idx_conversations_pending ON public.conversations USING btree (is_accepted) WHERE (is_accepted = false);
-
--- 016
-
-CREATE INDEX idx_posts_moderation_community ON public.posts_moderation USING btree (community_id, status);
-
-CREATE INDEX idx_fragment_flags_community ON public.fragment_flags USING btree (community_id, created_at DESC);
-
--- 017
-
-CREATE INDEX idx_age_warnings_user ON public.age_verification_warnings USING btree (user_id);
-
--- Fix A9: at most one open (unresolved) warning per user.
-CREATE UNIQUE INDEX idx_age_warnings_open ON public.age_verification_warnings USING btree (user_id) WHERE (resolved_at IS NULL);
-
--- ======================================================================
--- FOREIGN KEYS (002 delete-rule changes applied in place)
--- ======================================================================
-
-ALTER TABLE ONLY public.blocked_users
-    ADD CONSTRAINT blocked_users_blocked_id_fkey FOREIGN KEY (blocked_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.blocked_users
-    ADD CONSTRAINT blocked_users_blocker_id_fkey FOREIGN KEY (blocker_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.comment_edit_history
-    ADD CONSTRAINT comment_edit_history_comment_id_fkey FOREIGN KEY (comment_id) REFERENCES public.fragment_comments(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.comment_reactions
-    ADD CONSTRAINT comment_reactions_comment_id_fkey FOREIGN KEY (comment_id) REFERENCES public.fragment_comments(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.comment_reactions
-    ADD CONSTRAINT comment_reactions_type_fkey FOREIGN KEY (type) REFERENCES public.fragment_reaction_types(id);
-
-ALTER TABLE ONLY public.comment_reactions
-    ADD CONSTRAINT comment_reactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.communities
-    ADD CONSTRAINT communities_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.community_join_requests
-    ADD CONSTRAINT community_join_requests_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.community_join_requests
-    ADD CONSTRAINT community_join_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.community_members
-    ADD CONSTRAINT community_members_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.community_members
-    ADD CONSTRAINT community_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.conversation_participants
-    ADD CONSTRAINT conversation_participants_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.conversation_participants
-    ADD CONSTRAINT conversation_participants_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.flag_appeals
-    ADD CONSTRAINT flag_appeals_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.flag_appeals
-    ADD CONSTRAINT flag_appeals_resolution_id_fkey FOREIGN KEY (resolution_id) REFERENCES public.fragment_flag_resolutions(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.flag_appeals
-    ADD CONSTRAINT flag_appeals_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.follows
-    ADD CONSTRAINT follows_follower_id_fkey FOREIGN KEY (follower_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.follows
-    ADD CONSTRAINT follows_following_id_fkey FOREIGN KEY (following_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragment_comments
-    ADD CONSTRAINT fragment_comments_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragment_comments
-    ADD CONSTRAINT fragment_comments_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES public.fragment_comments(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragment_comments
-    ADD CONSTRAINT fragment_comments_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragment_flag_resolutions
-    ADD CONSTRAINT fragment_flag_resolutions_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragment_flag_resolutions
-    ADD CONSTRAINT fragment_flag_resolutions_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.fragment_flags
-    ADD CONSTRAINT fragment_flags_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragment_flags
-    ADD CONSTRAINT fragment_flags_reporter_id_fkey FOREIGN KEY (reporter_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragment_reactions
-    ADD CONSTRAINT fragment_reactions_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragment_reactions
-    ADD CONSTRAINT fragment_reactions_type_fkey FOREIGN KEY (type) REFERENCES public.fragment_reaction_types(id);
-
-ALTER TABLE ONLY public.fragment_reactions
-    ADD CONSTRAINT fragment_reactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragments
-    ADD CONSTRAINT fragments_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.fragments_tags
-    ADD CONSTRAINT fragments_tags_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragments_tags
-    ADD CONSTRAINT fragments_tags_tag_id_fkey FOREIGN KEY (tag_id) REFERENCES public.tags(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragments
-    ADD CONSTRAINT fragments_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.images_moderation
-    ADD CONSTRAINT images_moderation_assigned_to_fkey FOREIGN KEY (assigned_to) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.images_moderation
-    ADD CONSTRAINT images_moderation_reported_by_fkey FOREIGN KEY (reported_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.images_moderation
-    ADD CONSTRAINT images_moderation_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.images_moderation
-    ADD CONSTRAINT images_moderation_uploaded_by_fkey FOREIGN KEY (uploaded_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.message_reactions
-    ADD CONSTRAINT message_reactions_message_id_fkey FOREIGN KEY (message_id) REFERENCES public.messages(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.message_reactions
-    ADD CONSTRAINT message_reactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.messages
-    ADD CONSTRAINT messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.messages
-    ADD CONSTRAINT messages_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.moderation_history
-    ADD CONSTRAINT moderation_history_flag_id_fkey FOREIGN KEY (flag_id) REFERENCES public.fragment_flags(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.moderation_history
-    ADD CONSTRAINT moderation_history_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.moderation_history
-    ADD CONSTRAINT moderation_history_moderator_id_fkey FOREIGN KEY (moderator_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.moderation_history
-    ADD CONSTRAINT moderation_history_report_id_fkey FOREIGN KEY (report_id) REFERENCES public.user_reports(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.moderation_history
-    ADD CONSTRAINT moderation_history_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.muted_conversations
-    ADD CONSTRAINT muted_conversations_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.muted_conversations
-    ADD CONSTRAINT muted_conversations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.muted_users
-    ADD CONSTRAINT muted_users_muted_id_fkey FOREIGN KEY (muted_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.muted_users
-    ADD CONSTRAINT muted_users_muter_id_fkey FOREIGN KEY (muter_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.notifications
-    ADD CONSTRAINT notifications_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.notifications
-    ADD CONSTRAINT notifications_comment_id_fkey FOREIGN KEY (comment_id) REFERENCES public.fragment_comments(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.notifications
-    ADD CONSTRAINT notifications_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.notifications
-    ADD CONSTRAINT notifications_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.notifications
-    ADD CONSTRAINT notifications_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.posts_moderation
-    ADD CONSTRAINT posts_moderation_assigned_to_fkey FOREIGN KEY (assigned_to) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.posts_moderation
-    ADD CONSTRAINT posts_moderation_post_id_fkey FOREIGN KEY (post_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.posts_moderation
-    ADD CONSTRAINT posts_moderation_reported_by_fkey FOREIGN KEY (reported_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.posts_moderation
-    ADD CONSTRAINT posts_moderation_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.profile_photos
-    ADD CONSTRAINT profile_photos_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.profiles
-    ADD CONSTRAINT profiles_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.profiles_moderation
-    ADD CONSTRAINT profiles_moderation_assigned_to_fkey FOREIGN KEY (assigned_to) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.profiles_moderation
-    ADD CONSTRAINT profiles_moderation_reported_by_fkey FOREIGN KEY (reported_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.profiles_moderation
-    ADD CONSTRAINT profiles_moderation_reported_user_id_fkey FOREIGN KEY (reported_user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.profiles_moderation
-    ADD CONSTRAINT profiles_moderation_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.report_appeals
-    ADD CONSTRAINT report_appeals_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.report_appeals
-    ADD CONSTRAINT report_appeals_resolution_id_fkey FOREIGN KEY (resolution_id) REFERENCES public.user_report_resolutions(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.report_appeals
-    ADD CONSTRAINT report_appeals_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.saved_fragments
-    ADD CONSTRAINT saved_fragments_fragment_id_fkey FOREIGN KEY (fragment_id) REFERENCES public.fragments(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.saved_fragments
-    ADD CONSTRAINT saved_fragments_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.subscriptions
-    ADD CONSTRAINT subscriptions_package_id_fkey FOREIGN KEY (package_id) REFERENCES public.subscription_packages(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.subscriptions
-    ADD CONSTRAINT subscriptions_profile_id_fkey FOREIGN KEY (profile_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.user_report_resolutions
-    ADD CONSTRAINT user_report_resolutions_reported_user_id_fkey FOREIGN KEY (reported_user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.user_report_resolutions
-    ADD CONSTRAINT user_report_resolutions_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY public.user_reports
-    ADD CONSTRAINT user_reports_reported_user_id_fkey FOREIGN KEY (reported_user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.user_reports
-    ADD CONSTRAINT user_reports_reporter_id_fkey FOREIGN KEY (reporter_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
-
--- 006
-
-ALTER TABLE ONLY public.fragments
-    ADD CONSTRAINT fragments_theme_id_fkey FOREIGN KEY (theme_id) REFERENCES public.post_themes(id) ON DELETE SET NULL;
-
--- 015
-
-ALTER TABLE ONLY public.conversations
-    ADD CONSTRAINT conversations_initiated_by_fkey FOREIGN KEY (initiated_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
-
--- 016
-
-ALTER TABLE ONLY public.posts_moderation
-    ADD CONSTRAINT posts_moderation_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.fragment_flags
-    ADD CONSTRAINT fragment_flags_community_id_fkey FOREIGN KEY (community_id) REFERENCES public.communities(id) ON DELETE CASCADE;
 
 -- ======================================================================
 -- TRIGGERS
