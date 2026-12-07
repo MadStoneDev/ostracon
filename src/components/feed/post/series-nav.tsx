@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { IconBookmarks, IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { SeriesContext } from "@/actions/series-actions";
+import FollowStoryButton from "@/components/feed/post/follow-story-button";
 
 interface SeriesNavProps {
   context: SeriesContext;
@@ -29,6 +30,16 @@ export default function SeriesNav({ context, authorUsername }: SeriesNavProps) {
           View series →
         </span>
       </Link>
+
+      {context.following !== null && (
+        <div className="px-4 py-2 border-t border-neutral-200 dark:border-neutral-800">
+          <FollowStoryButton
+            authorId={context.authorId}
+            slug={slug}
+            initialFollowing={context.following}
+          />
+        </div>
+      )}
 
       {(prev || next) && (
         <div className="grid grid-cols-2 divide-x divide-neutral-200 dark:divide-neutral-800 border-t border-neutral-200 dark:border-neutral-800">

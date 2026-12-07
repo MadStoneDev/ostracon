@@ -2,6 +2,18 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
+import { after } from "next/server";
+import {
+  MAX_FLAG_DETAILS_LENGTH,
+  countWords,
+  isPostFlagReason,
+  isTopPriorityFlagReason,
+  minDetailWords,
+} from "@/lib/reports";
+import { pushStaffPriorityReport } from "@/lib/push/events";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ActionResult = {
   success: boolean;
@@ -29,15 +41,33 @@ export async function flagFragment(
     return { success: false, error: "Too many requests. Please slow down." };
   }
 
-  if (!reason) {
-    return { success: false, error: "A reason is required" };
+  if (typeof fragmentId !== "string" || !UUID_RE.test(fragmentId)) {
+    return { success: false, error: "Post not found" };
+  }
+  // Reasons are a fixed list (src/lib/reports.ts). "worried" and "self_harm"
+  // go to the top of /admin/reports and don't need a written explanation.
+  if (!isPostFlagReason(reason)) {
+    return { success: false, error: "Choose a reason" };
+  }
+  const trimmed = (details ?? "").trim();
+  if (trimmed.length > MAX_FLAG_DETAILS_LENGTH) {
+    return {
+      success: false,
+      error: `Details must be ${MAX_FLAG_DETAILS_LENGTH} characters or less`,
+    };
+  }
+  if (countWords(trimmed) < minDetailWords(reason)) {
+    return {
+      success: false,
+      error: `Please add at least ${minDetailWords(reason)} words of detail`,
+    };
   }
 
   const { error } = await supabase.from("fragment_flags").insert({
     reporter_id: user.id,
     fragment_id: fragmentId,
     reason,
-    details: details || null,
+    details: trimmed || null,
   });
 
   if (error) {
@@ -47,6 +77,20 @@ export async function flagFragment(
     }
     console.error("Error flagging fragment:", error);
     return { success: false, error: "Failed to flag post" };
+  }
+
+  if (isTopPriorityFlagReason(reason)) {
+    after(() =>
+      pushStaffPriorityReport({
+        title:
+          reason === "worried"
+            ? "Someone is worried about a user"
+            : "Post reported as self-harm",
+        body: "Top priority. Open /admin/reports.",
+        // One push per post and reason, however many people report it.
+        dedupeKey: `flag:${reason}:${fragmentId}`,
+      }),
+    );
   }
 
   return { success: true };

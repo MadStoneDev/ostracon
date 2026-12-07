@@ -21,7 +21,7 @@ import { muteConversation, unmuteConversation } from "@/actions/conversation-mut
 import { toggleMessageReaction } from "@/actions/message-reaction-actions";
 import { sendMessage, deleteMessage } from "@/actions/message-actions";
 import ReportMessageDialog from "@/components/messages/report-message-dialog";
-import CrisisResources from "@/components/messages/crisis-resources";
+import CrisisResources from "@/components/crisis/crisis-resources";
 import { toast } from "@/hooks/use-toast";
 
 // Types

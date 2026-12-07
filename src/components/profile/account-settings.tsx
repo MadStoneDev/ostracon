@@ -27,7 +27,22 @@ import Link from "next/link";
 import ContentTagFilters from "@/components/profile/content-tag-filters";
 import AccountDataControls from "@/components/profile/account-data-controls";
 
-export default function AccountSettings({ username }: { username?: string } = {}) {
+const PUSH_SWITCHES: {
+  key: keyof UserSettings["push_notifications"];
+  label: string;
+  staffOnly?: boolean;
+}[] = [
+  { key: "messages", label: "Messages and message requests" },
+  { key: "replies", label: "Replies to my posts" },
+  { key: "follows", label: "New followers" },
+  { key: "stories", label: "New chapters in stories I follow" },
+  { key: "priority_reports", label: "Top-priority reports (staff)", staffOnly: true },
+];
+
+export default function AccountSettings({
+  username,
+  isStaff = false,
+}: { username?: string; isStaff?: boolean } = {}) {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [originalSettings, setOriginalSettings] = useState<UserSettings | null>(
     null,
@@ -661,6 +676,27 @@ export default function AccountSettings({ username }: { username?: string } = {}
               : "Enable"}
           </button>
         </article>
+
+        <p className="mt-4 mb-2 text-xs text-muted-foreground">
+          Send me a push for (bursts are grouped, at most one a minute):
+        </p>
+        {PUSH_SWITCHES.filter((sw) => !sw.staffOnly || isStaff).map((sw) => (
+          <article key={sw.key} className="flex justify-between items-center mb-3">
+            <span className="text-sm">{sw.label}</span>
+            <Switch
+              checked={settings.push_notifications?.[sw.key] !== false}
+              onChange={(checked) =>
+                updateSetting("push_notifications", {
+                  ...settings.push_notifications,
+                  [sw.key]: checked,
+                })
+              }
+            />
+          </article>
+        ))}
+        <p className="text-xs text-muted-foreground">
+          Muted conversations never send pushes.
+        </p>
       </section>
 
       {/* Email Notifications */}

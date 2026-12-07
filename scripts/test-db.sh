@@ -46,4 +46,8 @@ run migrations/004_terms_acceptance.sql
 echo "== re-running 004 (must be a no-op)"
 run migrations/004_terms_acceptance.sql
 run tests/004_terms_acceptance.test.sql
+run migrations/005_crisis_push.sql
+echo "== re-running 005 (must be a no-op)"
+run migrations/005_crisis_push.sql
+run tests/005_crisis_push.test.sql
 echo "All database tests passed."

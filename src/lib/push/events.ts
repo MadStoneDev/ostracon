@@ -1,0 +1,294 @@
+import { createAdminClient } from "@/utils/supabase/admin";
+import { queuePushes, type PushEvent } from "@/lib/push/dispatch";
+import { clip } from "@/lib/push/push-policy";
+
+/**
+ * The pushes the app sends. Each looks up what it needs with the service role
+ * and hands events to queuePushes(), which applies settings, mutes, blocks
+ * and batching. Call these inside after() so the user isn't kept waiting;
+ * none of them throw.
+ *
+ * Push text never includes message content or post text that could be
+ * sensitive on a lock screen; titles and usernames only.
+ */
+
+/** A chapter is pushed only within this long of going live. */
+const CHAPTER_FRESH_MS = 24 * 60 * 60 * 1000;
+
+async function usernameOf(userId: string): Promise<string> {
+  const { data } = await createAdminClient()
+    .from("profiles")
+    .select("username")
+    .eq("id", userId)
+    .maybeSingle();
+  return data?.username ? `@${data.username}` : "Someone";
+}
+
+/** A new DM: a message to accepted members, or a request to the recipient. */
+export async function pushNewMessage(senderId: string, conversationId: string) {
+  try {
+    const admin = createAdminClient();
+    const [{ data: conversation }, { data: members }, sender] = await Promise.all([
+      admin
+        .from("conversations")
+        .select("is_group, is_accepted, title, initiated_by")
+        .eq("id", conversationId)
+        .maybeSingle(),
+      admin
+        .from("conversation_participants")
+        .select("user_id, status")
+        .eq("conversation_id", conversationId),
+      usernameOf(senderId),
+    ]);
+    if (!conversation || !members) return;
+
+    const url = `/messages/${conversationId}`;
+    const events: PushEvent[] = [];
+    for (const m of members) {
+      if (m.user_id === senderId || m.status !== "accepted") continue;
+      // A 1:1 the recipient hasn't accepted yet is a message request.
+      const isRequest =
+        !conversation.is_group &&
+        !conversation.is_accepted &&
+        conversation.initiated_by === senderId;
+      events.push(
+        isRequest
+          ? {
+              userId: m.user_id,
+              category: "message_request",
+              title: "Message request",
+              body: `${sender} wants to message you`,
+              url,
+              tag: `conv:${conversationId}`,
+              conversationId,
+              actorId: senderId,
+              // One request push per conversation.
+              dedupeKey: `request:${conversationId}`,
+            }
+          : {
+              userId: m.user_id,
+              category: "message",
+              title: conversation.is_group
+                ? clip(conversation.title || "Group chat", 60)
+                : sender,
+              body: conversation.is_group
+                ? `New message from ${sender}`
+                : "New message",
+              url,
+              tag: `conv:${conversationId}`,
+              conversationId,
+              actorId: senderId,
+            },
+      );
+    }
+    await queuePushes(events);
+  } catch (error) {
+    console.error("[push] new message:", error);
+  }
+}
+
+/** People added to a group who haven't accepted yet: a group invite. */
+export async function pushGroupInvites(inviterId: string, conversationId: string) {
+  try {
+    const admin = createAdminClient();
+    const [{ data: conversation }, { data: pending }, inviter] = await Promise.all([
+      admin.from("conversations").select("title").eq("id", conversationId).maybeSingle(),
+      admin
+        .from("conversation_participants")
+        .select("user_id")
+        .eq("conversation_id", conversationId)
+        .eq("status", "pending"),
+      usernameOf(inviterId),
+    ]);
+    if (!pending?.length) return;
+    const group = clip(conversation?.title || "a group chat", 60);
+    await queuePushes(
+      pending.map((p) => ({
+        userId: p.user_id,
+        category: "message_request" as const,
+        title: "Group invite",
+        body: `${inviter} added you to ${group}`,
+        url: `/messages/${conversationId}`,
+        tag: `conv:${conversationId}`,
+        conversationId,
+        actorId: inviterId,
+        dedupeKey: `invite:${conversationId}`,
+      })),
+    );
+  } catch (error) {
+    console.error("[push] group invites:", error);
+  }
+}
+
+/** Someone commented on your post. */
+export async function pushReply(
+  commenterId: string,
+  fragmentId: string,
+  commentId: string | null,
+) {
+  try {
+    const admin = createAdminClient();
+    const [{ data: post }, commenter] = await Promise.all([
+      admin
+        .from("fragments")
+        .select("user_id, title")
+        .eq("id", fragmentId)
+        .maybeSingle(),
+      usernameOf(commenterId),
+    ]);
+    if (!post) return;
+    await queuePushes([
+      {
+        userId: post.user_id,
+        category: "reply",
+        title: `${commenter} replied to your post`,
+        body: post.title ? clip(post.title, 80) : "",
+        url: `/post/${fragmentId}`,
+        tag: `post:${fragmentId}`,
+        actorId: commenterId,
+        dedupeKey: commentId ? `reply:${commentId}` : undefined,
+      },
+    ]);
+  } catch (error) {
+    console.error("[push] reply:", error);
+  }
+}
+
+/** Someone followed you. Once per follower per week (unfollow/refollow spam). */
+export async function pushNewFollower(followerId: string, followingId: string) {
+  try {
+    const { data: follower } = await createAdminClient()
+      .from("profiles")
+      .select("username")
+      .eq("id", followerId)
+      .maybeSingle();
+    await queuePushes([
+      {
+        userId: followingId,
+        category: "follow",
+        title: "New follower",
+        body: `${follower?.username ? `@${follower.username}` : "Someone"} followed you`,
+        url: follower?.username ? `/profile/${follower.username}` : "/notifications",
+        tag: "follows",
+        actorId: followerId,
+        dedupeKey: `follow:${followerId}`,
+      },
+    ]);
+  } catch (error) {
+    console.error("[push] follow:", error);
+  }
+}
+
+/**
+ * A new chapter in a story (series) people follow. Only once the post is
+ * live (and went live in the last day), and only to followers allowed to see it (public: all; followers:
+ * those who follow the author; mutuals: both ways; ghost: nobody). Safe to
+ * call more than once for the same post (dedupe per post).
+ */
+export async function pushNewChapter(fragmentId: string) {
+  try {
+    const admin = createAdminClient();
+    const { data: post } = await admin
+      .from("fragments")
+      .select(
+        "id, user_id, title, series_slug, series_title, is_draft, published_at, deleted_at, visibility",
+      )
+      .eq("id", fragmentId)
+      .maybeSingle();
+    if (
+      !post?.series_slug ||
+      post.is_draft ||
+      post.deleted_at ||
+      !post.published_at ||
+      new Date(post.published_at) > new Date() ||
+      // Only fresh chapters: editing an old one never pushes it again.
+      Date.now() - new Date(post.published_at).getTime() > CHAPTER_FRESH_MS ||
+      post.visibility === "ghost"
+    ) {
+      return;
+    }
+
+    const { data: followers } = await admin
+      .from("series_follows")
+      .select("user_id")
+      .eq("author_id", post.user_id)
+      .eq("series_slug", post.series_slug)
+      .limit(10000);
+    let recipients = (followers ?? []).map((f) => f.user_id as string);
+    if (recipients.length === 0) return;
+
+    if (post.visibility === "followers" || post.visibility === "mutuals") {
+      const [{ data: followsAuthor }, { data: authorFollows }] = await Promise.all([
+        admin
+          .from("follows")
+          .select("follower_id")
+          .eq("following_id", post.user_id)
+          .in("follower_id", recipients),
+        post.visibility === "mutuals"
+          ? admin
+              .from("follows")
+              .select("following_id")
+              .eq("follower_id", post.user_id)
+              .in("following_id", recipients)
+          : Promise.resolve({ data: null }),
+      ]);
+      const a = new Set((followsAuthor ?? []).map((r) => r.follower_id as string));
+      const b = authorFollows
+        ? new Set(authorFollows.map((r) => r.following_id as string))
+        : null;
+      recipients = recipients.filter((id) => a.has(id) && (!b || b.has(id)));
+    }
+
+    const author = await usernameOf(post.user_id);
+    const story = clip(post.series_title || "a story you follow", 60);
+    await queuePushes(
+      recipients.map((userId) => ({
+        userId,
+        category: "chapter" as const,
+        title: `New chapter: ${story}`,
+        body: post.title
+          ? `${author} posted "${clip(post.title, 70)}"`
+          : `${author} posted a new chapter`,
+        url: `/post/${post.id}`,
+        tag: `series:${post.user_id}:${post.series_slug}`,
+        actorId: post.user_id,
+        dedupeKey: `chapter:${post.id}`,
+      })),
+    );
+  } catch (error) {
+    console.error("[push] chapter:", error);
+  }
+}
+
+/**
+ * A top-priority report reached /admin/reports: push every active staff
+ * member (admins and moderators) who hasn't turned these off.
+ */
+export async function pushStaffPriorityReport(report: {
+  title: string;
+  body?: string;
+  /** Stops the same report pushing twice. */
+  dedupeKey: string;
+}) {
+  try {
+    const { data: staff } = await createAdminClient()
+      .from("profiles")
+      .select("id")
+      .or("is_admin.eq.true,is_moderator.eq.true")
+      .eq("account_status", "active");
+    if (!staff?.length) return;
+    await queuePushes(
+      staff.map((s) => ({
+        userId: s.id as string,
+        category: "priority_report" as const,
+        title: report.title,
+        body: report.body ?? "Open /admin/reports",
+        url: "/admin/reports",
+        tag: "priority",
+        dedupeKey: report.dedupeKey,
+      })),
+    );
+  } catch (error) {
+    console.error("[push] staff priority:", error);
+  }
+}

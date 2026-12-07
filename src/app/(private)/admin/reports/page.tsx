@@ -9,6 +9,8 @@ import {
   IconMessageOff,
 } from "@tabler/icons-react";
 import { MESSAGE_REPORT_REASONS } from "@/lib/messages/message-rules";
+import { isTopPriorityFlagReason, postFlagReasonLabel } from "@/lib/reports";
+import { htmlToPlainText } from "@/lib/content-safety";
 import ReportActions from "@/components/admin/report-actions";
 import IssueAgeWarningButton from "@/components/admin/issue-age-warning-button";
 
@@ -28,7 +30,8 @@ type MessageInfo = {
 type BlockedAttempt = {
   id: string;
   category: "threat" | "slur";
-  content: string;
+  /** null once purged (after 90 days, migration 005). */
+  content: string | null;
   conversation_id: string | null;
   self_harm: boolean;
   created_at: string;
@@ -74,7 +77,10 @@ export default async function AdminReports() {
   ] = await Promise.all([
     supabase
       .from("posts_moderation")
-      .select("id, post_id, reason, risk_level, status, created_at, reported_by")
+      .select(
+        `id, post_id, comment_id, reason, risk_level, status, created_at, reported_by,
+         comment:fragment_comments!posts_moderation_comment_id_fkey(content)`,
+      )
       .eq("status", "pending")
       .order("created_at", { ascending: false })
       .limit(100),
@@ -118,37 +124,57 @@ export default async function AdminReports() {
   const r2Base = (process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "").replace(/\/+$/, "");
 
   const rows = [
-    ...(autoFlags ?? []).map((r) => ({
+    ...(autoFlags ?? []).map((r) => {
+      // Self-harm language in a post or comment (migration 005): critical,
+      // top of the queue. The comment's text is shown when there is one.
+      const isSelfHarm = r.reason === "self_harm";
+      const comment = (Array.isArray(r.comment) ? r.comment[0] : r.comment) as
+        | { content: string }
+        | null;
+      return {
       key: `auto-${r.id}`,
       id: r.id,
       kind: "auto" as const,
-      title: `Auto-flag · risk ${r.risk_level}`,
+      title: isSelfHarm
+        ? `Self-harm language in a ${r.comment_id ? "comment" : "post"} · top priority`
+        : `Auto-flag · risk ${r.risk_level}`,
       targetHref: `/post/${r.post_id}`,
       targetLabel: `post ${r.post_id.slice(0, 8)}`,
-      reason: r.reason,
-      detail: null as string | null,
+      reason: isSelfHarm
+        ? "Published as written. The author was shown crisis resources."
+        : r.reason,
+      detail: (comment?.content
+        ? `Comment: ${htmlToPlainText(comment.content)}`
+        : null) as string | null,
       createdAt: r.created_at,
       postId: r.post_id as string | undefined,
       underage: false,
-      priority: false,
+      priority: isSelfHarm || r.risk_level === "critical",
       reportedUserId: undefined as string | undefined,
       message: undefined as MessageInfo | undefined,
       image: undefined as ImageInfo | undefined,
       blocks: undefined as BlockedInfo | undefined,
-    })),
+      };
+    }),
     ...(postFlags ?? []).map((r) => ({
       key: `postflag-${r.id}`,
       id: r.id,
       kind: "post" as const,
-      title: "Post reported",
+      // "Worried about this person" and self-harm reports go to the top.
+      title:
+        r.reason === "worried"
+          ? "Someone is worried about this person · top priority"
+          : r.reason === "self_harm"
+            ? "Post reported as self-harm · top priority"
+            : "Post reported",
       targetHref: `/post/${r.fragment_id}`,
       targetLabel: `post ${r.fragment_id.slice(0, 8)}`,
-      reason: r.reason,
+      reason: postFlagReasonLabel(r.reason),
       detail: r.details,
       createdAt: r.created_at,
       postId: r.fragment_id as string | undefined,
       underage: false,
-      priority: false,
+      priority: isTopPriorityFlagReason(r.reason),
       reportedUserId: undefined as string | undefined,
       message: undefined as MessageInfo | undefined,
       image: undefined as ImageInfo | undefined,
@@ -447,7 +473,13 @@ function BlockedMessages({ info }: { info: BlockedInfo }) {
                 })}
               </span>
             </div>
-            <p className="text-sm whitespace-pre-wrap break-words">{a.content}</p>
+            {a.content === null ? (
+              <p className="text-sm italic opacity-60">
+                Text deleted after 90 days
+              </p>
+            ) : (
+              <p className="text-sm whitespace-pre-wrap break-words">{a.content}</p>
+            )}
             {a.conversation_id && (
               <p className="mt-0.5 font-mono opacity-50 break-all">
                 {a.conversation_id}

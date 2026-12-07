@@ -5,6 +5,7 @@ import { getPinLockState } from "@/utils/redis/pin-lock";
 import { calculateAge } from "@/utils/validation";
 import { MIN_AGE } from "@/utils/age";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
+import { restrictedAccountRedirect } from "@/lib/account-access";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
@@ -136,24 +137,16 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(new URL("/age-restricted", request.url));
     }
 
-    // Check account status
-    if (profile.account_status === "suspended") {
-      return NextResponse.redirect(
-        new URL("/error?reason=suspended", request.url),
-      );
-    }
-
-    if (profile.account_status === "banned") {
-      await supabase.auth.signOut();
-      return NextResponse.redirect(
-        new URL("/error?reason=banned", request.url),
-      );
-    }
-
-    if (profile.account_status === "deactivated") {
-      return NextResponse.redirect(
-        new URL("/error?reason=deactivated", request.url),
-      );
+    // Account status. Suspended and banned users can still reach /appeal
+    // (and /support, which is public) and sign out; every other protected
+    // route sends them to /error, which links to those. They stay signed in
+    // so an appeal can be tied to their account. See src/lib/account-access.ts.
+    const statusRedirect = restrictedAccountRedirect(
+      profile.account_status,
+      path,
+    );
+    if (statusRedirect) {
+      return NextResponse.redirect(new URL(statusRedirect, request.url));
     }
 
     // Terms acceptance: anyone who hasn't accepted the current versions is

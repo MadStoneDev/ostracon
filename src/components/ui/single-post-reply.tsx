@@ -145,8 +145,11 @@ export default function SinglePostReply({
 
       // Navigate to the post's page to see the comment at the top
       // Using setTimeout to ensure the modal animations can complete
+      // Self-harm language: the comment is up; the post page shows the
+      // author crisis resources.
+      const care = result.showCrisisResources ? "?care=comment" : "";
       setTimeout(() => {
-        router.push(`/post/${postId}`);
+        router.push(`/post/${postId}${care}`);
         router.refresh(); // Refresh to get the server-side data
       }, 500);
     } catch (err) {

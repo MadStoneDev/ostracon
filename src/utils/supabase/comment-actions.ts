@@ -5,6 +5,10 @@ import { validateTextContent } from "@/utils/validation";
 import { moderateText } from "@/utils/text-moderation";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { sanitizePostHtml } from "@/utils/sanitize-html";
+import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
+import { pushReply } from "@/lib/push/events";
 
 const MAX_COMMENT_LENGTH = 5000;
 
@@ -121,9 +125,15 @@ export async function fetchPostComments(postId: string, currentUserId?: string) 
 /**
  * Adds a new comment to a post
  */
-export async function addComment(formData: FormData) {
+export async function addComment(formData: FormData): Promise<{
+  success: boolean;
+  error?: string;
+  /** Self-harm language: the comment is up, show the crisis panel. */
+  showCrisisResources?: boolean;
+}> {
   const postId = formData.get("postId") as string;
-  const content = formData.get("content") as string;
+  // Keep only what the editor produces (no style or other attributes).
+  const content = sanitizePostHtml(String(formData.get("content") ?? ""));
 
   if (!content?.trim()) {
     return { success: false, error: "Comment content is required" };
@@ -151,8 +161,10 @@ export async function addComment(formData: FormData) {
       return { success: false, error: "Too many requests. Please slow down." };
     }
 
-    // Text moderation on comments
+    // Text moderation on comments. Self-harm language still publishes but
+    // goes to the top of /admin/reports, and the author sees crisis resources.
     const textMod = moderateText(content.trim());
+    const selfHarm = containsSelfHarm(content);
 
     // Insert the comment
     const { data: commentData, error } = await supabase
@@ -168,7 +180,10 @@ export async function addComment(formData: FormData) {
     if (error) throw error;
 
     // Flag harmful comments for moderation review
-    if (textMod.flagged) {
+    if (selfHarm) {
+      const commentId = commentData?.id ?? null;
+      after(() => flagSelfHarm({ postId, commentId }));
+    } else if (textMod.flagged) {
       await supabase.from("posts_moderation").insert({
         post_id: postId,
         reported_by: null,
@@ -193,12 +208,13 @@ export async function addComment(formData: FormData) {
         p_fragment_id: postId,
         p_comment_id: commentData?.id ?? null,
       });
+      after(() => pushReply(user.id, postId, commentData?.id ?? null));
     }
 
     // Revalidate the post page to show the new comment
     revalidatePath(`/post/${postId}`);
 
-    return { success: true };
+    return { success: true, showCrisisResources: selfHarm };
   } catch (error) {
     console.error("Error creating comment:", error);
     return { success: false, error: error instanceof Error ? error.message : "Failed to create comment" };
@@ -252,7 +268,12 @@ export async function deleteComment(commentId: string) {
   }
 }
 
-export async function editComment(commentId: string, newContent: string) {
+export async function editComment(
+  commentId: string,
+  rawContent: string,
+): Promise<{ success: boolean; error?: string; showCrisisResources?: boolean }> {
+  // Keep only what the editor produces (no style or other attributes).
+  const newContent = sanitizePostHtml(String(rawContent ?? ""));
   if (!commentId || !newContent?.trim()) {
     return { success: false, error: "Comment ID and content are required" };
   }
@@ -306,9 +327,14 @@ export async function editComment(commentId: string, newContent: string) {
       return { success: false, error: "Failed to edit comment" };
     }
 
+    const selfHarm = containsSelfHarm(newContent);
+    if (selfHarm) {
+      after(() => flagSelfHarm({ postId: comment.fragment_id, commentId }));
+    }
+
     revalidatePath(`/post/${comment.fragment_id}`);
 
-    return { success: true };
+    return { success: true, showCrisisResources: selfHarm };
   } catch (error) {
     console.error("Error editing comment:", error);
     return { success: false, error: "Failed to edit comment" };

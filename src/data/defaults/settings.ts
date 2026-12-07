@@ -30,6 +30,8 @@ export const defaultSettings: UserSettings = {
     follows: true,
     reactions: true,
     messages: true,
+    stories: true,
+    priority_reports: true,
   },
 
   email_digest_frequency: "never",

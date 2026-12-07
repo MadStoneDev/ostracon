@@ -30,7 +30,9 @@ export default async function AdminOverview() {
     posts7d,
     openReports,
     openMessageReports,
-    openSelfHarm,
+    openSelfHarmDms,
+    openSelfHarmPosts,
+    openWorriedFlags,
     openImageFlags,
     openAppeals,
     openAgeWarnings,
@@ -51,6 +53,14 @@ export default async function AdminOverview() {
     count(supabase, "message_reports", (q) =>
       q.eq("status", "pending").eq("reason", "self_harm"),
     ),
+    // Self-harm language in posts and comments (migration 005).
+    count(supabase, "posts_moderation", (q) =>
+      q.eq("status", "pending").eq("reason", "self_harm"),
+    ),
+    // "Worried about this person" and self-harm post reports.
+    count(supabase, "fragment_flags", (q) =>
+      q.in("reason", ["worried", "self_harm"]),
+    ),
     count(supabase, "images_moderation", (q) => q.eq("status", "pending")),
     count(supabase, "appeals", (q) => q.eq("status", "pending")).catch(() => 0),
     count(supabase, "age_verification_warnings", (q) => q.is("resolved_at", null)),
@@ -61,6 +71,7 @@ export default async function AdminOverview() {
       .then(({ data }) => (Array.isArray(data) ? data.length : 0)),
   ]);
 
+  const openSelfHarm = openSelfHarmDms + openSelfHarmPosts + openWorriedFlags;
   const queueParts = [
     openMessageReports > 0 ? `${openMessageReports} DM` : null,
     openImageFlags > 0 ? `${openImageFlags} image` : null,
@@ -70,7 +81,7 @@ export default async function AdminOverview() {
   ].filter(Boolean);
   const reportsHint =
     openSelfHarm > 0
-      ? `${openSelfHarm} self-harm · top priority`
+      ? `${openSelfHarm} self-harm or worried · top priority`
       : queueParts.length > 0
         ? `Pending moderation queue (${queueParts.join(", ")})`
         : "Pending moderation queue";

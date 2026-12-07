@@ -27,6 +27,7 @@ import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPl
 // Import only the node types we need for basic formatting
 import { TextNode } from "lexical";
 import { CodeNode } from "@lexical/code";
+import { POST_EDITOR_THEME } from "@/lib/editor-theme";
 
 // Define the basic transformers we want to support
 const BASIC_TRANSFORMERS = [
@@ -165,13 +166,8 @@ export default function PostEditor({
   placeholder = "Start typing here...",
 }: PostEditorProps): React.ReactNode {
   // Lexical Editor with simplified theme
-  const initialTheme = {
-    text: {
-      bold: `font-bold`,
-      italic: `font-italic`,
-      code: `font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded`,
-    },
-  };
+  // Shared with the HTML sanitiser, which allows only these class names.
+  const initialTheme = POST_EDITOR_THEME;
 
   const initialConfig = {
     namespace: "post",

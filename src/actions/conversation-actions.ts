@@ -1,6 +1,8 @@
 "use server";
 
 import { createClient } from "@/utils/supabase/server";
+import { after } from "next/server";
+import { pushGroupInvites } from "@/lib/push/events";
 import { messageRateLimiter } from "@/utils/rate-limit";
 
 type ActionResult<T = null> = {
@@ -206,6 +208,13 @@ export async function createConversation(
     }
     console.error("Error adding participants:", participantsError);
     return { success: false, error: "Failed to add participants" };
+  }
+
+  // People added to a group who don't follow the creator get a pending
+  // invite: push them (a 1:1 request is pushed with its first message).
+  if (isGroup) {
+    const conversationId = conversation.id;
+    after(() => pushGroupInvites(user.id, conversationId));
   }
 
   return { success: true, data: { id: conversation.id } };

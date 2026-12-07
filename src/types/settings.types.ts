@@ -23,12 +23,18 @@
     system_updates: boolean;
   };
 
+  // Each switch is read by src/lib/push/push-policy.ts; a missing one
+  // counts as on.
   push_notifications: {
     mentions: boolean;
     replies: boolean;
     follows: boolean;
     reactions: boolean;
     messages: boolean;
+    /** New chapters in stories (series) you follow. */
+    stories: boolean;
+    /** Staff only: top-priority reports. */
+    priority_reports: boolean;
   };
 
   // Email digest

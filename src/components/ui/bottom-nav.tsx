@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import {
   IconBell,
+  IconHeartHandshake,
   IconHome,
   IconInfoCircle,
   IconLogout,
@@ -19,6 +20,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import UserAvatar from "@/components/ui/user-avatar";
+import NeedHelpNow from "@/components/crisis/need-help-now";
 import { createClient } from "@/utils/supabase/client";
 
 import { User } from "@supabase/supabase-js";
@@ -288,6 +290,16 @@ export default function BottomNav({
           </div>
           <span>Help</span>
         </Link>
+
+        <NeedHelpNow
+          className={`flex items-center gap-5 text-left`}
+          onOpen={() => closeMenu()}
+        >
+          <div className={`grid place-content-center w-12 h-12`}>
+            <IconHeartHandshake size={24} strokeWidth={2} />
+          </div>
+          <span>Need help now?</span>
+        </NeedHelpNow>
 
         <button className={`flex items-center gap-5`} onClick={handleLogout}>
           <div className={`grid place-content-center w-12 h-12`}>

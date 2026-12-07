@@ -5,6 +5,10 @@ import { writeRateLimiter } from "@/utils/rate-limit";
 import { moderateText } from "@/utils/text-moderation";
 import { slugify } from "@/utils/slug";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { sanitizePostHtml } from "@/utils/sanitize-html";
+import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
+import { pushNewChapter } from "@/lib/push/events";
 
 function resolveSeries(seriesTitle?: string | null, seriesPosition?: number | null) {
   const trimmed = seriesTitle?.trim();
@@ -35,6 +39,17 @@ type ActionResult<T = null> = {
   data?: T;
 };
 
+/** Post saves: also says whether to show the author crisis resources. */
+export type SavePostResult<T = null> = ActionResult<T> & {
+  /** Self-harm language: the post is up, show the crisis panel. */
+  showCrisisResources?: boolean;
+};
+
+/** Live now (not a draft, not scheduled for later)? */
+function isLive(isDraft: boolean, publishedAt: string | null): boolean {
+  return !isDraft && !!publishedAt && new Date(publishedAt) <= new Date();
+}
+
 export async function createFragment(data: {
   title: string;
   content: string;
@@ -48,7 +63,7 @@ export async function createFragment(data: {
   seriesPosition?: number | null;
   scheduledFor?: string | null;
   visibility?: "public" | "followers" | "mutuals" | "ghost";
-}): Promise<ActionResult<{ id: string }>> {
+}): Promise<SavePostResult<{ id: string }>> {
   const supabase = await createClient();
 
   const {
@@ -65,12 +80,15 @@ export async function createFragment(data: {
     return { success: false, error: "Too many requests. Please slow down." };
   }
 
+  // Keep only what the editor produces (no style or other attributes).
+  const content = sanitizePostHtml(data.content ?? "");
+
   // Validate content
-  if (!data.content || data.content.trim().length === 0) {
+  if (!content || content.trim().length === 0) {
     return { success: false, error: "Post content is required" };
   }
 
-  if (data.content.length > 50000) {
+  if (content.length > 50000) {
     return { success: false, error: "Post content is too long" };
   }
 
@@ -117,8 +135,11 @@ export async function createFragment(data: {
   }
 
   // Text moderation: auto-detect NSFW content and flag harmful content
-  const textToCheck = `${data.title || ""} ${data.content}`;
+  const textToCheck = `${data.title || ""} ${content}`;
   const textMod = moderateText(textToCheck);
+  // Self-harm language (the DM term list): still publishes, but goes to the
+  // top of /admin/reports and the author sees crisis resources.
+  const selfHarm = containsSelfHarm(data.title, content);
 
   // Auto-mark NSFW if detected (even if user didn't mark it)
   const isNsfw = data.isNsfw || textMod.nsfw;
@@ -131,7 +152,7 @@ export async function createFragment(data: {
     .insert({
       user_id: user.id,
       title: data.title || "",
-      content: data.content,
+      content,
       comments_open: data.commentsOpen,
       reactions_open: data.reactionsOpen,
       is_nsfw: isNsfw,
@@ -149,8 +170,11 @@ export async function createFragment(data: {
     return { success: false, error: "Failed to create post" };
   }
 
-  // If text was flagged for harmful content, add to moderation queue
-  if (textMod.flagged) {
+  // Self-harm: a top-priority flag (once it's published; staff can't see
+  // drafts) and a push to staff. Otherwise, harmful text is flagged as before.
+  if (selfHarm) {
+    if (!data.isDraft) after(() => flagSelfHarm({ postId: fragment.id }));
+  } else if (textMod.flagged) {
     await supabase.from("posts_moderation").insert({
       post_id: fragment.id,
       reported_by: null, // Auto-detected
@@ -170,9 +194,19 @@ export async function createFragment(data: {
     await supabase.from("fragments_tags").insert(tagInserts);
   }
 
+  // A new chapter of a story: push its followers. Scheduled chapters are
+  // pushed by /api/cron/publish-scheduled when they go live.
+  if (series.series_slug && isLive(data.isDraft, publishedAt)) {
+    after(() => pushNewChapter(fragment.id));
+  }
+
   revalidatePath("/explore");
 
-  return { success: true, data: { id: fragment.id } };
+  return {
+    success: true,
+    data: { id: fragment.id },
+    showCrisisResources: selfHarm,
+  };
 }
 
 export async function updateFragment(
@@ -191,7 +225,7 @@ export async function updateFragment(
     scheduledFor?: string | null;
     visibility?: "public" | "followers" | "mutuals" | "ghost";
   },
-): Promise<ActionResult> {
+): Promise<SavePostResult> {
   const supabase = await createClient();
 
   const {
@@ -213,10 +247,23 @@ export async function updateFragment(
     return { success: false, error: "You can only edit your own posts" };
   }
 
+  // Keep only what the editor produces (no style or other attributes).
+  const content = sanitizePostHtml(data.content ?? "");
+  if (!content || content.trim().length === 0) {
+    return { success: false, error: "Post content is required" };
+  }
+  if (content.length > 50000) {
+    return { success: false, error: "Post content is too long" };
+  }
+  if (data.title && data.title.length > 300) {
+    return { success: false, error: "Post title must be 300 characters or less" };
+  }
+
   // Text moderation on update
-  const textToCheck = `${data.title || ""} ${data.content}`;
+  const textToCheck = `${data.title || ""} ${content}`;
   const textMod = moderateText(textToCheck);
   const isNsfw = data.isNsfw || textMod.nsfw;
+  const selfHarm = containsSelfHarm(data.title, content);
 
   const publishedAt = resolvePublishedAt(data.isDraft, data.scheduledFor, data.publishedAt);
   const series = resolveSeries(data.seriesTitle, data.seriesPosition);
@@ -225,7 +272,7 @@ export async function updateFragment(
     .from("fragments")
     .update({
       title: data.title || "",
-      content: data.content,
+      content,
       comments_open: data.commentsOpen,
       reactions_open: data.reactionsOpen,
       is_nsfw: isNsfw,
@@ -238,8 +285,16 @@ export async function updateFragment(
     })
     .eq("id", fragmentId);
 
-  // Flag harmful content on update too
-  if (textMod.flagged) {
+  if (error) {
+    console.error("Error updating fragment:", error);
+    return { success: false, error: "Failed to update post" };
+  }
+
+  // Flag harmful content on update too (self-harm at top priority, once
+  // published; flagSelfHarm skips it if a flag is already pending).
+  if (selfHarm) {
+    if (!data.isDraft) after(() => flagSelfHarm({ postId: fragmentId }));
+  } else if (textMod.flagged) {
     await supabase.from("posts_moderation").insert({
       post_id: fragmentId,
       reported_by: null,
@@ -249,14 +304,15 @@ export async function updateFragment(
     });
   }
 
-  if (error) {
-    console.error("Error updating fragment:", error);
-    return { success: false, error: "Failed to update post" };
+  // Published from a draft: a new chapter for story followers (each post is
+  // pushed at most once, so later edits don't push again).
+  if (series.series_slug && isLive(data.isDraft, publishedAt)) {
+    after(() => pushNewChapter(fragmentId));
   }
 
   revalidatePath(`/post/${fragmentId}`);
 
-  return { success: true };
+  return { success: true, showCrisisResources: selfHarm };
 }
 
 export async function deleteFragment(

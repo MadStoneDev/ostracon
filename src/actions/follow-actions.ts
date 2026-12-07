@@ -1,5 +1,7 @@
 "use server";
 
+import { after } from "next/server";
+import { pushNewFollower } from "@/lib/push/events";
 import { createClient } from "@/utils/supabase/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { revalidatePath } from "next/cache";
@@ -52,6 +54,7 @@ export async function followUser(
     p_user_id: targetUserId,
     p_type: "follow",
   });
+  after(() => pushNewFollower(user.id, targetUserId));
 
   revalidatePath("/");
 

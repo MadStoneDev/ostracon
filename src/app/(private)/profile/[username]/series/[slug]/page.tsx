@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IconBookmarks, IconArrowLeft, IconBook2 } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
-import { getSeriesByUser } from "@/actions/series-actions";
+import { getSeriesByUser, getStoryFollowState } from "@/actions/series-actions";
+import FollowStoryButton from "@/components/feed/post/follow-story-button";
 import { readingTimeMinutes, stripHtml } from "@/utils/reading";
 
 interface PageProps {
@@ -30,6 +31,7 @@ export default async function SeriesPage({ params }: PageProps) {
 
   const series = await getSeriesByUser(profile.id, slug);
   if (!series) notFound();
+  const following = await getStoryFollowState(profile.id, slug);
 
   const totalMinutes = series.posts.reduce(
     (sum, p) => sum + readingTimeMinutes(p.content),
@@ -59,6 +61,15 @@ export default async function SeriesPage({ params }: PageProps) {
             <h1 className="text-2xl md:text-3xl font-bold leading-tight">
               {series.title}
             </h1>
+            {following !== null && (
+              <div className="mt-2">
+                <FollowStoryButton
+                  authorId={profile.id}
+                  slug={slug}
+                  initialFollowing={following}
+                />
+              </div>
+            )}
             <div className="mt-1 flex items-center gap-3 text-xs opacity-60">
               <span>
                 {series.posts.length} {series.posts.length === 1 ? "part" : "parts"}

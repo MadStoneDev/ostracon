@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/utils/supabase/server";
+import { writeRateLimiter } from "@/utils/rate-limit";
 
 export type SeriesSummary = {
   slug: string;
@@ -41,6 +42,9 @@ export type SeriesSibling = {
 export type SeriesContext = {
   slug: string;
   title: string;
+  authorId: string;
+  /** Does the viewer follow this story? null: they can't (own story, signed out). */
+  following: boolean | null;
   total: number;
   position: number | null;
   prev: SeriesSibling | null;
@@ -87,6 +91,8 @@ export async function getSeriesContext(fragmentId: string): Promise<SeriesContex
   return {
     slug: current.series_slug,
     title: current.series_title,
+    authorId: current.user_id,
+    following: await getStoryFollowState(current.user_id, current.series_slug),
     total: sorted.length,
     position: current.series_position,
     prev: prev ? { id: prev.id, title: prev.title, series_position: prev.series_position } : null,
@@ -146,4 +152,95 @@ export async function getSeriesByUser(
       is_nsfw: p.is_nsfw,
     })),
   };
+}
+
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Does the signed-in user follow this story (series)? null if they can't
+ * follow it: signed out, or it's their own.
+ */
+export async function getStoryFollowState(
+  authorId: string,
+  slug: string,
+): Promise<boolean | null> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user || user.id === authorId) return null;
+  const { data } = await supabase
+    .from("series_follows")
+    .select("series_slug")
+    .eq("user_id", user.id)
+    .eq("author_id", authorId)
+    .eq("series_slug", slug)
+    .maybeSingle();
+  return !!data;
+}
+
+/**
+ * Follow or unfollow a story. Followers get a push when a new chapter goes
+ * live (src/lib/push/events.ts, pushNewChapter).
+ */
+export async function setStoryFollow(
+  authorId: string,
+  slug: string,
+  follow: boolean,
+): Promise<{ success: boolean; error?: string; following?: boolean }> {
+  if (typeof authorId !== "string" || !UUID_RE.test(authorId)) {
+    return { success: false, error: "Story not found" };
+  }
+  if (typeof slug !== "string" || !SLUG_RE.test(slug) || slug.length > 200) {
+    return { success: false, error: "Story not found" };
+  }
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Not authenticated" };
+  if (user.id === authorId) {
+    return { success: false, error: "You can't follow your own story" };
+  }
+  const { success: allowed } = await writeRateLimiter.limit(user.id);
+  if (!allowed) {
+    return { success: false, error: "Too many requests. Please slow down." };
+  }
+
+  if (follow) {
+    // The story must exist and be visible to the user (RLS on fragments).
+    const { data: chapter } = await supabase
+      .from("fragments")
+      .select("id")
+      .eq("user_id", authorId)
+      .eq("series_slug", slug)
+      .eq("is_draft", false)
+      .is("deleted_at", null)
+      .limit(1)
+      .maybeSingle();
+    if (!chapter) return { success: false, error: "Story not found" };
+
+    const { error } = await supabase
+      .from("series_follows")
+      .insert({ user_id: user.id, author_id: authorId, series_slug: slug });
+    if (error && error.code !== "23505") {
+      console.error("Error following story:", error);
+      return { success: false, error: "Failed to follow story" };
+    }
+    return { success: true, following: true };
+  }
+
+  const { error } = await supabase
+    .from("series_follows")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("author_id", authorId)
+    .eq("series_slug", slug);
+  if (error) {
+    console.error("Error unfollowing story:", error);
+    return { success: false, error: "Failed to unfollow story" };
+  }
+  return { success: true, following: false };
 }

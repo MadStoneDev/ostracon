@@ -2,6 +2,8 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
+import { after } from "next/server";
+import { pushNewMessage, pushStaffPriorityReport } from "@/lib/push/events";
 import { messageRateLimiter, writeRateLimiter } from "@/utils/rate-limit";
 import { moderateText } from "@/utils/text-moderation";
 import {
@@ -158,6 +160,10 @@ export async function sendMessage(
 
   const sent = inserted as SentMessage;
 
+  // Push the other members (or the recipient of a request), after the
+  // response; settings, mutes and batching apply (src/lib/push).
+  after(() => pushNewMessage(user.id, conversationId));
+
   if (safety.selfHarm) {
     await queueAutoFlag({
       message: sent,
@@ -218,7 +224,30 @@ async function logBlockedMessage(entry: {
         content: entry.content,
         self_harm: entry.selfHarm,
       });
-    if (error) console.error("[messages] blocked DM log failed:", error);
+    if (error) {
+      console.error("[messages] blocked DM log failed:", error);
+      return;
+    }
+    // A sender reaching 3 blocks in 24 hours with a threat among them is top
+    // priority in /admin/reports: tell staff once per day per sender.
+    if (entry.category === "threat") {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { count } = await createAdminClient()
+        .from("blocked_dm_attempts")
+        .select("id", { count: "exact", head: true })
+        .eq("sender_id", entry.senderId)
+        .is("reviewed_at", null)
+        .gte("created_at", since);
+      if ((count ?? 0) >= 3) {
+        after(() =>
+          pushStaffPriorityReport({
+            title: "Repeated threats in DMs",
+            body: "A sender keeps trying to send threats. Open /admin/reports.",
+            dedupeKey: `dmblocks:${entry.senderId}:${since.slice(0, 10)}`,
+          }),
+        );
+      }
+    }
   } catch (error) {
     console.error("[messages] blocked DM log failed:", error);
   }
@@ -258,7 +287,19 @@ async function queueAutoFlag({
       message_created_at: message.created_at,
       risk_level: riskLevel,
     });
-    if (error) console.error("[messages] auto-flag insert failed:", error);
+    if (error) {
+      console.error("[messages] auto-flag insert failed:", error);
+      return;
+    }
+    if (riskLevel === "critical") {
+      after(() =>
+        pushStaffPriorityReport({
+          title: "Self-harm language in a DM",
+          body: "Top priority. Open /admin/reports.",
+          dedupeKey: `dm:${message.id ?? `${message.conversation_id}:${Date.now()}`}`,
+        }),
+      );
+    }
   } catch (error) {
     console.error("[messages] auto-flag insert failed:", error);
   }
@@ -317,6 +358,16 @@ export async function reportMessage(
     }
     console.error("Error reporting message:", error);
     return { success: false, error: "Failed to report message" };
+  }
+
+  if (reason === "self_harm") {
+    after(() =>
+      pushStaffPriorityReport({
+        title: "Message reported as self-harm",
+        body: "Top priority. Open /admin/reports.",
+        dedupeKey: `dmreport:${messageId}`,
+      }),
+    );
   }
 
   return { success: true };

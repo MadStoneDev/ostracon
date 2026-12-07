@@ -3,6 +3,110 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase C.4: crisis care, push and follow-ups (2026-12-08)
+
+### Do
+
+- [ ] **Run the migration.** In Supabase Studio's SQL editor, paste and run
+      `supabase/migrations/005_crisis_push.sql` (after 004). One transaction,
+      safe to run twice. It adds `purge_blocked_dm_text()`,
+      `posts_moderation.comment_id`, `series_follows`, `push_outbox`,
+      `push_delivery_state`, `claim_push_slot()` and `take_pending_pushes()`,
+      and lets `blocked_dm_attempts.content` be empty.
+- [ ] **Deploy the app after the migration.** If the app goes first, posts
+      and comments still save, but self-harm flags, pushes and story follows
+      fail (logged) until 005 is in.
+- [ ] **VAPID keys** in production: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`,
+      `VAPID_PRIVATE_KEY` and optionally `VAPID_EMAIL` (defaults to
+      support@ostracon.app). Generate with `npx web-push generate-vapid-keys`.
+      The public key is baked in at build time, so rebuild after setting it.
+      Without them pushes are queued but never sent (logged once:
+      `[push] VAPID keys not set`).
+- [ ] **Coolify Scheduled Tasks** (app container; `CRON_SECRET` must be set
+      in the app's environment). New ones marked **new**:
+
+      | Task | Schedule | Command |
+      | --- | --- | --- |
+      | **new** Purge blocked DM text | `15 3 * * *` (daily) | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/purge-blocked-dms` |
+      | **new** Push flush (batched pushes) | `* * * * *` (every minute) | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/push-flush` |
+      | Publish scheduled (now also pushes new chapters) | `*/5 * * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/publish-scheduled` |
+      | Age warnings expire (if not set up yet) | `0 3 * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/age-warnings-expire` |
+      | Email digest (if not set up yet) | `0 9 * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/email-digest` |
+
+      If the image has no `curl`, use
+      `wget -qO- --header="Authorization: Bearer $CRON_SECRET" http://localhost:3000/...`,
+      or run the task from another container against the public URL. Each
+      returns JSON (`{"purged":N}`, `{"users":N,"pushed":N,"dropped":N}`); a
+      401 means the secret doesn't match.
+- [ ] **Regenerate `database.types.ts`** for 005. Your uncommitted
+      `database.types.ts` / `supatypes` changes were left out of my commit
+      again.
+- [ ] **Test on a phone** (two accounts, push enabled in Settings on the
+      receiving one):
+  - [ ] Post "some days I want to die": it publishes, you land on the post
+        with the crisis panel; `/admin/reports` shows "Self-harm language in
+        a post · top priority" at the top; staff get a push. Same for a
+        comment (the comment's text is shown in the report).
+  - [ ] Report a post with "I'm worried about this person": no text needed,
+        the reporter sees the crisis panel, the report is at the top of
+        `/admin/reports`, staff get a push.
+  - [ ] Menu → "Need help now?" and Settings → Support → "Need help now?"
+        open the panel (13 11 14, 000, findahelpline.com).
+  - [ ] Send 10 DMs in a few seconds: one push at once, the rest arrive as
+        one "(9 new)" push within about a minute. Mute the conversation: no
+        pushes. Turn off "Messages" in Settings: no pushes.
+  - [ ] A new follower, a comment on your post, and a message request each
+        push. Follow a story (button on the series page and the series box
+        on a chapter), post a new chapter from the author: followers get
+        "New chapter: ...". Schedule one: pushed when it goes live.
+  - [ ] Suspend a test account (`/admin/users`): it lands on "Your account
+        is suspended" with Appeal / Contact support / Sign out; `/appeal`
+        and `/support` open, `/explore` and `/settings` don't. Same for
+        banned.
+  - [ ] Old posts with inline styles render without them (check a post
+        that had `style="..."` in its HTML).
+
+### Decide
+
+- [ ] **Push text is deliberately bland**: no message text or post content
+      on the lock screen, only usernames, story titles and post titles. Say
+      if you want message previews.
+- [ ] **Drafts with self-harm language** show the author the crisis panel
+      but aren't queued for staff (staff can't open drafts). They're queued
+      when published.
+- [ ] **Account suspensions that didn't come from a report** (e.g. the
+      age-warning auto-suspend) have nothing to appeal on `/appeal`; the page
+      sends those users to the contact form. Say if you want an "appeal my
+      suspension" form there instead.
+- [ ] **Batching gap** is 60 seconds per user (`PUSH_GAP_SECONDS` in
+      `src/lib/push/push-policy.ts`). Top-priority staff pushes have their own
+      60-second slot so they're never held behind ordinary ones.
+
+### Fixed along the way (FYI)
+
+- `/api/push/send` read push tokens with the caller's (absent) session, so it
+  could never find any, and accepted `Bearer undefined` when `CRON_SECRET`
+  was unset. It now queues through the same pipeline and refuses without a
+  secret. `publish-scheduled` and `email-digest` had the same `Bearer undefined` hole.
+- `flagFragment` accepted any reason string and any length of detail; it now
+  takes only the listed reasons (`src/lib/reports.ts`).
+- Post and comment HTML was only cleaned on render; it is now cleaned on
+  save too, and class names are limited to the editor's own (Tailwind
+  classes like `fixed inset-0` could cover the page just like `style`).
+
+### Found, not fixed
+
+- `posts_moderation` still has the old "Anyone can report posts" INSERT
+  policy, so a user could write a row with `risk_level = 'critical'` straight
+  to the database and land it at the top of `/admin/reports` (no push: pushes
+  only come from app code). Worth narrowing to `reported_by = auth.uid()` and
+  non-critical once the app's own auto-flags use the service role.
+- Comments and posts can still be inserted straight through the API,
+  skipping the server actions (so no crisis check or save-time cleaning for
+  those); rendering still cleans them.
+- The comment composer in `post-comments.tsx` (`handleSubmitComment`) is dead
+  code that would insert directly; the live composer uses `addComment`.
+
 ## Phase C.3: support, terms and hardening (2026-12-08)
 
 ### Do
@@ -60,10 +164,10 @@ decisions. Tick them off as you go and add new sections at the top.
 
 ### Decide
 
-- [ ] **How long to keep blocked DM text.** `blocked_dm_attempts` keeps it
+- [x] *(Done in C.4: text deleted after 90 days.)* **How long to keep blocked DM text.** `blocked_dm_attempts` keeps it
       until the sender's account is deleted. Say if you want it purged after,
       say, 90 days.
-- [ ] **Suspended users and appeals.** `/appeal` is now a protected route, so
+- [x] *(Done in C.4: suspended and banned users reach /appeal and /support.)* **Suspended users and appeals.** `/appeal` is now a protected route, so
       a suspended user is sent to `/error?reason=suspended` like everywhere
       else and can't open an appeal page. The support FAQ tells them to use
       the contact form. Say if suspended users should reach `/appeal`.
@@ -89,7 +193,7 @@ decisions. Tick them off as you go and add new sections at the top.
 - `verifyOTP` (typed six-digit code sign-in) has no Turnstile check. The UI
   doesn't use it (sign-in is by link), and it is rate limited per email.
   Worth removing if you don't plan to offer codes.
-- Post HTML allows the `style` attribute, so a post can restyle itself
+- *(Fixed in C.4.)* Post HTML allows the `style` attribute, so a post can restyle itself
   (e.g. cover the page). Small; consider dropping `style` from
   `POST_HTML_ALLOWED_ATTR` in `src/utils/sanitize-html.ts`.
 - The minimum age was already 21 everywhere in code and the database; only

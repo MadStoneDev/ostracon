@@ -206,6 +206,13 @@ export default function PostForm({
           throw new Error(result.error || "Failed to update post");
         }
 
+        // Self-harm language: the post is up; show the author crisis
+        // resources on it rather than going elsewhere.
+        if (result.showCrisisResources) {
+          router.push(`/post/${postId}?care=post`);
+          return;
+        }
+
         if (communityId) {
           const { data: communityData } = await supabase
             .from("communities")
@@ -239,6 +246,11 @@ export default function PostForm({
 
         if (!result.success) {
           throw new Error(result.error || "Failed to create post");
+        }
+
+        if (result.showCrisisResources && result.data?.id) {
+          router.push(`/post/${result.data.id}?care=post`);
+          return;
         }
 
         if (communityId) {

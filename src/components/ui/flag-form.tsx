@@ -4,6 +4,8 @@ import RadioGroup from "@/components/ui/radio-group";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { flagFragment } from "@/actions/report-actions";
+import { POST_FLAG_REASONS, countWords, minDetailWords } from "@/lib/reports";
+import CrisisResources from "@/components/crisis/crisis-resources";
 
 export default function FlagForm({ postId }: { postId: string }) {
   // States
@@ -16,26 +18,18 @@ export default function FlagForm({ postId }: { postId: string }) {
   const [success, setSuccess] = useState(false);
 
   // Variables
-  const MIN_REASON_LENGTH = 15; // Minimum length of the reason in words
-
-  const options = [
-    { label: "NOT marked as NSFW but should be", value: "nsfw" },
-    { label: "Incites violence or harm", value: "violence" },
-    { label: "Harassment or bullying", value: "harassment" },
-    { label: "Personal information sharing", value: "personal_info" },
-    { label: "Impersonation or fake account", value: "impersonation" },
-    { label: "Self-harm or suicide content", value: "self_harm" },
-    {
-      label: "Illegal activities or substances",
-      value: "illegal_content",
-    },
-    { label: "Spam", value: "spam" },
-  ];
+  // "I'm worried about this person" comes first and needs no explanation.
+  const options = POST_FLAG_REASONS.map((r) => ({ label: r.label, value: r.value }));
+  const selectedReason =
+    selectedOption === null ? null : POST_FLAG_REASONS[selectedOption];
+  const MIN_REASON_LENGTH = selectedReason
+    ? minDetailWords(selectedReason.value)
+    : 15;
+  const isWorried = selectedReason?.value === "worried";
 
   // Effects
   useEffect(() => {
-    const words = moreInfo.trim().split(/\s+/).filter(Boolean).length;
-    setMoreInfoLength(words);
+    setMoreInfoLength(countWords(moreInfo));
   }, [moreInfo]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -45,14 +39,18 @@ export default function FlagForm({ postId }: { postId: string }) {
     setIsSubmitting(true);
     setError(null);
 
-    const reason = options[selectedOption].value;
+    const reason = POST_FLAG_REASONS[selectedOption].value;
     const result = await flagFragment(postId, reason, moreInfo);
 
     if (result.success) {
       setSuccess(true);
-      setTimeout(() => {
-        router.push(`/post/${postId}`);
-      }, 1500);
+      // Someone worried about a person gets the crisis resources to read;
+      // don't navigate away from them.
+      if (reason !== "worried") {
+        setTimeout(() => {
+          router.push(`/post/${postId}`);
+        }, 1500);
+      }
     } else {
       setError(result.error || "Failed to flag post");
     }
@@ -62,10 +60,13 @@ export default function FlagForm({ postId }: { postId: string }) {
 
   if (success) {
     return (
-      <div className="p-4 text-center">
-        <p className="text-green-600 dark:text-green-400 font-bold">
-          Thank you for your report. We will review it shortly.
+      <div className="p-4 grid gap-4">
+        <p className="text-center text-green-600 dark:text-green-400 font-bold">
+          {isWorried
+            ? "Thank you for looking out for them. Our team looks at these first."
+            : "Thank you for your report. We will review it shortly."}
         </p>
+        {isWorried && <CrisisResources context="help" className="" />}
       </div>
     );
   }
@@ -81,9 +82,18 @@ export default function FlagForm({ postId }: { postId: string }) {
         setSelectedOption={setSelectedOption}
       />
 
+      {selectedReason && "hint" in selectedReason && (
+        <p className="mt-3 text-sm opacity-80">
+          {selectedReason.hint} If they&apos;re in immediate danger, call 000
+          (or your local emergency number).
+        </p>
+      )}
+
       <article className={`my-4`}>
         <span className={`text-sm font-bold`}>
-          Please provide more details (min. {MIN_REASON_LENGTH} words)
+          {MIN_REASON_LENGTH > 0
+            ? `Please provide more details (min. ${MIN_REASON_LENGTH} words)`
+            : "Anything that would help us (optional)"}
         </span>
         <textarea
           className={`py-2 w-full h-[100px] bg-white dark:bg-dark text-sm font-light resize-none border-b border-neutral-300 focus:outline-none focus:ring-none placeholder:text-neutral-400 dark:placeholder:text-light`}

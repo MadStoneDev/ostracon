@@ -13,6 +13,7 @@ import {
 import { formatTimestamp } from "@/lib/fragments";
 import UserAvatar from "@/components/ui/user-avatar";
 import HtmlContent from "@/components/feed/html-content-renderer";
+import CrisisResources from "@/components/crisis/crisis-resources";
 import { deleteComment, editComment } from "@/utils/supabase/comment-actions";
 import { toggleCommentReaction } from "@/actions/comment-reaction-actions";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
@@ -43,6 +44,7 @@ export default function CommentItem({
   isEdited = false,
 }: CommentItemProps) {
   const [showOptions, setShowOptions] = useState(false);
+  const [showCrisis, setShowCrisis] = useState(false);
   const [liked, setLiked] = useState(userHasLiked);
   const [count, setCount] = useState(reactionCount);
   const [isEditing, setIsEditing] = useState(false);
@@ -95,6 +97,7 @@ export default function CommentItem({
       setDisplayContent(editContent.trim());
       setEdited(true);
       setIsEditing(false);
+      setShowCrisis(!!result.showCrisisResources);
     }
     setIsSaving(false);
   };
@@ -213,6 +216,14 @@ export default function CommentItem({
             truncate={false}
             isExpanded={true}
             maxLines={0}
+          />
+        )}
+
+        {showCrisis && (
+          <CrisisResources
+            context="comment"
+            className="mt-2"
+            onDismiss={() => setShowCrisis(false)}
           />
         )}
 

@@ -3,6 +3,7 @@ import React from "react";
 import Link from "next/link";
 import PostScreen from "@/components/feed/post-screen";
 import SeriesNav from "@/components/feed/post/series-nav";
+import CrisisNotice from "@/components/crisis/crisis-notice";
 import { getSeriesContext } from "@/actions/series-actions";
 import {
   fetchSinglePostWithInteractions,
@@ -126,6 +127,7 @@ export default async function PostPage({
 
   return (
     <>
+      <CrisisNotice />
       {seriesContext && authorUsername && (
         <SeriesNav context={seriesContext} authorUsername={authorUsername} />
       )}

@@ -128,6 +128,17 @@ export const CRISIS_RESOURCES = {
   heading: "You don't have to go through this alone",
   intro:
     "Your message was sent. If you're struggling, people are ready to talk, any time.",
+  /** Intros for the other places the panel appears. */
+  intros: {
+    message:
+      "Your message was sent. If you're struggling, people are ready to talk, any time.",
+    post:
+      "Your post is up. If you're struggling, people are ready to talk, any time.",
+    comment:
+      "Your comment is up. If you're struggling, people are ready to talk, any time.",
+    help:
+      "If you're struggling or worried about someone, people are ready to talk, any time. It's free and confidential.",
+  },
   links: [
     {
       label: "Lifeline (Australia): call 13 11 14",

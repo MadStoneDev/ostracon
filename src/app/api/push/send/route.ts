@@ -1,91 +1,48 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
-import webpush from "web-push";
+import { isAuthorizedCron } from "@/lib/cron-auth";
+import { queuePushes } from "@/lib/push/dispatch";
+import { PUSH_SETTING_FOR, type PushCategory } from "@/lib/push/push-policy";
 
 /**
- * Internal endpoint to send push notifications to a user's devices.
- * Should be called from server actions/webhooks, not directly by clients.
+ * Internal: queue a push for one user (CRON_SECRET bearer). The app itself
+ * calls src/lib/push/events.ts directly; this is for scripts and testing.
+ * Settings, mutes and batching apply as for any push.
+ * Body: { userId, category, title, body?, url?, tag? }
  */
 export async function POST(request: Request) {
-  // Only allow internal calls via cron secret or service role
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCron(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
-    const { userId, title, body, url, tag } = await request.json();
-
-    if (!userId || !title) {
+    const { userId, category, title, body, url, tag } = await request.json();
+    if (typeof userId !== "string" || typeof title !== "string" || !title) {
       return NextResponse.json(
         { error: "userId and title are required" },
         { status: 400 },
       );
     }
-
-    const supabase = await createClient();
-
-    // Get user's push tokens
-    const { data: tokens } = await supabase
-      .from("push_tokens")
-      .select("token, platform")
-      .eq("user_id", userId);
-
-    if (!tokens || tokens.length === 0) {
-      return NextResponse.json({ sent: 0, reason: "No push tokens" });
-    }
-
-    const vapidPublic = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-    const vapidPrivate = process.env.VAPID_PRIVATE_KEY;
-
-    if (!vapidPublic || !vapidPrivate) {
+    if (typeof category !== "string" || !(category in PUSH_SETTING_FOR)) {
       return NextResponse.json(
-        { error: "VAPID keys not configured" },
-        { status: 500 },
+        { error: `category must be one of ${Object.keys(PUSH_SETTING_FOR).join(", ")}` },
+        { status: 400 },
       );
     }
+    const path = typeof url === "string" && /^\/[^/]/.test(url) ? url : "/notifications";
 
-    webpush.setVapidDetails(
-      `mailto:${process.env.VAPID_EMAIL || "support@ostracon.app"}`,
-      vapidPublic,
-      vapidPrivate,
-    );
-
-    const payload = JSON.stringify({ title, body, url, tag });
-    let sentCount = 0;
-    const failedTokens: string[] = [];
-
-    for (const { token, platform } of tokens) {
-      if (platform !== "web") continue; // Only web push for now
-
-      try {
-        const subscription = JSON.parse(token);
-        await webpush.sendNotification(subscription, payload);
-        sentCount++;
-      } catch (error: any) {
-        // Remove expired/invalid tokens
-        if (error.statusCode === 404 || error.statusCode === 410) {
-          failedTokens.push(token);
-        }
-        console.error("Push send error:", error.statusCode || error.message);
-      }
-    }
-
-    // Clean up invalid tokens
-    if (failedTokens.length > 0) {
-      await supabase
-        .from("push_tokens")
-        .delete()
-        .eq("user_id", userId)
-        .in("token", failedTokens);
-    }
-
-    return NextResponse.json({ sent: sentCount });
+    await queuePushes([
+      {
+        userId,
+        category: category as PushCategory,
+        title,
+        body: typeof body === "string" ? body : "",
+        url: path,
+        tag: typeof tag === "string" ? tag : undefined,
+      },
+    ]);
+    return NextResponse.json({ queued: true });
   } catch (error) {
-    console.error("Error sending push:", error);
-    return NextResponse.json(
-      { error: "Failed to send push" },
-      { status: 500 },
-    );
+    console.error("Error queueing push:", error);
+    return NextResponse.json({ error: "Failed to queue push" }, { status: 500 });
   }
 }

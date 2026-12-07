@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { createAdminClient } from "@/utils/supabase/admin";
+import { pushStaffPriorityReport } from "@/lib/push/events";
 
 export type ImageModerationFlag = {
   image_url: string;
@@ -35,7 +37,20 @@ export async function logImageModeration(flag: ImageModerationFlag) {
       ...flag,
       reported_by: null,
     });
-    if (error) console.error("[images_moderation] insert failed:", error);
+    if (error) {
+      console.error("[images_moderation] insert failed:", error);
+      return;
+    }
+    // Critical image flags are top priority in /admin/reports: tell staff.
+    if (flag.status === "pending" && flag.risk_level === "critical") {
+      after(() =>
+        pushStaffPriorityReport({
+          title: "Critical image flag",
+          body: "Top priority. Open /admin/reports.",
+          dedupeKey: `image:${flag.image_url}`.slice(0, 400),
+        }),
+      );
+    }
   } catch (error) {
     console.error("[images_moderation] insert failed:", error);
   }

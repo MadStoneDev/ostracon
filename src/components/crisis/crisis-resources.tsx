@@ -3,22 +3,34 @@
 import { IconHeartHandshake, IconX } from "@tabler/icons-react";
 import { CRISIS_RESOURCES } from "@/lib/messages/dm-safety-terms";
 
+export type CrisisContext = keyof typeof CRISIS_RESOURCES.intros;
+
 /**
- * Shown to the sender after a message with self-harm language. The text and
- * links live in src/lib/messages/dm-safety-terms.ts.
+ * Crisis resources (Lifeline 13 11 14, findahelpline.com, 000). Shown after a
+ * message, post or comment with self-harm language, and from "Need help
+ * now?" in the menu and settings. The text and links live in
+ * src/lib/messages/dm-safety-terms.ts.
  */
 export default function CrisisResources({
   onDismiss,
   sent = true,
+  context = "message",
+  className = "mx-2 mb-2",
 }: {
-  onDismiss: () => void;
-  /** False when the message itself was blocked for another reason. */
+  /** Omit for no close button (e.g. inside a dialog with its own). */
+  onDismiss?: () => void;
+  /** Messages only: false when the message itself was blocked. */
   sent?: boolean;
+  context?: CrisisContext;
+  className?: string;
 }) {
+  const intro =
+    context === "message" && !sent ? null : CRISIS_RESOURCES.intros[context];
+
   return (
     <div
       role="status"
-      className="mx-2 mb-2 p-4 rounded-xl border border-sky-500/30 bg-sky-500/5 text-sm"
+      className={`p-4 rounded-xl border border-sky-500/30 bg-sky-500/5 text-sm ${className}`}
     >
       <div className="flex items-start gap-3">
         <IconHeartHandshake
@@ -27,7 +39,7 @@ export default function CrisisResources({
         />
         <div className="flex-1 min-w-0">
           <p className="font-semibold">{CRISIS_RESOURCES.heading}</p>
-          {sent && <p className="mt-1 opacity-80">{CRISIS_RESOURCES.intro}</p>}
+          {intro && <p className="mt-1 opacity-80">{intro}</p>}
           <ul className="mt-3 grid gap-2">
             {CRISIS_RESOURCES.links.map((link) => (
               <li key={link.href}>
@@ -44,14 +56,16 @@ export default function CrisisResources({
             ))}
           </ul>
         </div>
-        <button
-          type="button"
-          onClick={onDismiss}
-          aria-label="Dismiss"
-          className="p-1 rounded-full hover:bg-sky-500/10"
-        >
-          <IconX size={16} />
-        </button>
+        {onDismiss && (
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss"
+            className="p-1 rounded-full hover:bg-sky-500/10"
+          >
+            <IconX size={16} />
+          </button>
+        )}
       </div>
     </div>
   );
