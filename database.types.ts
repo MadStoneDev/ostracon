@@ -902,6 +902,7 @@ export type Database = {
           created_at: string | null
           updated_at: string | null
           is_admin: boolean | null
+          is_verified: boolean | null
         }
         Insert: {
           id: string
@@ -919,6 +920,7 @@ export type Database = {
           created_at?: string | null
           updated_at?: string | null
           is_admin?: boolean | null
+          is_verified?: boolean | null
         }
         Update: {
           id?: string
@@ -936,6 +938,7 @@ export type Database = {
           created_at?: string | null
           updated_at?: string | null
           is_admin?: boolean | null
+          is_verified?: boolean | null
         }
         Relationships: []
       }
