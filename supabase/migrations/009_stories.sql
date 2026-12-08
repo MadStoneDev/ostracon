@@ -100,20 +100,23 @@ END $$;
 -- 5 (first, before the constraints). Carry over series as stories
 -- ----------------------------------------------------------------------------
 
--- Series posts not carried over yet. After this migration every series post
--- is a story chapter or a thread ('thread'), so a second run finds none.
-CREATE TEMP TABLE _series_posts ON COMMIT DROP AS
-SELECT f.id, f.user_id, f.series_slug, f.series_title, f.series_position,
-       f.created_at, f.updated_at, f.is_nsfw, f.content_warning, f.community_id
-  FROM public.fragments f
- WHERE f.series_slug IS NOT NULL
-   AND f.post_type = 'vent'
-   AND f.story_id IS NULL
-   AND f.user_id <> '00000000-0000-4000-a000-00000000a404'::uuid;
-
+-- Series posts not carried over yet (read inline in both statements below,
+-- not from a temp table: Supabase Studio may not keep one between
+-- statements). After this migration every series post is a story chapter
+-- or a thread ('thread'), so a second run finds none.
+--
 -- One story per author and series. Title: the newest post's series title.
 -- NSFW, content warning and community carry over only when every post
 -- shares them (chapters keep their own values either way).
+WITH _series_posts AS (
+       SELECT f.id, f.user_id, f.series_slug, f.series_title, f.series_position,
+              f.created_at, f.updated_at, f.is_nsfw, f.content_warning, f.community_id
+         FROM public.fragments f
+        WHERE f.series_slug IS NOT NULL
+          AND f.post_type = 'vent'
+          AND f.story_id IS NULL
+          AND f.user_id <> '00000000-0000-4000-a000-00000000a404'::uuid
+     )
 INSERT INTO public.stories
   (user_id, title, legacy_series_slug, is_nsfw, content_warning, community_id,
    created_at, updated_at)
@@ -151,7 +154,13 @@ UPDATE public.fragments f
              PARTITION BY p.user_id, p.series_slug
              ORDER BY p.series_position NULLS LAST, p.created_at NULLS LAST, p.id
            )::integer AS pos
-      FROM _series_posts p
+      FROM (SELECT f.id, f.user_id, f.series_slug, f.series_title, f.series_position,
+                f.created_at, f.updated_at, f.is_nsfw, f.content_warning, f.community_id
+           FROM public.fragments f
+          WHERE f.series_slug IS NOT NULL
+            AND f.post_type = 'vent'
+            AND f.story_id IS NULL
+            AND f.user_id <> '00000000-0000-4000-a000-00000000a404'::uuid) p
   ) r
   JOIN public.stories s
     ON s.user_id = r.user_id AND s.legacy_series_slug = r.series_slug
