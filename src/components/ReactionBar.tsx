@@ -1,0 +1,119 @@
+import { useState } from "react";
+import { View } from "react-native";
+import { ApiError } from "@/api/http";
+import { postsApi } from "@/api/posts";
+import { haptics } from "@/lib/haptics";
+import {
+  REACTION_SETS,
+  applyViewerReaction,
+  reactionAfterTap,
+  type ReactionIconName,
+  type ReactionSummary,
+} from "@/lib/shared/reactions";
+import { useAccounts } from "@/state/accounts";
+import { useColors } from "@/theme/theme";
+import { FONTS, MOTION, RADII, TOUCH } from "@/theme/tokens";
+import { IconBolt, IconBook, IconEar, IconEye, IconFlame, IconHeart, IconRepeat, IconShield, IconStar, IconUsers } from "./icons";
+import { useToast } from "./toast";
+import { Icon, PressScale, Txt, type TablerIcon } from "./ui";
+
+export const REACTION_ICONS: Record<ReactionIconName, TablerIcon> = {
+  ear: IconEar,
+  heart: IconHeart,
+  users: IconUsers,
+  shield: IconShield,
+  bolt: IconBolt,
+  star: IconStar,
+  book: IconBook,
+  flame: IconFlame,
+  eye: IconEye,
+  repeat: IconRepeat,
+};
+
+/**
+ * The post's four reactions (its set follows the post; authors never pick).
+ * Tap to pick, tap another to switch, tap yours to remove. Optimistic, with
+ * a light haptic; the server's answer replaces the guess.
+ */
+export function ReactionBar({
+  postId,
+  summary,
+  open,
+  onChange,
+}: {
+  postId: string;
+  summary: ReactionSummary;
+  open: boolean;
+  onChange?: (s: ReactionSummary) => void;
+}) {
+  const c = useColors();
+  const { api } = useAccounts();
+  const toast = useToast();
+  const [state, setState] = useState(summary);
+  const [busy, setBusy] = useState(false);
+  const [prevSummary, setPrevSummary] = useState(summary);
+  if (summary !== prevSummary) {
+    // A fresh summary from the parent (refresh) wins.
+    setPrevSummary(summary);
+    setState(summary);
+  }
+
+  async function tap(key: string) {
+    if (busy) return;
+    const next = reactionAfterTap(state.viewerReaction, key);
+    if (next !== null && !open) {
+      toast("Reactions are off for this post.");
+      return;
+    }
+    haptics.light();
+    const before = state;
+    const optimistic = applyViewerReaction(state, next);
+    setState(optimistic);
+    setBusy(true);
+    try {
+      const res = next ? await postsApi.react(api, postId, next) : await postsApi.unreact(api, postId);
+      setState(res.reactions);
+      onChange?.(res.reactions);
+    } catch (e) {
+      setState(before);
+      toast(e instanceof ApiError && e.status === 403 ? "Reactions are off for this post." : "Couldn't save that reaction.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }} accessibilityRole="toolbar" accessibilityLabel="Reactions">
+      {REACTION_SETS[state.set].reactions.map((r) => {
+        const on = state.viewerReaction === r.key;
+        const count = state.counts[r.key] ?? 0;
+        return (
+          <PressScale
+            key={r.key}
+            scale={MOTION.pressReaction}
+            onPress={() => tap(r.key)}
+            accessibilityRole="button"
+            accessibilityLabel={`${r.label}, ${count}`}
+            accessibilityState={{ selected: on, disabled: !open && !on }}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
+              height: TOUCH,
+              minWidth: TOUCH,
+              paddingHorizontal: 10,
+              borderRadius: RADII.pill,
+              backgroundColor: on ? c.coral : "transparent",
+              opacity: !open && !on ? 0.5 : 1,
+            }}
+          >
+            <Icon icon={REACTION_ICONS[r.icon]} size={19} tone={on ? "onCoral" : "pencil"} />
+            <Txt variant="small" tone={on ? "onCoral" : "pencil"} style={{ fontFamily: FONTS.sansMedium, fontVariant: ["tabular-nums"] }}>
+              {count > 0 ? String(count) : r.label}
+            </Txt>
+          </PressScale>
+        );
+      })}
+    </View>
+  );
+}

@@ -96,3 +96,37 @@ install id (kept in SecureStore, not a hardware id).
 
 **Until then.** Not sent. The same Expo push token registered for several
 accounts already links them in `push_tokens.token`.
+
+## Feed, posts and writing (F.2)
+
+### 6. Ostracon+ entitlements the app can read
+
+**What.** A way for the app to know what the account can use: e.g.
+`GET /api/me/entitlements` → `{ "plus": true, "features": ["schedule",
+"story_covers", ...] }`, or a readable `profile_private.plus_until`.
+And `POST /api/posts` / chapters should refuse `scheduledFor` (and story
+covers) with `403` and a plain message when the account doesn't have them,
+if they're Ostracon+ only from Phase F (DESIGN.md lists scheduled posts and
+story covers under Ostracon+).
+
+**Why.** The composer offers Schedule. Without entitlements it can't hide it
+for people who can't use it, and only the server can enforce it.
+
+**Until then.** Schedule is shown to everyone; whatever the server answers
+is shown (a `403` message appears above the composer).
+
+### 7. JSON routes for follow, unfollow, block, unblock, mute, unmute
+
+**What.** `PUT`/`DELETE /api/users/:id/follow`, `/block`, `/mute`, running
+the server actions' code: rate limits (`writeRateLimiter`), self-checks,
+block's unfollow-both-ways, and **the new-follower push**
+(`pushNewFollower`), which only the server can send.
+
+**Why.** api.md says these "aren't locked down yet", so the app writes them
+directly as the account, like the web's actions do. But the follow push
+and the rate limits live only in the server actions, so follows from the
+app don't push and aren't rate limited.
+
+**Until then.** Direct writes (`follows`, `blocked_users`, `muted_users`)
+plus `create_notification(p_user_id, p_type: "follow")`, the same calls the
+web's actions make.

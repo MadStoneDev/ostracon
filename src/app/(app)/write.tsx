@@ -1,0 +1,493 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
+import { friendlyError } from "@/api/http";
+import { postsApi } from "@/api/posts";
+import { storiesApi, type StoryListItem } from "@/api/stories";
+import { CrisisPanel } from "@/components/CrisisPanel";
+import { IconCalendarTime, IconChevronRight, IconX } from "@/components/icons";
+import { PostingAsChip } from "@/components/PostingAsChip";
+import { useToast } from "@/components/toast";
+import {
+  Button,
+  Chip,
+  Divider,
+  Field,
+  Icon,
+  IconButton,
+  Row,
+  Screen,
+  Section,
+  Segmented,
+  Sheet,
+  ToggleRow,
+  Txt,
+} from "@/components/ui";
+import {
+  EMPTY_DRAFT,
+  VISIBILITY_OPTIONS,
+  buildRequest,
+  canBeAnonymous,
+  checkDraft,
+  parseTags,
+  schedulePresets,
+  withAnonymous,
+  withMode,
+  type Draft,
+  type Visibility,
+} from "@/lib/compose";
+import { haptics } from "@/lib/haptics";
+import { postAsLabel } from "@/lib/shared/posting-as";
+import { MAX_CONTENT_WARNING_LENGTH } from "@/lib/shared/post-rules";
+import { WRITE_MODES, WRITE_MODE_LABELS, type WriteMode } from "@/lib/shared/story-rules";
+import { useSession } from "@/state/accounts";
+import { draftStore } from "@/state/draft";
+import { useColors } from "@/theme/theme";
+import { FONTS, SPACE } from "@/theme/tokens";
+
+type Community = { id: string; name: string; display_name: string | null };
+
+/**
+ * Write: Vent, Thread or Story; anonymous, comments, content warning, NSFW,
+ * who can see it, a community, tags and scheduling. Posting as the current
+ * account (the chip at the top), or anonymously.
+ */
+export default function Write() {
+  const c = useColors();
+  const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string }>();
+  const { api, supabase, userId, account } = useSession();
+  const toast = useToast();
+  const [draft, setDraftState] = useState<Draft>(() => {
+    const saved = draftStore.get();
+    if (saved) return saved;
+    const mode: WriteMode = params.story ? "story" : params.mode === "thread" ? "thread" : "vent";
+    return { ...EMPTY_DRAFT, mode, communityId: params.community ?? null, storyId: params.story ?? null };
+  });
+  const [tagText, setTagText] = useState(draft.tags.join(", "));
+  const [communities, setCommunities] = useState<Community[]>([]);
+  const [stories, setStories] = useState<StoryListItem[]>([]);
+  const [threads, setThreads] = useState<string[]>([]);
+  const [sheet, setSheet] = useState<null | "visibility" | "community" | "story" | "schedule" | "newStory">(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [crisis, setCrisis] = useState<string | null>(null);
+
+  const setDraft = (d: Draft) => {
+    setDraftState(d);
+    draftStore.set(d);
+  };
+
+  useEffect(() => {
+    supabase
+      .from("community_members")
+      .select("community_id, communities:community_id(id, name, display_name)")
+      .eq("user_id", userId)
+      .then(({ data }) => {
+        const list = ((data ?? []) as { communities: unknown }[])
+          .map((r) => (Array.isArray(r.communities) ? r.communities[0] : r.communities) as Community | null)
+          .filter((x): x is Community => !!x);
+        setCommunities(list);
+      });
+    storiesApi
+      .mine(api)
+      .then((r) => setStories(r.stories))
+      .catch(() => {});
+    supabase
+      .from("fragments")
+      .select("series_title")
+      .eq("user_id", userId)
+      .eq("post_type", "thread")
+      .not("series_title", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(50)
+      .then(({ data }) => {
+        const names = [...new Set(((data ?? []) as { series_title: string }[]).map((r) => r.series_title))];
+        setThreads(names.slice(0, 8));
+      });
+  }, [api, supabase, userId]);
+
+  const community = communities.find((x) => x.id === draft.communityId);
+  const story = stories.find((s) => s.id === draft.storyId);
+  const visibility = VISIBILITY_OPTIONS.find((v) => v.value === draft.visibility)!;
+  const scheduled = draft.scheduledFor ? new Date(draft.scheduledFor) : null;
+  const verb = scheduled ? "Schedule" : "Post";
+  const anonymous = draft.mode === "vent" && draft.anonymous;
+
+  function close() {
+    draftStore.clear();
+    router.back();
+  }
+
+  async function submit() {
+    const withTags = { ...draft, tags: parseTags(tagText) };
+    const check = checkDraft(withTags);
+    if (!check.ok) {
+      setError(check.error);
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      const { path, body } = buildRequest(withTags);
+      const res = await postsApi.create(api, path, body);
+      haptics.light();
+      draftStore.clear();
+      if (scheduled) {
+        toast(`Scheduled for ${scheduled.toLocaleString()}`);
+        router.back();
+      } else if (res.showCrisisResources) {
+        setCrisis(res.id);
+      } else {
+        router.replace(`/post/${res.id}`);
+      }
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (crisis) {
+    return (
+      <Screen edges={["top", "bottom"]}>
+        <View style={{ padding: SPACE.screen, gap: 16, flex: 1, justifyContent: "center" }}>
+          <CrisisPanel context="post" />
+          <Button label="See your post" kind="secondary" onPress={() => router.replace(`/post/${crisis}`)} />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen edges={["top", "bottom"]}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, height: 56, borderBottomWidth: 1, borderBottomColor: c.rule }}>
+        <IconButton icon={IconX} label="Close" onPress={close} />
+        <Txt variant="uiStrong" style={{ flex: 1, textAlign: "center" }} accessibilityRole="header">
+          Write
+        </Txt>
+        <Button
+          label={verb}
+          kind="coral"
+          size="sm"
+          loading={busy}
+          accessibilityLabel={postAsLabel(account.username, anonymous, verb)}
+          onPress={submit}
+          style={{ marginRight: 6 }}
+        />
+      </View>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 16 }} keyboardShouldPersistTaps="handled">
+          <Segmented
+            options={WRITE_MODES.map((m) => ({ value: m, label: WRITE_MODE_LABELS[m] }))}
+            value={draft.mode}
+            onChange={(m) => setDraft(withMode(draft, m))}
+          />
+          <PostingAsChip anonymous={anonymous} onBeforeSwitch={() => draftStore.markReopen()} />
+
+          {draft.mode === "thread" ? (
+            <View style={{ gap: 8 }}>
+              <Field
+                label="Thread"
+                value={draft.threadTitle}
+                onChangeText={(t) => setDraft({ ...draft, threadTitle: t })}
+                placeholder="Name the thread: posts with the same name join it"
+                maxLength={120}
+              />
+              {threads.length ? (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {threads.map((t) => (
+                    <Chip key={t} label={t} selected={draft.threadTitle === t} onPress={() => setDraft({ ...draft, threadTitle: t })} />
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {draft.mode === "story" ? (
+            <Section title="Story">
+              <Row
+                label={story ? story.title : "Pick a story"}
+                detail={story ? `${story.chapterCount} chapters · the chapter goes at the end` : "Chapters take the story's NSFW, warning and community"}
+                right={<Icon icon={IconChevronRight} tone="pencil" />}
+                onPress={() => setSheet("story")}
+              />
+            </Section>
+          ) : null}
+
+          <TextInput
+            value={draft.title}
+            onChangeText={(t) => setDraft({ ...draft, title: t })}
+            placeholder={draft.mode === "story" ? "Chapter title" : "Title (optional)"}
+            placeholderTextColor={c.pencil}
+            selectionColor={c.coral}
+            maxLength={300}
+            accessibilityLabel="Title"
+            style={{ fontFamily: FONTS.serifMedium, fontSize: 24, color: c.ink, paddingVertical: 4 }}
+          />
+          <TextInput
+            value={draft.text}
+            onChangeText={(t) => setDraft({ ...draft, text: t })}
+            placeholder={draft.mode === "vent" ? "What's on your mind?" : "Start writing…"}
+            placeholderTextColor={c.pencil}
+            selectionColor={c.coral}
+            multiline
+            autoFocus={!draft.text}
+            accessibilityLabel="Your post"
+            textAlignVertical="top"
+            style={{ fontFamily: FONTS.serif, fontSize: 19, lineHeight: 30, color: c.ink, minHeight: 200 }}
+          />
+
+          {error ? (
+            <Txt variant="small" tone="danger" accessibilityRole="alert">
+              {error}
+            </Txt>
+          ) : null}
+
+          <Section title="Options">
+            {draft.mode === "vent" ? (
+              <ToggleRow
+                label="Post anonymously"
+                detail={canBeAnonymous(draft) || draft.anonymous ? "Shown as Anonymous. Only you and staff know it's you." : "Only for posts everyone (or anyone with the link) can see."}
+                value={draft.anonymous}
+                disabled={!canBeAnonymous({ ...draft, visibility: draft.anonymous ? draft.visibility : "public" })}
+                onChange={(v) => setDraft(withAnonymous(draft, v))}
+              />
+            ) : null}
+            <ToggleRow label="Comments" detail={draft.commentsOpen ? "On" : "Off: reactions still work"} value={draft.commentsOpen} onChange={(v) => setDraft({ ...draft, commentsOpen: v })} />
+            {draft.mode !== "story" ? (
+              <>
+                <ToggleRow
+                  label="Mark NSFW"
+                  detail="Hidden from people who haven't opted in on the website"
+                  value={draft.isNsfw}
+                  onChange={(v) => setDraft({ ...draft, isNsfw: v })}
+                />
+                <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+                  <Field
+                    label="Content warning"
+                    value={draft.contentWarning}
+                    onChangeText={(t) => setDraft({ ...draft, contentWarning: t })}
+                    placeholder="e.g. grief, self-harm mention"
+                    maxLength={MAX_CONTENT_WARNING_LENGTH}
+                    hint="Readers see the post collapsed behind this."
+                  />
+                </View>
+              </>
+            ) : null}
+            <Divider />
+            <Row label="Who can see it" detail={visibility.label} right={<Icon icon={IconChevronRight} tone="pencil" />} onPress={() => setSheet("visibility")} />
+            {draft.mode !== "story" && communities.length ? (
+              <Row label="Community" detail={community ? community.display_name ?? community.name : "None: your profile"} right={<Icon icon={IconChevronRight} tone="pencil" />} onPress={() => setSheet("community")} />
+            ) : null}
+            <Row
+              icon={IconCalendarTime}
+              label="Schedule"
+              detail={scheduled ? scheduled.toLocaleString() : "Post now"}
+              right={<Icon icon={IconChevronRight} tone="pencil" />}
+              onPress={() => setSheet("schedule")}
+            />
+            <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+              <Field label="Tags" value={tagText} onChangeText={setTagText} placeholder="grief, night shift" autoCapitalize="none" hint="Separate with commas. Explicit sexual tags aren't allowed." />
+            </View>
+          </Section>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      <Sheet open={sheet === "visibility"} onClose={() => setSheet(null)} title="Who can see it">
+        {VISIBILITY_OPTIONS.map((v) => {
+          const off = draft.anonymous && v.value !== "public" && v.value !== "ghost";
+          return (
+            <Row
+              key={v.value}
+              label={v.label}
+              detail={off ? "Not for anonymous posts" : v.detail}
+              tone={draft.visibility === v.value ? "coral" : "ink"}
+              onPress={
+                off
+                  ? undefined
+                  : () => {
+                      haptics.selection();
+                      setDraft({ ...draft, visibility: v.value as Visibility });
+                      setSheet(null);
+                    }
+              }
+            />
+          );
+        })}
+      </Sheet>
+
+      <Sheet open={sheet === "community"} onClose={() => setSheet(null)} title="Post in">
+        <Row label="No community (your profile)" tone={!draft.communityId ? "coral" : "ink"} onPress={() => {
+            setDraft({ ...draft, communityId: null });
+            setSheet(null);
+          }} />
+        {communities.map((cm) => (
+          <Row
+            key={cm.id}
+            label={cm.display_name ?? cm.name}
+            detail={cm.name}
+            tone={draft.communityId === cm.id ? "coral" : "ink"}
+            onPress={() => {
+              setDraft({ ...draft, communityId: cm.id });
+              setSheet(null);
+            }}
+          />
+        ))}
+      </Sheet>
+
+      <Sheet open={sheet === "story"} onClose={() => setSheet(null)} title="Add a chapter to">
+        {stories.map((s) => (
+          <Row
+            key={s.id}
+            label={s.title}
+            detail={`${s.chapterCount} chapters · ${s.status}`}
+            tone={draft.storyId === s.id ? "coral" : "ink"}
+            onPress={() => {
+              setDraft({ ...draft, storyId: s.id });
+              setSheet(null);
+            }}
+          />
+        ))}
+        <Row label="Start a new story" tone="coral" onPress={() => setSheet("newStory")} />
+      </Sheet>
+
+      <NewStorySheet
+        open={sheet === "newStory"}
+        onClose={() => setSheet(null)}
+        onCreated={(s) => {
+          setStories((list) => [s, ...list]);
+          setDraft({ ...draft, storyId: s.id });
+          setSheet(null);
+        }}
+      />
+
+      <ScheduleSheet
+        open={sheet === "schedule"}
+        value={scheduled}
+        onClose={() => setSheet(null)}
+        onPick={(at) => {
+          setDraft({ ...draft, scheduledFor: at ? at.toISOString() : null });
+          setSheet(null);
+        }}
+      />
+    </Screen>
+  );
+}
+
+function NewStorySheet({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (s: StoryListItem) => void }) {
+  const { api } = useSession();
+  const [title, setTitle] = useState("");
+  const [blurb, setBlurb] = useState("");
+  const [cw, setCw] = useState("");
+  const [nsfw, setNsfw] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function create() {
+    if (!title.trim()) {
+      setError("Give the story a title.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = { title: title.trim(), isNsfw: nsfw };
+      if (blurb.trim()) body.blurb = blurb.trim();
+      if (cw.trim()) body.contentWarning = cw.trim();
+      const { id } = await storiesApi.create(api, body);
+      onCreated({
+        id,
+        authorId: "",
+        title: title.trim(),
+        blurb: blurb.trim() || null,
+        coverUrl: null,
+        status: "ongoing",
+        isNsfw: nsfw,
+        contentWarning: cw.trim() || null,
+        communityId: null,
+        reads: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        chapterCount: 0,
+      });
+      setTitle("");
+      setBlurb("");
+      setCw("");
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title="New story">
+      <View style={{ padding: SPACE.screen, gap: 14 }}>
+        <Field label="Title" value={title} onChangeText={setTitle} maxLength={200} />
+        <Field label="Blurb (optional)" value={blurb} onChangeText={setBlurb} maxLength={300} multiline style={{ minHeight: 80, textAlignVertical: "top" }} />
+        <Field label="Content warning (optional)" value={cw} onChangeText={setCw} maxLength={60} hint="Applies to every chapter." />
+        <ToggleRow label="Mark NSFW" detail="Applies to every chapter." value={nsfw} onChange={setNsfw} />
+        {error ? (
+          <Txt variant="small" tone="danger">
+            {error}
+          </Txt>
+        ) : null}
+        <Button label="Create story" full loading={busy} onPress={create} />
+      </View>
+    </Sheet>
+  );
+}
+
+function ScheduleSheet({
+  open,
+  value,
+  onClose,
+  onPick,
+}: {
+  open: boolean;
+  value: Date | null;
+  onClose: () => void;
+  onPick: (at: Date | null) => void;
+}) {
+  const [dayOffset, setDayOffset] = useState(1);
+  const [time, setTime] = useState("09:00");
+  const [error, setError] = useState<string | null>(null);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    return { i, label: i === 0 ? "Today" : i === 1 ? "Tomorrow" : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" }) };
+  });
+  function custom() {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) {
+      setError("Use 24-hour time, like 21:30.");
+      return;
+    }
+    const at = new Date();
+    at.setDate(at.getDate() + dayOffset);
+    at.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    if (at.getTime() < Date.now() + 60_000) {
+      setError("That time has passed. Pick a later one.");
+      return;
+    }
+    setError(null);
+    onPick(at);
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title="Schedule">
+      {schedulePresets().map((p) => (
+        <Row key={p.label} label={p.label} detail={p.at.toLocaleString()} onPress={() => onPick(p.at)} />
+      ))}
+      <Divider />
+      <View style={{ padding: SPACE.screen, gap: 12 }}>
+        <Txt variant="label">Pick a day and time</Txt>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {days.map((d) => (
+            <Chip key={d.i} label={d.label} selected={dayOffset === d.i} onPress={() => setDayOffset(d.i)} />
+          ))}
+        </ScrollView>
+        <Field label="Time" value={time} onChangeText={setTime} keyboardType="numbers-and-punctuation" maxLength={5} error={error} />
+        <Button label="Schedule for then" full onPress={custom} />
+        {value ? <Button label="Post now instead" kind="ghost" onPress={() => onPick(null)} /> : null}
+      </View>
+    </Sheet>
+  );
+}

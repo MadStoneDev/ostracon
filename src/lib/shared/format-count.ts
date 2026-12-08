@@ -1,5 +1,5 @@
 // Copied from the web app (ostracon/src/utils/format-count.ts). Keep in step with it.
-﻿export const formatCount = (count: number): string => {
+export const formatCount = (count: number): string => {
   if (count < 1000) {
     return count.toString();
   }

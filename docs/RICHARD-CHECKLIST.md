@@ -59,3 +59,64 @@ decisions. Grouped by step; tick them off as you go.
 - [ ] **Display names** can't be set in the app until web change #3 ships.
 - [ ] The template's MIT `LICENSE` (Expo's copyright) was removed: add your
       own if you want one in this repo.
+
+## F.2 Feed, post and write
+
+- [ ] **Home** opens on the tab you last picked (or Following once you follow
+      5+ people or have joined a community, else Discover). Switch tabs, quit,
+      reopen: it remembers. Pull to refresh; scroll to the end to load more.
+- [ ] **New posts banner** (Following only): with a second account you
+      follow, post something. "1 new post" appears; tap it to reload.
+- [ ] **Post cards**: author ("Name · @handle" or "Anonymous"), time,
+      community, the "Story · Ch. 4" / "Thread · …" line, title, text (long
+      posts cut with "Read more"), reactions and the comment count.
+- [ ] **Content warning**: a post with a CW shows "Content warning: … · Tap
+      to read"; with "Open CWs automatically" on (website settings for now)
+      it's open. Your own posts are never collapsed.
+- [ ] **NSFW**: with Show NSFW off on the website, NSFW posts never appear
+      in the app. With it on, they appear blurred ("Marked sensitive · Tap
+      to show") unless Blur NSFW is off. There is no NSFW switch anywhere in
+      the app.
+- [ ] **Reactions**: a vent shows Heard/Hug/Same/Strength; a thread or
+      chapter Loved it/Gripping/Beautiful/More please; an NSFW post Hot/Into
+      it/Wow/Encore. Tap: it fills coral with a light tap feel; tap another:
+      it switches; tap yours: it's removed. On a post with reactions off,
+      tapping says "Reactions are off". Icons only, no emoji.
+- [ ] **Comments**: open a post, comment, reply to a comment (the box says
+      "Replying to @x"; replies are indented, one level only; replies have no
+      Reply button). The box shows your avatar and "Reply as @you". On your
+      own anonymous post it says "Reply as Anonymous · author" and your
+      comment shows as "Anonymous · author". Like a comment. Delete your own
+      (its replies go too). A post with comments off shows "Comments are
+      off" instead of the box.
+- [ ] **Write** (coral button): Vent / Thread / Story. The chip shows
+      "@you · tap to switch account" (with 2+ accounts); tapping it and
+      picking another account reloads as that account and reopens Write with
+      the text kept. Anonymous changes the chip to "Anonymous · only you and
+      staff know" and limits "Who can see it" to Everyone / Link only.
+      Comments off, a CW, Mark NSFW, a community, tags. The Post button's
+      VoiceOver/TalkBack label is "Post as @you" or "Post anonymously".
+- [ ] Thread: name it (your recent thread names are chips). Story: pick one
+      of your stories or start a new one; the chapter goes at the end.
+- [ ] Schedule: pick a preset or a day and time; the button becomes
+      "Schedule". Check it publishes at that time (needs the web's
+      publish-scheduled cron).
+- [ ] Tags: "kink" (or any explicit tag) is refused with the web's message.
+- [ ] **Crisis panel**: post a self-harm phrase. The post is published and
+      the app shows "You don't have to go through this alone" with Lifeline,
+      findahelpline.com and 000 (tap to call). Same after such a comment.
+- [ ] **Report / mute / block** from a post's "…": report the post (reasons;
+      15 words needed except "I'm worried about this person"), Mute @x (their
+      posts disappear from the list), Block @x (asks first), Report @x. A
+      "worried" report shows the crisis panel after sending. Anonymous posts
+      offer no mute/block/report-user. Your own posts offer Delete.
+
+### Decide
+
+- [ ] **Editing posts isn't in the app.** Posts are rich HTML from the web
+      editor; the app's composer is plain text, so editing would drop
+      formatting. Delete works. Edit on the website for now, or decide on a
+      rich-text editor for the app.
+- [ ] **Schedule for everyone?** DESIGN.md makes scheduled posts Ostracon+.
+      The app shows it to all until the server says who has it (web change
+      #6). Also see STORE.md on selling Ostracon+ in the apps.

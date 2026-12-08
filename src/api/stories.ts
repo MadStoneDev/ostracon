@@ -1,0 +1,59 @@
+import type { Api } from "./http";
+
+/** Stories (api.md › Stories). */
+
+export type Story = {
+  id: string;
+  authorId: string;
+  title: string;
+  blurb: string | null;
+  coverUrl: string | null;
+  status: "ongoing" | "complete" | "hiatus" | string;
+  isNsfw: boolean;
+  contentWarning: string | null;
+  communityId: string | null;
+  reads: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StoryListItem = Story & { chapterCount: number };
+
+export type Chapter = {
+  id: string;
+  title: string | null;
+  position: number;
+  number: number | null;
+  isDraft: boolean;
+  publishedAt: string | null;
+  isRemoved: boolean;
+  read: boolean;
+  wordCount: number | null;
+  minutesToRead: number | null;
+};
+
+export type Progress = { chapterId: string | null; position: number; readChapterIds: string[] };
+
+export type StoryDetail = {
+  story: Story;
+  author: { id: string; username: string; avatarUrl: string | null };
+  community: { id: string; name: string } | null;
+  isOwner: boolean;
+  following: boolean;
+  followerCount: number;
+  chapters: Chapter[];
+  progress: Progress;
+  resume: { chapterId: string; number: number; position: number; started: boolean } | null;
+};
+
+export const storiesApi = {
+  mine: (api: Api) => api.get<{ stories: StoryListItem[] }>("/api/stories"),
+  byUser: (api: Api, userId: string) => api.get<{ stories: StoryListItem[] }>(`/api/stories?userId=${encodeURIComponent(userId)}`),
+  get: (api: Api, id: string) => api.get<StoryDetail>(`/api/stories/${id}`),
+  create: (api: Api, body: Record<string, unknown>) => api.post<{ id: string }>("/api/stories", body),
+  follow: (api: Api, id: string) => api.put<{ following: boolean }>(`/api/stories/${id}/follow`),
+  unfollow: (api: Api, id: string) => api.del<{ following: boolean }>(`/api/stories/${id}/follow`),
+  progress: (api: Api, id: string) => api.get<Progress>(`/api/stories/${id}/progress`),
+  saveProgress: (api: Api, id: string, chapterId: string, position: number, read = false) =>
+    api.put<{ read: boolean }>(`/api/stories/${id}/progress`, { chapterId, position: Math.max(0, Math.min(1, position)), read }),
+};
