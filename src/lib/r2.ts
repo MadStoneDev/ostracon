@@ -2,7 +2,9 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
 } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 let _client: S3Client | null = null;
 
@@ -78,4 +80,44 @@ export function generateFileKey(
   const random = Math.random().toString(36).slice(2, 8);
   const path = prefix ? `${prefix}/` : "";
   return `${path}${userId}/${timestamp}-${random}.${ext}`;
+}
+
+/**
+ * The private bucket for account exports (R2_EXPORT_BUCKET, default
+ * "ostracon-exports"). It must not be public: exports are only reached
+ * through signed links. Give it a lifecycle rule deleting objects after
+ * 7 days.
+ */
+export function exportBucket(): string {
+  return process.env.R2_EXPORT_BUCKET || "ostracon-exports";
+}
+
+/** Store an object in a private bucket (no public URL). */
+export async function putPrivateObject(
+  bucket: string,
+  key: string,
+  body: string | Uint8Array,
+  contentType: string,
+  downloadName?: string,
+): Promise<void> {
+  await getR2Client().send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+      ...(downloadName ? { ContentDisposition: `attachment; filename="${downloadName}"` } : {}),
+    }),
+  );
+}
+
+/** A signed download link, valid for `expiresInSeconds` (at most 7 days). */
+export async function signedDownloadUrl(
+  bucket: string,
+  key: string,
+  expiresInSeconds: number,
+): Promise<string> {
+  return getSignedUrl(getR2Client(), new GetObjectCommand({ Bucket: bucket, Key: key }), {
+    expiresIn: Math.min(expiresInSeconds, 7 * 24 * 60 * 60),
+  });
 }

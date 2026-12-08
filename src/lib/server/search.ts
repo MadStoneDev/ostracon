@@ -12,6 +12,7 @@ import {
 import { getSocialFilter } from "@/utils/social-filter";
 import { canViewByVisibility, getVisibilityContext } from "@/utils/visibility";
 import { resolveTagFilters } from "@/utils/tag-filter";
+import { isBlockedTag } from "@/lib/tags/blocked-tags";
 
 /**
  * Search (Search.dc.html), read as the user so RLS applies (visibility,
@@ -81,6 +82,18 @@ type Ctx = {
   hidden: Set<string>;
   showNsfw: boolean;
   blockedTags: string[];
+  excludeExplicitTags: boolean;
+};
+
+export type SearchOptions = {
+  /**
+   * Leave out explicit tags whatever the opt-in: category `kink` and tags
+   * matching the blocked-tag terms (src/lib/tags/blocked-tags.ts). GET
+   * /api/search always sets it.
+   */
+  excludeExplicitTags?: boolean;
+  /** Leave out NSFW posts, stories and communities whatever the opt-in (the native apps). */
+  noNsfw?: boolean;
 };
 
 export async function loadSearch(
@@ -88,6 +101,7 @@ export async function loadSearch(
   userId: string,
   query: string,
   tab: SearchTab,
+  options: SearchOptions = {},
 ): Promise<SearchResults> {
   const empty: SearchResults = { people: [], posts: [], stories: [], communities: [], tags: [], more: {} };
   if (!query) return empty;
@@ -105,7 +119,8 @@ export async function loadSearch(
     // One extra says whether there's more.
     limit: (tab === "all" ? SEARCH_ALL_LIMIT : SEARCH_TAB_LIMIT) + 1,
     hidden: new Set(social.hiddenUserIds),
-    showNsfw: !!(priv.data as any)?.show_nsfw,
+    showNsfw: !options.noNsfw && !!(priv.data as any)?.show_nsfw,
+    excludeExplicitTags: !!options.excludeExplicitTags,
     blockedTags: Array.isArray(settings.content_tag_blocklist)
       ? settings.content_tag_blocklist.filter((t): t is string => typeof t === "string")
       : [],
@@ -292,7 +307,12 @@ async function searchTags(ctx: Ctx): Promise<TagResult[]> {
   if (error) console.error("[search] tags:", error);
   const blocked = new Set(ctx.blockedTags);
   return ((data ?? []) as any[])
-    .filter((t) => !blocked.has(t.slug) && (ctx.showNsfw || t.category !== "kink"))
+    .filter(
+      (t) =>
+        !blocked.has(t.slug) &&
+        (ctx.showNsfw || t.category !== "kink") &&
+        !(ctx.excludeExplicitTags && (t.category === "kink" || isBlockedTag(t.tag ?? "") || isBlockedTag(t.slug ?? ""))),
+    )
     .slice(0, ctx.limit)
     .map((t) => ({ id: t.id, tag: t.tag, slug: t.slug, usageCount: t.usage_count ?? 0 }));
 }

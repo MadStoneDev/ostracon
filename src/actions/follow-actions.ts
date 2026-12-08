@@ -1,10 +1,14 @@
 "use server";
 
-import { after } from "next/server";
-import { pushNewFollower } from "@/lib/push/events";
-import { createClient } from "@/utils/supabase/server";
-import { writeRateLimiter } from "@/utils/rate-limit";
 import { revalidatePath } from "next/cache";
+import { writeRateLimiter } from "@/utils/rate-limit";
+import { cookieWriteContext } from "@/lib/server/write-auth";
+import { follow, unfollow } from "@/lib/server/relationships";
+
+/**
+ * Follow and unfollow (src/lib/server/relationships.ts; the JSON routes
+ * PUT/DELETE /api/users/:id/follow run the same code).
+ */
 
 type ActionResult = {
   success: boolean;
@@ -14,78 +18,28 @@ type ActionResult = {
 export async function followUser(
   targetUserId: string,
 ): Promise<ActionResult> {
-  const supabase = await createClient();
+  const ctx = await cookieWriteContext();
+  if (!ctx) return { success: false, error: "Not authenticated" };
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "Not authenticated" };
-  }
-
-  // Prevent self-follow
-  if (user.id === targetUserId) {
-    return { success: false, error: "You cannot follow yourself" };
-  }
-
-  // Rate limit
-  const { success: allowed } = await writeRateLimiter.limit(user.id);
+  const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
   if (!allowed) {
     return { success: false, error: "Too many requests. Please slow down." };
   }
 
-  const { error } = await supabase.from("follows").insert({
-    follower_id: user.id,
-    following_id: targetUserId,
-  });
-
-  if (error) {
-    // Handle duplicate follow gracefully
-    if (error.code === "23505") {
-      return { success: true };
-    }
-    console.error("Error following user:", error);
-    return { success: false, error: "Failed to follow user" };
-  }
-
-  // Create notification for target user
-  await supabase.rpc("create_notification", {
-    p_user_id: targetUserId,
-    p_type: "follow",
-  });
-  after(() => pushNewFollower(user.id, targetUserId));
-
+  const result = await follow(ctx, targetUserId);
+  if (!result.success) return { success: false, error: result.error };
   revalidatePath("/");
-
   return { success: true };
 }
 
 export async function unfollowUser(
   targetUserId: string,
 ): Promise<ActionResult> {
-  const supabase = await createClient();
+  const ctx = await cookieWriteContext();
+  if (!ctx) return { success: false, error: "Not authenticated" };
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "Not authenticated" };
-  }
-
-  const { error } = await supabase
-    .from("follows")
-    .delete()
-    .eq("follower_id", user.id)
-    .eq("following_id", targetUserId);
-
-  if (error) {
-    console.error("Error unfollowing user:", error);
-    return { success: false, error: "Failed to unfollow user" };
-  }
-
+  const result = await unfollow(ctx, targetUserId);
+  if (!result.success) return { success: false, error: result.error };
   revalidatePath("/");
-
   return { success: true };
 }

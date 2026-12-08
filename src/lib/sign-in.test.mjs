@@ -50,3 +50,21 @@ test("usernames", () => {
   assert.equal(usernameMessage("taken", "nora"), "@nora is taken. Try another.");
   assert.equal(likeExactly("salt_and%x"), "salt\\_and\\%x");
 });
+
+test("a code asked for from the app says to enter it in the app", () => {
+  const { html, text, subject } = signInEmail({
+    code: "104857",
+    link: "https://ostracon.app/auth/confirm?token_hash=abc&type=magiclink",
+    siteUrl: "https://ostracon.app",
+    forApp: true,
+  });
+  assert.equal(subject, "104857 is your Ostracon sign-in code");
+  assert.ok(html.includes("Enter this code in the Ostracon app"));
+  assert.ok(html.includes(">104857</div>"));
+  assert.ok(html.includes("Sign in on the website"));
+  assert.ok(text.includes("enter it in the Ostracon app): 104857"));
+  // Web emails keep their wording.
+  const web = signInEmail({ code: "104857", link: "https://x.test/l", siteUrl: "https://x.test" });
+  assert.ok(web.html.includes("Enter this code on the sign-in page"));
+  assert.ok(!web.html.includes("Ostracon app"));
+});

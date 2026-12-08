@@ -1,4 +1,4 @@
-﻿import { getRedis } from "@/utils/redis/client";
+import { getRedis } from "@/utils/redis/client";
 
 /**
  * Sliding-window rate limiter backed by Valkey (Redis protocol).
@@ -34,14 +34,20 @@ return {0, 0}
 export interface RateLimitResult {
   success: boolean;
   remaining: number;
+  /** Valkey couldn't be asked: refused anyway (fail closed), but not the caller's fault. */
+  unavailable?: boolean;
 }
 
 export class RateLimiter {
-  constructor(
-    private readonly prefix: string,
-    private readonly maxRequests: number,
-    private readonly windowMs: number,
-  ) {}
+  readonly prefix: string;
+  readonly maxRequests: number;
+  readonly windowMs: number;
+
+  constructor(prefix: string, maxRequests: number, windowMs: number) {
+    this.prefix = prefix;
+    this.maxRequests = maxRequests;
+    this.windowMs = windowMs;
+  }
 
   async limit(identifier: string): Promise<RateLimitResult> {
     try {
@@ -57,7 +63,7 @@ export class RateLimiter {
       return { success: allowed === 1, remaining };
     } catch (error) {
       console.error(`[rate-limit] ${this.prefix} check failed, refusing:`, error);
-      return { success: false, remaining: 0 };
+      return { success: false, remaining: 0, unavailable: true };
     }
   }
 }
@@ -71,3 +77,16 @@ export const readingRateLimiter = new RateLimiter("ratelimit:reading", 60, 60_00
 export const communityRateLimiter = new RateLimiter("ratelimit:community", 10, 60_000);
 /** Contact form: per IP and per email address. */
 export const supportRateLimiter = new RateLimiter("ratelimit:support", 3, 10 * 60_000);
+
+// Native app sign-in (POST /api/auth/otp with client "app"): apps can't run
+// Turnstile, so they get stricter limits instead (docs/api.md).
+/** App sign-in codes per email address. */
+export const appOtpEmailLimiter = new RateLimiter("ratelimit:otp-app-email", 5, 60 * 60_000);
+/** App sign-in requests per IP address. */
+export const appOtpIpLimiter = new RateLimiter("ratelimit:otp-app-ip", 20, 60 * 60_000);
+/** GET /api/search. */
+export const searchRateLimiter = new RateLimiter("ratelimit:search", 60, 60_000);
+/** Account export and deletion: a few an hour. */
+export const accountDataRateLimiter = new RateLimiter("ratelimit:account-data", 5, 60 * 60_000);
+/** Push token registration (the app re-registers every account at launch). */
+export const pushRateLimiter = new RateLimiter("ratelimit:push", 30, 60_000);

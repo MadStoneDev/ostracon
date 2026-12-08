@@ -1,96 +1,73 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
+import { apiAuth } from "@/lib/server/api-auth";
+import { jsonError, readJsonBody } from "@/lib/server/api";
+import { pushRateLimiter } from "@/utils/rate-limit";
+import { isPushPlatform, pushTokenProblem } from "@/lib/push/push-token";
 
 /**
- * Subscribe a device for push notifications.
- * Stores the push subscription token for the authenticated user.
+ * POST /api/push/subscribe: register this device's push token for the
+ * caller (session cookie or Bearer token). `platform` is `web` (default),
+ * `ios` or `android`. One device may hold rows for several accounts (one per
+ * signed-in account); registering again only refreshes `last_used_at`.
  */
 export async function POST(request: Request) {
-  try {
-    const supabase = await createClient();
+  const auth = await apiAuth(request, { rateLimit: pushRateLimiter });
+  if ("response" in auth) return auth.response;
+  const { userId, supabase } = auth.user;
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+  const parsed = await readJsonBody(request);
+  if ("response" in parsed) return parsed.response;
+  const { token, platform = "web" } = parsed.body;
 
-    if (!user) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-    }
-
-    const { token, platform = "web" } = await request.json();
-
-    if (!token) {
-      return NextResponse.json(
-        { error: "Push token is required" },
-        { status: 400 },
-      );
-    }
-
-    // Upsert the token (update last_used_at if exists)
-    const { error } = await supabase.from("push_tokens").upsert(
-      {
-        user_id: user.id,
-        token,
-        platform,
-        last_used_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,token" },
-    );
-
-    if (error) {
-      console.error("Error saving push token:", error);
-      return NextResponse.json(
-        { error: "Failed to save push subscription" },
-        { status: 500 },
-      );
-    }
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Error in push subscribe:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+  if (!isPushPlatform(platform)) {
+    return jsonError("platform must be web, ios or android", 400);
   }
+  const problem = pushTokenProblem(token, platform);
+  if (problem) return jsonError(problem, 400);
+
+  const { error } = await supabase.from("push_tokens").upsert(
+    {
+      user_id: userId,
+      token: token as string,
+      platform,
+      last_used_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id,token" },
+  );
+  if (error) {
+    console.error("Error saving push token:", error);
+    return jsonError("Failed to save push subscription", 500);
+  }
+
+  return NextResponse.json({ success: true });
 }
 
 /**
- * Unsubscribe from push notifications.
+ * DELETE /api/push/subscribe: remove the caller's row for this token (the
+ * app calls it before signing an account out). Other accounts on the same
+ * device keep theirs. Open to restricted accounts too, so signing out works.
  */
 export async function DELETE(request: Request) {
-  try {
-    const supabase = await createClient();
+  const auth = await apiAuth(request, { rateLimit: pushRateLimiter, allowRestricted: true, allowIncomplete: true });
+  if ("response" in auth) return auth.response;
+  const { userId, supabase } = auth.user;
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-    }
-
-    const { token } = await request.json();
-
-    if (!token) {
-      return NextResponse.json(
-        { error: "Push token is required" },
-        { status: 400 },
-      );
-    }
-
-    await supabase
-      .from("push_tokens")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("token", token);
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Error in push unsubscribe:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+  const parsed = await readJsonBody(request);
+  if ("response" in parsed) return parsed.response;
+  const { token } = parsed.body;
+  if (typeof token !== "string" || !token) {
+    return jsonError("Push token is required", 400);
   }
+
+  const { error } = await supabase
+    .from("push_tokens")
+    .delete()
+    .eq("user_id", userId)
+    .eq("token", token);
+  if (error) {
+    console.error("Error removing push token:", error);
+    return jsonError("Failed to remove push subscription", 500);
+  }
+
+  return NextResponse.json({ success: true });
 }

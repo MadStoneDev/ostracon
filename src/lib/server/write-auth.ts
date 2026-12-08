@@ -15,6 +15,9 @@ import { writeBlockReason } from "@/lib/write-policy";
 export type WriteContext = {
   userId: string;
   supabase: SupabaseClient;
+  /** How the caller signed the request. */
+  via?: "bearer" | "cookie";
+  email?: string | null;
 };
 
 export type WriteFailure = {
@@ -35,7 +38,12 @@ export async function cookieWriteContext(): Promise<WriteContext | null> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
-  return { userId: user.id, supabase: supabase as unknown as SupabaseClient };
+  return {
+    userId: user.id,
+    supabase: supabase as unknown as SupabaseClient,
+    via: "cookie",
+    email: user.email ?? null,
+  };
 }
 
 /**
@@ -60,7 +68,7 @@ export async function requestWriteContext(request: Request): Promise<WriteContex
     data: { user },
   } = await supabase.auth.getUser(token);
   if (!user) return null;
-  return { userId: user.id, supabase };
+  return { userId: user.id, supabase, via: "bearer", email: user.email ?? null };
 }
 
 /**

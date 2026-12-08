@@ -1,5 +1,6 @@
 import { getResend } from "@/lib/resend";
 import { signInEmail } from "@/lib/sign-in-email";
+import { exportEmail } from "@/lib/account-export-email";
 
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "Ostracon <noreply@ostracon.app>";
 
@@ -38,10 +39,23 @@ export async function sendOTPEmail(email: string, otp: string) {
  * The sign-in email via Resend: the 6-digit code and the magic link in the
  * same email (src/lib/sign-in-email.ts).
  */
-export async function sendMagicLinkEmail(email: string, magicLink: string, code?: string | null) {
+export async function sendMagicLinkEmail(
+  email: string,
+  magicLink: string,
+  code?: string | null,
+  options: { forApp?: boolean } = {},
+) {
   const resend = getResend();
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3080";
-  const { subject, html, text } = signInEmail({ code, link: magicLink, siteUrl });
+  const { subject, html, text } = signInEmail({ code, link: magicLink, siteUrl, forApp: options.forApp });
 
+  return resend.emails.send({ from: FROM_EMAIL, to: email, subject, html, text });
+}
+
+/** The data export link (GET /api/account/export?format=email). */
+export async function sendExportEmail(email: string, link: string, expiresAt: Date) {
+  const resend = getResend();
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3080";
+  const { subject, html, text } = exportEmail({ link, siteUrl, expiresAt });
   return resend.emails.send({ from: FROM_EMAIL, to: email, subject, html, text });
 }

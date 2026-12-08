@@ -25,9 +25,44 @@ Send the user's Supabase access token:
 Authorization: Bearer <access_token>
 ```
 
-The web app may instead rely on its session cookie. Requests with a body must
-send `Content-Type: application/json` (anything else gets `415`), which also
-stops other sites posting forms with the cookie.
+The web app may instead rely on its session cookie. If both are sent, the
+Bearer token wins (an invalid token is `401`; it never falls back to the
+cookie). Requests with a body must send `Content-Type: application/json`
+(anything else gets `415`; `POST /api/upload` takes `multipart/form-data`),
+which also stops other sites posting forms with the cookie.
+
+### Account rules (all clients)
+
+The routes added for the native apps (sign-in, profile, people, search,
+conversations, uploads, push, communities' join, account export and
+deletion) go through one gate, `apiAuth()` in `src/lib/server/api-auth.ts`,
+which applies the same rules to the cookie and to a Bearer token, the rules
+the web's proxy applies to pages:
+
+| `code` (with `403`) | When |
+| --- | --- |
+| `suspended` | Suspended, until `suspendedUntil` (sent when the suspension is timed). An ended suspension no longer counts. |
+| `banned` | Banned. |
+| `deactivated` | Deactivated. |
+| `setup_required` | No profile yet (username and date of birth): call `POST /api/profile/setup`. |
+| `age_restricted` | Under 21. |
+
+```json
+{ "error": "Your account is suspended.", "code": "suspended", "suspendedUntil": "2026-12-20T00:00:00Z" }
+```
+
+Exceptions: `POST /api/profile/setup` works before setup; export, deletion
+and removing a push token (`DELETE /api/push/subscribe`) stay open to
+restricted accounts, so people can always take their data, leave, and sign
+out.
+
+**Rate limits** are kept in Valkey and **fail closed**: over the limit is
+`429` (with `Retry-After` in seconds); Valkey unreachable is `503` ("try
+again in a moment"), never let through. Limits are per account unless noted.
+
+**Which client.** The native apps send `X-Ostracon-Client: ios` or `android`
+(or `client: "app"` in the body or query, where noted). The server uses it
+to leave NSFW out of search and to pick the app's sign-in protection.
 
 ## Responses
 
@@ -43,15 +78,76 @@ Success is a JSON object (below). Errors are:
 | 401 | No valid session or token |
 | 403 | Not allowed: not your post, comments closed, account suspended or banned, blocked, not in the conversation |
 | 404 | Post, comment, message, conversation or user not found (or not visible to you) |
-| 409 | Already reported |
+| 409 | Conflict: already reported, username taken, profile already set up, communities still owned |
 | 415 | Body isn't `application/json` |
-| 422 | Message not sent by the DM safety check (`blocked` says why) |
-| 429 | Too many requests: slow down |
+| 422 | Message not sent by the DM safety check (`blocked` says why), or an image refused by the image check |
+| 429 | Too many requests: slow down (`Retry-After` says how long) |
 | 500 | Server error |
+| 502 | An outside service (email, storage) failed: try again |
+| 503 | Rate limiting (Valkey) or the image check is unavailable: try again shortly |
 
 `showCrisisResources: true` on a success means the text had self-harm
 language: it was published, and the app should show the crisis panel
 (13 11 14, 000, findahelpline.com) to the author.
+
+## Sign-in
+
+### `POST /api/auth/otp`
+
+Email sign-in by 6-digit code, for the web and the apps. No auth. The same
+route sends the code and checks it.
+
+**Send a code.** Creates the account if the email is new, and emails a
+6-digit code (large, in the subject too) with a sign-in link. For
+`client: "app"` the email says to enter the code in the app; the link opens
+the website.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `email` | string | Required. Trimmed and lower-cased. |
+| `client` | string | `"app"` from the native apps (or send `X-Ostracon-Client`); anything else is the web. |
+| `turnstileToken` | string | Web only: required in production. |
+
+`200`: `{ "sent": true }`
+
+**Check a code.** Same body plus `"code": "123456"`.
+
+- App: `200`
+  ```json
+  {
+    "session": { "access_token": "…", "refresh_token": "…", "expires_at": 1767225600, "expires_in": 3600, "token_type": "bearer" },
+    "user": { "id": "uuid", "email": "sal@example.com" },
+    "needsSetup": false
+  }
+  ```
+  Pass `session` to supabase-js `setSession()`. `needsSetup: true` means go
+  to profile setup (`POST /api/profile/setup`).
+- Web: signs the browser in (cookies; other accounts on the browser stay
+  signed in) and answers `200 { "signedIn": true, "needsSetup": false, "redirectTo": "/explore" }`.
+  `409` when 5 accounts are already signed in on this browser.
+
+Sign-in isn't refused for suspended or banned accounts (they need to sign in
+to appeal); the account rules apply on the other routes.
+
+| Status | When |
+| --- | --- |
+| 400 | Not an email address; code isn't 6 digits; wrong or expired code (`code: "invalid_code"`) |
+| 403 | Web: Turnstile missing or failed (`code: "turnstile"`) |
+| 415 | Not JSON |
+| 429 | Rate limited (below) |
+| 502 | The email couldn't be sent |
+| 503 | Valkey unavailable |
+
+**Bot protection.** The web must pass Turnstile to send a code. The apps
+can't run Turnstile, so app requests get strict limits instead: **5 codes an
+hour per email** and **20 requests an hour per IP** (sending and checking),
+on top of the shared **5 a minute per email** (sending and checking, web and
+app).
+
+> **TODO (later):** verify App Attest (iOS) and Play Integrity (Android)
+> tokens on app requests (e.g. an `X-App-Attest` / `X-Play-Integrity`
+> header), and relax the per-IP limit for verified installs. Until then the
+> limits above are the only bot protection for app sign-in.
 
 ## Posts
 
@@ -513,6 +609,33 @@ otherwise. When the user switches tabs, send
 
 ## Messages
 
+### `POST /api/conversations`
+
+Start a chat or a group. Session cookie or Bearer; account rules; the
+message rate limit (30 a minute, shared with sending). Runs the web's
+`createConversation` code (`src/lib/server/conversations.ts`).
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `participantIds` | uuid[] | Required: the other people (you're added yourself). Up to 50. |
+| `isGroup` | boolean | Default `false`. A group needs at least 2 others; with 1 it becomes a 1:1. |
+| `title` | string | Groups only, up to 100 characters. |
+
+- `201 { "id": "uuid" }`: a new conversation.
+- `200 { "id": "uuid", "existing": true }`: you already have a 1:1 with that
+  person; open it.
+
+The database decides acceptance: a 1:1 is a message request unless they
+follow you; in a group, each person who doesn't follow you gets a pending
+invite and a **group-invite push**. (A 1:1 request is pushed with its first
+message.)
+
+| Status | When |
+| --- | --- |
+| 400 | No participants, ids that aren't user ids, only yourself, 2+ people without `isGroup`, title too long |
+| 403 | A block either way ("You can't start a conversation with someone you've blocked or been blocked by."); their message settings ("Only users this person follows can message them.", "This user isn't accepting messages.", or for groups "Can't add @a, @b: …") |
+| 429 / 503 | Rate limit / Valkey unavailable |
+
 ### `POST /api/conversations/:id/messages`
 
 Send a message. You must be an accepted member of the conversation, and
@@ -604,8 +727,54 @@ Mark one of your warnings as seen. `200`: `{ "acknowledged": true }`;
 `profiles.display_name` (migration 011) is optional: 1–40 characters, one
 line, trimmed. Show **"Name · @handle"**, or just "@handle" without one, and
 never on anonymous posts or "Anonymous · author" comments. Users can't write
-it directly: set it with the profile setup and edit forms (server actions),
-which run it through the text moderation and refuse anything it flags.
+it directly: set it with `POST /api/profile/setup` or `PATCH /api/profile`
+(the web's forms run the same code), which run it through the text
+moderation and refuse anything it flags or would mark NSFW.
+
+### `POST /api/profile/setup`
+
+First-time setup, after sign-in (`needsSetup: true`). Session cookie or
+Bearer; works before the profile exists; refused (`409`,
+`code: "already_set_up"`) once username and date of birth are set. Write
+rate limit (20 a minute).
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `username` | string | Required. 3–30 letters, numbers and `_`. Reserved names ("admin"…) are refused here, on the server, whatever the app checked. Case doesn't matter for uniqueness. |
+| `displayName` | string | Optional, up to 40 characters, text-moderated. |
+| `dateOfBirth` | string | Required, `YYYY-MM-DD`. Must be 21 or over. Can't be changed later. |
+| `bio` | string | Optional, up to 500 characters; HTML is stripped. |
+| `acceptedTerms` | boolean | Must be `true`: "I'm 21 or older, and I accept the Terms and Privacy Policy". Records the current versions. |
+
+`201`:
+
+```json
+{ "profile": { "id": "uuid", "username": "sal", "displayName": "Sal", "bio": "Hi" } }
+```
+
+| Status | When |
+| --- | --- |
+| 400 | Bad username (`code: "reserved"` for a reserved one), display name refused, bad date, bio too long, terms not accepted |
+| 403 | Under 21 (`code: "age_restricted"`, `underAge: true`); account suspended or banned |
+| 409 | Username taken (`code: "taken"`); profile already set up |
+
+### `PATCH /api/profile`
+
+Change your own profile. Send only the fields to change; `null` or `""`
+clears one. Session cookie or Bearer; account rules; write rate limit.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `displayName` | string \| null | Up to 40 characters, text-moderated. |
+| `bio` | string \| null | Up to 500 characters; HTML stripped. |
+| `avatarUrl` | string \| null | Your own upload: `POST /api/upload` with `bucket: ostracon-avatars`, `prefix: avatars`. Checked by Sightengine. |
+| `coverUrl` | string \| null | Your own upload: `bucket: ostracon-images`, `prefix: covers`. Checked by Sightengine. |
+
+`200`: `{ "updated": ["displayName", "bio"] }`
+
+`400` for nothing to change, a refused display name, a long bio, or an
+image URL that isn't your own upload; `422` for an image the check refuses.
+Usernames and dates of birth can't be changed here.
 
 ### Followers and following
 
@@ -614,6 +783,35 @@ Read `follows` directly (row-level security lets anyone read it). Show
 Follow button. Supporter badges: an active or past-due row in
 `subscriptions` (the web reads it with the service role; the badge is public,
 the subscription isn't).
+
+### Follow, block and mute
+
+`PUT` to start and `DELETE` to stop, on `/api/users/:id/follow`,
+`/api/users/:id/block` and `/api/users/:id/mute` (`:id` is the other
+person's user id). Session cookie or Bearer; account rules; the write rate
+limit (20 a minute, shared with posting). All six are idempotent: doing it
+twice is fine. They run the web's code (`src/lib/server/relationships.ts`).
+
+| Request | `200` |
+| --- | --- |
+| `PUT …/follow` | `{ "following": true }` |
+| `DELETE …/follow` | `{ "following": false }` |
+| `PUT …/block` | `{ "blocked": true }` (also unfollows both ways) |
+| `DELETE …/block` | `{ "blocked": false }` |
+| `PUT …/mute`, optional body `{ "hours": 24 }` | `{ "muted": true, "mutedUntil": "ISO time or null" }` (null: until unmuted; muting again keeps the existing mute) |
+| `DELETE …/mute` | `{ "muted": false }` |
+
+A new follow notifies the person (`notifications` `type: "follow"`) and
+sends the **new-follower push**; following again sends neither.
+
+| Status | When |
+| --- | --- |
+| 400 | Yourself; the anonymous placeholder; `hours` not a number from 1 to 8760; a mute body that isn't JSON (`415`) |
+| 403 | Follow: a block either way |
+| 404 | No such user (or not a user id) |
+
+Write follows, blocks and mutes through these routes, not directly, so the
+push and the rate limit apply.
 
 ### Communities
 
@@ -624,14 +822,139 @@ the subscription isn't).
   `null` to clear; also accepted by `POST /api/communities`).
 - `POST /api/communities/:name/join` joins an open community
   (`{ "status": "joined" }`) or asks to join one that needs approval
-  (`{ "status": "requested" }`).
+  (`{ "status": "requested" }`). No body. Session cookie or Bearer; account
+  rules; 10 a minute. `400` already a member or already asked (`status:
+  "requested"`); `403` banned from the community (until the ban expires);
+  `404` no such community.
 - `DELETE /api/communities/:name/join` withdraws a pending request, or leaves
-  (`{ "status": "none" }`). Whoever created the community can't leave (`400`).
+  (`{ "status": "none" }`). Whoever created the community can't leave (`400`);
+  `400` "You're not a member". Same auth and limit.
 - Moderators for the About tab: `community_members` with `role` `admin` or
   `moderator`; `communities.created_by` is the owner.
 - The composer opens with a community picked from
   `/post/new?community=<id>` (members only; communities set to "mods only"
   need a moderator).
+
+## Search
+
+### `GET /api/search?q=&tab=`
+
+The web's search (`loadSearch()` in `src/lib/server/search.ts`), read as
+the caller, so row-level security applies, and with the same rules: people
+you've blocked or muted (and who blocked you) left out, your blocked tags
+left out, visibility (followers, mutuals) respected. Session cookie or
+Bearer; account rules; 60 a minute.
+
+| Query | Notes |
+| --- | --- |
+| `q` | The words. Trimmed, up to 100 characters, a leading `#` dropped. Empty gives empty results. |
+| `tab` | `all` (default: the top 3 of each kind), `people`, `posts`, `stories`, `communities` or `tags` (20 each). |
+| `client` | `app` from the native apps (or send `X-Ostracon-Client`). |
+
+`200`: `SearchResults`, with the query and tab as used:
+
+```json
+{
+  "query": "lighthouse",
+  "tab": "all",
+  "people": [{ "id": "uuid", "username": "ada", "displayName": "Ada", "avatarUrl": null, "bio": null }],
+  "posts": [{ "id": "uuid", "author": { "username": "ada", "displayName": null }, "title": null, "excerpt": "…the lighthouse…", "publishedAt": "ISO time", "postType": "vent", "contentWarning": null, "isNsfw": false }],
+  "stories": [{ "id": "uuid", "title": "The Lighthouse Keeper", "blurb": null, "coverUrl": null, "status": "ongoing", "author": { "username": "ada", "displayName": null }, "chapters": 3 }],
+  "communities": [{ "id": "uuid", "name": "night", "displayName": "Night", "description": null, "avatarUrl": null, "memberCount": 12 }],
+  "tags": [{ "id": "uuid", "tag": "lighthouses", "slug": "lighthouses", "usageCount": 4 }],
+  "more": { "people": false, "posts": true, "stories": false, "communities": false, "tags": false }
+}
+```
+
+`author` is `null` on anonymous posts. `more` says which kinds have more than
+"All" shows (open that tab).
+
+- **Explicit tags are never returned** by this route, whatever the account's
+  NSFW opt-in: tags in category `kink`, and tags matching the blocked-tag
+  terms (`src/lib/tags/blocked-tags.ts`).
+- **NSFW.** On the web, NSFW posts, stories and communities appear only for
+  21+ accounts that opted in (as the search page). For the apps
+  (`X-Ostracon-Client: ios|android` or `client=app`) they are left out
+  whatever the opt-in (WEB-CHANGES #14 option A, for search).
+
+## Uploads
+
+### `POST /api/upload`
+
+`multipart/form-data` with `file`, `bucket` (`ostracon-images`, default, or
+`ostracon-avatars`) and `prefix`. Session cookie or Bearer; account rules;
+20 a minute. Up to 10 MB; JPEG, PNG, GIF, WebP, MP3 or WebM audio.
+
+| `prefix` | For |
+| --- | --- |
+| `messages` | DM images (images only; checked by Sightengine first) |
+| `voice` | Voice messages (audio only) |
+| `story-covers` | Story covers (images only; checked first) |
+| `avatars`, `covers`, `photos` | Profile images (then `PATCH /api/profile`) |
+
+`200`: `{ "url": "https://…", "key": "messages/<your id>/…", "bucket": "ostracon-images" }`.
+Files are always stored under your own user id. `400` bad file, type, bucket
+or prefix; `422` image refused by the check (`rejected: true`, not stored);
+`503` the image check is unavailable.
+
+## Push
+
+### `POST /api/push/subscribe`
+
+Register this device's push token for the caller. Session cookie or Bearer;
+account rules; 30 a minute.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `token` | string | Required. Web: the `PushSubscription` as JSON (an `https` endpoint). iOS and Android: the Expo token, `ExponentPushToken[…]`. Up to 4096 characters. |
+| `platform` | string | `web` (default), `ios` or `android`. Anything else is `400`. |
+
+`200`: `{ "success": true }`. Registering a token again only refreshes its
+`last_used_at`. One device can hold a row for each signed-in account (the
+app re-registers every account at launch). `400` for a bad platform or a
+token that doesn't match it.
+
+### `DELETE /api/push/subscribe`
+
+Body `{ "token": "…" }`: removes the caller's row for that token, and only
+the caller's (other accounts on the device keep theirs). Call it before
+signing an account out. Open to suspended, banned and not-yet-set-up
+accounts. `200`: `{ "success": true }`.
+
+## Your account: export and deletion
+
+Both take the session cookie or Bearer, and stay open to suspended, banned
+and deactivated accounts (their data; App Store guideline 5.1.1(v) needs
+deletion inside the app). 5 an hour each.
+
+### `GET /api/account/export`
+
+`200`: a JSON file (`Content-Disposition: attachment;
+filename="ostracon-export-YYYY-MM-DD.json"`) with your profile, private
+settings, posts (anonymous ones included), comments, reactions, follows,
+blocks, mutes, saves, conversations, messages you sent, notifications and
+communities. Other people's content and moderation notes aren't included.
+
+### `GET /api/account/export?format=email`
+
+Better on a phone: the export is stored in a private bucket and the
+account's email gets a signed download link, valid for **7 days**.
+`202`: `{ "emailed": true, "expiresAt": "ISO time" }`. `400` if the account
+has no email; `502` if storing or sending failed. `format` must be `json`
+(default) or `email`.
+
+### `POST /api/account/delete`
+
+Body `{ "confirm": "<your username>" }` (JSON). Deletes the profile (your
+content cascades) and the sign-in account, which ends every session, the
+apps' included; the web's cookies are cleared too. `200`: `{ "deleted": true }`.
+
+| Status | When |
+| --- | --- |
+| 400 | `confirm` isn't your username |
+| 404 | No profile |
+| 409 | You still own communities: transfer or delete them first (`communities` lists their names) |
+| 415 | Not JSON |
 
 ## Multiple accounts (all clients)
 
@@ -698,8 +1021,40 @@ the admin user page; users never see it and it isn't in the data export. The
 web app does the same with an `httpOnly` cookie (`ost_device`) on sign-in,
 on each switch and once a day.
 
+## Native app changes
+
+What the web side has done from the app's list
+(`ostracon-app/docs/WEB-CHANGES-NEEDED.md`; numbers are that file's):
+
+| # | Item | Status |
+| --- | --- | --- |
+| 1 | `POST /api/auth/otp` (request and check a code; code in the email; app limits instead of Turnstile) | Done (F.9). App Attest / Play Integrity is a later TODO (see Sign-in). |
+| 2 | Bearer on `/api/upload`, `/api/push/subscribe`, `/api/communities/:name/join`, `/api/account/delete`, `/api/account/export` | Done (F.9) |
+| 3 | `POST /api/profile/setup`, `PATCH /api/profile` (display names, reserved usernames on the server) | Done (F.9) |
+| 4 | PIN lock per device in the app | Decision, no change |
+| 5 | Device linking (`POST /api/account/device`) | Already took Bearer |
+| 6 | Ostracon+ entitlements | Not yet |
+| 7 | `PUT`/`DELETE /api/users/:id/follow`, `/block`, `/mute` (push and rate limits) | Done (F.9) |
+| 8 | `GET /api/search` | Done (F.9) |
+| 9 | Supporter flag readable by others | Not yet |
+| 10 | `POST /api/conversations` (rate limit, request rules, group-invite pushes) | Done (F.9) |
+| 11 | `message_reactions` in Realtime | Not yet |
+| 12 | Native pushes through Expo | Not yet (tokens are stored; nothing is sent to `ios`/`android` yet) |
+| 13 | Push routes take Bearer; `platform` only `web`, `ios` or `android` | Done (F.9) |
+| 14 | NSFW in the apps | Search only: no NSFW for app requests. Feeds and post reads not yet. |
+| 15 | Account delete and export with Bearer, emailed export link | Done (F.9) |
+| 16 | A sign-in App Review can use | Not yet |
+
+Other F.9 changes: every route above goes through one gate for the cookie
+and Bearer (`apiAuth()`, see Authentication), and rate limits answer `503`
+instead of `429` when Valkey is down. The web's server actions for sign-in,
+profile setup and edits, follow, block, mute and starting a conversation
+now call the same code as the routes.
+
 ## Not covered here
 
-Apart from the feeds and stories, reads still go straight to Supabase with the user's token (row-level security
-decides what they can see). Follows, blocks, saves, comment likes and profile
-edits are unchanged: they aren't locked down yet.
+Apart from the feeds, stories and search, reads still go straight to
+Supabase with the user's token (row-level security decides what they can
+see). Saves and comment likes are unchanged: they aren't locked down yet.
+Follows, blocks and mutes can still be written directly under RLS, but
+should go through `/api/users/:id/…` so the push and rate limits apply.

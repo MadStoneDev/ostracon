@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
+import { apiAuth } from "@/lib/server/api-auth";
+import { writeRateLimiter } from "@/utils/rate-limit";
 import { uploadToR2, generateFileKey, type R2Bucket } from "@/lib/r2";
 import { moderateImageBuffer } from "@/utils/sightengine";
 import { logImageModeration } from "@/utils/image-moderation-log";
@@ -17,19 +18,22 @@ import {
  * DM images (prefix "messages") and story covers (prefix "story-covers")
  * are checked with Sightengine before they are stored: a rejected or
  * uncheckable image is refused and never reaches R2.
+ *
+ * Session cookie or Bearer token (native apps), with the account rules and
+ * a rate limit (src/lib/server/api-auth.ts).
  */
 export async function POST(request: Request) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const auth = await apiAuth(request, { rateLimit: writeRateLimiter, rateLimitKey: "upload" });
+    if ("response" in auth) return auth.response;
+    const user = { id: auth.user.userId };
 
-    if (!user) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return NextResponse.json({ error: "Send the file as multipart/form-data" }, { status: 400 });
     }
-
-    const formData = await request.formData();
     const file = formData.get("file") as File | null;
     const bucket = (formData.get("bucket") as string) || "ostracon-images";
     const prefix = (formData.get("prefix") as string) || "";

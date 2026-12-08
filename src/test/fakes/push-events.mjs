@@ -1,0 +1,10 @@
+import fake from "./state.mjs";
+const record = (kind) => async (...args) => { fake.pushes.push({ kind, args }); };
+export const pushNewMessage = record("message");
+export const pushGroupInvites = record("group_invites");
+export const pushReply = record("reply");
+export const pushCommentReply = record("comment_reply");
+export const pushReaction = record("reaction");
+export const pushNewFollower = record("new_follower");
+export const pushNewChapter = record("chapter");
+export const pushStaffPriorityReport = record("staff_priority");

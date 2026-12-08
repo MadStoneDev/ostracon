@@ -1,26 +1,21 @@
-import { createClient } from "@/utils/supabase/server";
 import { communityRateLimiter } from "@/utils/rate-limit";
 import { NextResponse } from "next/server";
+import { apiAuth } from "@/lib/server/api-auth";
 
+/**
+ * POST /api/communities/:name/join: join (open community) or ask to join
+ * (approval required). Session cookie or Bearer token, with the account
+ * rules and the community rate limit (src/lib/server/api-auth.ts).
+ */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ name: string }> },
 ) {
   const { name } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-  }
-
-  const { success: rateLimitOk } = await communityRateLimiter.limit(user.id);
-  if (!rateLimitOk) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
-  }
+  const auth = await apiAuth(request, { rateLimit: communityRateLimiter });
+  if ("response" in auth) return auth.response;
+  const { supabase } = auth.user;
+  const user = { id: auth.user.userId };
 
   // Fetch community
   const { data: community, error: communityError } = await supabase
@@ -131,22 +126,14 @@ export async function POST(
  * pending request. Whoever created it can't leave (transfer it first).
  */
 export async function DELETE(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ name: string }> },
 ) {
   const { name } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-  }
-
-  const { success: rateLimitOk } = await communityRateLimiter.limit(user.id);
-  if (!rateLimitOk) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
-  }
+  const auth = await apiAuth(request, { rateLimit: communityRateLimiter });
+  if ("response" in auth) return auth.response;
+  const { supabase } = auth.user;
+  const user = { id: auth.user.userId };
 
   const { data: community } = await supabase
     .from("communities")
