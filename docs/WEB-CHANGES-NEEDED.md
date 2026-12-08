@@ -130,3 +130,33 @@ app don't push and aren't rate limited.
 **Until then.** Direct writes (`follows`, `blocked_users`, `muted_users`)
 plus `create_notification(p_user_id, p_type: "follow")`, the same calls the
 web's actions make.
+
+## People, communities, search and notifications (F.4)
+
+### 8. `GET /api/search?q=&tab=` (JSON)
+
+**What.** The web's `loadSearch()` (src/lib/server/search.ts) as a route,
+returning `SearchResults` as it is now. With `client=app`, leave out
+explicit tags (category `kink` and the blocked-tag terms) and NSFW results
+whatever the account's opt-in (see #11).
+
+**Why.** The web's search page is a server component. Without the route,
+the app would have to reproduce its visibility rules, blocked-tag filtering
+and tagged-post matching on the phone.
+
+**Until then (dev builds only, `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=1`).** A
+simpler direct search runs as the account (RLS applies). It matches public
+posts by text only, not by tag, and gives no chapter counts. Explicit tags
+are dropped in the app either way (src/lib/tags.ts).
+
+### 9. Supporter flag readable by others
+
+**What.** Show who is an Ostracon+ supporter on profiles, e.g. a
+`profiles.is_supporter` column kept up to date by the billing webhook, or
+`supporter` added to a profile JSON route.
+
+**Why.** The web reads supporters with the service key
+(`supporterIds()` in src/lib/server/profiles.ts). The app only has the
+account's key, so it can't show the supporter badge.
+
+**Until then.** Verified badges show; supporter badges don't.

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { loadComments, loadPosts, postsApi, type CommentRow, type FeedPost } from "@/api/posts";
@@ -14,13 +14,16 @@ import { textToHtml } from "@/lib/html";
 import { threadComments } from "@/lib/shared/comment-threads";
 import { replyAsLabel } from "@/lib/shared/posting-as";
 import { useSession } from "@/state/accounts";
+import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 
 type Item = { kind: "comment"; comment: CommentRow; isReply: boolean };
 
 /** A post and its comments (replies one level deep), with the reply box. */
 export default function PostScreen() {
-  const { id, care } = useLocalSearchParams<{ id: string; care?: string }>();
+  const { id, care, comment: target } = useLocalSearchParams<{ id: string; care?: string; comment?: string }>();
+  const listRef = useRef<FlatList<Item>>(null);
+  const c = useColors();
   const { api, supabase, userId, account } = useSession();
   const toast = useToast();
   const [post, setPost] = useState<FeedPost | null>(null);
@@ -58,6 +61,15 @@ export default function PostScreen() {
     }
     return out;
   }, [comments]);
+
+  // From a notification: bring that comment into view.
+  useEffect(() => {
+    if (state !== "ready" || !target) return;
+    const index = items.findIndex((it) => it.comment.id === target);
+    if (index < 0) return;
+    const t = setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.3, animated: true }), 300);
+    return () => clearTimeout(t);
+  }, [state, target, items]);
 
   if (state === "loading") {
     return (
@@ -100,7 +112,9 @@ export default function PostScreen() {
       <TopBar back title={post.title ?? "Post"} search={false} />
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }} keyboardVerticalOffset={0}>
         <FlatList
+          ref={listRef}
           data={items}
+          onScrollToIndexFailed={(info) => listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true })}
           keyExtractor={(it) => it.comment.id}
           ListHeaderComponent={
             <View style={{ gap: 12, marginBottom: 12 }}>
@@ -117,7 +131,7 @@ export default function PostScreen() {
             </View>
           }
           renderItem={({ item }) => (
-            <View style={{ paddingHorizontal: SPACE.screen, paddingVertical: 6 }}>
+            <View style={{ paddingHorizontal: SPACE.screen, paddingVertical: 6, backgroundColor: item.comment.id === target ? c.coralTint : "transparent" }}>
               <CommentItem
                 comment={item.comment}
                 isReply={item.isReply}

@@ -143,3 +143,34 @@ decisions. Grouped by step; tick them off as you go.
       your drafts and scheduled chapters appear as "Draft · …" /
       "Scheduled · …".
 - [ ] An NSFW story only appears if Show NSFW is on (website).
+
+## F.4 People and communities
+
+- [ ] **Profile** (tap an author, or a follower): cover, avatar, name, a
+      verified badge if they have one, @handle, "Follows you", bio, follower
+      and following counts (tap each for the lists). Follow / Follow back /
+      Following. Posts and Stories tabs; anonymous posts never appear on a
+      profile. "…" offers Mute, Block (asks first; blocking hides their
+      posts and ends follows both ways) and Report.
+- [ ] Your own profile shows "Edit on the website" (opens Settings for now,
+      until web change #3).
+- [ ] Following someone notifies them (check with the second account's
+      Notifications). There's no push for it yet (web change #7).
+- [ ] **Connect** tab: Yours / Venting / Stories / Small wins / New chips, a
+      community's members, category and "Open to join" / "Approval needed".
+- [ ] **Community**: Join on an open community; Request on an approval one
+      ("Requested"; tap again to withdraw). Until web change #2 this says
+      "Joining from the app isn't ready yet". Once joined, "Write here" opens
+      Write with the community picked. About shows rules and moderators.
+      "…" › Report community.
+- [ ] **Search** (magnifier in the top bar): type; results appear after a
+      moment with the words highlighted. All shows a few of each kind with
+      "See all"; the chips narrow it. NSFW results only with Show NSFW on.
+      Search "kink" (or any explicit tag): no tag results, ever.
+- [ ] Tap a tag: its latest posts.
+- [ ] **Notifications** tab: reactions to one post are grouped ("Nora and 3
+      others reacted Heard to your post"), unread rows are tinted with a dot,
+      the tab badge counts them. Tapping one marks it read and opens the
+      post (scrolled to the comment, highlighted), profile or chat. "Mark all
+      read" clears the badge. Filters: All / Replies & mentions / Stories.
+      Appeals and moderation notices open the website.
