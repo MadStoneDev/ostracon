@@ -26,7 +26,7 @@ export default function Followers() {
       if (!p) return live && setPeople([]);
       const rows = await followList(supabase, p.id, which, userId);
       if (live)
-        setPeople(rows.map((r) => ({ id: r.id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url, bio: r.bio, iFollow: r.iFollow, followsMe: r.followsMe })));
+        setPeople(rows.map((r) => ({ id: r.id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url, bio: r.bio, iFollow: r.iFollow, followsMe: r.followsMe, supporter: r.supporter })));
     });
     return () => {
       live = false;

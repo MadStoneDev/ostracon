@@ -9,7 +9,9 @@ import { secureGet, secureSet } from "@/lib/secure-storage";
 /**
  * Registers this device's Expo push token for every signed-in account
  * (POST /api/push/subscribe with platform ios/android, each with its own
- * token: needs web change #2), and removes it for accounts signed out.
+ * access token), and removes it for accounts signed out. The server sends
+ * each push with data.userId (the account it's for) and an Android
+ * channelId from ANDROID_CHANNELS.
  */
 const KEY = "ostracon.push.registered";
 const ASKED_KEY = "ostracon.push.asked";
@@ -54,7 +56,7 @@ export async function syncRegistration(signedIn: string[]): Promise<void> {
         await apiFor(userId).post("/api/push/subscribe", { token, platform: PLATFORM });
         done.push(userId);
       } catch {
-        // 401 until web change #2; tried again next launch.
+        // Offline, or refused (two-step, Terms): tried again next launch.
       }
     }),
     ...plan.unregister.map(({ token: t, userId }) => apiFor(userId).del("/api/push/subscribe", { token: t }).catch(() => {})),

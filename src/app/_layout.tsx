@@ -16,6 +16,7 @@ import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { RefusalPrompt } from "@/components/RefusalPrompt";
 import { ToastProvider } from "@/components/toast";
 import { AccountsProvider, useAccounts } from "@/state/accounts";
 import { DeviceReporter } from "@/push/DeviceReporter";
@@ -55,7 +56,7 @@ export default function RootLayout() {
 }
 
 function Shell() {
-  const { gate, current } = useAccounts();
+  const { gate, current, prompt, settlePrompt } = useAccounts();
   const { colors, scheme, reduceMotion } = useTheme();
   // Keep the last settled gate while an account switch reloads, so the
   // navigator stays mounted.
@@ -69,6 +70,13 @@ function Shell() {
   useEffect(() => {
     if (g) SplashScreen.hideAsync().catch(() => {});
   }, [g]);
+
+  // The two-step and Terms gate screens take over from a pending prompt
+  // (the screens behind it are gone), so its requests give up.
+  const gateScreen = g === "mfa" || g === "accept-terms" || g === "sign-in" || g === "lock";
+  useEffect(() => {
+    if (prompt && gateScreen) settlePrompt(false);
+  }, [prompt, gateScreen, settlePrompt]);
 
   if (!g) return null;
 
@@ -109,6 +117,7 @@ function Shell() {
         </Stack.Protected>
         <Stack.Screen name="help" options={{ presentation: "modal" }} />
       </Stack>
+      {gateScreen ? null : <RefusalPrompt />}
     </>
   );
 }

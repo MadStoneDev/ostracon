@@ -11,7 +11,7 @@ type P = { id: string; username: string; display_name: string | null; avatar_url
 
 /** Blocked and muted people, with Unblock / Unmute. */
 export default function People() {
-  const { supabase, userId } = useSession();
+  const { supabase, api, userId } = useSession();
   const toast = useToast();
   const [blocked, setBlocked] = useState<P[] | null>(null);
   const [muted, setMuted] = useState<P[]>([]);
@@ -31,7 +31,7 @@ export default function People() {
     });
   }, [supabase, userId]);
 
-  function row(p: P, action: string, run: () => Promise<void>, after: () => void) {
+  function row(p: P, action: string, run: () => Promise<unknown>, after: () => void) {
     return (
       <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12 }}>
         <Avatar uri={p.avatar_url} name={p.username} size={36} />
@@ -65,10 +65,10 @@ export default function People() {
       ) : (
         <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 20 }}>
           <Section title="Blocked" footer="They can't see your posts or message you, and you don't see theirs.">
-            {blocked.length ? blocked.map((p) => row(p, "Unblock", () => unblock(supabase, userId, p.id), () => setBlocked((l) => l?.filter((x) => x.id !== p.id) ?? null))) : <Txt variant="meta" style={{ padding: 12 }}>No one.</Txt>}
+            {blocked.length ? blocked.map((p) => row(p, "Unblock", () => unblock(api, p.id), () => setBlocked((l) => l?.filter((x) => x.id !== p.id) ?? null))) : <Txt variant="meta" style={{ padding: 12 }}>No one.</Txt>}
           </Section>
           <Section title="Muted" footer="Their posts stay out of your feeds. They aren't told.">
-            {muted.length ? muted.map((p) => row(p, "Unmute", () => unmute(supabase, userId, p.id), () => setMuted((l) => l.filter((x) => x.id !== p.id)))) : <Txt variant="meta" style={{ padding: 12 }}>No one.</Txt>}
+            {muted.length ? muted.map((p) => row(p, "Unmute", () => unmute(api, p.id), () => setMuted((l) => l.filter((x) => x.id !== p.id)))) : <Txt variant="meta" style={{ padding: 12 }}>No one.</Txt>}
           </Section>
         </ScrollView>
       )}

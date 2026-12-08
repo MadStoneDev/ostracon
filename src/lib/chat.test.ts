@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addMessage, chatRows, dayLabel, formatDuration, mergeOlder, uploadName } from "./chat.ts";
-import { applyReactionToggle, summariseMessageReactions, toggleStoredReaction } from "./shared/message-reactions.ts";
+import { applyReactionToggle, setStoredReaction, summariseMessageReactions, toggleStoredReaction } from "./shared/message-reactions.ts";
 import { chatRowPreview, conversationName, isConversationUnread, requestKindLine } from "./shared/inbox.ts";
 
 const now = new Date(2026, 11, 8, 12, 0);
@@ -69,4 +69,16 @@ test("inbox wording", () => {
   assert.equal(conversationName(null, false, [{ id: "1", username: "sal", avatar_url: null }]), "@sal");
   assert.equal(isConversationUnread({ content: "", created_at: at(9, 0), sender_id: "them", message_type: "text", is_deleted: false }, "me", at(8, 0)), true);
   assert.equal(requestKindLine(null), "Message request");
+});
+
+test("removed message reactions (removed_at set) don't count", () => {
+  const rows = [
+    { message_id: "m1", user_id: "a", emojis: ["hug"], removed_at: null },
+    { message_id: "m1", user_id: "b", emojis: [], removed_at: "2026-12-09T00:00:00Z" },
+    { message_id: "m1", user_id: "c", emojis: ["hug"], removed_at: "2026-12-09T00:00:00Z" },
+    { message_id: "m2", user_id: "a", emojis: ["same"], removed_at: "2026-12-09T00:00:00Z" },
+  ];
+  assert.deepEqual(summariseMessageReactions(rows, "a"), { m1: [{ key: "hug", count: 1, mine: true }] });
+  assert.deepEqual(setStoredReaction(["hug", "same"], "hug", false), ["same"], "only that reaction goes");
+  assert.deepEqual(setStoredReaction([], "same", true), ["same"]);
 });

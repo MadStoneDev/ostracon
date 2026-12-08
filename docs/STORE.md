@@ -72,8 +72,8 @@ No iPad build (`supportsTablet: false`).
 
 Ostracon is 21+ (date of birth checked at sign-up, as on the web), with
 user-generated posts and private messages about difficult things, including
-self-harm and suicide (with crisis resources), and, depending on web change
-#14, opt-in adult content.
+self-harm and suicide (with crisis resources), and, depending on the web
+server's `APP_NSFW` (`follow_web` or `off`), opt-in adult content.
 
 ### App Store (age rating questionnaire)
 
@@ -164,7 +164,8 @@ privacy manifest (`app.json` › `ios.privacyManifests`).
 
 > Ostracon is a journaling and community app for adults 21+. Sign-in is by
 > a one-time code sent to the email address. Demo account:
-> `<review email>` (the code is `<fixed code>`; see web change #16).
+> `<review email>` (the code is `<fixed code>`: the web server's
+> `REVIEW_ACCOUNT_EMAIL` and `REVIEW_ACCOUNT_CODE`).
 >
 > Safety features: report (posts, comments, messages, people, communities),
 > block and mute people, block and mute tags, moderators and staff review
@@ -172,9 +173,9 @@ privacy manifest (`app.json` › `ios.privacyManifests`).
 > is in the menu, settings and the lock screen. The terms (accepted at
 > sign-up) forbid objectionable content and abusive users.
 >
-> Adult content: <A: "none is shown in the apps"> / <B: "only for 21+
-> accounts that opt in on the website; it can't be turned on in the app
-> and is blurred by default">.
+> Adult content: <`APP_NSFW=off`: "none is shown in the apps"> /
+> <`follow_web`: "only for 21+ accounts that opt in on the website; it
+> can't be turned on in the app and is blurred by default">.
 >
 > Ostracon+ is sold on the website only; the app doesn't offer, mention or
 > link to it.
@@ -183,5 +184,7 @@ privacy manifest (`app.json` › `ios.privacyManifests`).
 
 The app has no purchase screens and no links to buy Ostracon+ (App Store
 3.1.1 / 3.1.3, Play payments policy). Supporter features bought on the web
-still work in the app (subject to web change #6). In-app purchases would
+still work in the app (the app reads `GET /api/me/entitlements`; Schedule
+shows only for supporters). Supporter badges read "Supporter" in the app
+(no product name, no link). In-app purchases would
 mean StoreKit / Play Billing and a server receipt check: a later phase.

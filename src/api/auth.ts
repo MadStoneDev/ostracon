@@ -1,16 +1,12 @@
-import { API_URL, MOCK_MISSING_ENDPOINTS } from "@/config";
-import { signInClient } from "./supabase";
+import { API_URL } from "@/config";
+import { CLIENT_HEADERS } from "./client";
 
 /**
- * Email one-time-code sign-in.
- *
- * Requesting the code: the web does this in a server action (requestOTP:
- * Turnstile, rate limit, Supabase admin generateLink, Resend email), which an
- * app can't call. The app calls POST /api/auth/otp, which doesn't exist yet
- * (docs/WEB-CHANGES-NEEDED.md #1). With EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS it
- * falls back to Supabase's own email (signInWithOtp) so the flow can be tried.
- *
- * Checking the code: Supabase verifyOtp, as the web's verifyOTP does.
+ * Email one-time-code sign-in: POST /api/auth/otp (api.md › Sign-in), the
+ * same route to send the code and to check it. The app sends
+ * `client: "app"`, so the server applies the app limits instead of
+ * Turnstile, records the app session (NSFW in the apps) and lets the App
+ * Review account in with its fixed code.
  */
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -19,41 +15,59 @@ export function isEmail(value: string): boolean {
   return EMAIL_RE.test(value.trim());
 }
 
-export async function requestCode(email: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const clean = email.trim().toLowerCase();
-  if (!isEmail(clean)) return { ok: false, error: "Please enter a valid email address." };
+type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
+
+async function otp(body: Record<string, string>): Promise<{ status: number; data: Record<string, unknown> } | null> {
   try {
     const res = await fetch(`${API_URL}/api/auth/otp`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ email: clean, client: "app" }),
+      headers: { "Content-Type": "application/json", Accept: "application/json", ...CLIENT_HEADERS },
+      body: JSON.stringify({ ...body, client: "app" }),
     });
-    if (res.ok) return { ok: true };
-    if (res.status === 404 && MOCK_MISSING_ENDPOINTS) return mockRequest(clean);
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (res.status === 429) return { ok: false, error: "Too many attempts. Please try again later." };
-    return { ok: false, error: body.error ?? "Unable to send your code. Please try again." };
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { status: res.status, data };
   } catch {
-    if (MOCK_MISSING_ENDPOINTS) return mockRequest(clean);
-    return { ok: false, error: "Couldn't reach Ostracon. Check your connection and try again." };
+    return null;
   }
 }
 
-async function mockRequest(email: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { error } = await signInClient().auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+const OFFLINE = "Couldn't reach Ostracon. Check your connection and try again.";
+
+function errorFor(status: number, data: Record<string, unknown>, fallback: string): string {
+  if (status === 429) return "Too many attempts. Please try again later.";
+  if (status === 503) return "Sign-in is busy right now. Try again in a moment.";
+  if (status === 502) return "We couldn't send the email. Please try again.";
+  return typeof data.error === "string" ? data.error : fallback;
 }
 
-export async function verifyCode(email: string, code: string) {
-  const client = signInClient();
-  const { data, error } = await client.auth.verifyOtp({
-    email: email.trim().toLowerCase(),
-    token: code.trim(),
-    type: "email",
-  });
-  if (error || !data.session) {
-    return { ok: false as const, error: "That code didn't work. Check it, or ask for a new one." };
+export async function requestCode(email: string): Promise<Result<object>> {
+  const clean = email.trim().toLowerCase();
+  if (!isEmail(clean)) return { ok: false, error: "Please enter a valid email address." };
+  const r = await otp({ email: clean });
+  if (!r) return { ok: false, error: OFFLINE };
+  if (r.status === 200) return { ok: true };
+  return { ok: false, error: errorFor(r.status, r.data, "Unable to send your code. Please try again.") };
+}
+
+/** What the app needs from a new session (api.md: pass it to setSession()). */
+export type NewSession = {
+  access_token: string;
+  refresh_token: string;
+  user: { id: string; email: string | null };
+};
+
+export async function verifyCode(email: string, code: string): Promise<Result<{ session: NewSession; needsSetup: boolean }>> {
+  const r = await otp({ email: email.trim().toLowerCase(), code: code.trim() });
+  if (!r) return { ok: false, error: OFFLINE };
+  const session = r.data.session as { access_token?: unknown; refresh_token?: unknown } | undefined;
+  const user = r.data.user as { id?: unknown; email?: unknown } | undefined;
+  if (r.status === 200 && typeof session?.access_token === "string" && typeof session.refresh_token === "string" && typeof user?.id === "string") {
+    return {
+      ok: true,
+      session: { access_token: session.access_token, refresh_token: session.refresh_token, user: { id: user.id, email: typeof user.email === "string" ? user.email : null } },
+      needsSetup: r.data.needsSetup === true,
+    };
   }
-  return { ok: true as const, session: data.session };
+  if (r.status === 400 || r.status === 200) return { ok: false, error: "That code didn't work. Check it, or ask for a new one." };
+  return { ok: false, error: errorFor(r.status, r.data, "That code didn't work. Check it, or ask for a new one.") };
 }

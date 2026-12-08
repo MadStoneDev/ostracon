@@ -11,7 +11,7 @@ import { Avatar, Button, Card, Txt } from "../ui";
 
 /** A message request or group invite: Accept, Decline, Report, Block. */
 export function RequestCard({ request, onDone }: { request: InboxRequest; onDone: (accepted: boolean) => void }) {
-  const { supabase, userId } = useSession();
+  const { supabase, api, userId } = useSession();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const from = request.from;
@@ -77,7 +77,7 @@ export function RequestCard({ request, onDone }: { request: InboxRequest; onDone
                     onPress: () =>
                       run(
                         async () => {
-                          await block(supabase, userId, from.id);
+                          await block(api, from.id);
                           await declineRequest(supabase, userId, request.id).catch(() => {});
                         },
                         false,

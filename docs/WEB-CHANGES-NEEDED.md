@@ -1,16 +1,46 @@
 # Web changes needed for the app
 
-What the web app (server) has to add or change so the native app works
-fully. Nothing here has been changed in the web repo: the app was built
-against `docs/api.md` as it is. Each item says what, why, and what the app
-does until it ships ("Mocked" items only stand in when
-`EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=true`, which is for development only).
+What the web app (server) had to add or change so the native app works
+fully. **All sixteen are done** (web F.9, F.10 and E.7; see "Native app
+changes" in the web repo's `docs/api.md`), and since F.11 the app uses the
+real routes everywhere: the development stand-ins and
+`EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS` are gone.
 
-Numbers are stable: the app's code comments refer to them.
+Numbers are stable: the web's api.md and older commits refer to them. Each
+item keeps its original request below a **Status** line saying what the web
+did and what the app does now.
+
+| # | Item | Web | App (F.11) |
+| --- | --- | --- | --- |
+| 1 | `POST /api/auth/otp` | Done (F.9) | Sends and checks codes through the route (`client: "app"`); no Supabase-email fallback |
+| 2 | Bearer on the cookie-only routes | Done (F.9, F.10) | Uploads, push, join, export and delete use the routes; the "isn't ready yet" fallbacks are gone |
+| 3 | Profile setup and edits | Done (F.9) | Setup: `POST /api/profile/setup` (display name included); Settings › Display name and profile: `PATCH /api/profile` |
+| 4 | PIN per device | Decision | Unchanged |
+| 5 | Device linking | Already took Bearer | Unchanged |
+| 6 | Ostracon+ entitlements | Done (F.10) | `GET /api/me/entitlements`; Schedule hidden without `schedule` |
+| 7 | Follow, block, mute routes | Done (F.9) | `PUT`/`DELETE` on `/api/users/:id/follow`, `/block` and `/mute` |
+| 8 | `GET /api/search` | Done (F.9, F.10) | The route only; the direct-search stand-in is gone |
+| 9 | Supporter flag | Done (F.10) | `is_supporter()` on profiles, `supporter_ids()` in follower lists |
+| 10 | `POST /api/conversations` | Done (F.9) | The route only; the stand-in is gone |
+| 11 | Message reactions in Realtime | Done (F.10, E.7) | `INSERT`/`UPDATE` only; `DELETE` events ignored; reads skip `removed_at` rows; `PUT`/`DELETE /api/messages/:id/reactions/:key` |
+| 12 | Native pushes through Expo | Done (F.10) | Reads `data.userId`; Android channel ids match the server's `CHANNEL_FOR` |
+| 13 | Push routes with Bearer | Done (F.9) | Unchanged (already called them) |
+| 14 | NSFW in the apps | Done (F.10, `APP_NSFW`) | Sends `X-Ostracon-Client`; nothing else needed |
+| 15 | Export and delete with Bearer | Done (F.9) | Delete in the app (owned communities listed); export by email |
+| 16 | App Review sign-in | Done (F.10) | Works through #1; nothing in the app |
+
+Also since F.11, every request to the web (and to Supabase) carries
+`X-Ostracon-Client: ios|android`, and every API call handles the account
+refusals: `mfa_required` opens the two-step code sheet and `terms_required`
+the current Terms (accepted with `POST /api/account/terms`), then the
+request is sent again; `suspended`, `banned`, `deactivated`,
+`setup_required` and `age_restricted` re-check the gate.
 
 ## Sign-in and accounts (F.1)
 
 ### 1. `POST /api/auth/otp`: request a sign-in code from the app
+
+**Status: Done (web F.9). The app requests and checks codes with the route; the email shows the code; app requests get the stricter limits.**
 
 **What.** A JSON route doing what the `requestOTP` server action does
 (`src/app/(auth)/auth/actions.ts`): validate the email, rate limit by email
@@ -40,6 +70,8 @@ does.
 
 ### 2. Bearer tokens on the routes that still only read the cookie
 
+**Status: Done (web F.9; every signed-in route takes Bearer since F.10). The app's 401 fallbacks are gone.**
+
 **What.** Use `apiCaller()` / `requestWriteContext()` (Bearer or cookie)
 instead of the cookie-only `createClient()` in:
 
@@ -62,6 +94,8 @@ sense (deletion, export), the app links to the website page.
 
 ### 3. Profile setup and edits as JSON routes (display names)
 
+**Status: Done (web F.9). Setup and Settings › Display name and profile call these routes.**
+
 **What.** `POST /api/profile/setup` (username, display name, date of birth,
 bio, `acceptedTerms`) and `PATCH /api/profile` (display name, bio, avatar
 URL), running the same checks as `updateProfileSetup` and `updateProfile`:
@@ -79,6 +113,8 @@ skips the display name. Users set a display name on the website.
 
 ### 4. PIN lock: device-local in the app (decision, not a change)
 
+**Status: Decision, unchanged: the app's PIN stays per device.**
+
 The web's PIN lock lives in Valkey (`/api/pin/*`, cookie-only). The app's PIN
 is per device and per account (a salted hash in SecureStore), which is how
 phone apps usually do it and works offline. Nothing is needed unless you
@@ -87,6 +123,8 @@ support (#2) and the app would call `check-pin`/`unlock` instead.
 
 ### 5. Device sharing for staff: no change needed
 
+**Status: No change was needed; the app sends its install id after sign-in, switch and launch.**
+
 `POST /api/account/device` (api.md › Multiple accounts) already takes
 Bearer. The app sends its install id (32 random characters in SecureStore)
 after each sign-in, switch and launch (src/push/DeviceReporter.tsx).
@@ -94,6 +132,8 @@ after each sign-in, switch and launch (src/push/DeviceReporter.tsx).
 ## Feed, posts and writing (F.2)
 
 ### 6. Ostracon+ entitlements the app can read
+
+**Status: Done (web F.10): `GET /api/me/entitlements`; `plus_required` for scheduling without Ostracon+. Story covers stay free. The app hides Schedule unless `features` has `schedule`.**
 
 **What.** A way for the app to know what the account can use: e.g.
 `GET /api/me/entitlements` → `{ "plus": true, "features": ["schedule",
@@ -110,6 +150,8 @@ for people who can't use it, and only the server can enforce it.
 is shown (a `403` message appears above the composer).
 
 ### 7. JSON routes for follow, unfollow, block, unblock, mute, unmute
+
+**Status: Done (web F.9). The app uses the routes, so follows push and are rate limited.**
 
 **What.** `PUT`/`DELETE /api/users/:id/follow`, `/block`, `/mute`, running
 the server actions' code: rate limits (`writeRateLimiter`), self-checks,
@@ -129,6 +171,8 @@ web's actions make.
 
 ### 8. `GET /api/search?q=&tab=` (JSON)
 
+**Status: Done (web F.9; NSFW follows `APP_NSFW` since F.10). The app's direct search is gone.**
+
 **What.** The web's `loadSearch()` (src/lib/server/search.ts) as a route,
 returning `SearchResults` as it is now. With `client=app`, leave out
 explicit tags (category `kink` and the blocked-tag terms) and NSFW results
@@ -145,6 +189,8 @@ are dropped in the app either way (src/lib/tags.ts).
 
 ### 9. Supporter flag readable by others
 
+**Status: Done (web F.10): `supporter_ids()` / `is_supporter()` (migration 014). The app shows the supporter badge on profiles and in follower lists.**
+
 **What.** Show who is an Ostracon+ supporter on profiles, e.g. a
 `profiles.is_supporter` column kept up to date by the billing webhook, or
 `supporter` added to a profile JSON route.
@@ -158,6 +204,8 @@ account's key, so it can't show the supporter badge.
 ## Messages (F.5)
 
 ### 10. `POST /api/conversations`
+
+**Status: Done (web F.9). The app uses the route only.**
 
 **What.** Start a chat or group, running the `createConversation` server
 action's code: `{ "participantIds": ["uuid"], "title": "string|null",
@@ -177,6 +225,8 @@ reacting use the same direct writes the web's actions make.
 
 ### 11. Message reactions in Realtime
 
+**Status: Done (web F.10, migration 013; removals as updates since E.7, migration 017). The app listens for `INSERT` and `UPDATE`, ignores `DELETE`, reads only rows with `removed_at` null, and reacts through `PUT`/`DELETE /api/messages/:id/reactions/:key`.**
+
 **What.** Add `message_reactions` to the `supabase_realtime` publication
 (the baseline publishes only `fragments`, `fragment_comments`, `messages`
 and `notifications`).
@@ -190,6 +240,8 @@ next time the chat is opened.
 ## Push (F.6)
 
 ### 12. Send native pushes through Expo
+
+**Status: Done (web F.10): `data.userId`, `channelId`, `@handle ·` on shared devices, receipts. The app's channels (`messages`, `activity`, `stories`) match the server's; `priority_report` and mixed batches land in `activity`.**
 
 **What.** In `src/lib/push/dispatch.ts`, where a summarised payload goes
 to the user's `push_tokens` with `platform = 'web'`, also send it to their
@@ -246,6 +298,8 @@ Bearer support) and handles taps, the badge and channels. No pushes arrive.
 
 ### 13. Push routes: Bearer and the token's account
 
+**Status: Done (web F.9).**
+
 **What.** `POST`/`DELETE /api/push/subscribe` with Bearer (#2). Also accept
 `platform` only from `web | ios | android` (any string is stored today),
 and on `POST` for a native token, `last_used_at` is enough. The app calls
@@ -257,6 +311,8 @@ each launch.
 ## Feel and compliance (F.7)
 
 ### 14. NSFW in the apps
+
+**Status: Decided and done (web F.10): `APP_NSFW` (`follow_web` default, or `off`), enforced in the API and row-level security (migration 015). The app sends `X-Ostracon-Client` on every request.**
 
 **What.** Decide, and make the server enforce, what the store apps show
 to accounts that turned on Show NSFW on the website. Two options:
@@ -287,6 +343,8 @@ app (src/lib/tags.ts), whatever the option.
 
 ### 15. Account deletion and export with Bearer
 
+**Status: Done (web F.9), with the emailed export link. The app deletes in place and emails the export.**
+
 **What.** `POST /api/account/delete` and `GET /api/account/export` with
 Bearer (part of #2). The app calls delete with `{ "confirm": "<username>" }`.
 Optionally a lighter `GET /api/account/export?format=email` that emails the
@@ -300,6 +358,8 @@ the route takes the app's token.
 
 ### 16. A sign-in that App Review can use
 
+**Status: Done (web F.10): `REVIEW_ACCOUNT_EMAIL` + `REVIEW_ACCOUNT_CODE`.**
+
 **What.** One review account whose one-time code is fixed, e.g. an env
 allowlist `REVIEW_ACCOUNTS=email:code` checked by `POST /api/auth/otp`
 (#1) and a matching verify path, limited to that email, rate limited, and
@@ -311,3 +371,41 @@ real inbox for the review account (worse: it changes per review).
 
 **Until then.** Nothing in the app; STORE.md's review notes have a
 placeholder.
+
+## Found in F.11 (nice to have, not blocking)
+
+### 17. JSON routes for message requests and muting a conversation
+
+**What.** `POST /api/conversations/:id/accept`, `.../decline` and
+`PUT`/`DELETE /api/conversations/:id/mute`, running the web's
+`acceptMessageRequest`, `declineMessageRequest` and mute actions.
+
+**Why.** These are the last writes the app makes straight to the tables
+(`conversation_participants`, `conversations`, `muted_conversations`),
+the way the web's actions do. They work under RLS, but a route would keep
+rate limits and any future checks in one place, as with follows (#7).
+
+**Until then.** Direct writes as the account, unchanged.
+
+### 18. Supporter flag in search results
+
+**What.** `supporter: boolean` on `people` in `GET /api/search`.
+
+**Why.** The app shows supporter badges on profiles and follower lists by
+calling `supporter_ids()`; search results would need a second call per
+search.
+
+**Until then.** Search results show no badge.
+
+### 19. App Attest / Play Integrity on sign-in
+
+**What.** The web's own TODO (api.md › Sign-in): verify App Attest (iOS)
+and Play Integrity (Android) tokens on `POST /api/auth/otp` and relax the
+per-IP limit for verified installs. The app would add the header.
+
+**Why.** The per-email and per-IP limits are the only bot protection for
+app sign-in today; people behind one IP (a workplace, a carrier NAT) share
+20 attempts an hour.
+
+**Until then.** Nothing in the app.
+

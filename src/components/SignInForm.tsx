@@ -47,8 +47,8 @@ export function SignInForm({ mode }: { mode: "first" | "add" }) {
 
   async function verify() {
     setError(null);
-    if (!/^\d{6,10}$/.test(code.trim())) {
-      setError("Enter the code from the email.");
+    if (!/^\d{6}$/.test(code.trim())) {
+      setError("Enter the 6-digit code from the email.");
       return;
     }
     setBusy(true);
@@ -121,7 +121,7 @@ export function SignInForm({ mode }: { mode: "first" | "add" }) {
               keyboardType="number-pad"
               autoComplete="one-time-code"
               textContentType="oneTimeCode"
-              maxLength={10}
+              maxLength={6}
               returnKeyType="done"
               onSubmitEditing={verify}
               error={error}

@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { GIPHY_KEY, MOCK_MISSING_ENDPOINTS } from "@/config";
+import { GIPHY_KEY } from "@/config";
 import { uploadName } from "@/lib/chat";
 import { groupMemberCount, MESSAGE_PAGE_SIZE, type InboxMessage, type InboxPerson } from "@/lib/shared/inbox";
-import { summariseMessageReactions, toggleStoredReaction, type MessageReactionCount, type MessageReactionKey } from "@/lib/shared/message-reactions";
-import { ApiError, type Api } from "./http";
+import { summariseMessageReactions, type MessageReactionCount, type MessageReactionKey, type MessageReactionRow } from "@/lib/shared/message-reactions";
+import type { Api } from "./http";
 
 export type Message = {
   id: string;
@@ -190,10 +190,15 @@ export async function olderMessages(supabase: SupabaseClient, conversationId: st
   return [...((data ?? []) as Message[])].reverse();
 }
 
+/** Reactions on these messages; removed ones (removed_at set, migration 017) left out. */
 export async function loadReactions(supabase: SupabaseClient, userId: string, messageIds: string[]) {
   if (!messageIds.length) return {};
-  const { data } = await supabase.from("message_reactions").select("message_id, user_id, emojis").in("message_id", messageIds);
-  return summariseMessageReactions((data ?? []) as { message_id: string; user_id: string; emojis: string[] | null }[], userId);
+  const { data } = await supabase
+    .from("message_reactions")
+    .select("message_id, user_id, emojis, removed_at")
+    .in("message_id", messageIds)
+    .is("removed_at", null);
+  return summariseMessageReactions((data ?? []) as MessageReactionRow[], userId);
 }
 
 export function markConversationRead(supabase: SupabaseClient, userId: string, conversationId: string) {
@@ -213,7 +218,7 @@ export const messagesApi = {
   remove: (api: Api, id: string) => api.del<{ deleted: boolean }>(`/api/messages/${id}`),
 };
 
-/** A photo or voice note into our storage (POST /api/upload; needs web change #2). */
+/** A photo or voice note into our storage (POST /api/upload). */
 export async function uploadMedia(api: Api, uri: string, kind: "image" | "voice", mime?: string | null): Promise<string> {
   const { name, type } = uploadName(kind, mime);
   const form = new FormData();
@@ -224,19 +229,15 @@ export async function uploadMedia(api: Api, uri: string, kind: "image" | "voice"
   return r.url;
 }
 
-/** Toggle one of the four reactions, as the web's action does (message_reactions, RLS-checked). */
-export async function toggleMessageReaction(supabase: SupabaseClient, userId: string, messageId: string, key: MessageReactionKey) {
-  const { data: existing } = await supabase.from("message_reactions").select("emojis").eq("message_id", messageId).eq("user_id", userId).maybeSingle();
-  const next = toggleStoredReaction((existing as { emojis: string[] | null } | null)?.emojis ?? [], key);
-  if (existing && next.length === 0) {
-    const { error } = await supabase.from("message_reactions").delete().eq("message_id", messageId).eq("user_id", userId);
-    if (error) throw error;
-    return;
-  }
-  const { error } = existing
-    ? await supabase.from("message_reactions").update({ emojis: next }).eq("message_id", messageId).eq("user_id", userId)
-    : await supabase.from("message_reactions").insert({ message_id: messageId, user_id: userId, emojis: next });
-  if (error) throw error;
+/**
+ * Add (PUT) or take back (DELETE) one of the four reactions:
+ * /api/messages/:id/reactions/:key. Answers with the message's reactions
+ * afterwards (removed rows left out).
+ */
+export async function setMessageReaction(api: Api, messageId: string, key: MessageReactionKey, on: boolean): Promise<MessageReactionCount[]> {
+  const path = `/api/messages/${encodeURIComponent(messageId)}/reactions/${key}`;
+  const r = on ? await api.put<{ reactions?: MessageReactionCount[] }>(path) : await api.del<{ reactions?: MessageReactionCount[] }>(path);
+  return r.reactions ?? [];
 }
 
 /** Accept a request or group invite, as the web's acceptMessageRequest does. */
@@ -273,59 +274,16 @@ export async function setConversationMuted(supabase: SupabaseClient, userId: str
 export class ConversationError extends Error {}
 
 /**
- * Start a chat: POST /api/conversations (docs/WEB-CHANGES-NEEDED.md #10).
- * Until it exists, development builds do what the web's createConversation
- * action does, as the account (no rate limit, no group-invite pushes).
+ * Start a chat or a group: POST /api/conversations (the web's
+ * createConversation: rate limit, message settings, blocks, group-invite
+ * pushes). An existing 1:1 with the person comes back as its id.
  */
-export async function startConversation(
-  api: Api,
-  supabase: SupabaseClient,
-  userId: string,
-  participantIds: string[],
-  title: string | null,
-): Promise<string> {
+export async function startConversation(api: Api, userId: string, participantIds: string[], title: string | null): Promise<string> {
   const others = [...new Set(participantIds.filter((id) => id !== userId))];
   if (!others.length) throw new ConversationError("Pick someone to message.");
   const isGroup = others.length > 1;
-  try {
-    const r = await api.post<{ id: string }>("/api/conversations", { participantIds: others, title: isGroup ? title : null, isGroup });
-    return r.id;
-  } catch (e) {
-    if (!(e instanceof ApiError && e.status === 404)) throw e;
-    if (!MOCK_MISSING_ENDPOINTS) throw new ConversationError("Starting a chat from the app isn't ready yet. Start it on the website, then carry on here.");
-  }
-  // Mock: the web action's steps.
-  const permissions = await Promise.all(
-    others.map(async (id) => ({ id, permission: ((await supabase.rpc("message_permission", { p_user_id: id })).data as string | null) ?? "none" })),
-  );
-  const refused = permissions.filter((p) => p.permission !== "ok" && p.permission !== "follows_you");
-  if (refused.length) {
-    if (refused.some((p) => p.permission === "blocked")) throw new ConversationError("You can't start a conversation with someone you've blocked or been blocked by.");
-    throw new ConversationError(
-      refused[0].permission === "followers_only" ? "Only people they follow can message them." : "Someone here isn't accepting messages.",
-    );
-  }
-  if (!isGroup) {
-    const { data } = await supabase.from("conversations").select("id, conversation_participants!inner (user_id)").eq("is_group", false);
-    const existing = ((data ?? []) as { id: string; conversation_participants: { user_id: string }[] }[]).find((c) => {
-      const ids = c.conversation_participants.map((p) => p.user_id);
-      return ids.length === 2 && ids.includes(userId) && ids.includes(others[0]);
-    });
-    if (existing) return existing.id;
-  }
-  const { data: conv, error } = await supabase
-    .from("conversations")
-    .insert({ title: isGroup ? title || null : null, is_group: isGroup, last_message_at: new Date().toISOString(), initiated_by: userId })
-    .select("id")
-    .single();
-  if (error || !conv) throw new ConversationError("Couldn't start the conversation.");
-  const id = (conv as { id: string }).id;
-  const { error: pErr } = await supabase.from("conversation_participants").insert([userId, ...others].map((u) => ({ conversation_id: id, user_id: u })));
-  if (pErr) {
-    await supabase.from("conversations").delete().eq("id", id);
-    throw new ConversationError(pErr.code === "42501" ? "Someone in this chat isn't accepting messages from you." : "Couldn't add everyone.");
-  }
-  return id;
+  const r = await api.post<{ id: string; existing?: boolean }>("/api/conversations", { participantIds: others, title: isGroup ? title : null, isGroup });
+  return r.id;
 }
 
 export type Gif = { id: string; url: string; preview: string; width: number; height: number };

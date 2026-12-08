@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/config";
 import { sessionKey } from "@/lib/accounts";
 import { supabaseStorage } from "@/lib/secure-storage";
+import { CLIENT_HEADERS } from "./client";
 
 /**
  * One Supabase client per signed-in account, each with its own session in
@@ -23,6 +24,7 @@ export function clientFor(userId: string): SupabaseClient {
         persistSession: true,
         detectSessionInUrl: false,
       },
+      global: { headers: CLIENT_HEADERS },
     });
     clients.set(userId, client);
   }
@@ -37,13 +39,6 @@ export function dropClient(userId: string) {
     client.removeAllChannels();
   }
   clients.delete(userId);
-}
-
-/** A throwaway client for the sign-in screens: nothing is saved. */
-export function signInClient(): SupabaseClient {
-  return createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
 }
 
 /** Refresh tokens only while the app is in front (Supabase's RN advice). */

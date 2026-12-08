@@ -18,7 +18,7 @@ import { FONTS, RADII, SPACE } from "@/theme/tokens";
 /** Search people, posts, stories, communities and tags. */
 export default function Search() {
   const c = useColors();
-  const { api, supabase, userId, privateProfile } = useSession();
+  const { api } = useSession();
   const [text, setText] = useState("");
   const [tab, setTab] = useState<SearchTab>("all");
   const [results, setResults] = useState<SearchResults | null>(null);
@@ -36,13 +36,13 @@ export default function Search() {
     const t = setTimeout(() => {
       setLoading(true);
       setError(null);
-      search(api, supabase, userId, !!privateProfile?.show_nsfw, query, tab)
+      search(api, query, tab)
         .then((r) => id === request.current && setResults(r))
         .catch((e) => id === request.current && setError(friendlyError(e)))
         .finally(() => id === request.current && setLoading(false));
     }, 300);
     return () => clearTimeout(t);
-  }, [query, tab, api, supabase, userId, privateProfile?.show_nsfw]);
+  }, [query, tab, api]);
 
   const show = (k: Exclude<SearchTab, "all">) => tab === "all" || tab === k;
   const nothing =

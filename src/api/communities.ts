@@ -97,7 +97,7 @@ export async function communityPostIds(supabase: SupabaseClient, communityId: st
   return ((data ?? []) as { id: string }[]).map((r) => r.id);
 }
 
-/** Join an open community or ask to join (needs web change #2: Bearer on this route). */
+/** Join an open community or ask to join (POST /api/communities/:name/join). */
 export const communitiesApi = {
   join: (api: Api, name: string) => api.post<{ status: "joined" | "requested" }>(`/api/communities/${encodeURIComponent(name)}/join`),
   leave: (api: Api, name: string) => api.del<{ status: "none" }>(`/api/communities/${encodeURIComponent(name)}/join`),

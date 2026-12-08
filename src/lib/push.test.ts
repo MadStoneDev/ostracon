@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { badgeCount, parsePushData, parseRegistered, registrationPlan, tapAction } from "./push.ts";
+import { ANDROID_CHANNELS, CHANNEL_FOR, badgeCount, channelFor, parsePushData, parseRegistered, registrationPlan, tapAction } from "./push.ts";
 
 const A = "123e4567-e89b-42d3-a456-426614174000";
 const B = "223e4567-e89b-42d3-a456-426614174000";
@@ -35,4 +35,16 @@ test("badge counts this account's unread", () => {
   assert.equal(badgeCount({ notifications: 3, messages: 2 }), 5);
   assert.equal(badgeCount({ notifications: -1, messages: 0 }), 0);
   assert.equal(badgeCount({ notifications: 5000, messages: 0 }), 999);
+});
+
+test("every server channel is one the app creates", () => {
+  const ids = new Set(ANDROID_CHANNELS.map((c) => c.id));
+  // The server's CHANNEL_FOR (ostracon src/lib/push/expo-policy.ts) and its mixed-batch default.
+  for (const id of ["messages", "activity", "stories"]) assert.ok(ids.has(id as never), id);
+  for (const ch of Object.values(CHANNEL_FOR)) assert.ok(ids.has(ch));
+  assert.equal(channelFor("message_request"), "messages");
+  assert.equal(channelFor("priority_report"), "activity");
+  assert.equal(channelFor("summary"), "activity");
+  assert.equal(channelFor("chapter"), "stories");
+  assert.equal(channelFor(null), "activity");
 });

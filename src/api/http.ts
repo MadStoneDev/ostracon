@@ -1,8 +1,13 @@
 import { API_URL } from "@/config";
+import { refusalOf, type Refusal } from "@/lib/refusal";
+import { CLIENT_HEADERS } from "./client";
 
 /**
- * The JSON write API (ostracon/docs/api.md). Every call carries the current
- * account's access token as a Bearer token.
+ * The JSON API (ostracon/docs/api.md). Every call carries the account's
+ * access token as a Bearer token and X-Ostracon-Client. A refusal the
+ * person can deal with (two-step code, updated Terms) is handed to
+ * `onRefusal`; when it answers true the request is sent again, once, with
+ * a fresh token.
  */
 
 export class ApiError extends Error {
@@ -17,6 +22,9 @@ export class ApiError extends Error {
 
 export type TokenSource = () => Promise<string | null>;
 
+/** Deal with a refusal; resolve true to retry the request. */
+export type RefusalHandler = (refusal: Refusal) => Promise<boolean>;
+
 export type Api = {
   get<T>(path: string): Promise<T>;
   post<T>(path: string, body?: unknown): Promise<T>;
@@ -30,6 +38,9 @@ export function friendlyError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 429) return "That's a lot at once. Give it a minute and try again.";
     if (error.status === 401) return "You've been signed out. Sign in again to carry on.";
+    if (error.status === 503 && typeof error.body.error !== "string") return "Ostracon is busy right now. Try again in a moment.";
+    if (error.body.code === "mfa_required") return "Enter your two-step code to carry on.";
+    if (error.body.code === "terms_required") return "Please accept the updated Terms to carry on.";
     return error.message;
   }
   if (error instanceof Error && /network/i.test(error.message)) {
@@ -38,10 +49,11 @@ export function friendlyError(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
-export function createApi(getToken: TokenSource, base = API_URL): Api {
-  async function request<T>(method: string, path: string, body?: unknown, form?: FormData): Promise<T> {
+export function createApi(getToken: TokenSource, options: { base?: string; onRefusal?: RefusalHandler } = {}): Api {
+  const base = options.base ?? API_URL;
+  async function request<T>(method: string, path: string, body?: unknown, form?: FormData, retried = false): Promise<T> {
     const token = await getToken();
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const headers: Record<string, string> = { Accept: "application/json", ...CLIENT_HEADERS };
     if (token) headers.Authorization = `Bearer ${token}`;
     let payload: BodyInit | undefined;
     if (form) payload = form;
@@ -59,7 +71,13 @@ export function createApi(getToken: TokenSource, base = API_URL): Api {
         data = { error: res.ok ? undefined : `Request failed (${res.status})` };
       }
     }
-    if (!res.ok) throw new ApiError(res.status, data);
+    if (!res.ok) {
+      const refusal = refusalOf(res.status, data);
+      if (refusal && options.onRefusal && !retried && (await options.onRefusal(refusal))) {
+        return request<T>(method, path, body, form, true);
+      }
+      throw new ApiError(res.status, data);
+    }
     return data as T;
   }
   return {

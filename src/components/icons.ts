@@ -4,6 +4,7 @@ export { default as IconShieldCheckFilled } from "@tabler/icons-react-native/Ico
 export { default as IconEar } from "@tabler/icons-react-native/IconEar";
 export { default as IconHeart } from "@tabler/icons-react-native/IconHeart";
 export { default as IconUsers } from "@tabler/icons-react-native/IconUsers";
+export { default as IconUser } from "@tabler/icons-react-native/IconUser";
 export { default as IconShield } from "@tabler/icons-react-native/IconShield";
 export { default as IconBolt } from "@tabler/icons-react-native/IconBolt";
 export { default as IconStar } from "@tabler/icons-react-native/IconStar";

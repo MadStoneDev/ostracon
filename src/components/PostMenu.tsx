@@ -73,7 +73,7 @@ export function PostMenu({
           detail: "Hide their posts. They won't know.",
           onPress: async () => {
             try {
-              await mute(supabase, current.userId, author.id);
+              await mute(api, author.id);
               toast(`Muted ${handle}`);
               onAuthorHidden?.(author.id);
             } catch (e) {
@@ -94,7 +94,7 @@ export function PostMenu({
                 style: "destructive",
                 onPress: async () => {
                   try {
-                    await block(supabase, current.userId, author.id);
+                    await block(api, author.id);
                     toast(`Blocked ${handle}`);
                     onAuthorHidden?.(author.id);
                   } catch (e) {

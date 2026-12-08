@@ -9,10 +9,5 @@ export const WEBSITE_URL = (process.env.EXPO_PUBLIC_WEBSITE_URL ?? API_URL).repl
 export const GIPHY_KEY = process.env.EXPO_PUBLIC_GIPHY_API_KEY ?? "";
 /** EAS project id for Expo push tokens (set by `eas init`). */
 export const EAS_PROJECT_ID = process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? "";
-/**
- * Stand-ins for server changes that haven't shipped yet
- * (docs/WEB-CHANGES-NEEDED.md). Off in production builds.
- */
-export const MOCK_MISSING_ENDPOINTS = ["1", "true"].includes(process.env.EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS ?? "");
 
 export const APP_VERSION = "0.6.0";

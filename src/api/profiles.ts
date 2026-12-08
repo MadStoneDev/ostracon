@@ -11,6 +11,8 @@ export type PublicProfile = {
   is_private: boolean | null;
   is_verified: boolean | null;
   created_at: string | null;
+  /** Ostracon+ supporter (public: is_supporter(), migration 014). */
+  supporter?: boolean;
 };
 
 export type Relationship = {
@@ -29,7 +31,31 @@ export async function profileByUsername(supabase: SupabaseClient, username: stri
     .eq("username", username)
     .neq("id", ANONYMOUS_USER_ID)
     .maybeSingle();
-  return (data as PublicProfile | null) ?? null;
+  const profile = (data as PublicProfile | null) ?? null;
+  if (!profile) return null;
+  return { ...profile, supporter: await isSupporter(supabase, profile.id) };
+}
+
+/** Whether someone is an Ostracon+ supporter now (public; false if the check fails). */
+export async function isSupporter(supabase: SupabaseClient, id: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("is_supporter", { p_id: id });
+  return !error && data === true;
+}
+
+/** Which of these people are supporters now (supporter_ids(), up to 200 at a time). */
+export async function supporterIds(supabase: SupabaseClient, ids: readonly string[]): Promise<Set<string>> {
+  const unique = [...new Set(ids)];
+  const out = new Set<string>();
+  for (let i = 0; i < unique.length; i += 200) {
+    const { data, error } = await supabase.rpc("supporter_ids", { p_ids: unique.slice(i, i + 200) });
+    if (error || !Array.isArray(data)) continue;
+    for (const row of data as unknown[]) {
+      // A set-returning function comes back as rows ({ supporter_ids: id }) or plain ids.
+      const id = typeof row === "string" ? row : row && typeof row === "object" ? Object.values(row as Record<string, unknown>)[0] : null;
+      if (typeof id === "string") out.add(id);
+    }
+  }
+  return out;
 }
 
 export async function relationship(supabase: SupabaseClient, viewerId: string, targetId: string): Promise<Relationship> {
@@ -80,17 +106,18 @@ export async function followList(
   userId: string,
   which: "followers" | "following",
   viewerId: string,
-): Promise<(PersonRow & { iFollow: boolean; followsMe: boolean })[]> {
+): Promise<(PersonRow & { iFollow: boolean; followsMe: boolean; supporter: boolean })[]> {
   const { data } =
     which === "followers"
       ? await supabase.from("follows").select("follower_id").eq("following_id", userId).order("created_at", { ascending: false }).limit(200)
       : await supabase.from("follows").select("following_id").eq("follower_id", userId).order("created_at", { ascending: false }).limit(200);
   const ids = ((data ?? []) as Record<string, string>[]).map((r) => (which === "followers" ? r.follower_id : r.following_id));
   if (!ids.length) return [];
-  const [people, mine, theirs] = await Promise.all([
+  const [people, mine, theirs, supporters] = await Promise.all([
     supabase.from("profiles").select("id, username, display_name, avatar_url, bio").in("id", ids),
     supabase.from("follows").select("following_id").eq("follower_id", viewerId).in("following_id", ids),
     supabase.from("follows").select("follower_id").eq("following_id", viewerId).in("follower_id", ids),
+    supporterIds(supabase, ids),
   ]);
   const iFollow = new Set(((mine.data ?? []) as { following_id: string }[]).map((r) => r.following_id));
   const followsMe = new Set(((theirs.data ?? []) as { follower_id: string }[]).map((r) => r.follower_id));
@@ -98,5 +125,5 @@ export async function followList(
   return ids
     .map((id) => byId.get(id))
     .filter((p): p is PersonRow => !!p)
-    .map((p) => ({ ...p, iFollow: iFollow.has(p.id), followsMe: followsMe.has(p.id) }));
+    .map((p) => ({ ...p, iFollow: iFollow.has(p.id), followsMe: followsMe.has(p.id), supporter: supporters.has(p.id) }));
 }

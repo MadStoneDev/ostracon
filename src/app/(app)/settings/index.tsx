@@ -1,5 +1,7 @@
 import { router } from "expo-router";
+import { useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
+import { friendlyError } from "@/api/http";
 import { CrisisPanel } from "@/components/CrisisPanel";
 import {
   IconBan,
@@ -10,17 +12,19 @@ import {
   IconHash,
   IconLock,
   IconMail,
-  IconWorld,
+  IconUser,
   IconTrash,
   IconUsers,
 } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
+import { useToast } from "@/components/toast";
 import { Row, Screen, Section, Segmented, ToggleRow, Txt } from "@/components/ui";
 import { APP_VERSION } from "@/config";
 import { saveLabel, useSettings } from "@/hooks/useSettings";
 import { openWebsite } from "@/lib/open";
 import { nsfwRow, WHO_CAN_MESSAGE } from "@/lib/settings";
 import { SUPPORT_EMAIL } from "@/lib/shared/legal";
+import { useSession } from "@/state/accounts";
 import { useTheme, type Appearance } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 
@@ -29,6 +33,23 @@ export default function Settings() {
   const { appearance, setAppearance } = useTheme();
   const { settings, status, update, showNsfw } = useSettings();
   const nsfw = nsfwRow(showNsfw);
+  const { api } = useSession();
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
+
+  /** GET /api/account/export?format=email: a signed link, valid 7 days, to the account's email. */
+  async function emailExport() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await api.get("/api/account/export?format=email");
+      toast("Sent. Check your email for the download link (it works for 7 days).");
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <Screen>
@@ -82,11 +103,16 @@ export default function Settings() {
           <Row icon={IconBell} label="Notifications" onPress={() => router.push("/settings/notifications")} />
           <Row icon={IconLock} label="Security" detail="PIN lock and two-step sign-in" onPress={() => router.push("/settings/security")} />
           <Row icon={IconUsers} label="Signed-in accounts" onPress={() => router.push("/settings/accounts")} />
-          <Row icon={IconWorld} label="Display name and profile" detail="On the website" onPress={() => openWebsite("/settings/profile")} />
+          <Row icon={IconUser} label="Display name and profile" onPress={() => router.push("/settings/profile")} />
         </Section>
 
         <Section title="Your data">
-          <Row icon={IconDownload} label="Download my data" detail="On the website" onPress={() => openWebsite("/settings")} />
+          <Row
+            icon={IconDownload}
+            label="Download my data"
+            detail={exporting ? "Sending…" : "We'll email you a download link"}
+            onPress={emailExport}
+          />
           <Row icon={IconTrash} label="Delete my account" tone="danger" onPress={() => router.push("/settings/delete-account")} />
         </Section>
 

@@ -1,7 +1,9 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
+import { friendlyError } from "@/api/http";
 import { follow, unfollow } from "@/api/people";
+import { NameBadges } from "@/components/Badges";
 import { useToast } from "@/components/toast";
 import { Avatar, Button, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
@@ -17,12 +19,13 @@ export type Person = {
   bio?: string | null;
   iFollow?: boolean;
   followsMe?: boolean;
+  supporter?: boolean;
 };
 
 /** Followers / following / search: who, "Follows you", and Follow / Follow back / Following. */
 export function PersonRow({ person, showFollow = true }: { person: Person; showFollow?: boolean }) {
   const c = useColors();
-  const { supabase, userId } = useSession();
+  const { api, userId } = useSession();
   const toast = useToast();
   const [following, setFollowing] = useState(!!person.iFollow);
   const self = person.id === userId;
@@ -32,10 +35,10 @@ export function PersonRow({ person, showFollow = true }: { person: Person; showF
     const next = !following;
     setFollowing(next);
     try {
-      await (next ? follow(supabase, userId, person.id) : unfollow(supabase, userId, person.id));
-    } catch {
+      await (next ? follow(api, person.id) : unfollow(api, person.id));
+    } catch (e) {
       setFollowing(!next);
-      toast("Couldn't update that. Try again.");
+      toast(friendlyError(e));
     }
   }
 
@@ -56,9 +59,12 @@ export function PersonRow({ person, showFollow = true }: { person: Person; showF
     >
       <Avatar uri={person.avatarUrl} name={person.username} size={44} />
       <View style={{ flex: 1, gap: 1 }}>
-        <Txt variant="uiStrong" numberOfLines={1}>
-          {person.displayName?.trim() || `@${person.username}`}
-        </Txt>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Txt variant="uiStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {person.displayName?.trim() || `@${person.username}`}
+          </Txt>
+          <NameBadges supporter={person.supporter} />
+        </View>
         <Txt variant="meta" numberOfLines={1}>
           @{person.username}
           {person.followsMe && !self ? " · Follows you" : ""}

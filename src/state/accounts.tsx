@@ -1,4 +1,5 @@
-import type { Session, SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { NewSession } from "@/api/auth";
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
@@ -19,6 +20,7 @@ import {
 import { gateFor, type Gate } from "@/lib/gate";
 import { hasPin } from "@/lib/pin-store";
 import { shouldLockOnResume } from "@/lib/pin";
+import { isPrompt, PromptQueue, type Prompt, type Refusal } from "@/lib/refusal";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/shared/legal";
 
 const LIST_KEY = "ostracon.accounts";
@@ -54,19 +56,46 @@ type AccountsState = {
   profile: Profile | null;
   privateProfile: PrivateProfile | null;
   /** Add an account from a fresh session (after the sign-in code). */
-  addSession: (session: Session) => Promise<{ ok: true } | { ok: false; error: string }>;
+  addSession: (session: NewSession) => Promise<{ ok: true } | { ok: false; error: string }>;
   switchTo: (userId: string) => Promise<void>;
   signOut: (userId?: string) => Promise<void>;
   refresh: () => Promise<void>;
   unlock: () => void;
   lockNow: () => void;
   setLocalProfile: (patch: Partial<Pick<StoredAccount, "username" | "avatarUrl" | "displayName">>) => Promise<void>;
+  /** A refusal waiting on the person (two-step code, updated Terms); requests retry once it's settled. */
+  prompt: Prompt | null;
+  /** true: dealt with, retry the waiting requests; false: give up on them. */
+  settlePrompt: (retry: boolean) => void;
 };
 
 const Ctx = createContext<AccountsState | null>(null);
 
 async function saveList(list: AccountList) {
   await SecureStore.setItemAsync(LIST_KEY, JSON.stringify(list));
+}
+
+function tokenFor(sb: SupabaseClient) {
+  return async () => (await sb.auth.getSession()).data.session?.access_token ?? null;
+}
+
+/** Whether the account accepted the current Terms: the server's answer, else the versions this build knows. */
+async function termsAccepted(sb: SupabaseClient, userId: string): Promise<boolean | null> {
+  try {
+    const r = await createApi(tokenFor(sb)).get<{ accepted?: boolean }>("/api/account/terms");
+    if (typeof r.accepted === "boolean") return r.accepted;
+  } catch {
+    // Refused (setup, status) or offline: fall back to reading the table.
+  }
+  const { data, error } = await sb
+    .from("terms_acceptances")
+    .select("accepted_at")
+    .eq("user_id", userId)
+    .eq("terms_version", TERMS_VERSION)
+    .eq("privacy_version", PRIVACY_VERSION)
+    .limit(1)
+    .maybeSingle();
+  return error ? null : !!data;
 }
 
 export function AccountsProvider({ children }: { children: ReactNode }) {
@@ -79,19 +108,32 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(false);
   const backgroundedAt = useRef<number | null>(null);
   const listRef = useRef(list);
+  const [queue] = useState(() => new PromptQueue());
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
+  /** Bumped when a refusal says the gate is out of date. */
+  const [gateStale, setGateStale] = useState(0);
+
+  const settlePrompt = useCallback((retry: boolean) => {
+    queue.settle(retry);
+    setPrompt(null);
+  }, [queue]);
 
   const current = currentAccount(list);
   const supabase = current ? clientFor(current.userId) : null;
 
-  const api = useMemo(
-    () =>
-      createApi(async () => {
-        if (!supabase) return null;
-        const { data } = await supabase.auth.getSession();
-        return data.session?.access_token ?? null;
-      }),
-    [supabase],
-  );
+  // Two-step and Terms refusals wait for the person, then retry; the
+  // account-status ones mean the gate is out of date.
+  const onRefusal = useCallback(async (refusal: Refusal) => {
+    if (!isPrompt(refusal)) {
+      setGateStale((n) => n + 1);
+      return false;
+    }
+    const { opened, done } = queue.join(refusal);
+    if (opened) setPrompt(refusal);
+    return done;
+  }, [queue]);
+
+  const api = useMemo(() => createApi(supabase ? tokenFor(supabase) : async () => null, { onRefusal }), [supabase, onRefusal]);
 
   const commit = useCallback(async (next: AccountList) => {
     listRef.current = next;
@@ -135,19 +177,14 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       setGateState({ userId: acct.userId, gate: "sign-in" });
       return;
     }
-    const [{ data: aal }, prof, priv, terms] = await Promise.all([
+    const [{ data: aal }, prof, priv] = await Promise.all([
       sb.auth.mfa.getAuthenticatorAssuranceLevel(),
       sb.from("profiles").select("*").eq("id", acct.userId).maybeSingle(),
       sb.from("profile_private").select("date_of_birth, show_nsfw, settings").eq("user_id", acct.userId).maybeSingle(),
-      sb
-        .from("terms_acceptances")
-        .select("accepted_at")
-        .eq("user_id", acct.userId)
-        .eq("terms_version", TERMS_VERSION)
-        .eq("privacy_version", PRIVACY_VERSION)
-        .limit(1)
-        .maybeSingle(),
     ]);
+    const needsMfa = !!aal && aal.nextLevel === "aal2" && aal.currentLevel === "aal1";
+    // The Terms come after two-step (the server asks for aal2 first).
+    const accepted = needsMfa ? null : await termsAccepted(sb, acct.userId);
     const p = (prof.data as Profile | null) ?? null;
     const pp = priv.data
       ? {
@@ -162,11 +199,11 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       userId: acct.userId,
       gate: gateFor({
         hasSession: true,
-        needsMfa: !!aal && aal.nextLevel === "aal2" && aal.currentLevel === "aal1",
+        needsMfa,
         locked: false,
         profile: p,
         dateOfBirth: pp?.date_of_birth ?? null,
-        termsAccepted: terms.error ? null : !!terms.data,
+        termsAccepted: accepted,
       }),
     });
     if (p && (p.username !== acct.username || p.avatar_url !== acct.avatarUrl || p.display_name !== acct.displayName)) {
@@ -179,6 +216,10 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       );
     }
   }, [commit]);
+
+  useEffect(() => {
+    if (gateStale) loadGate().catch(() => {});
+  }, [gateStale, loadGate]);
 
   const currentId = current?.userId ?? null;
   useEffect(() => {
@@ -213,7 +254,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addSession = useCallback(
-    async (session: Session) => {
+    async (session: NewSession) => {
       const user = session.user;
       const result = addAccount(listRef.current, {
         userId: user.id,
@@ -243,16 +284,18 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   const switchTo = useCallback(
     async (userId: string) => {
       if (userId === listRef.current.currentId) return;
+      settlePrompt(false);
       setLocked(await hasPin(userId));
       await commit(switchAccount(listRef.current, userId));
     },
-    [commit],
+    [commit, settlePrompt],
   );
 
   const signOut = useCallback(
     async (userId?: string) => {
       const id = userId ?? listRef.current.currentId;
       if (!id) return;
+      if (id === listRef.current.currentId) settlePrompt(false);
       const sb = clientFor(id);
       await unregisterAccount(id).catch(() => {});
       try {
@@ -266,7 +309,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       setLocked(nextCurrent ? await hasPin(nextCurrent.userId) : false);
       await commit(next);
     },
-    [commit],
+    [commit, settlePrompt],
   );
 
   const setLocalProfile = useCallback(
@@ -293,6 +336,8 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
     unlock: () => setLocked(false),
     lockNow: () => setLocked(true),
     setLocalProfile,
+    prompt,
+    settlePrompt,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

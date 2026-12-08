@@ -2,14 +2,16 @@ import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, View } from "react-native";
+import { friendlyError } from "@/api/http";
 import { block, follow, mute, unblock, unfollow, unmute } from "@/api/people";
 import { profileByUsername, profilePostIds, relationship, type PublicProfile, type Relationship } from "@/api/profiles";
 import { storiesApi, type StoryListItem } from "@/api/stories";
-import { IconBan, IconDots, IconFlag, IconMessage, IconRosetteDiscountCheckFilled, IconVolumeOff } from "@/components/icons";
+import { IconBan, IconDots, IconFlag, IconMessage, IconVolumeOff } from "@/components/icons";
+import { NameBadges } from "@/components/Badges";
 import { PostList } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
-import { ActionMenu, Avatar, Button, EmptyState, Icon, IconButton, Loading, Screen, Segmented, Txt } from "@/components/ui";
+import { ActionMenu, Avatar, Button, EmptyState, IconButton, Loading, Screen, Segmented, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
 import { formatCount } from "@/lib/shared/format-count";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@/lib/shared/story-rules";
@@ -74,21 +76,21 @@ export default function Profile() {
     const next = !rel.following;
     setRel({ ...rel, following: next, followers: rel.followers + (next ? 1 : -1) });
     try {
-      await (next ? follow(supabase, userId, profile.id) : unfollow(supabase, userId, profile.id));
-    } catch {
+      await (next ? follow(api, profile.id) : unfollow(api, profile.id));
+    } catch (e) {
       setRel(rel);
-      toast("Couldn't update that. Try again.");
+      toast(friendlyError(e));
     }
   }
 
   async function toggleMute() {
     if (!rel || !profile) return;
     try {
-      await (rel.muted ? unmute(supabase, userId, profile.id) : mute(supabase, userId, profile.id));
+      await (rel.muted ? unmute(api, profile.id) : mute(api, profile.id));
       setRel({ ...rel, muted: !rel.muted });
       toast(rel.muted ? `Unmuted @${profile.username}` : `Muted @${profile.username}. Their posts won't show in your feeds.`);
-    } catch {
-      toast("Couldn't update that. Try again.");
+    } catch (e) {
+      toast(friendlyError(e));
     }
   }
 
@@ -96,12 +98,12 @@ export default function Profile() {
     if (!rel || !profile) return;
     const p = profile;
     if (rel.blocked) {
-      unblock(supabase, userId, p.id)
+      unblock(api, p.id)
         .then(() => {
           setRel({ ...rel, blocked: false });
           toast(`Unblocked @${p.username}`);
         })
-        .catch(() => toast("Couldn't update that. Try again."));
+        .catch((e) => toast(friendlyError(e)));
       return;
     }
     Alert.alert(`Block @${p.username}?`, "They won't be able to see your posts or message you, and you'll stop following each other.", [
@@ -110,12 +112,12 @@ export default function Profile() {
         text: "Block",
         style: "destructive",
         onPress: () =>
-          block(supabase, userId, p.id)
+          block(api, p.id)
             .then(() => {
               setRel({ ...rel, blocked: true, following: false, followsYou: false });
               toast(`Blocked @${p.username}`);
             })
-            .catch(() => toast("Couldn't update that. Try again.")),
+            .catch((e) => toast(friendlyError(e))),
       },
     ]);
   }
@@ -135,7 +137,7 @@ export default function Profile() {
             <Avatar uri={profile.avatar_url} name={profile.username} size={72} />
           </View>
           {self ? (
-            <Button label="Edit on the website" kind="secondary" size="sm" onPress={() => router.push("/settings")} />
+            <Button label="Edit profile" kind="secondary" size="sm" onPress={() => router.push("/settings/profile")} />
           ) : rel && !rel.blocked ? (
             <View style={{ flexDirection: "row", gap: 8 }}>
               <IconButton icon={IconMessage} label={`Message @${profile.username}`} onPress={() => router.push(`/messages/new?to=${profile.username}`)} />
@@ -147,7 +149,7 @@ export default function Profile() {
           <Txt variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>
             {name}
           </Txt>
-          {profile.is_verified ? <Icon icon={IconRosetteDiscountCheckFilled} size={20} tone="coral" /> : null}
+          <NameBadges supporter={profile.supporter} verified={profile.is_verified} size={20} />
         </View>
         <Txt variant="meta">
           @{profile.username}

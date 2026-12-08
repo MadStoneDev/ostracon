@@ -1,12 +1,15 @@
 /**
  * Native push, the parts without a device: what a push's data means, which
  * accounts need the device's token registered or removed, and the Android
- * channels. Pure. The server's side is docs/WEB-CHANGES-NEEDED.md #12.
+ * channels. Pure. The server's side: api.md › Push › Delivery.
  */
 
 export type PushPlatform = "ios" | "android";
 
-/** Data the server puts on each native push (see WEB-CHANGES #12). */
+/**
+ * Data the server puts on each native push:
+ * `{ url, userId, category }`, with `channelId` beside it on Android.
+ */
 export type PushData = {
   /** The account the push is for (one device can hold up to 5). */
   userId: string | null;
@@ -72,21 +75,35 @@ export function parseRegistered(raw: string | null): { token: string | null; use
   }
 }
 
-/** Android channels; the server sets `channelId` per category. */
+/**
+ * Android channels. The server sets `channelId` on each push to one of
+ * these ids (api.md › Delivery); a push for a channel the app didn't
+ * create falls back to Android's default, so the ids must match.
+ */
 export const ANDROID_CHANNELS = [
   { id: "messages", name: "Messages", description: "New messages and message requests" },
   { id: "activity", name: "Replies, reactions and follows", description: "Replies, comments, reactions and new followers" },
   { id: "stories", name: "Stories you follow", description: "New chapters" },
 ] as const;
 
-export const CHANNEL_FOR: Record<string, (typeof ANDROID_CHANNELS)[number]["id"]> = {
+export type ChannelId = (typeof ANDROID_CHANNELS)[number]["id"];
+
+/** The server's channel for each push category (a mixed batch, `summary`, is `activity`). */
+export const CHANNEL_FOR: Record<string, ChannelId> = {
   message: "messages",
   message_request: "messages",
   reply: "activity",
   reaction: "activity",
   follow: "activity",
+  priority_report: "activity",
+  summary: "activity",
   chapter: "stories",
 };
+
+/** The channel a push category lands in. */
+export function channelFor(category: string | null): ChannelId {
+  return (category && CHANNEL_FOR[category]) || "activity";
+}
 
 /** The app icon badge: unread notifications and chats for the account on screen. */
 export function badgeCount(unread: { notifications: number; messages: number }): number {

@@ -3,72 +3,65 @@ import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { TermsCheck } from "@/components/TermsCheck";
 import { Button, Field, Screen, Txt } from "@/components/ui";
 import { useToast } from "@/components/toast";
-import { isOldEnough, parseDateOfBirth, usernameError } from "@/lib/gate";
-import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/shared/legal";
+import { ApiError, friendlyError } from "@/api/http";
+import { parseDateOfBirth, usernameError } from "@/lib/gate";
+import { displayNameError, MAX_BIO, MAX_DISPLAY_NAME, setupBody, setupErrorField, type SetupErrorField } from "@/lib/profile-form";
 import { MIN_AGE } from "@/lib/shared/age";
 import { useAccounts } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
 
-const MAX_BIO = 500;
-
 /**
- * First sign-in: username, date of birth (21+), optional bio, and the Terms.
- * Same writes as the web's updateProfileSetup (profiles, accept_terms(),
- * profile_private.date_of_birth, which the database accepts once and only
- * for MIN_AGE+). Display names are set on the website for now: the server
- * moderates them (docs/WEB-CHANGES-NEEDED.md #3).
+ * First sign-in: username, optional display name, date of birth (21+),
+ * optional bio, and the Terms: POST /api/profile/setup, which checks
+ * reserved names and uniqueness, moderates the display name, records the
+ * Terms and the date of birth (the web's updateProfileSetup).
  */
 export default function Setup() {
-  const { supabase, current, refresh, signOut, setLocalProfile } = useAccounts();
+  const { api, current, refresh, signOut, setLocalProfile } = useAccounts();
   const toast = useToast();
   const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [day, setDay] = useState("");
   const [month, setMonth] = useState("");
   const [year, setYear] = useState("");
   const [bio, setBio] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [errors, setErrors] = useState<{ username?: string; dob?: string; form?: string }>({});
+  const [errors, setErrors] = useState<Partial<Record<SetupErrorField, string>>>({});
 
   async function save() {
-    if (!supabase || !current) return;
+    if (!current) return;
     const next: typeof errors = {};
     const uErr = usernameError(username.trim());
     if (uErr) next.username = uErr;
+    const nErr = displayNameError(displayName);
+    if (nErr) next.displayName = nErr;
     const dob = parseDateOfBirth(day, month, year);
     if (!dob) next.dob = "Enter a real date: day, month and year.";
     if (!accepted) next.form = "Please accept the Terms of Service and Privacy Policy.";
     setErrors(next);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length || !dob) return;
 
     setBusy(true);
     try {
-      const name = username.trim();
-      const { data: taken } = await supabase.from("profiles").select("id").eq("username", name).neq("id", current.userId).maybeSingle();
-      if (taken) {
-        setErrors({ username: "That username is taken." });
-        return;
-      }
-      const { error: profileError } = await supabase
-        .from("profiles")
-        .upsert({ id: current.userId, username: name, bio: bio.trim().slice(0, MAX_BIO) || null });
-      if (profileError) {
-        setErrors({ form: "We couldn't save your profile. Please try again." });
-        return;
-      }
-      const { error: termsError } = await supabase.rpc("accept_terms", {
-        p_terms_version: TERMS_VERSION,
-        p_privacy_version: PRIVACY_VERSION,
-      });
-      if (termsError) {
-        setErrors({ form: "We couldn't record your acceptance of the Terms. Please try again." });
-        return;
-      }
-      // Under 21 the database refuses this; the gate then shows the age page.
-      await supabase.from("profile_private").upsert({ user_id: current.userId, date_of_birth: dob });
-      await setLocalProfile({ username: name });
-      if (!isOldEnough(dob)) toast(`Ostracon is for adults ${MIN_AGE} and over.`);
+      const body = setupBody({ username, displayName, dateOfBirth: dob, bio });
+      const r = await api.post<{ profile: { username: string; displayName: string | null } }>("/api/profile/setup", body);
+      await setLocalProfile({ username: r.profile?.username ?? body.username, displayName: r.profile?.displayName ?? body.displayName ?? null });
       await refresh();
+    } catch (e) {
+      if (e instanceof ApiError) {
+        if (e.status === 409 && e.body.code === "already_set_up") {
+          await refresh();
+          return;
+        }
+        const field = setupErrorField(e.status, e.body);
+        if (field === "age") {
+          toast(`Ostracon is for adults ${MIN_AGE} and over.`);
+          await refresh();
+          return;
+        }
+        setErrors({ [field]: friendlyError(e) });
+      } else setErrors({ form: friendlyError(e) });
     } finally {
       setBusy(false);
     }
@@ -94,6 +87,14 @@ export default function Setup() {
             maxLength={30}
             hint="3–30 letters, numbers or underscores."
             error={errors.username}
+          />
+          <Field
+            label="Display name (optional)"
+            value={displayName}
+            onChangeText={(t) => setDisplayName(t.replace(/[\r\n]/g, " "))}
+            maxLength={MAX_DISPLAY_NAME}
+            hint="Shown next to your username. You can change it later."
+            error={errors.displayName}
           />
           <View style={{ gap: 6 }}>
             <Txt variant="label">Date of birth</Txt>

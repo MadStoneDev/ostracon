@@ -36,6 +36,8 @@ import {
   type Draft,
   type Visibility,
 } from "@/lib/compose";
+import { useEntitlements } from "@/hooks/useEntitlements";
+import { canUse } from "@/lib/entitlements";
 import { haptics } from "@/lib/haptics";
 import { postAsLabel } from "@/lib/shared/posting-as";
 import { MAX_CONTENT_WARNING_LENGTH } from "@/lib/shared/post-rules";
@@ -57,6 +59,8 @@ export default function Write() {
   const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string }>();
   const { api, supabase, userId, account } = useSession();
   const toast = useToast();
+  const entitlements = useEntitlements();
+  const canSchedule = canUse(entitlements, "schedule");
   const [draft, setDraftState] = useState<Draft>(() => {
     const saved = draftStore.get();
     if (saved) return saved;
@@ -109,7 +113,9 @@ export default function Write() {
   const community = communities.find((x) => x.id === draft.communityId);
   const story = stories.find((s) => s.id === draft.storyId);
   const visibility = VISIBILITY_OPTIONS.find((v) => v.value === draft.visibility)!;
-  const scheduled = draft.scheduledFor ? new Date(draft.scheduledFor) : null;
+  // Scheduling is an Ostracon+ perk: hidden for everyone else, and a time
+  // left in a saved draft is dropped once we know.
+  const scheduled = draft.scheduledFor && (canSchedule || !entitlements.loaded) ? new Date(draft.scheduledFor) : null;
   const verb = scheduled ? "Schedule" : "Post";
   const anonymous = draft.mode === "vent" && draft.anonymous;
 
@@ -119,7 +125,7 @@ export default function Write() {
   }
 
   async function submit() {
-    const withTags = { ...draft, tags: parseTags(tagText) };
+    const withTags = { ...draft, tags: parseTags(tagText), scheduledFor: scheduled ? draft.scheduledFor : null };
     const check = checkDraft(withTags);
     if (!check.ok) {
       setError(check.error);
@@ -279,13 +285,15 @@ export default function Write() {
             {draft.mode !== "story" && communities.length ? (
               <Row label="Community" detail={community ? community.display_name ?? community.name : "None: your profile"} right={<Icon icon={IconChevronRight} tone="pencil" />} onPress={() => setSheet("community")} />
             ) : null}
-            <Row
-              icon={IconCalendarTime}
-              label="Schedule"
-              detail={scheduled ? scheduled.toLocaleString() : "Post now"}
-              right={<Icon icon={IconChevronRight} tone="pencil" />}
-              onPress={() => setSheet("schedule")}
-            />
+            {canSchedule ? (
+              <Row
+                icon={IconCalendarTime}
+                label="Schedule"
+                detail={scheduled ? scheduled.toLocaleString() : "Post now"}
+                right={<Icon icon={IconChevronRight} tone="pencil" />}
+                onPress={() => setSheet("schedule")}
+              />
+            ) : null}
             <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
               <Field label="Tags" value={tagText} onChangeText={setTagText} placeholder="grief, night shift" autoCapitalize="none" hint="Separate with commas. Explicit sexual tags aren't allowed." />
             </View>
@@ -362,7 +370,7 @@ export default function Write() {
       />
 
       <ScheduleSheet
-        open={sheet === "schedule"}
+        open={canSchedule && sheet === "schedule"}
         value={scheduled}
         onClose={() => setSheet(null)}
         onPick={(at) => {

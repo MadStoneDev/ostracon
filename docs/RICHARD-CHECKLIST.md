@@ -14,17 +14,18 @@ decisions. Grouped by step; tick them off as you go.
 - [ ] Build and install a development build on a phone:
       `npx eas-cli@latest build --profile development --platform ios`
       (and/or `android`), install it from the link, then `npx expo start`.
-- [ ] Until web change #1 (`POST /api/auth/otp`) ships, sign-in only works
-      with `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=true` **and** Supabase's
-      built-in email configured (Auth › SMTP), because the mock uses
-      Supabase's own `signInWithOtp`. Its email must include the code
-      (`{{ .Token }}` in the Supabase "Magic link" template).
+- [ ] The app talks to the web server's routes only (F.11: no mocks, no
+      `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS`; delete it from your `.env` and
+      any EAS environment). `EXPO_PUBLIC_API_URL` must point at a web
+      deploy with F.10 and E.7 (migrations up to 017) for everything below.
 
 ## F.1 Setup and sign-in
 
 - [ ] **Sign in**: enter your email, get the code, type it in. A new email
       goes to Set up your profile; an existing one goes straight in.
-- [ ] **Setup**: username (try "admin": refused; try a taken one: refused),
+- [ ] **Setup**: username (try "ab": too short; "admin": refused by the
+      server too; a taken one: "taken"; 30 characters is fine), display name
+      (optional; something the moderation refuses shows under the field),
       date of birth, bio, the Terms box. A date of birth under 21 shows
       "Ostracon is for adults 21 and over" (and the database refuses it).
 - [ ] **Updated terms**: with an account that accepted an older version,
@@ -56,9 +57,10 @@ decisions. Grouped by step; tick them off as you go.
 
 - [ ] **PIN on the app is per device** (web change #4). OK, or do you want
       the server PIN shared with the web?
-- [ ] **Display names** can't be set in the app until web change #3 ships.
-- [ ] The template's MIT `LICENSE` (Expo's copyright) was removed: add your
-      own if you want one in this repo.
+- [x] ~~Display names~~: set in setup and Settings › Display name and
+      profile since F.11.
+- [x] ~~Licence~~: `LICENSE` is "all rights reserved, MadStoneDev" and
+      package.json says `UNLICENSED` (F.11).
 
 ## F.2 Feed, post and write
 
@@ -98,9 +100,10 @@ decisions. Grouped by step; tick them off as you go.
       VoiceOver/TalkBack label is "Post as @you" or "Post anonymously".
 - [ ] Thread: name it (your recent thread names are chips). Story: pick one
       of your stories or start a new one; the chapter goes at the end.
-- [ ] Schedule: pick a preset or a day and time; the button becomes
-      "Schedule". Check it publishes at that time (needs the web's
-      publish-scheduled cron).
+- [ ] Schedule (Ostracon+ only): with a supporter account, pick a preset or
+      a day and time; the button becomes "Schedule". Check it publishes at
+      that time (needs the web's publish-scheduled cron). With a free
+      account there is no Schedule row at all.
 - [ ] Tags: "kink" (or any explicit tag) is refused with the web's message.
 - [ ] **Crisis panel**: post a self-harm phrase. The post is published and
       the app shows "You don't have to go through this alone" with Lifeline,
@@ -117,9 +120,9 @@ decisions. Grouped by step; tick them off as you go.
       editor; the app's composer is plain text, so editing would drop
       formatting. Delete works. Edit on the website for now, or decide on a
       rich-text editor for the app.
-- [ ] **Schedule for everyone?** DESIGN.md makes scheduled posts Ostracon+.
-      The app shows it to all until the server says who has it (web change
-      #6). Also see STORE.md on selling Ostracon+ in the apps.
+- [x] ~~Schedule for everyone?~~ Ostracon+ only (web F.10; the app reads
+      `GET /api/me/entitlements` since F.11). Still see STORE.md on selling
+      Ostracon+ in the apps.
 
 ## F.3 Stories
 
@@ -148,24 +151,27 @@ decisions. Grouped by step; tick them off as you go.
 
 - [ ] **Profile** (tap an author, or a follower): cover, avatar, name, a
       verified badge if they have one, @handle, "Follows you", bio, follower
-      and following counts (tap each for the lists). Follow / Follow back /
+      and following counts (tap each for the lists). A supporter shows the
+      coral rosette (Ostracon+); verified accounts the ink shield, as on the
+      web. Supporters also show the rosette in follower lists. Follow / Follow back /
       Following. Posts and Stories tabs; anonymous posts never appear on a
       profile. "…" offers Mute, Block (asks first; blocking hides their
       posts and ends follows both ways) and Report.
-- [ ] Your own profile shows "Edit on the website" (opens Settings for now,
-      until web change #3).
-- [ ] Following someone notifies them (check with the second account's
-      Notifications). There's no push for it yet (web change #7).
+- [ ] Your own profile shows "Edit profile": change the display name and
+      bio, add a photo (a refused photo says so). Clear the display name:
+      the profile shows just @handle.
+- [ ] Following someone notifies them and sends the new-follower push
+      (check with the second account). Following again sends neither.
 - [ ] **Connect** tab: Yours / Venting / Stories / Small wins / New chips, a
       community's members, category and "Open to join" / "Approval needed".
 - [ ] **Community**: Join on an open community; Request on an approval one
-      ("Requested"; tap again to withdraw). Until web change #2 this says
-      "Joining from the app isn't ready yet". Once joined, "Write here" opens
+      ("Requested"; tap again to withdraw). Once joined, "Write here" opens
       Write with the community picked. About shows rules and moderators.
       "…" › Report community.
 - [ ] **Search** (magnifier in the top bar): type; results appear after a
       moment with the words highlighted. All shows a few of each kind with
-      "See all"; the chips narrow it. NSFW results only with Show NSFW on.
+      "See all"; the chips narrow it. No NSFW results in the app, whatever
+      the website setting (the server's search leaves them out for apps).
       Search "kink" (or any explicit tag): no tag results, ever.
 - [ ] Tap a tag: its latest posts.
 - [ ] **Notifications** tab: reactions to one post are grouped ("Nora and 3
@@ -197,22 +203,22 @@ decisions. Grouped by step; tick them off as you go.
       stays in the box.
 - [ ] **GIF** (+ › GIF): search, tap one, it sends and animates (needs
       `EXPO_PUBLIC_GIPHY_API_KEY`).
-- [ ] **Photo** and **Voice** (+ › Photo / Voice message): until web change
-      #2 these say "isn't ready yet". After it: pick a photo, it sends;
+- [ ] **Photo** and **Voice** (+ › Photo / Voice message): pick a photo, it sends;
       record a voice note (asks for the microphone once; stops at 2
       minutes), Send, and it plays back on both devices (web too).
 - [ ] **Reactions**: long-press a message: Heard / Hug / Same / Strength
       (icons, no emoji), Report message (others'), Delete message (yours:
       shows "Message deleted" for both). Tap a reaction chip to toggle it.
+      With the other account in the same chat, its reactions appear live,
+      and taking one back removes it live (an update, since E.7).
       VoiceOver: the message's actions are under the rotor's "Actions".
 - [ ] "…" in a chat: View @x, Mute / Unmute conversation, Report @x, Block
       @x (asks first, then leaves the chat).
 - [ ] **New message** (pencil in Messages, or the message icon on a
       profile): search people, pick one for a chat or several for a group
-      (with an optional name). Production builds say starting a chat isn't
-      ready until web change #10; dev builds with the mock flag create it.
+      (with an optional name). Starting a 1:1 you already have opens it.
       Someone who doesn't take messages from you is refused with the web's
-      wording.
+      wording. A group invite sends the invitee a push.
 
 ## F.6 Push
 
@@ -232,7 +238,8 @@ Setup (once):
       project and make an access token for the web (`EXPO_ACCESS_TOKEN`,
       web change #12).
 
-Tests (most need web changes #2, #12 and #13):
+Tests (the web sends native pushes since F.10: `EXPO_ACCESS_TOKEN` set on
+the web server):
 
 - [ ] First time you reach the feed, iOS/Android asks for notifications
       once. Say yes. Check `push_tokens` has a row with platform `ios` /
@@ -246,7 +253,9 @@ Tests (most need web changes #2, #12 and #13):
       and it gets no more pushes here.
 - [ ] Android: Settings › Apps › Ostracon › Notifications shows Messages /
       Replies, reactions and follows / Stories you follow as separate
-      switches.
+      switches. Turn off "Stories you follow" and a message still arrives
+      (the server's `channelId` matches the app's channels).
+- [ ] With two accounts on the phone, pushes start with "@handle ·".
 - [ ] The app icon badge shows the account on screen's unread count, and
       clears as you read.
 
@@ -272,9 +281,10 @@ Tests (most need web changes #2, #12 and #13):
       for the app, it offers to turn them on or open phone settings.
 - [ ] **Delete my account**: the button stays disabled until you type your
       username; then it deletes and signs that account out (other accounts
-      stay). Until web change #15 it explains and offers the website.
-      **Use a throwaway account.**
-- [ ] Download my data opens the website.
+      stay). An account that still owns a community is refused with the
+      community names. **Use a throwaway account.**
+- [ ] Download my data (Settings, and on the delete page): "Sent"; the email
+      has a link that works for 7 days.
 - [ ] "Need help now?" is in the avatar menu, at the top of Settings, and on
       the PIN lock screen (works while locked).
 - [ ] The PIN lock screen shows no names, avatars or account switcher, just
@@ -284,8 +294,9 @@ Tests (most need web changes #2, #12 and #13):
 
 ### Decide
 
-- [ ] **NSFW in the store apps** (web change #14): A (none in the apps,
-      safest for review) or B (web opt-in followed, as built now).
+- [ ] **NSFW in the store apps**: set `APP_NSFW` on the web server
+      (`follow_web`, the default, or `off`, safest for review). The app
+      needs no change either way.
 
 ## F.8 Store readiness
 
@@ -310,10 +321,7 @@ Builds:
 
 - [ ] `eas build --profile development --platform all`, install on your
       phones, run through F.1–F.7 above.
-- [ ] `eas build --profile preview --platform all`: the same with no mocks.
-      Production behaviour: anything waiting on a web change says so.
-      **Preview and production builds can't sign in until web change #1
-      ships** (the Supabase-email fallback is development-only).
+- [ ] `eas build --profile preview --platform all`: the same as production.
 - [ ] Icon on the home screen (iOS, Android themed icons on, dark mode) and
       the splash (day and night) look right. The Android notification icon
       is a white silhouette in the status bar.
@@ -325,13 +333,38 @@ Store listings (text in `docs/STORE.md`):
 
 - [ ] Paste the listing text; take the screenshots listed there; design the
       Play feature graphic (1024 × 500).
-- [ ] Age rating questionnaires: answers in STORE.md (pick option A or B for
-      NSFW first, web change #14). Set the App Store age restriction to 18+
+- [ ] Age rating questionnaires: answers in STORE.md (set `APP_NSFW`
+      first). Set the App Store age restriction to 18+
       and the Play target audience to 18+ only.
 - [ ] App Privacy (Apple) and Data safety (Play): answers in STORE.md. Check
       them against what the web server stores (e.g. whether search queries
       are logged) before submitting.
-- [ ] Review notes and a review account (web change #16).
-- [ ] Before submitting for review, the web changes the app relies on in
-      production: #1, #2, #10, #12, #13, #15, #16, and the NSFW decision
-      (#14).
+- [ ] Review account: set `REVIEW_ACCOUNT_EMAIL` and `REVIEW_ACCOUNT_CODE`
+      on the web server, sign in with them in a preview build, and put them
+      in the review notes (STORE.md). Unset them after review.
+- [x] ~~Web changes the app relies on~~: all shipped (web F.9, F.10, E.7).
+
+## F.11 Connected to the web routes
+
+Run these against a web deploy with F.10 and E.7.
+
+- [ ] **Sign-in in every build**: a preview build signs in with an email
+      code (no Supabase email needed). The code box takes exactly 6 digits.
+      Asking for codes too fast says "Too many attempts".
+- [ ] **Review account**: with `REVIEW_ACCOUNT_*` set on the server, that
+      email signs in with the fixed code and no email is sent.
+- [ ] **Two-step mid-session**: signed in on the phone, turn on two-step for
+      the account on the website. Back in the app, do something (react,
+      post): the "Two-step sign-in" sheet opens over the screen. Enter the
+      code: the action goes through without starting again. "Not now"
+      leaves the action failed with "Enter your two-step code to carry on".
+- [ ] **Updated Terms mid-session**: bump `TERMS_VERSION` on a staging web
+      server. The next action in the app opens "We've updated our Terms"
+      with links to both documents (their versions shown). Accept: the
+      action goes through. On a fresh launch the same page shows before
+      the feed.
+- [ ] **Account status mid-session**: suspend the account from the admin.
+      The next action in the app moves it to the restricted page.
+- [ ] **Header**: the web's logs (or `app_sessions`) show app requests with
+      `X-Ostracon-Client: ios` / `android`.
+

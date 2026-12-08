@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { communitiesApi, communityByName, communityPostIds, membership, moderators, type Community, type Membership } from "@/api/communities";
-import { ApiError, friendlyError } from "@/api/http";
+import { friendlyError } from "@/api/http";
 import { IconDots, IconFlag, IconPencil } from "@/components/icons";
 import { PostList } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
@@ -80,9 +80,7 @@ export default function CommunityPage() {
         toast(r.status === "joined" ? `Joined ${community.display_name ?? community.name}` : "Request sent. A moderator will look at it.");
       }
     } catch (e) {
-      // Until the route takes the app's token (web change #2), it answers 401.
-      if (e instanceof ApiError && e.status === 401) toast("Joining from the app isn't ready yet. Join on the website for now.");
-      else toast(friendlyError(e));
+      toast(friendlyError(e));
     } finally {
       setBusy(false);
     }

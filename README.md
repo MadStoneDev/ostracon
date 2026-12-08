@@ -28,10 +28,10 @@ The app uses native modules Expo Go doesn't have the same versions of
 
 | Profile | For | Notes |
 | --- | --- | --- |
-| `development` | Your phones | Dev client, internal; mocks missing server routes (`EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=true`) |
+| `development` | Your phones | Dev client, internal |
 | `development-simulator` | iOS Simulator | As development (no push in the simulator) |
-| `preview` | Testers | Internal distribution, release build, no mocks |
-| `production` | The stores | App bundle / IPA, build numbers bumped by EAS, no mocks |
+| `preview` | Testers | Internal distribution, release build |
+| `production` | The stores | App bundle / IPA, build numbers bumped by EAS |
 
 ```bash
 npx eas-cli@latest build --profile development --platform ios
@@ -57,8 +57,8 @@ npm run check          # all three
 
 ## Docs
 
-- `docs/WEB-CHANGES-NEEDED.md`: what the server has to add or change for the
-  app, and what the app mocks until then.
+- `docs/WEB-CHANGES-NEEDED.md`: what the app needed from the server (all
+  shipped by the web's F.9, F.10 and E.7) and anything new.
 - `docs/RICHARD-CHECKLIST.md`: what only a person with devices and store
   accounts can do, by step.
 - `docs/STORE.md`: store listing text, age rating, privacy answers.

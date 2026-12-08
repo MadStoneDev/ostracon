@@ -70,7 +70,7 @@ export default function NewConversation() {
     setBusy(true);
     setError(null);
     try {
-      const id = await startConversation(api, supabase, userId, picked.map((p) => p.id), title.trim() || null);
+      const id = await startConversation(api, userId, picked.map((p) => p.id), title.trim() || null);
       router.replace(`/messages/${id}`);
     } catch (e) {
       setError(e instanceof ConversationError ? e.message : friendlyError(e));

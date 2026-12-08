@@ -10,7 +10,7 @@ import {
   messagesApi,
   olderMessages,
   setConversationMuted,
-  toggleMessageReaction,
+  setMessageReaction,
   uploadMedia,
   type ConversationData,
   type Message,
@@ -88,6 +88,10 @@ export default function Conversation() {
   useEffect(() => {
     if (data?.kind !== "chat") return;
     const filter = `conversation_id=eq.${id}`;
+    const reactionChanged = (row: unknown) => {
+      const mid = (row as { message_id?: string } | null)?.message_id;
+      if (mid && idsRef.current.has(mid)) loadReactions(supabase, userId, [mid]).then((r) => setReactions((all) => ({ ...all, [mid]: r[mid] ?? [] })));
+    };
     const ch = supabase
       .channel(`conversation:${id}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter }, (p) => {
@@ -102,10 +106,11 @@ export default function Conversation() {
         const gone = (p.old as { id?: string }).id;
         setMessages((list) => list.filter((x) => x.id !== gone));
       })
-      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, (p) => {
-        const mid = ((p.new as { message_id?: string })?.message_id ?? (p.old as { message_id?: string })?.message_id) as string | undefined;
-        if (mid && idsRef.current.has(mid)) loadReactions(supabase, userId, [mid]).then((r) => setReactions((all) => ({ ...all, [mid]: r[mid] ?? [] })));
-      })
+      // Reactions: INSERT and UPDATE only (a removal is an UPDATE with
+      // removed_at set, migration 017). DELETE events carry nothing but a
+      // random row id, so they're ignored.
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "message_reactions" }, (p) => reactionChanged(p.new))
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "message_reactions" }, (p) => reactionChanged(p.new))
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
@@ -171,8 +176,7 @@ export default function Conversation() {
       const url = await uploadMedia(api, uri, kind, mime);
       await send({ content: null, messageType: kind, mediaUrl: url });
     } catch (e) {
-      // Until /api/upload takes the app's token (web change #2) it answers 401.
-      toast(e instanceof ApiError && e.status === 401 ? "Sending photos and voice from the app isn't ready yet." : friendlyError(e));
+      toast(friendlyError(e));
     } finally {
       setUploading(false);
     }
@@ -188,8 +192,10 @@ export default function Conversation() {
     haptics.light();
     const before = reactions[m.id] ?? [];
     setReactions((all) => ({ ...all, [m.id]: applyReactionToggle(before, key) }));
+    const on = !before.some((r) => r.key === key && r.mine);
     try {
-      await toggleMessageReaction(supabase, userId, m.id, key);
+      const after = await setMessageReaction(api, m.id, key, on);
+      setReactions((all) => ({ ...all, [m.id]: after }));
     } catch {
       setReactions((all) => ({ ...all, [m.id]: before }));
       toast("Couldn't react. Try again.");
@@ -261,7 +267,7 @@ export default function Conversation() {
                   text: "Block",
                   style: "destructive",
                   onPress: () =>
-                    block(supabase, userId, person.id)
+                    block(api, person.id)
                       .then(() => {
                         toast(`Blocked @${person.username}`);
                         router.back();
