@@ -85,17 +85,11 @@ phone apps usually do it and works offline. Nothing is needed unless you
 want one PIN shared across web and app; then `/api/pin/*` needs Bearer
 support (#2) and the app would call `check-pin`/`unlock` instead.
 
-### 5. Device sharing for staff
+### 5. Device sharing for staff: no change needed
 
-**What.** DESIGN.md says "Staff can see which accounts share a device". Add an
-optional `deviceId` to `POST /api/push/subscribe` (or a small
-`POST /api/devices` route) and store it per user. The app can send a random
-install id (kept in SecureStore, not a hardware id).
-
-**Why.** The app is the main place several accounts share one device.
-
-**Until then.** Not sent. The same Expo push token registered for several
-accounts already links them in `push_tokens.token`.
+`POST /api/account/device` (api.md › Multiple accounts) already takes
+Bearer. The app sends its install id (32 random characters in SecureStore)
+after each sign-in, switch and launch (src/push/DeviceReporter.tsx).
 
 ## Feed, posts and writing (F.2)
 
@@ -144,7 +138,7 @@ whatever the account's opt-in (see "NSFW in the apps" below).
 the app would have to reproduce its visibility rules, blocked-tag filtering
 and tagged-post matching on the phone.
 
-**Until then (dev builds only, `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=1`).** A
+**Until then (dev builds only, `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=true`).** A
 simpler direct search runs as the account (RLS applies). It matches public
 posts by text only, not by tag, and gives no chapter counts. Explicit tags
 are dropped in the app either way (src/lib/tags.ts).
@@ -177,7 +171,7 @@ Without the route the app would skip the rate limit and invite pushes.
 
 **Until then.** Production builds say "Starting a chat from the app isn't
 ready yet. Start it on the website, then carry on here." Development
-builds with `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=1` follow the action's
+builds with `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=true` follow the action's
 steps as the account (RLS applies). Accepting, declining, muting and
 reacting use the same direct writes the web's actions make.
 
@@ -301,3 +295,19 @@ export link, since a JSON download is awkward on a phone.
 **Why.** App Store guideline 5.1.1(v) requires starting account deletion
 inside the app. The app has the screen; it falls back to the website until
 the route takes the app's token.
+
+## Store readiness (F.8)
+
+### 16. A sign-in that App Review can use
+
+**What.** One review account whose one-time code is fixed, e.g. an env
+allowlist `REVIEW_ACCOUNTS=email:code` checked by `POST /api/auth/otp`
+(#1) and a matching verify path, limited to that email, rate limited, and
+easy to turn off after review.
+
+**Why.** Apple and Google reviewers must be able to sign in, and email
+codes go to an inbox they can't read. Without it, give them access to a
+real inbox for the review account (worse: it changes per review).
+
+**Until then.** Nothing in the app; STORE.md's review notes have a
+placeholder.

@@ -286,3 +286,50 @@ Tests (most need web changes #2, #12 and #13):
 
 - [ ] **NSFW in the store apps** (web change #14): A (none in the apps,
       safest for review) or B (web opt-in followed, as built now).
+
+## F.8 Store readiness
+
+Accounts and setup:
+
+- [ ] Apple Developer Program and Google Play Console accounts (organisation
+      accounts if Ostracon is a company: Play needs a D-U-N-S number).
+- [ ] `npx eas-cli@latest login`, then `eas init` (sets the project id; put
+      it in `EXPO_PUBLIC_EAS_PROJECT_ID`).
+- [ ] EAS environment variables for development, preview and production
+      (`eas env:create`): Supabase URL and publishable key, Giphy key, EAS
+      project id. `EXPO_PUBLIC_API_URL` / `WEBSITE_URL` default to
+      https://ostracon.app (eas.json `base`).
+- [ ] App Store Connect: create the app (bundle id `app.ostracon`, SKU
+      `ostracon`), then put its Apple ID in eas.json `submit.production.ios
+      .ascAppId`.
+- [ ] Play Console: create the app (`app.ostracon`), upload the first AAB by
+      hand (EAS submit works after that), and add a service account key
+      for `eas submit`.
+
+Builds:
+
+- [ ] `eas build --profile development --platform all`, install on your
+      phones, run through F.1–F.7 above.
+- [ ] `eas build --profile preview --platform all`: the same with no mocks.
+      Production behaviour: anything waiting on a web change says so.
+- [ ] Icon on the home screen (iOS, Android themed icons on, dark mode) and
+      the splash (day and night) look right. The Android notification icon
+      is a white silhouette in the status bar.
+- [ ] Permissions: the app asks only for notifications, photos (when you
+      pick one) and the microphone (when you record). No camera, no
+      location, no tracking prompt.
+
+Store listings (text in `docs/STORE.md`):
+
+- [ ] Paste the listing text; take the screenshots listed there; design the
+      Play feature graphic (1024 × 500).
+- [ ] Age rating questionnaires: answers in STORE.md (pick option A or B for
+      NSFW first, web change #14). Set the App Store age restriction to 18+
+      and the Play target audience to 18+ only.
+- [ ] App Privacy (Apple) and Data safety (Play): answers in STORE.md. Check
+      them against what the web server stores (e.g. whether search queries
+      are logged) before submitting.
+- [ ] Review notes and a review account (web change #16).
+- [ ] Before submitting for review, the web changes the app relies on in
+      production: #1 (or Supabase OTP email templates), #2, #10, #12, #13,
+      #15, #16, and the NSFW decision (#14).

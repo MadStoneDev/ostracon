@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ToastProvider } from "@/components/toast";
 import { AccountsProvider, useAccounts } from "@/state/accounts";
+import { DeviceReporter } from "@/push/DeviceReporter";
 import { PushManager } from "@/push/PushManager";
 import { UnreadProvider } from "@/state/unread";
 import { ThemeProvider, useTheme } from "@/theme/theme";
@@ -43,6 +44,7 @@ export default function RootLayout() {
           <UnreadProvider>
             <ToastProvider>
               <PushManager />
+              <DeviceReporter />
               <Shell />
             </ToastProvider>
           </UnreadProvider>

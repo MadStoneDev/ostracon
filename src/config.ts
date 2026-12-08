@@ -13,6 +13,6 @@ export const EAS_PROJECT_ID = process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? "";
  * Stand-ins for server changes that haven't shipped yet
  * (docs/WEB-CHANGES-NEEDED.md). Off in production builds.
  */
-export const MOCK_MISSING_ENDPOINTS = process.env.EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS === "true";
+export const MOCK_MISSING_ENDPOINTS = ["1", "true"].includes(process.env.EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS ?? "");
 
 export const APP_VERSION = "0.6.0";
