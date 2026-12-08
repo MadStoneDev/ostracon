@@ -35,7 +35,7 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
         .select(
           `
           *,
-          profiles:user_id (username, avatar_url),
+          profiles:user_id (username, display_name, avatar_url),
           communities:community_id (name)
         `,
         )
@@ -171,6 +171,7 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
             postId={post.id}
             avatar_url={post.profiles?.avatar_url || ""}
             username={post.profiles?.username || ""}
+            displayName={post.profiles?.display_name ?? null}
             title={post.title || ""}
             content={post.content || ""}
             nsfw={post.is_nsfw || false}

@@ -125,3 +125,70 @@ export async function POST(
   // member_count is maintained automatically by database trigger
   return NextResponse.json({ status: "joined" });
 }
+
+/**
+ * DELETE /api/communities/:name/join: leave the community, or withdraw a
+ * pending request. Whoever created it can't leave (transfer it first).
+ */
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ name: string }> },
+) {
+  const { name } = await params;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  }
+
+  const { success: rateLimitOk } = await communityRateLimiter.limit(user.id);
+  if (!rateLimitOk) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
+  const { data: community } = await supabase
+    .from("communities")
+    .select("id, created_by")
+    .eq("name", name)
+    .maybeSingle();
+  if (!community) {
+    return NextResponse.json({ error: "Community not found" }, { status: 404 });
+  }
+
+  // A pending request: withdraw it.
+  const { data: removedRequests } = await supabase
+    .from("community_join_requests")
+    .delete()
+    .eq("community_id", community.id)
+    .eq("user_id", user.id)
+    .eq("status", "pending")
+    .select("user_id");
+  if (removedRequests && removedRequests.length > 0) {
+    return NextResponse.json({ status: "none" });
+  }
+
+  if (community.created_by === user.id) {
+    return NextResponse.json(
+      { error: "You created this community. Transfer it to someone else before leaving." },
+      { status: 400 },
+    );
+  }
+
+  const { data: removed, error } = await supabase
+    .from("community_members")
+    .delete()
+    .eq("community_id", community.id)
+    .eq("user_id", user.id)
+    .select("user_id");
+  if (error) {
+    console.error("Error leaving community:", error);
+    return NextResponse.json({ error: "Failed to leave community" }, { status: 500 });
+  }
+  if (!removed || removed.length === 0) {
+    return NextResponse.json({ error: "You're not a member" }, { status: 400 });
+  }
+  // member_count is maintained by a database trigger.
+  return NextResponse.json({ status: "none" });
+}

@@ -5,6 +5,7 @@ import {
   getCommunityNameError,
   isReservedCommunityName,
 } from "@/utils/validation";
+import { isCommunityCategory } from "@/lib/community-rules";
 
 export async function POST(request: Request) {
   try {
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { name, displayName, description } = body;
+    const { name, displayName, description, category } = body;
 
     // Validate name
     const nameError = getCommunityNameError(name);
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
         name,
         display_name: displayName,
         description: description || null,
+        category: isCommunityCategory(category) ? category : null,
         created_by: user.id,
       })
       .select()

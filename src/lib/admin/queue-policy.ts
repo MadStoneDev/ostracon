@@ -20,6 +20,7 @@ export const QUEUE_KINDS = [
   "profile", // profiles_moderation (older profile reports)
   "message", // message_reports: DM reports and DM keyword flags
   "image", // images_moderation
+  "community", // community_reports (migration 011)
   "dm_blocks", // repeat blocked-DM senders (id is the sender)
 ] as const;
 

@@ -276,6 +276,7 @@ The story, its chapters and your place in it. `404` if you can't see it.
   "community": { "id": "uuid", "name": "serial-fiction" },
   "isOwner": false,
   "following": true,
+  "followerCount": 12,
   "chapters": [
     {
       "id": "uuid",
@@ -285,7 +286,9 @@ The story, its chapters and your place in it. `404` if you can't see it.
       "isDraft": false,
       "publishedAt": "2026-12-01T00:00:00Z",
       "isRemoved": false,
-      "read": true
+      "read": true,
+      "wordCount": 1840,
+      "minutesToRead": 8
     }
   ],
   "progress": { "chapterId": "uuid or null", "position": 0.42, "readChapterIds": ["uuid"] },
@@ -293,6 +296,12 @@ The story, its chapters and your place in it. `404` if you can't see it.
 }
 ```
 
+- `followerCount` is how many people follow the story (show it on the
+  contents page).
+- `wordCount` is stored whenever a chapter (any post) is saved: tags and
+  entities count as spaces (`html_word_count` in migration 011 counts the same
+  way). Show "N min read" from `minutesToRead` (230 words a minute, at least
+  1); both are `null` for a chapter with no text.
 - `chapters` is what you can see, in order. For the author it includes drafts,
   scheduled and removed chapters, which have `number: null`.
 - `resume` is where "Continue reading" goes: the chapter you were in (unless
@@ -362,8 +371,28 @@ Comment on a post you can see that has comments open.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `content` | string | Required. Editor HTML, up to 5,000 characters. |
+| `parentId` | uuid | Optional. Reply to this comment. |
 
 `201`: `{ "id": "uuid", "showCrisisResources": false }`
+
+### Replies (all clients)
+
+Replies go **one level deep**: `parentId` must be a top-level comment on the
+same post that hasn't been removed (`404` if it's gone, `400` if it is itself
+a reply; the database enforces the same, migration 011). Read
+`fragment_comments.parent_id` and show replies indented under their comment,
+oldest first, with a "Reply" button only on top-level comments; open the reply
+box addressed to the comment ("Replying to @handle", or "Replying to
+Anonymous · author").
+
+- The comment's author gets a `reply` notification ("@x replied to your
+  comment"; for an "Anonymous · author" comment, its real author does). The
+  post's author still gets the usual `comment` notification, unless they
+  wrote the comment being replied to.
+- The anonymity rules are the same as for comments: the anonymous post's
+  author replying on their own post replies as "Anonymous · author", and the
+  notification arrives with `actor_id` = the placeholder.
+- Deleting a comment deletes its replies.
 
 ### `PATCH /api/comments/:id`
 
@@ -437,7 +466,7 @@ can still change between pages, so drop a post you've already shown.
       "content": "<p>editor HTML</p>",
       "publishedAt": "2026-12-08T01:02:03.456+00:00",
       "visibility": "public",
-      "author": { "id": "uuid", "username": "ada", "avatarUrl": "https://... or null" },
+      "author": { "id": "uuid", "username": "ada", "avatarUrl": "https://... or null", "displayName": "Ada or null" },
       "isAnonymous": false,
       "isOwn": false,
       "community": { "id": "uuid", "name": "community-name" },
@@ -462,8 +491,8 @@ can still change between pages, so drop a post you've already shown.
 }
 ```
 
-- `author` is the Anonymous placeholder (username "Anonymous", no avatar) for
-  anonymous posts; `isOwn` is true when the viewer wrote it, anonymous or not.
+- `author` is the Anonymous placeholder (username "Anonymous", no avatar, no
+  `displayName`) for anonymous posts; `isOwn` is true when the viewer wrote it, anonymous or not.
   Only the author ever gets `isOwn: true` for an anonymous post.
 - `community` is null outside a community.
 - `postType` is `vent`, `thread` or `story`. A chapter has
@@ -534,12 +563,15 @@ Delete (hide) a message you sent. `200`: `{ "deleted": true }`
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `type` | string | `post`, `comment`, `user`, `message` or `image`. |
-| `targetId` | string | The post, comment, user or message id; for `image`, the image URL. |
-| `reason` | string | Posts and comments: one of the flag reasons in `src/lib/reports.ts` (`worried`, `self_harm`, `nsfw`, `violence`, `harassment`, `personal_info`, `impersonation`, `illegal_content`, `spam`). Messages: one of `MESSAGE_REPORT_REASONS` in `src/lib/messages/message-rules.ts`. Users and images: free text, up to 300 characters. |
+| `type` | string | `post`, `comment`, `user`, `message`, `image` or `community`. |
+| `targetId` | string | The post, comment, user, message or community id; for `image`, the image URL. |
+| `reason` | string | Posts and comments: one of the flag reasons in `src/lib/reports.ts` (`worried`, `self_harm`, `nsfw`, `violence`, `harassment`, `personal_info`, `impersonation`, `illegal_content`, `spam`). Messages: one of `MESSAGE_REPORT_REASONS` in `src/lib/messages/message-rules.ts`. Users, images and communities: free text, up to 300 characters. |
 | `details` | string | Posts and comments: at least 15 words, except `worried` and `self_harm` (optional). Up to 2,000 characters. |
 
 `201`: `{ "reported": true }`
+
+Community reports (migration 011) go to `community_reports`, one open report
+per person and community (`409` for a second). Staff see them in the queue.
 
 `worried` and `self_harm` reports go to the top of the staff queue and alert
 staff straight away; the app should show the reporter the crisis panel.
@@ -555,6 +587,42 @@ latest one with `acknowledged_at` null until they dismiss it.
 
 Mark one of your warnings as seen. `200`: `{ "acknowledged": true }`;
 `404` if it isn't yours.
+
+## Profiles and communities
+
+### Display names
+
+`profiles.display_name` (migration 011) is optional: 1–40 characters, one
+line, trimmed. Show **"Name · @handle"**, or just "@handle" without one, and
+never on anonymous posts or "Anonymous · author" comments. Users can't write
+it directly: set it with the profile setup and edit forms (server actions),
+which run it through the text moderation and refuse anything it flags.
+
+### Followers and following
+
+Read `follows` directly (row-level security lets anyone read it). Show
+"Follows you" when the person follows the viewer, and "Follow back" on their
+Follow button. Supporter badges: an active or past-due row in
+`subscriptions` (the web reads it with the service role; the badge is public,
+the subscription isn't).
+
+### Communities
+
+- `communities.category` is `venting`, `stories`, `small_wins` or null:
+  Connect's Venting, Stories and Small wins chips filter on it; Yours is the
+  communities you're a member of; New is newest first. Community admins set
+  it in community settings (`PATCH /api/communities/:name` with `category`,
+  `null` to clear; also accepted by `POST /api/communities`).
+- `POST /api/communities/:name/join` joins an open community
+  (`{ "status": "joined" }`) or asks to join one that needs approval
+  (`{ "status": "requested" }`).
+- `DELETE /api/communities/:name/join` withdraws a pending request, or leaves
+  (`{ "status": "none" }`). Whoever created the community can't leave (`400`).
+- Moderators for the About tab: `community_members` with `role` `admin` or
+  `moderator`; `communities.created_by` is the owner.
+- The composer opens with a community picked from
+  `/post/new?community=<id>` (members only; communities set to "mods only"
+  need a moderator).
 
 ## Not covered here
 

@@ -515,6 +515,10 @@ export default function PostForm({
         }
 
         setAvailableCommunities(communityData ?? []);
+        // "Post to [community]" from a community page: ?community=<id>.
+        const wanted = isEditing ? null : searchParams.get("community");
+        const match = wanted ? (communityData ?? []).find((c) => c.id === wanted) : null;
+        if (match) setSelectedCommunity(match);
       } catch (error) {
         console.error("Unexpected error fetching communities:", error);
         setAvailableCommunities([]);
@@ -522,6 +526,7 @@ export default function PostForm({
     }
 
     fetchCommunities();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per user; the URL is read on load
   }, [supabase, currentUser.id]);
 
   // Who this posts as: the Post button's accessible name and the chip.

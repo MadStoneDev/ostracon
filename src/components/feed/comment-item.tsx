@@ -8,6 +8,7 @@ import {
   IconFlag,
   IconHeart,
   IconHeartFilled,
+  IconArrowBackUp,
   IconPencil,
   IconTrash,
 } from "@tabler/icons-react";
@@ -15,6 +16,7 @@ import {
 import { cn } from "@/lib/utils";
 import { formatTimestamp } from "@/lib/fragments";
 import { ANONYMOUS_LABEL } from "@/lib/anonymous";
+import { nameAndHandle } from "@/lib/display-name";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,12 @@ interface CommentItemProps {
   anonymousLabel?: string | null;
   /** Written by the post's author: gets the "author" tag. */
   isAuthor?: boolean;
+  /** Optional display name ("Name · @handle"); never for anonymous comments. */
+  displayName?: string | null;
+  /** Shows a Reply button (top-level comments, when comments are open). */
+  onReply?: () => void;
+  /** A reply: a smaller avatar. */
+  isReply?: boolean;
 }
 
 /**
@@ -61,6 +69,9 @@ export default function CommentItem({
   isEdited = false,
   anonymousLabel = null,
   isAuthor = false,
+  displayName = null,
+  onReply,
+  isReply = false,
 }: CommentItemProps) {
   const router = useRouter();
   const [showCrisis, setShowCrisis] = useState(false);
@@ -109,16 +120,20 @@ export default function CommentItem({
 
   if (deleted) return null;
 
-  const name = anonymousLabel ? ANONYMOUS_LABEL : `@${username}`;
+  const name = anonymousLabel ? ANONYMOUS_LABEL : nameAndHandle(displayName, username);
   const time = formatTimestamp(timestamp);
 
   return (
-    <article className="flex gap-2.5 rounded-card p-1" aria-label={`Comment by ${name}`}>
+    <article
+      id={pending ? undefined : `comment-${comment.id}`}
+      className="flex scroll-mt-24 gap-2.5 rounded-card p-1"
+      aria-label={`${isReply ? "Reply" : "Comment"} by ${name}`}
+    >
       {anonymousLabel ? (
-        <Avatar name="Anonymous" size="sm" className="mt-0.5" />
+        <Avatar name="Anonymous" size={isReply ? "xs" : "sm"} className="mt-0.5" />
       ) : (
         <Link href={`/profile/${username}`} tabIndex={-1} aria-hidden="true" className="mt-0.5 shrink-0">
-          <Avatar src={avatarUrl} name={username} size="sm" />
+          <Avatar src={avatarUrl} name={username} size={isReply ? "xs" : "sm"} />
         </Link>
       )}
 
@@ -226,6 +241,17 @@ export default function CommentItem({
               {count}
             </span>
           </button>
+          {onReply && !pending && (
+            <button
+              type="button"
+              onClick={onReply}
+              aria-label={`Reply to ${name}`}
+              className="press tap-extend inline-flex min-h-8 items-center gap-1 rounded-pill font-medium hover:text-ink"
+            >
+              <IconArrowBackUp size={16} aria-hidden="true" />
+              Reply
+            </button>
+          )}
         </div>
       </div>
 

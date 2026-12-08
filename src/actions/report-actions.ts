@@ -3,6 +3,7 @@
 import { cookieWriteContext } from "@/lib/server/write-auth";
 import {
   reportComment,
+  reportCommunity as reportCommunityAs,
   reportImage,
   reportPost,
   reportPostQuick,
@@ -45,6 +46,14 @@ export async function flagComment(
   details: string,
 ): Promise<ActionResult> {
   return run((ctx) => reportComment(ctx, commentId, reason, details));
+}
+
+export async function reportCommunity(
+  communityId: string,
+  reason: string,
+  details?: string,
+): Promise<ActionResult> {
+  return run((ctx) => reportCommunityAs(ctx, communityId, reason, details ?? null));
 }
 
 export async function reportUser(

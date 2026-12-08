@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { IconBell, IconBellCheck } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
@@ -20,6 +21,7 @@ export default function FollowStoryButton({
   initialFollowing: boolean;
   className?: string;
 }) {
+  const router = useRouter();
   const [following, setFollowing] = useState(initialFollowing);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,8 +36,11 @@ export default function FollowStoryButton({
           setBusy(true);
           setError(null);
           const result = await followStory(storyId, !following);
-          if (result.success) setFollowing(!!result.following);
-          else setError(result.error ?? "Something went wrong");
+          if (result.success) {
+            setFollowing(!!result.following);
+            // The contents page's follower count.
+            router.refresh();
+          } else setError(result.error ?? "Something went wrong");
           setBusy(false);
         }}
         className={cn(

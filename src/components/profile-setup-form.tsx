@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 
 import { updateProfileSetup } from "@/app/(private)/profile/setup/actions";
+import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/display-name";
 import { YearDatePicker } from "@/components/ui/year-date-picker";
 import TermsCheckbox from "@/components/legal/terms-checkbox";
 import { IconCircleCheckFilled, IconCircleXFilled, IconLoader2 } from "@tabler/icons-react";
@@ -12,6 +13,7 @@ export default function ProfileSetupForm() {
   const { toast } = useToast();
   const [username, setUsername] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -101,6 +103,7 @@ export default function ProfileSetupForm() {
     try {
       const result = await updateProfileSetup({
         username,
+        displayName: displayName.trim() || undefined,
         dateOfBirth,
         bio: bio.trim() || undefined,
         acceptedTerms,
@@ -193,6 +196,29 @@ export default function ProfileSetupForm() {
               <p className="text-xs text-green-500">Username is available!</p>
             )}
           </div>
+        </div>
+
+        {/* Optional display name (migration 011) */}
+        <div>
+          <label htmlFor="displayName" className="block text-sm font-medium">
+            Display name (Optional)
+          </label>
+          <input
+            id="displayName"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            className="block w-full rounded-md border border-gray-300 shadow-sm py-2 px-3 
+                       bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 
+                       focus:outline-none focus:ring-2 focus:ring-primary"
+            placeholder="Shown next to your @handle"
+            maxLength={MAX_DISPLAY_NAME_LENGTH}
+            autoComplete="nickname"
+            disabled={loading}
+            aria-describedby="displayName-hint"
+          />
+          <p id="displayName-hint" className="mt-1 text-xs opacity-70">
+            Up to {MAX_DISPLAY_NAME_LENGTH} characters. Never shown on anonymous posts.
+          </p>
         </div>
 
         {/* New date of birth input */}

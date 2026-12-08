@@ -418,6 +418,7 @@ export async function fetchSinglePostWithInteractions(
       profiles:user_id (
         id,
         username,
+        display_name,
         avatar_url
       ),
       communities:community_id (

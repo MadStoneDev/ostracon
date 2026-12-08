@@ -1,5 +1,6 @@
 ﻿import { createClient } from "@/utils/supabase/server";
 import { NextResponse } from "next/server";
+import { isCommunityCategory } from "@/lib/community-rules";
 
 export async function PATCH(
   request: Request,
@@ -47,7 +48,7 @@ export async function PATCH(
 
     // Parse request body
     const body = await request.json();
-    const { display_name, description, is_nsfw, rules, join_type, post_permission } = body;
+    const { display_name, description, is_nsfw, rules, join_type, post_permission, category } = body;
 
     // Build update object with only provided fields
     const updateData: any = {};
@@ -60,6 +61,10 @@ export async function PATCH(
     }
     if (post_permission !== undefined && ["members", "mods"].includes(post_permission)) {
       updateData.post_permission = post_permission;
+    }
+    // Connect's filter chips (migration 011); null clears it.
+    if (category === null || isCommunityCategory(category)) {
+      updateData.category = category;
     }
 
     // Update community

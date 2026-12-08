@@ -66,6 +66,7 @@ async function closeItem(
     profile: "profiles_moderation",
     message: "message_reports",
     image: "images_moderation",
+    community: "community_reports",
   }[ref.kind];
   const { data, error } = await createAdminClient()
     .from(table)

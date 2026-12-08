@@ -240,3 +240,30 @@ export function moveItem<T>(items: T[], from: number, to: number): T[] {
   next.splice(target, 0, moved);
   return next;
 }
+
+/** Reading speed for "N min read" on the contents page. */
+export const WORDS_PER_MINUTE = 230;
+
+/**
+ * Words in post HTML, stored as fragments.word_count when a post or chapter
+ * is saved (migration 011's html_word_count counts the same way).
+ */
+export function wordCount(html: string | null | undefined): number {
+  const text = String(html ?? "")
+    .replace(/<[^>]*>|&[a-zA-Z#0-9]+;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text ? text.split(" ").length : 0;
+}
+
+/** Minutes to read, at least 1 for any words; null when unknown or empty. */
+export function minutesToRead(words: number | null | undefined): number | null {
+  if (typeof words !== "number" || !Number.isFinite(words) || words <= 0) return null;
+  return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
+}
+
+/** "4 min read", or null. */
+export function readTimeLabel(words: number | null | undefined): string | null {
+  const m = minutesToRead(words);
+  return m === null ? null : `${m} min read`;
+}

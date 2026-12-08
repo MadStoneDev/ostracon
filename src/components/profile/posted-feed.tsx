@@ -93,6 +93,7 @@ export default function PostedFeed({
               postId={post.id}
               avatar_url={postUser?.avatar_url || ""}
               username={postUser?.username || ""}
+              displayName={(postUser as { display_name?: string | null } | undefined)?.display_name ?? null}
               title={post.title || ""}
               content={post.content || ""}
               nsfw={post.is_nsfw || false}

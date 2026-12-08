@@ -48,6 +48,8 @@ type PostProps = {
   postId: string;
   avatar_url: string;
   username: string;
+  /** Optional display name ("Name · @handle"); ignored on anonymous posts. */
+  displayName?: string | null;
   title?: string;
   content: string;
   nsfw: boolean;
@@ -81,6 +83,7 @@ export default function Post({
   postId,
   avatar_url,
   username,
+  displayName = null,
   title,
   content,
   nsfw,
@@ -427,6 +430,7 @@ export default function Post({
         <PostAuthor
           postId={postId}
           username={username}
+          displayName={anonymous ? null : displayName}
           avatarUrl={avatar_url || null}
           timestamp={timestamp}
           anonymous={anonymous}

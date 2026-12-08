@@ -72,6 +72,7 @@ test("daily summary threshold is 20 hours", () => {
 
 test("kinds and suspension lengths are fixed lists", () => {
   assert.equal(isQueueKind("dm_blocks"), true);
+  assert.equal(isQueueKind("community"), true);
   assert.equal(isQueueKind("posts"), false);
   assert.equal(isSuspensionHours(24), true);
   assert.equal(isSuspensionHours(null), true);

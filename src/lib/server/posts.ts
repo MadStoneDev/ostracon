@@ -9,7 +9,7 @@ import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
 import { pushNewChapter } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { anonymousConflict, normaliseContentWarning } from "@/lib/post-rules";
-import { postTypeFor } from "@/lib/story-rules";
+import { postTypeFor, wordCount } from "@/lib/story-rules";
 import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@/lib/tags/blocked-tags";
 import { postOwner } from "@/lib/server/post-owner";
 
@@ -380,6 +380,8 @@ export async function createPost(
       is_anonymous: story ? false : !!input.isAnonymous,
       content_warning: story ? story.content_warning : prepared.contentWarning,
       post_type: postType,
+      // "N min read" on a story's contents page (migration 011).
+      word_count: wordCount(content),
       // The database puts a new chapter at the end.
       story_id: story?.id ?? null,
       ...series,
@@ -498,6 +500,7 @@ export async function updatePost(
       published_at: publishedAt,
       ...series,
       post_type: postType,
+      word_count: wordCount(content),
       ...(prepared.visibility !== undefined ? { visibility: prepared.visibility } : {}),
       // The database moves the author in or out of fragment_authors.
       is_anonymous: story ? false : !!input.isAnonymous,

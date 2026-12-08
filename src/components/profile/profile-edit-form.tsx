@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import Image from "next/image";
 import { updateProfile } from "@/actions/profile-actions";
+import { MAX_DISPLAY_NAME_LENGTH, nameAndHandle } from "@/lib/display-name";
 import { uploadFile } from "@/utils/upload";
 import UserAvatar from "@/components/ui/user-avatar";
 import { IconCamera, IconCheck } from "@tabler/icons-react";
@@ -12,6 +13,7 @@ import { IconCamera, IconCheck } from "@tabler/icons-react";
 type Profile = {
   id: string;
   username: string;
+  display_name?: string | null;
   bio: string | null;
   avatar_url: string | null;
   cover_url: string | null;
@@ -20,6 +22,7 @@ type Profile = {
 export default function ProfileEditForm({ profile }: { profile: Profile }) {
   const router = useRouter();
 
+  const [displayName, setDisplayName] = useState(profile.display_name || "");
   const [bio, setBio] = useState(profile.bio || "");
   const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url || "");
   const [coverUrl, setCoverUrl] = useState(profile.cover_url || "");
@@ -108,6 +111,7 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
     setSuccess(false);
 
     const result = await updateProfile({
+      displayName,
       bio,
       avatar_url: avatarUrl,
       cover_url: coverUrl,
@@ -194,6 +198,26 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
         <div>
           <h2 className="font-sans font-bold text-lg">@{profile.username}</h2>
         </div>
+      </div>
+
+      {/* Display name (optional, migration 011) */}
+      <div className="grid gap-2">
+        <label htmlFor="display-name" className="text-sm font-bold">
+          Display name ({[...displayName].length}/{MAX_DISPLAY_NAME_LENGTH})
+        </label>
+        <input
+          id="display-name"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          maxLength={MAX_DISPLAY_NAME_LENGTH}
+          placeholder="Optional"
+          autoComplete="nickname"
+          aria-describedby="display-name-hint"
+          className="w-full h-11 px-3 bg-neutral-200/70 dark:bg-neutral-50/10 rounded-lg border border-dark/10 dark:border-light/10 focus:outline-none focus:border-primary"
+        />
+        <p id="display-name-hint" className="text-xs opacity-70">
+          Shows as “{nameAndHandle(displayName, profile.username)}”. Never shown on anonymous posts.
+        </p>
       </div>
 
       {/* Bio */}

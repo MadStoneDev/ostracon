@@ -430,6 +430,8 @@ export type ChapterSummary = {
   deleted_at: string | null;
   created_at: string | null;
   comments_open: boolean | null;
+  /** Stored when the chapter is saved (migration 011); null if older. */
+  word_count?: number | null;
 };
 
 export type StoryView = {
@@ -442,6 +444,8 @@ export type StoryView = {
   /** What readers see: live chapters, numbered. */
   readerChapters: (ChapterSummary & { number: number })[];
   following: boolean;
+  /** How many people follow the story. */
+  followerCount: number;
   progress: ReadingProgress;
   resume: { chapterId: string; number: number; position: number; started: boolean } | null;
 };
@@ -473,7 +477,7 @@ export async function getStoryView(
         : Promise.resolve({ data: null }),
       supabase
         .from("fragments")
-        .select("id, title, chapter_position, is_draft, published_at, deleted_at, created_at, comments_open")
+        .select("id, title, chapter_position, is_draft, published_at, deleted_at, created_at, comments_open, word_count")
         .eq("story_id", storyId)
         .order("chapter_position", { ascending: true })
         .limit(2000),
@@ -489,6 +493,13 @@ export async function getStoryView(
         ? readingProgress(supabase, viewerId, storyId)
         : Promise.resolve({ chapterId: null, position: 0, readChapterIds: [] }),
     ]);
+
+  // story_follows shows each user only their own rows; the viewer can see
+  // this story (the read above), so count its followers as the server.
+  const { count: followerCount } = await createAdminClient()
+    .from("story_follows")
+    .select("story_id", { count: "exact", head: true })
+    .eq("story_id", storyId);
 
   const all = sortChapters((chapters ?? []) as ChapterSummary[]);
   const live = readerChapters(all);
@@ -506,6 +517,7 @@ export async function getStoryView(
     chapters: all,
     readerChapters: live,
     following: !!follow.data,
+    followerCount: followerCount ?? 0,
     progress,
     resume: target
       ? {

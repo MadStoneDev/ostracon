@@ -133,7 +133,13 @@ export type FeedPost = {
   publishedAt: string;
   visibility: string;
   /** null only if the profile is gone. Anonymous posts: the placeholder. */
-  author: { id: string; username: string; avatarUrl: string | null } | null;
+  author: {
+    id: string;
+    username: string;
+    avatarUrl: string | null;
+    /** Optional display name; always null on anonymous posts. */
+    displayName?: string | null;
+  } | null;
   isAnonymous: boolean;
   /** The viewer wrote it (anonymous posts included: only they see this). */
   isOwn: boolean;

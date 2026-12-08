@@ -11,11 +11,15 @@ import {
 } from "@/utils/validation";
 import { MIN_AGE } from "@/utils/age";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
+import { checkDisplayName } from "@/lib/display-name";
+import { saveDisplayName } from "@/lib/server/display-name";
 
 const MAX_BIO_LENGTH = 500;
 
 export async function updateProfileSetup(formData: {
   username: string;
+  /** Optional, at most 40 characters (migration 011). */
+  displayName?: string;
   dateOfBirth: string;
   bio?: string;
   acceptedTerms: boolean;
@@ -67,6 +71,9 @@ export async function updateProfileSetup(formData: {
       return { error: "This username is already taken", success: false };
     }
 
+    const displayName = checkDisplayName(formData.displayName);
+    if (!displayName.ok) return { error: displayName.error, success: false };
+
     // Validate date of birth
     const birthDate = new Date(formData.dateOfBirth);
     if (isNaN(birthDate.getTime())) {
@@ -107,6 +114,13 @@ export async function updateProfileSetup(formData: {
         error: "Failed to update profile",
         success: false,
       };
+    }
+
+    // The display name is written by the server after the text moderation
+    // check (users can't write it directly).
+    if (displayName.value) {
+      const saved = await saveDisplayName(user.id, displayName.value);
+      if (!saved.success) return { error: saved.error, success: false };
     }
 
     // Record which Terms and Privacy Policy they accepted, and when

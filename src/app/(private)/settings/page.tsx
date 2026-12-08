@@ -16,7 +16,7 @@ export default async function Settings() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("username, is_admin, is_moderator")
+    .select("username, display_name, is_admin, is_moderator")
     .eq("id", user.id)
     .single();
 
@@ -24,6 +24,7 @@ export default async function Settings() {
     <>
       <AccountSettings
         username={profile?.username}
+        displayName={(profile?.display_name as string | null) ?? null}
         isStaff={!!(profile?.is_admin || profile?.is_moderator)}
       />
       <section className="mt-8 mb-4">

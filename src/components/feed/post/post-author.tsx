@@ -15,6 +15,7 @@ import { Chip } from "@/components/ui/chip";
 export function PostAuthor({
   postId,
   username,
+  displayName = null,
   avatarUrl,
   timestamp,
   anonymous,
@@ -24,6 +25,8 @@ export function PostAuthor({
 }: {
   postId: string;
   username: string;
+  /** Shown as "Name · @handle"; never for anonymous posts. */
+  displayName?: string | null;
   avatarUrl: string | null;
   timestamp: string;
   anonymous: boolean;
@@ -53,9 +56,16 @@ export function PostAuthor({
           ) : (
             <Link
               href={`/profile/${username}`}
-              className="truncate text-ui font-semibold hover:text-coral-ink"
+              className="min-w-0 truncate text-ui hover:text-coral-ink"
             >
-              @{username}
+              {displayName?.trim() ? (
+                <>
+                  <span className="font-semibold">{displayName.trim()}</span>
+                  <span className="text-pencil"> · @{username}</span>
+                </>
+              ) : (
+                <span className="font-semibold">@{username}</span>
+              )}
             </Link>
           )}
           {anonymous && isOwn && <Chip className="h-6 px-2">Yours · only you see this</Chip>}

@@ -1,23 +1,23 @@
 ﻿import { notFound } from "next/navigation";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import ProfileContent from "@/components/ui/profile-content";
-import { isAnonymousAuthor } from "@/lib/anonymous";
 import { createClient } from "@/utils/supabase/server";
 import { listUserStories } from "@/lib/server/stories";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { getProfileHeader, listUserCommunities } from "@/lib/server/profiles";
+import { nameAndHandle } from "@/lib/display-name";
+import type { Database } from "../../../../../database.types";
 
 import {
   fetchCurrentUser,
-  fetchProfileByUsername,
   fetchPostedFeedWithInteractions,
   fetchLikedFeedWithInteractions,
-  fetchSavedFeedWithInteractions,
-  fetchFollowers,
-  fetchFollowing,
-  fetchFollowStats,
   fetchUserSettings,
   fetchUserProfilesByIds,
   fetchDraftFeedWithInteractions,
 } from "@/utils/supabase/fetch-supabase";
+
+type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 
 export async function generateMetadata({
   params,
@@ -25,92 +25,65 @@ export async function generateMetadata({
   params: Promise<{ username: string }>;
 }) {
   const username = (await params).username;
-
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select("display_name")
+    .eq("username", username)
+    .maybeSingle();
   return {
-    title: `${username} on Ostracon`,
-    description: `The profile page for ${username}`,
+    title: `${nameAndHandle((data?.display_name as string | null) ?? null, username)} on Ostracon`,
+    description: `The profile page for @${username}`,
   };
 }
 
-export default async function Profile({
+/** Someone's profile, or your own (Profile.dc.html). */
+export default async function ProfilePage({
   params,
 }: {
   params: Promise<{ username: string }>;
 }) {
   const username = (await params).username;
-  const profileData = await fetchProfileByUsername(username);
-  // The Anonymous placeholder isn't a person: no profile page.
-  if (!profileData || isAnonymousAuthor(profileData.id)) notFound();
-
-  // Get current user first, as we need their ID for interaction data
   const currentUser = await fetchCurrentUser();
-  const currentUserId = currentUser?.id;
+  if (!currentUser) notFound();
 
-  const isOwnProfile = currentUserId === profileData.id;
+  const supabase = (await createClient()) as unknown as SupabaseClient;
+  // The Anonymous placeholder isn't a person: no profile page.
+  const header = await getProfileHeader(supabase, currentUser.id, username);
+  if (!header) notFound();
+  const own = header.isOwn;
 
-  // Use parallel fetching for better performance
-  const [
-    postedFeedWithInteractions,
-    likedFeedWithInteractions,
-    draftFeed,
-    savedFeed,
-    followStats,
-    followers,
-    following,
-    settings,
-    stories,
-  ] = await Promise.all([
-    fetchPostedFeedWithInteractions(profileData.id, currentUserId, 0),
-    fetchLikedFeedWithInteractions(profileData.id, currentUserId, 0),
-    fetchDraftFeedWithInteractions(profileData.id, currentUserId, 0),
-    isOwnProfile
-      ? fetchSavedFeedWithInteractions(profileData.id, currentUserId, 0)
-      : Promise.resolve(null),
-    fetchFollowStats(profileData.id),
-    fetchFollowers(profileData.id),
-    fetchFollowing(profileData.id),
-    fetchUserSettings(),
-    createClient().then((c) => listUserStories(c as unknown as SupabaseClient, profileData.id)),
-  ]);
+  const settingsRow = await fetchUserSettings();
+  const showNsfw = !!(settingsRow?.settings as { show_nsfw?: boolean } | undefined)?.show_nsfw;
 
-  // Extract user IDs, filtering out nulls
-  const userIds =
-    postedFeedWithInteractions
-      ?.map((post) => post.user_id)
-      .filter((id): id is string => id !== null && id !== undefined) || [];
+  const [postedFeed, likedFeed, draftFeed, stories, communities, { data: profileRow }] =
+    await Promise.all([
+      fetchPostedFeedWithInteractions(header.id, currentUser.id, 0),
+      // Reacted and Drafts are on your own profile only.
+      own ? fetchLikedFeedWithInteractions(header.id, currentUser.id, 0) : Promise.resolve(null),
+      own ? fetchDraftFeedWithInteractions(header.id, currentUser.id, 0) : Promise.resolve(null),
+      listUserStories(supabase, header.id),
+      listUserCommunities(supabase, header.id, { includeNsfw: own || showNsfw }),
+      supabase.from("profiles").select("*").eq("id", header.id).maybeSingle(),
+    ]);
 
-  const likedUserIds =
-    likedFeedWithInteractions
-      ?.map((post) => post.user_id)
-      .filter((id): id is string => id !== null && id !== undefined) || [];
-
-  const savedUserIds =
-    savedFeed
-      ?.map((post) => post.user_id)
-      .filter((id): id is string => id !== null && id !== undefined) || [];
-
-  // Combine and deduplicate IDs
-  const allUserIds = [...new Set([...userIds, ...likedUserIds, ...savedUserIds])];
-
-  // Now allUserIds is guaranteed to be string[]
-  const userProfiles = await fetchUserProfilesByIds(allUserIds);
+  const authorIds = [...(postedFeed ?? []), ...(likedFeed ?? [])]
+    .map((post) => post.user_id)
+    .filter((id): id is string => !!id);
+  const userProfiles = await fetchUserProfilesByIds([...new Set(authorIds)]);
 
   return (
-    currentUser && (
-      <ProfileContent
-        currentUser={currentUser}
-        profile={profileData}
-        postedFeed={postedFeedWithInteractions}
-        likedFeed={likedFeedWithInteractions}
-        draftsFeed={draftFeed}
-        savedFeed={savedFeed}
-        followStats={followStats}
-        followers={followers}
-        following={following}
-        settings={settings}
-        userProfiles={userProfiles}
-        stories={stories}
-      />
-    )
+    <ProfileContent
+      currentUser={currentUser}
+      header={header}
+      profile={(profileRow ?? { id: header.id, username: header.username }) as Profile}
+      postedFeed={postedFeed}
+      likedFeed={likedFeed}
+      draftsFeed={draftFeed}
+      settings={settingsRow}
+      userProfiles={userProfiles}
+      stories={stories}
+      communities={communities}
+    />
   );
 }

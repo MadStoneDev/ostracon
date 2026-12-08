@@ -77,6 +77,7 @@ type Rows = {
   profile: Record<string, any>[];
   message: Record<string, any>[];
   image: Record<string, any>[];
+  community: Record<string, any>[];
   dmBlocks: Record<string, any>[];
 };
 
@@ -115,6 +116,12 @@ async function buildItems(admin: Admin, rows: Rows): Promise<QueueItem[]> {
     const real = realCommenters.get(c.id as string);
     if (real) c.user_id = real;
   }
+  const communityIds = [...new Set(rows.community.map((r) => r.community_id).filter(Boolean))] as string[];
+  const { data: communities } = communityIds.length
+    ? await admin.from("communities").select("id, name, display_name, created_by").in("id", communityIds)
+    : { data: [] as Record<string, any>[] };
+  const communityMap = new Map((communities ?? []).map((c) => [c.id as string, c]));
+
   const postMap = new Map((posts ?? []).map((p) => [p.id as string, p]));
   const commentMap = new Map((comments ?? []).map((c) => [c.id as string, c]));
 
@@ -125,6 +132,8 @@ async function buildItems(admin: Admin, rows: Rows): Promise<QueueItem[]> {
     ...rows.profile.flatMap((r) => [r.reported_by, r.reported_user_id]),
     ...rows.message.flatMap((r) => [r.reporter_id, r.reported_user_id]),
     ...rows.image.flatMap((r) => [r.reported_by, r.uploaded_by]),
+    ...rows.community.map((r) => r.reporter_id),
+    ...(communities ?? []).map((c) => c.created_by),
     ...(posts ?? []).map((p) => p.user_id),
     ...(comments ?? []).map((c) => c.user_id),
   ]);
@@ -307,6 +316,30 @@ async function buildItems(admin: Admin, rows: Rows): Promise<QueueItem[]> {
     });
   }
 
+  for (const r of rows.community) {
+    const c = communityMap.get(r.community_id);
+    items.push({
+      kind: "community",
+      id: r.id,
+      key: `community-${r.id}`,
+      top: false,
+      createdAt: r.created_at,
+      title: `Community reported${c ? `: ${c.display_name || c.name}` : ""}`,
+      label: "Community",
+      reason: r.reason,
+      snippet: clipText(r.details) ?? (c ? `/connect/${c.name}` : null),
+      // The person the item is about: whoever created the community.
+      subject: person(names, (c?.created_by as string | null) ?? null),
+      reporter: person(names, r.reporter_id),
+      content: null,
+      postId: null,
+      conversationId: null,
+      imageUrl: null,
+      underage: false,
+      raw: { ...r, community_name: c?.name ?? null },
+    });
+  }
+
   for (const r of rows.dmBlocks) {
     const attempts = (r.attempts ?? []) as { category: string; created_at: string }[];
     const threats = attempts.filter((a) => a.category === "threat").length;
@@ -349,7 +382,7 @@ async function buildItems(admin: Admin, rows: Rows): Promise<QueueItem[]> {
 /** Every open item, top priority first, then oldest first. */
 export async function loadQueue(): Promise<QueueItem[]> {
   const admin = createAdminClient();
-  const [auto, post, user, profile, message, image, dmBlocks] = await Promise.all([
+  const [auto, post, user, profile, message, image, community, dmBlocks] = await Promise.all([
     admin
       .from("posts_moderation")
       .select("id, post_id, comment_id, reason, risk_level, created_at, reported_by, admin_notes")
@@ -388,11 +421,17 @@ export async function loadQueue(): Promise<QueueItem[]> {
       .eq("status", "pending")
       .order("created_at", { ascending: true })
       .limit(LIMIT),
+    admin
+      .from("community_reports")
+      .select("id, community_id, reporter_id, reason, details, created_at")
+      .eq("status", "pending")
+      .order("created_at", { ascending: true })
+      .limit(LIMIT),
     // Senders with 3+ blocked DMs in 24 hours (migration 004).
     admin.rpc("get_repeat_blocked_dm_senders"),
   ]);
 
-  for (const [name, res] of Object.entries({ auto, post, user, profile, message, image, dmBlocks })) {
+  for (const [name, res] of Object.entries({ auto, post, user, profile, message, image, community, dmBlocks })) {
     if (res.error) console.error(`[admin queue] ${name}:`, res.error);
   }
 
@@ -403,6 +442,7 @@ export async function loadQueue(): Promise<QueueItem[]> {
     profile: profile.data ?? [],
     message: message.data ?? [],
     image: image.data ?? [],
+    community: community.data ?? [],
     dmBlocks: (dmBlocks.data as Record<string, any>[] | null) ?? [],
   });
 }
@@ -420,7 +460,7 @@ export async function loadQueueItem(
   };
 
   let row: Record<string, any> | null = null;
-  const rows: Rows = { auto: [], post: [], user: [], profile: [], message: [], image: [], dmBlocks: [] };
+  const rows: Rows = { auto: [], post: [], user: [], profile: [], message: [], image: [], community: [], dmBlocks: [] };
 
   switch (kind) {
     case "auto":
@@ -464,6 +504,13 @@ export async function loadQueueItem(
         "id, image_url, uploaded_by, reported_by, reason, risk_level, created_at, status, resolved_at",
       );
       if (row) rows.image.push(row);
+      break;
+    case "community":
+      row = await fetchOne(
+        "community_reports",
+        "id, community_id, reporter_id, reason, details, created_at, status, resolved_at",
+      );
+      if (row) rows.community.push(row);
       break;
     case "dm_blocks": {
       // A sender's blocked DMs: open ones, or the latest if all reviewed.

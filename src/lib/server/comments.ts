@@ -6,7 +6,7 @@ import { moderateText } from "@/utils/text-moderation";
 import { validateTextContent } from "@/utils/validation";
 import { sanitizePostHtml } from "@/utils/sanitize-html";
 import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
-import { pushReply } from "@/lib/push/events";
+import { pushCommentReply, pushReply } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { isAnonymousAuthor } from "@/lib/anonymous";
 
@@ -74,9 +74,16 @@ export async function createComment(
   ctx: WriteContext,
   postId: string,
   rawContent: unknown,
+  /** Reply to this top-level comment on the same post (one level only). */
+  rawParentId?: unknown,
 ): Promise<CommentResult<{ id: string }>> {
   if (typeof postId !== "string" || !UUID_RE.test(postId)) {
     return failure("Post not found", 404);
+  }
+  const parentId =
+    rawParentId === undefined || rawParentId === null || rawParentId === "" ? null : rawParentId;
+  if (parentId !== null && (typeof parentId !== "string" || !UUID_RE.test(parentId))) {
+    return failure("Comment not found", 404);
   }
   const prepared = prepare(rawContent);
   if (!prepared.ok) return prepared.failure;
@@ -99,12 +106,28 @@ export async function createComment(
   if (!post || post.is_draft || post.deleted_at) return failure("Post not found", 404);
   if (post.comments_open === false) return failure("Comments are closed on this post", 403);
 
+  // A reply: to a visible top-level comment on this post (the database
+  // checks the same, migration 011).
+  let parent: { id: string; user_id: string } | null = null;
+  if (parentId) {
+    const { data } = await ctx.supabase
+      .from("fragment_comments")
+      .select("id, user_id, fragment_id, parent_id, deleted_at")
+      .eq("id", parentId)
+      .maybeSingle();
+    if (!data || data.deleted_at || data.fragment_id !== postId) {
+      return failure("That comment isn't there any more", 404);
+    }
+    if (data.parent_id) return failure("Replies go one level deep: reply to the comment instead", 400);
+    parent = { id: data.id as string, user_id: data.user_id as string };
+  }
+
   const textMod = moderateText(content);
   const selfHarm = containsSelfHarm(content);
 
   const { data: comment, error } = await createAdminClient()
     .from("fragment_comments")
-    .insert({ fragment_id: postId, user_id: ctx.userId, content })
+    .insert({ fragment_id: postId, user_id: ctx.userId, content, parent_id: parent?.id ?? null })
     .select("id")
     .single();
   if (error || !comment) {
@@ -118,7 +141,22 @@ export async function createComment(
     await queueKeywordFlag(postId, comment.id, textMod.reasons, textMod.riskLevel);
   }
 
-  if (post.user_id !== ctx.userId) {
+  // A reply notifies the comment's author ("replied to your comment"; the
+  // database finds the real author of an anonymous one and skips you). The
+  // post's author hears about it as a comment, unless they wrote that
+  // comment (anonymous ones included: both are the placeholder then).
+  if (parent) {
+    const { error: replyError } = await ctx.supabase.rpc("create_notification", {
+      p_user_id: parent.user_id,
+      p_type: "reply",
+      p_fragment_id: postId,
+      p_comment_id: comment.id,
+    });
+    if (replyError) console.error("[comments] reply notification failed:", replyError);
+    after(() => pushCommentReply(ctx.userId, postId, comment.id));
+  }
+
+  if (post.user_id !== ctx.userId && post.user_id !== parent?.user_id) {
     // As the commenter: create_notification checks they wrote this comment.
     await ctx.supabase.rpc("create_notification", {
       p_user_id: post.user_id,

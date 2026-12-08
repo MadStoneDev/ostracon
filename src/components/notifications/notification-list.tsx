@@ -60,6 +60,8 @@ function getNotificationText(
   switch (type) {
     case "comment":
       return `${actorName} commented on your post`;
+    case "reply":
+      return `${actorName} replied to your comment`;
     case "reaction":
       // "sal reacted Hug to your post"
       return reactionNotificationText(actorName, reactionKey);
@@ -91,6 +93,7 @@ function getNotificationIcon(type: string, reactionKey?: string | null) {
   if (reaction) return <ReactionIcon icon={reaction.icon} size={20} />;
   switch (type) {
     case "comment":
+    case "reply":
       return <IconMessage size={20} />;
     case "reaction":
     case "like":

@@ -1,13 +1,26 @@
-import Image from "next/image";
 import Link from "next/link";
+
 import { createClient } from "@/utils/supabase/server";
 import { fetchUserSettings } from "@/utils/supabase/fetch-supabase";
+import {
+  CONNECT_FILTERS,
+  CONNECT_FILTER_LABELS,
+  connectFilter,
+  joinState,
+  joinTypeLabel,
+  memberCountLabel,
+  needsApproval,
+  type ConnectFilter,
+} from "@/lib/community-rules";
+import { cn } from "@/lib/utils";
 import { CreateCommunityModal } from "@/components/communities/create-community-modal";
 import CommunitySearchBar from "@/components/communities/community-search-bar";
-import { IconFlame, IconSparkles, IconUsers } from "@tabler/icons-react";
+import JoinButton from "@/components/communities/join-button";
+import { Avatar } from "@/components/ui/avatar";
+import { NsfwChip } from "@/components/ui/chip";
 
 export const metadata = {
-  title: "Communities | Ostracon",
+  title: "Connect | Ostracon",
   description: "Discover and join communities on Ostracon",
 };
 
@@ -19,196 +32,197 @@ type Community = {
   avatar_url: string | null;
   is_nsfw: boolean | null;
   member_count: number | null;
+  join_type: string | null;
+  created_by: string | null;
 };
 
+const COLUMNS = "id, name, display_name, description, avatar_url, is_nsfw, member_count, join_type, created_by";
+const LIMIT = 50;
+
 interface PageProps {
-  searchParams: Promise<{ q?: string; tab?: string }>;
+  searchParams: Promise<{ q?: string; filter?: string }>;
 }
 
-export default async function CommunitiesPage({ searchParams }: PageProps) {
-  const { q = "", tab = "popular" } = await searchParams;
+/**
+ * Connect (Connect.dc.html): search, the filter chips (Yours, Venting,
+ * Stories, Small wins, New) and community rows with Join / Request /
+ * Joined.
+ */
+export default async function ConnectPage({ searchParams }: PageProps) {
+  const { q = "", filter: rawFilter } = await searchParams;
+  const filter = connectFilter(rawFilter);
+  const query = q.trim().slice(0, 100);
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   const settingsRow = await fetchUserSettings();
-  const settings = (settingsRow?.settings ?? null) as {
-    allow_sensitive_content?: boolean;
-  } | null;
-  const allowSensitive = Boolean(settings?.allow_sensitive_content);
+  const showNsfw = !!(settingsRow?.settings as { show_nsfw?: boolean } | undefined)?.show_nsfw;
 
-  const activeTab = (["popular", "trending", "new"].includes(tab) ? tab : "popular") as
-    | "popular"
-    | "trending"
-    | "new";
-
-  const query = q.trim();
+  // The viewer's memberships and pending requests (for the buttons and "Yours").
+  const [{ data: memberships }, { data: requests }] = user
+    ? await Promise.all([
+        supabase.from("community_members").select("community_id").eq("user_id", user.id),
+        supabase
+          .from("community_join_requests")
+          .select("community_id")
+          .eq("user_id", user.id)
+          .eq("status", "pending"),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const memberOf = new Set((memberships ?? []).map((m) => m.community_id as string));
+  const requested = new Set((requests ?? []).map((r) => r.community_id as string));
 
   let communities: Community[] = [];
+  const base = () => {
+    let s = supabase.from("communities").select(COLUMNS);
+    if (!showNsfw) s = s.or("is_nsfw.eq.false,is_nsfw.is.null");
+    return s;
+  };
 
   if (query) {
-    const like = `%${query}%`;
-    let searchQuery = supabase
-      .from("communities")
-      .select("id, name, display_name, description, avatar_url, is_nsfw, member_count")
-      .or(
-        `name.ilike.${like},display_name.ilike.${like},description.ilike.${like}`,
-      )
+    // Search everything (commas and brackets would break the filter syntax).
+    const like = `%${query.replace(/[%_,()]/g, " ")}%`;
+    const { data } = await base()
+      .or(`name.ilike.${like},display_name.ilike.${like},description.ilike.${like}`)
       .order("member_count", { ascending: false })
-      .limit(50);
-    if (!allowSensitive) searchQuery = searchQuery.or("is_nsfw.eq.false,is_nsfw.is.null");
-    const { data } = await searchQuery;
-    communities = data ?? [];
-  } else if (activeTab === "trending") {
-    // Trending = most post activity in last 7 days.
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const { data: recentPosts } = await supabase
-      .from("fragments")
-      .select("community_id")
-      .not("community_id", "is", null)
-      .eq("is_draft", false)
-      .gte("published_at", sevenDaysAgo)
-      .lte("published_at", new Date().toISOString());
-
-    const counts = new Map<string, number>();
-    for (const row of recentPosts ?? []) {
-      if (!row.community_id) continue;
-      counts.set(row.community_id, (counts.get(row.community_id) ?? 0) + 1);
+      .limit(LIMIT);
+    communities = (data ?? []) as Community[];
+  } else if (filter === "yours") {
+    if (memberOf.size > 0) {
+      const { data } = await base()
+        .in("id", [...memberOf])
+        .order("member_count", { ascending: false })
+        .limit(200);
+      communities = (data ?? []) as Community[];
     }
-    const topIds = Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 50)
-      .map(([id]) => id);
-
-    if (topIds.length > 0) {
-      let trendingQuery = supabase
-        .from("communities")
-        .select("id, name, display_name, description, avatar_url, is_nsfw, member_count")
-        .in("id", topIds);
-      if (!allowSensitive) trendingQuery = trendingQuery.or("is_nsfw.eq.false,is_nsfw.is.null");
-      const { data } = await trendingQuery;
-      communities = (data ?? []).sort(
-        (a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0),
-      );
-    }
-  } else if (activeTab === "new") {
-    let newQuery = supabase
-      .from("communities")
-      .select("id, name, display_name, description, avatar_url, is_nsfw, member_count, created_at")
-      .order("created_at", { ascending: false })
-      .limit(50);
-    if (!allowSensitive) newQuery = newQuery.or("is_nsfw.eq.false,is_nsfw.is.null");
-    const { data } = await newQuery;
-    communities = data ?? [];
+  } else if (filter === "new") {
+    const { data } = await base().order("created_at", { ascending: false }).limit(LIMIT);
+    communities = (data ?? []) as Community[];
   } else {
-    let popularQuery = supabase
-      .from("communities")
-      .select("id, name, display_name, description, avatar_url, is_nsfw, member_count")
+    const { data } = await base()
+      .eq("category", filter)
       .order("member_count", { ascending: false })
-      .limit(50);
-    if (!allowSensitive) popularQuery = popularQuery.or("is_nsfw.eq.false,is_nsfw.is.null");
-    const { data } = await popularQuery;
-    communities = data ?? [];
+      .limit(LIMIT);
+    communities = (data ?? []) as Community[];
   }
 
+  const heading = query
+    ? `Results for “${query}”`
+    : filter === "yours"
+      ? "Your communities"
+      : filter === "new"
+        ? "New communities"
+        : "Discover";
+
+  const chipHref = (f: ConnectFilter) => {
+    const params = new URLSearchParams();
+    if (f !== "yours") params.set("filter", f);
+    if (query) params.set("q", query);
+    const qs = params.toString();
+    return qs ? `/connect?${qs}` : "/connect";
+  };
+
   return (
-    <div className="grid gap-6 p-4">
-      <div className="flex justify-between items-start gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold">Communities</h1>
-          <p className="text-muted-foreground text-sm">
-            Discover people who share your interests.
-          </p>
+    <div className="mx-auto flex w-full max-w-column flex-col gap-3">
+      <header className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="font-reading text-h1 font-semibold">Connect</h1>
+          {user && <CreateCommunityModal />}
         </div>
-        {user && <CreateCommunityModal />}
-      </div>
-
-      <CommunitySearchBar initialQuery={query} />
-
-      {!query && (
-        <nav className="flex gap-1 border-b border-neutral-200 dark:border-neutral-800">
-          <TabLink active={activeTab === "popular"} href="/connect?tab=popular" icon={<IconUsers size={14} />} label="Popular" />
-          <TabLink active={activeTab === "trending"} href="/connect?tab=trending" icon={<IconFlame size={14} />} label="Trending" />
-          <TabLink active={activeTab === "new"} href="/connect?tab=new" icon={<IconSparkles size={14} />} label="New" />
+        <CommunitySearchBar initialQuery={query} filter={filter} />
+        <nav aria-label="Filter communities" className="-mx-gutter overflow-x-auto px-gutter md:mx-0 md:px-0">
+          <ul className="flex gap-2 pb-1">
+            {CONNECT_FILTERS.map((f) => {
+              const on = f === filter && !query;
+              return (
+                <li key={f}>
+                  <Link
+                    href={chipHref(f)}
+                    aria-current={on ? "page" : undefined}
+                    className={cn(
+                      "press tap-extend inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-pill border px-3.5 text-ui font-medium transition-colors duration-160 ease-out",
+                      on
+                        ? "border-ink bg-ink text-paper"
+                        : "border-rule-strong bg-transparent text-ink hover:bg-sand",
+                    )}
+                  >
+                    {CONNECT_FILTER_LABELS[f]}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </nav>
-      )}
+      </header>
 
-      {communities.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {communities.map((community) => (
-            <Link
-              key={community.id}
-              href={`/connect/${community.name}`}
-              className="group border border-neutral-200 dark:border-neutral-800 rounded-xl p-4 hover:border-primary hover:shadow-sm transition-all cursor-pointer"
-            >
-              {community.avatar_url ? (
-                <div className="relative w-full h-32 rounded-lg mb-3 overflow-hidden bg-neutral-100 dark:bg-neutral-900">
-                  <Image
-                    src={community.avatar_url}
-                    alt={community.display_name}
-                    fill
-                    className="object-cover group-hover:scale-105 transition-transform duration-300"
-                    unoptimized
-                  />
-                </div>
-              ) : (
-                <div className="w-full h-32 rounded-lg mb-3 bg-gradient-to-br from-primary/20 to-primary/5 grid place-content-center">
-                  <IconUsers size={32} className="text-primary/60" />
-                </div>
-              )}
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-semibold truncate">{community.display_name}</h3>
-                {community.is_nsfw && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                    NSFW
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">/connect/{community.name}</p>
-              {community.description && (
-                <p className="text-sm mt-2 line-clamp-2 opacity-80">{community.description}</p>
-              )}
-              <p className="text-xs text-muted-foreground mt-3">
-                {community.member_count ?? 0}{" "}
-                {community.member_count === 1 ? "member" : "members"}
-              </p>
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <div className="text-center py-12 rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
-          <p className="text-muted-foreground">
-            {query
-              ? `No communities match "${query}".`
-              : "No communities yet. Be the first to create one!"}
+      <section aria-labelledby="connect-heading" className="flex flex-col">
+        <h2 id="connect-heading" className="mx-1 mb-1 text-label uppercase text-pencil">
+          {heading}
+        </h2>
+
+        {communities.length === 0 ? (
+          <p className="py-10 text-center text-ui text-pencil">
+            {query ? (
+              `No communities match “${query}”.`
+            ) : filter === "yours" ? (
+              <>
+                You haven&apos;t joined a community yet.{" "}
+                <Link href="/connect?filter=new" className="text-coral-ink hover:underline">
+                  See what&apos;s new
+                </Link>
+              </>
+            ) : filter === "new" ? (
+              "No communities yet. Start the first one."
+            ) : (
+              `No ${CONNECT_FILTER_LABELS[filter].toLowerCase()} communities yet.`
+            )}
           </p>
-        </div>
-      )}
+        ) : (
+          <ul className="flex flex-col">
+            {communities.map((c) => {
+              const name = c.display_name || c.name;
+              const state = joinState({
+                member: memberOf.has(c.id),
+                pendingRequest: requested.has(c.id),
+                joinType: c.join_type,
+              });
+              return (
+                <li key={c.id} className="flex min-h-[84px] items-center gap-3 border-b border-sand px-1 py-3">
+                  <Link href={`/connect/${c.name}`} tabIndex={-1} aria-hidden="true" className="shrink-0">
+                    <Avatar src={c.avatar_url} name={name} shape="community" size="lg" className="size-12" />
+                  </Link>
+                  <Link
+                    href={`/connect/${c.name}`}
+                    className="flex min-w-0 flex-1 flex-col gap-0.5 hover:text-coral-ink"
+                  >
+                    <span className="flex min-w-0 items-center gap-2 text-ui-lg font-semibold">
+                      <span className="truncate">{name}</span>
+                      {c.is_nsfw && <NsfwChip className="h-5 px-2 text-[11px]" />}
+                    </span>
+                    {c.description && (
+                      <span className="line-clamp-2 text-ui-sm text-pencil">{c.description}</span>
+                    )}
+                    <span className="text-ui-xs text-pencil">
+                      {memberCountLabel(c.member_count)} · {joinTypeLabel(c.join_type)}
+                    </span>
+                  </Link>
+                  {user && (
+                    <JoinButton
+                      communityName={c.name}
+                      displayName={name}
+                      initial={state}
+                      approval={needsApproval(c.join_type)}
+                      isCreator={c.created_by === user.id}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
     </div>
-  );
-}
-
-function TabLink({
-  active,
-  href,
-  icon,
-  label,
-}: {
-  active: boolean;
-  href: string;
-  icon: React.ReactNode;
-  label: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className={`flex items-center gap-1.5 px-4 py-2 text-sm font-semibold transition-all border-b-2 -mb-px ${
-        active
-          ? "border-primary text-primary"
-          : "border-transparent text-muted-foreground hover:text-foreground"
-      }`}
-    >
-      {icon}
-      {label}
-    </Link>
   );
 }

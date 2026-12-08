@@ -169,6 +169,55 @@ export async function pushReply(
 }
 
 /**
+ * Someone replied to your comment. A reply left as "Anonymous · author"
+ * says "Anonymous"; a reply to one reaches its real author.
+ */
+export async function pushCommentReply(replierId: string, fragmentId: string, replyId: string) {
+  try {
+    const admin = createAdminClient();
+    const { data: reply } = await admin
+      .from("fragment_comments")
+      .select("user_id, parent_id")
+      .eq("id", replyId)
+      .maybeSingle();
+    if (!reply?.parent_id) return;
+    const { data: parent } = await admin
+      .from("fragment_comments")
+      .select("user_id")
+      .eq("id", reply.parent_id)
+      .maybeSingle();
+    if (!parent) return;
+    let recipient = parent.user_id as string;
+    if (isAnonymousAuthor(recipient)) {
+      const { data: author } = await admin
+        .from("comment_authors")
+        .select("user_id")
+        .eq("comment_id", reply.parent_id)
+        .maybeSingle();
+      if (!author) return;
+      recipient = author.user_id as string;
+    }
+    if (recipient === replierId) return;
+    const name = isAnonymousAuthor(reply.user_id as string) ? "Anonymous" : await usernameOf(replierId);
+    await queuePushes([
+      {
+        userId: recipient,
+        category: "reply",
+        title: `${name} replied to your comment`,
+        body: "",
+        url: `/post/${fragmentId}#comment-${replyId}`,
+        tag: `post:${fragmentId}`,
+        // Blocks and mutes still apply to the real person (nothing is shown).
+        actorId: replierId,
+        dedupeKey: `reply:${replyId}`,
+      },
+    ]);
+  } catch (error) {
+    console.error("[push] comment reply:", error);
+  }
+}
+
+/**
  * Someone reacted to your post: "sal reacted Hug to your post". One push per
  * person and post (switching reactions doesn't push again).
  */

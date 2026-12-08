@@ -91,7 +91,7 @@ async function hydrate(
     supabase
       .from("fragments")
       .select(
-        "id, user_id, title, content, published_at, visibility, is_anonymous, is_nsfw, post_type, story_id, chapter_position, series_title, content_warning, comments_open, reactions_open, community_id, profiles:user_id (username, avatar_url), communities:community_id (name)",
+        "id, user_id, title, content, published_at, visibility, is_anonymous, is_nsfw, post_type, story_id, chapter_position, series_title, content_warning, comments_open, reactions_open, community_id, profiles:user_id (username, display_name, avatar_url), communities:community_id (name)",
       )
       .in("id", ids),
     loadReactionSummaries(supabase, ids),
@@ -157,6 +157,8 @@ async function hydrate(
             id: p.user_id,
             username: anonymous ? "Anonymous" : profile.username,
             avatarUrl: anonymous ? null : (profile.avatar_url ?? null),
+            // Never for anonymous posts (migration 011).
+            displayName: anonymous ? null : (profile.display_name ?? null),
           }
         : null,
       isAnonymous: anonymous,

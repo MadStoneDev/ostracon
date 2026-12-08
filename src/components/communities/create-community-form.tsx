@@ -7,6 +7,7 @@ import {
   getCommunityNameError,
   isReservedCommunityName,
 } from "@/utils/validation";
+import { COMMUNITY_CATEGORIES, COMMUNITY_CATEGORY_LABELS } from "@/lib/community-rules";
 
 interface CreateCommunityFormProps {
   onSuccess?: () => void;
@@ -17,6 +18,7 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
   const [name, setName] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +63,7 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
           name,
           displayName,
           description,
+          category: category || null,
         }),
       });
 
@@ -161,6 +164,29 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
         />
         <p className="text-xs text-muted-foreground mt-1">
           {description.length}/500 characters
+        </p>
+      </div>
+
+      <div>
+        <label htmlFor="category" className="block text-sm font-bold mb-1">
+          Category
+        </label>
+        <select
+          id="category"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+          disabled={isSubmitting}
+        >
+          <option value="">None</option>
+          {COMMUNITY_CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {COMMUNITY_CATEGORY_LABELS[c]}
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-muted-foreground mt-1">
+          Where it shows on Connect (Venting, Stories or Small wins).
         </p>
       </div>
 

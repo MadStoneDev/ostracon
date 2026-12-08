@@ -1,5 +1,5 @@
 import type { StoryListItem, StoryRow, StoryView } from "@/lib/server/stories";
-import type { StoryFieldsInput } from "@/lib/story-rules";
+import { minutesToRead, type StoryFieldsInput } from "@/lib/story-rules";
 
 /** JSON shapes for the stories API (docs/api.md). Server only. */
 
@@ -35,6 +35,7 @@ export function storyViewJson(v: StoryView) {
     community: v.community ? { id: v.community.id, name: v.community.name } : null,
     isOwner: v.isOwner,
     following: v.following,
+    followerCount: v.followerCount,
     chapters: v.chapters.map((c) => ({
       id: c.id,
       title: c.title,
@@ -44,6 +45,8 @@ export function storyViewJson(v: StoryView) {
       publishedAt: c.published_at,
       isRemoved: !!c.deleted_at,
       read: read.has(c.id),
+      wordCount: c.word_count ?? null,
+      minutesToRead: minutesToRead(c.word_count),
     })),
     progress: {
       chapterId: v.progress.chapterId,

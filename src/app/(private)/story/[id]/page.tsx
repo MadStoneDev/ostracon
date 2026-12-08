@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/utils/supabase/server";
 import { getStoryView, isHiddenNsfwStory } from "@/lib/server/stories";
-import { STORY_STATUS_LABELS } from "@/lib/story-rules";
+import { STORY_STATUS_LABELS, readTimeLabel } from "@/lib/story-rules";
 import { cn } from "@/lib/utils";
 import { formatCount } from "@/utils/format-count";
 import StoryCover from "@/components/story/story-cover";
@@ -51,6 +51,7 @@ export default async function StoryPage({ params }: PageProps) {
   const numbers = new Map(readerChapters.map((c) => [c.id, c.number]));
   const reads = Number(story.read_count ?? 0);
   const chapterCount = readerChapters.length;
+  const followers = view.followerCount;
   // "Reading": where Continue goes, once they've started.
   const readingId = user && resume?.started ? resume.chapterId : null;
 
@@ -124,7 +125,8 @@ export default async function StoryPage({ params }: PageProps) {
 
         <p className="text-ui-sm text-pencil">
           {chapterCount} {chapterCount === 1 ? "chapter" : "chapters"} · {formatCount(reads)}{" "}
-          {reads === 1 ? "read" : "reads"}
+          {reads === 1 ? "read" : "reads"} · {formatCount(followers)}{" "}
+          {followers === 1 ? "follower" : "followers"}
         </p>
 
         <div className="flex flex-wrap gap-2 pt-1">
@@ -166,8 +168,9 @@ export default async function StoryPage({ params }: PageProps) {
               const isRead = !!user && read.has(c.id);
               const isReading = c.id === readingId && !isRead;
               const title = c.title || (number ? `Chapter ${number}` : "Untitled chapter");
+              const readTime = readTimeLabel(c.word_count);
               const meta = live
-                ? shortDate(c.published_at ?? c.created_at)
+                ? [shortDate(c.published_at ?? c.created_at), readTime].filter(Boolean).join(" · ")
                 : c.deleted_at
                   ? "Removed"
                   : c.is_draft

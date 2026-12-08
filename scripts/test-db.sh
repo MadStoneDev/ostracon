@@ -74,4 +74,8 @@ run migrations/010_reactions.sql
 echo "== re-running 010 (must be a no-op)"
 run migrations/010_reactions.sql
 run tests/010_reactions.test.sql
+run migrations/011_profiles_communities.sql
+echo "== re-running 011 (must be a no-op)"
+run migrations/011_profiles_communities.sql
+run tests/011_profiles_communities.test.sql
 echo "All database tests passed."

@@ -214,6 +214,21 @@ export default async function QueueItemPage({
         </Section>
       )}
 
+      {kind === "community" && (
+        <Section title="Community">
+          {raw.community_name ? (
+            <p className="text-sm">
+              <Link href={`/connect/${raw.community_name}`} className="text-primary font-semibold hover:underline">
+                /connect/{raw.community_name as string}
+              </Link>
+              <span className="opacity-60"> · the subject above is who created it</span>
+            </p>
+          ) : (
+            <p className="text-sm opacity-70">This community has been deleted.</p>
+          )}
+        </Section>
+      )}
+
       {kind === "dm_blocks" && (
         <Section title="Blocked messages (not sent)">
           <ul className="grid gap-1.5">

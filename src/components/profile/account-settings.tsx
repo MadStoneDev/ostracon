@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import DisplayNameSetting from "@/components/profile/display-name-setting";
 import { useEffect, useState, useRef } from "react";
 
 import { settingsService } from "@/lib/settings";
@@ -46,7 +47,8 @@ const PUSH_SWITCHES: {
 export default function AccountSettings({
   username,
   isStaff = false,
-}: { username?: string; isStaff?: boolean } = {}) {
+  displayName = null,
+}: { username?: string; isStaff?: boolean; displayName?: string | null } = {}) {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [originalSettings, setOriginalSettings] = useState<UserSettings | null>(
     null,
@@ -372,6 +374,8 @@ export default function AccountSettings({
       {/* Profile Settings */}
       <section className="mt-8">
         <h2 className="text-lg font-bold mb-4">Profile</h2>
+
+        {username && <DisplayNameSetting username={username} initial={displayName} />}
 
         <article className="flex flex-col mb-4">
           <div className="flex justify-between items-center gap-2">

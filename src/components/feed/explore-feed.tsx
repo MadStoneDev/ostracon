@@ -327,6 +327,7 @@ export default function ExploreFeed({
                 postId={post.id}
                 avatar_url={post.author?.avatarUrl || ""}
                 username={post.author?.username || ""}
+                displayName={post.isAnonymous ? null : (post.author?.displayName ?? null)}
                 title={post.title || ""}
                 content={post.content}
                 nsfw={post.isNsfw}

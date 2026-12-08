@@ -3,6 +3,63 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase E.3: Profiles, followers, Connect and communities (2026-12-08)
+
+### Do
+
+- [ ] **Run the migration, then deploy right after.** In Supabase Studio's SQL
+      editor, paste and run `supabase/migrations/011_profiles_communities.sql`
+      (after 010). One transaction, safe to run twice. The new app selects
+      `profiles.display_name`, `fragments.word_count` and
+      `communities.category`, so feeds and profiles fail until it has run; the
+      old app keeps working with it in place.
+- [ ] **Regenerate `database.types.ts`** for 011 (`profiles.display_name`,
+      `fragments.word_count`, `communities.category`, the `community_reports`
+      table, `html_word_count()`, the `reply` notification type). Your
+      uncommitted `database.types.ts` changes were left out of my commit.
+- [ ] **Test** (accounts A and B):
+  - [ ] Settings → Profile: set a display name ("Ada L."), save. Your profile
+        and posts show "Ada L. · @handle"; clear it and they show the handle.
+        41 characters is refused, and so is a name the keyword check flags.
+        New sign-ups can set one in profile setup.
+  - [ ] Post anonymously as A: no display name anywhere on it or on A's
+        "Anonymous · author" comments.
+  - [ ] B's profile as A: cover (if set), avatar, name, handle, bio, counts.
+        Follow → "Following" and the count goes up; B now sees "Follows you"
+        on A and a "Follow back" button. "…" → Mute / Unmute, Block (asks,
+        then leaves the profile), Report. Message opens a conversation.
+  - [ ] Tabs: Posts, Stories, Communities; on your own profile also Reacted
+        and Drafts, plus Edit profile, Settings, analytics and Saved links.
+  - [ ] Tap "N followers" / "N following": search filters by handle, name or
+        bio; Follow / Following buttons work inline.
+  - [ ] Connect: chips Yours, Venting, Stories, Small wins, New; search;
+        each row has the avatar, description, "N members · Open to join" or
+        "Approval needed", and Join / Request / Joined / Requested. Joined →
+        asks, then leaves. Set a community's category in its Settings to see
+        it under that chip (existing communities have none until you do).
+  - [ ] A community: banner, avatar, Join, the Posts tab's "Post to
+        [name]…" box shows your avatar and "Posting as @handle" and opens the
+        composer with the community picked. Rules and About (owner,
+        moderators, Report this community; the report shows in /admin/reports
+        as "Community reported").
+  - [ ] Comments: Reply under a comment opens the box with "Replying to
+        @handle" (× cancels). The reply sits indented under it. The comment's
+        author gets "replied to your comment" (and a push); the post's author
+        gets the usual comment notification unless it was their comment.
+        Replies have no Reply button (one level).
+  - [ ] Anonymous post by A; B comments; A replies as "Anonymous · author":
+        B's notification says Anonymous · author. B replies to A's anonymous
+        comment: A gets it.
+  - [ ] A story's contents page shows "N followers" (changes when you follow)
+        and "N min read" by each chapter (older chapters were counted by the
+        migration).
+- [ ] **Decide:** the profile photo carousel isn't in the new design, so it's
+      gone from profiles (photos already uploaded stay in `profile_photos`).
+      Say if you want it back somewhere.
+- [ ] **Native apps:** `docs/api.md` → Comments → Replies (`parentId`), Reports
+      (`type: "community"`), Profiles and communities, and the story
+      `followerCount` / chapter `wordCount` and `minutesToRead`.
+
 ## Phase D.4: Reaction sets, v0.4.0 (2026-12-08)
 
 ### Do

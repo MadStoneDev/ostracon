@@ -6,6 +6,7 @@ import { stripHtml } from "@/utils/validation";
 import { moderateImage } from "@/utils/sightengine";
 import { logImageModeration } from "@/utils/image-moderation-log";
 import { revalidatePath } from "next/cache";
+import { saveDisplayName } from "@/lib/server/display-name";
 
 type ActionResult = {
   success: boolean;
@@ -13,6 +14,8 @@ type ActionResult = {
 };
 
 export async function updateProfile(data: {
+  /** Empty clears it. Checked with the text moderation (migration 011). */
+  displayName?: string;
   bio?: string;
   avatar_url?: string;
   cover_url?: string;
@@ -87,8 +90,19 @@ export async function updateProfile(data: {
     updateData.cover_url = data.cover_url;
   }
 
-  if (Object.keys(updateData).length === 0) {
+  if (Object.keys(updateData).length === 0 && data.displayName === undefined) {
     return { success: false, error: "No fields to update" };
+  }
+
+  // Display name first: written with the service role after moderation.
+  if (data.displayName !== undefined) {
+    const saved = await saveDisplayName(user.id, data.displayName);
+    if (!saved.success) return { success: false, error: saved.error };
+  }
+
+  if (Object.keys(updateData).length === 0) {
+    revalidatePath(`/profile`);
+    return { success: true };
   }
 
   const { error } = await supabase

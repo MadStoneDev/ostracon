@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { COMMUNITY_CATEGORIES, COMMUNITY_CATEGORY_LABELS } from "@/lib/community-rules";
 import type { Tables } from "../../../database.types";
 
 type Community = Tables<"communities">;
@@ -22,6 +23,9 @@ export function CommunitySettingsForm({
   const [description, setDescription] = useState(community.description || "");
   const [isNsfw, setIsNsfw] = useState(community.is_nsfw || false);
   const [joinType, setJoinType] = useState(community.join_type || "open");
+  const [category, setCategory] = useState(
+    (community as { category?: string | null }).category || "",
+  );
   const [postPermission, setPostPermission] = useState(
     (community as { post_permission?: string }).post_permission || "members",
   );
@@ -42,6 +46,7 @@ export function CommunitySettingsForm({
           is_nsfw: isNsfw,
           join_type: joinType,
           post_permission: postPermission,
+          category: category || null,
         }),
       });
 
@@ -130,6 +135,29 @@ export function CommunitySettingsForm({
             />
             <p className="text-xs text-muted-foreground mt-1">
               {description.length}/500 characters
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="category" className="block text-sm font-bold mb-1">
+              Category
+            </label>
+            <select
+              id="category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+              disabled={isSubmitting}
+            >
+              <option value="">None</option>
+              {COMMUNITY_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {COMMUNITY_CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground mt-1">
+              Where it shows on Connect (Venting, Stories or Small wins).
             </p>
           </div>
 

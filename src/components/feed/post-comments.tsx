@@ -1,14 +1,15 @@
 ﻿"use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
-import { IconArrowUp } from "@tabler/icons-react";
+import { IconArrowUp, IconX } from "@tabler/icons-react";
 
 import { createClient } from "@/utils/supabase/client";
 import { addComment } from "@/utils/supabase/comment-actions";
 import { plainTextToHtml } from "@/utils/plain-text";
 import { ANONYMOUS_AUTHOR_LABEL, anonymousCommentLabel } from "@/lib/anonymous";
+import { threadComments } from "@/lib/comment-threads";
 import { Avatar } from "@/components/ui/avatar";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { replyAsLabel, useCurrentAccount } from "@/components/account/current-account";
@@ -20,6 +21,8 @@ interface Comment {
   created_at: string;
   user_id: string;
   fragment_id: string;
+  /** A reply (one level): the top-level comment it answers. */
+  parent_id?: string | null;
   is_edited?: boolean;
   reaction_count?: number;
   user_has_liked?: boolean;
@@ -29,9 +32,13 @@ interface Comment {
   anonymous_label?: string | null;
   users?: {
     username: string;
+    display_name?: string | null;
     avatar_url?: string;
   };
 }
+
+/** Who the reply box is addressed to. */
+type ReplyTarget = { id: string; label: string };
 
 /**
  * A post's comments (PostDetail.dc.html): "N comments", each with its
@@ -64,6 +71,20 @@ export default function PostComments({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showCrisis, setShowCrisis] = useState(false);
+  const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const threads = useMemo(() => threadComments(comments), [comments]);
+
+  const startReply = (comment: Comment) => {
+    const anonymous = comment.anonymous_label ?? null;
+    setReplyTo({
+      id: comment.id,
+      label: anonymous ?? `@${comment.users?.username || "someone"}`,
+    });
+    setError(null);
+    // After the box re-renders with the "Replying to" line.
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
 
   // New comments as they arrive.
   useEffect(() => {
@@ -86,7 +107,7 @@ export default function PostComments({
               ? { data: { username: anonymousLabel, avatar_url: "" } }
               : await supabase
                   .from("profiles")
-                  .select("username, avatar_url")
+                  .select("username, display_name, avatar_url")
                   .eq("id", row.user_id)
                   .single();
             const own =
@@ -97,15 +118,22 @@ export default function PostComments({
               created_at: row.created_at,
               user_id: row.user_id,
               fragment_id: row.fragment_id,
+              parent_id: row.parent_id ?? null,
               anonymous_label: anonymousLabel,
               is_own: own,
-              users: { username: profile?.username || "Unknown", avatar_url: profile?.avatar_url || "" },
+              users: {
+                username: profile?.username || "Unknown",
+                display_name: (profile as { display_name?: string | null } | null)?.display_name ?? null,
+                avatar_url: profile?.avatar_url || "",
+              },
             };
             setComments((prev) => {
               if (prev.some((c) => c.id === incoming.id)) return prev;
               // Our own comment: replace its optimistic copy.
               if (own) {
-                const temp = prev.findIndex((c) => c.id.startsWith("temp-"));
+                const temp = prev.findIndex(
+                  (c) => c.id.startsWith("temp-") && (c.parent_id ?? null) === (incoming.parent_id ?? null),
+                );
                 if (temp >= 0) {
                   const next = [...prev];
                   next[temp] = incoming;
@@ -141,6 +169,7 @@ export default function PostComments({
       const formData = new FormData();
       formData.append("postId", postId);
       formData.append("content", html);
+      if (replyTo) formData.append("parentId", replyTo.id);
       // Through the server (direct inserts are refused since migration 006).
       const result = await addComment(formData);
       if (!result.success) throw new Error(result.error || "Couldn't post your comment");
@@ -148,6 +177,7 @@ export default function PostComments({
       const optimistic: Comment = {
         id: `temp-${Date.now()}`,
         fragment_id: postId,
+        parent_id: replyTo?.id ?? null,
         user_id: currentUser.id,
         content: html,
         created_at: new Date().toISOString(),
@@ -160,6 +190,7 @@ export default function PostComments({
       };
       setComments((prev) => (prev.some((c) => c.id === optimistic.id) ? prev : [optimistic, ...prev]));
       setNewComment("");
+      setReplyTo(null);
       // Self-harm language: the comment is up; offer the crisis panel.
       if (result.showCrisisResources) setShowCrisis(true);
     } catch (err) {
@@ -170,6 +201,30 @@ export default function PostComments({
   };
 
   const count = comments.length;
+
+  const renderComment = (comment: Comment, isReply: boolean) => {
+    const anonymous = comment.anonymous_label ?? null;
+    return (
+      <CommentItem
+        comment={comment}
+        username={comment.users?.username || "Anonymous"}
+        displayName={anonymous ? null : (comment.users?.display_name ?? null)}
+        avatarUrl={comment.users?.avatar_url || ""}
+        content={comment.content}
+        timestamp={comment.created_at}
+        postId={postId}
+        anonymousLabel={anonymous}
+        isAuthor={!!anonymous || (!!postAuthorId && comment.user_id === postAuthorId)}
+        isCurrentUserComment={comment.is_own ?? currentUser?.id === comment.user_id}
+        reactionCount={comment.reaction_count || 0}
+        userHasLiked={comment.user_has_liked || false}
+        isEdited={comment.is_edited || false}
+        isReply={isReply}
+        // One level: replies are to top-level comments only.
+        onReply={!isReply && commentsOpen && currentUser ? () => startReply(comment) : undefined}
+      />
+    );
+  };
   const replyLabel = replyAsLabel(account?.username, viewerIsAnonymousAuthor);
 
   return (
@@ -193,27 +248,21 @@ export default function PostComments({
 
       {count > 0 && (
         <ul className="flex flex-col gap-1">
-          {comments.map((comment) => {
-            const anonymous = comment.anonymous_label ?? null;
-            return (
-              <li key={comment.id}>
-                <CommentItem
-                  comment={comment}
-                  username={comment.users?.username || "Anonymous"}
-                  avatarUrl={comment.users?.avatar_url || ""}
-                  content={comment.content}
-                  timestamp={comment.created_at}
-                  postId={postId}
-                  anonymousLabel={anonymous}
-                  isAuthor={!!anonymous || (!!postAuthorId && comment.user_id === postAuthorId)}
-                  isCurrentUserComment={comment.is_own ?? currentUser?.id === comment.user_id}
-                  reactionCount={comment.reaction_count || 0}
-                  userHasLiked={comment.user_has_liked || false}
-                  isEdited={comment.is_edited || false}
-                />
-              </li>
-            );
-          })}
+          {threads.map(({ comment, replies }) => (
+            <li key={comment.id}>
+              {renderComment(comment, false)}
+              {replies.length > 0 && (
+                <ul
+                  aria-label={`${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}
+                  className="ml-5 mt-0.5 flex flex-col gap-0.5 border-l border-rule pl-3"
+                >
+                  {replies.map((reply) => (
+                    <li key={reply.id}>{renderComment(reply, true)}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
         </ul>
       )}
 
@@ -227,6 +276,21 @@ export default function PostComments({
           aria-label="Write a comment"
           className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 -mx-gutter mt-2 flex flex-col gap-1.5 border-t border-rule bg-sheet px-3 pb-3 pt-2.5 md:-mx-6 lg:bottom-0 lg:mx-0 lg:rounded-t-card-lg lg:border-x"
         >
+          {replyTo && (
+            <div className="flex items-center gap-2 px-1 text-ui-sm text-pencil">
+              <span className="min-w-0 flex-1 truncate" aria-live="polite">
+                Replying to <strong className="font-semibold text-ink">{replyTo.label}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setReplyTo(null)}
+                aria-label={`Cancel reply to ${replyTo.label}`}
+                className="press tap-extend grid size-8 place-items-center rounded-full hover:bg-sand hover:text-ink"
+              >
+                <IconX size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <div className="flex items-center gap-2.5">
             {viewerIsAnonymousAuthor ? (
               <Avatar name="Anonymous" size="md" />
@@ -238,11 +302,15 @@ export default function PostComments({
               )
             )}
             <label className="flex flex-1">
-              <span className="sr-only">Comment</span>
+              <span className="sr-only">{replyTo ? `Reply to ${replyTo.label}` : "Comment"}</span>
               <input
+                ref={inputRef}
                 type="text"
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && replyTo) setReplyTo(null);
+                }}
                 placeholder={replyLabel}
                 aria-invalid={!!error || undefined}
                 aria-describedby={error ? "comment-error" : undefined}
@@ -253,11 +321,12 @@ export default function PostComments({
               type="submit"
               disabled={!newComment.trim() || isSubmitting}
               aria-label={
-                viewerIsAnonymousAuthor
-                  ? "Send comment as Anonymous · author"
+                (replyTo ? "Send reply" : "Send comment") +
+                (viewerIsAnonymousAuthor
+                  ? " as Anonymous · author"
                   : account
-                    ? `Send comment as @${account.username}`
-                    : "Send comment"
+                    ? ` as @${account.username}`
+                    : "")
               }
               className="press grid size-11 shrink-0 place-items-center rounded-full bg-ink text-paper disabled:opacity-40"
             >

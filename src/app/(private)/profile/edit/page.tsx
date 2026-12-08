@@ -15,7 +15,7 @@ export default async function EditProfilePage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, username, bio, avatar_url, cover_url")
+    .select("id, username, display_name, bio, avatar_url, cover_url")
     .eq("id", user.id)
     .single();
 

@@ -68,6 +68,7 @@ export default function PostScreen({
         postId={postId}
         avatar_url={post.profiles?.avatar_url || ""}
         username={post.profiles?.username || ""}
+        displayName={(post.profiles as { display_name?: string | null } | null)?.display_name ?? null}
         title={post.title || ""}
         content={post.content || ""}
         nsfw={post.is_nsfw || false}

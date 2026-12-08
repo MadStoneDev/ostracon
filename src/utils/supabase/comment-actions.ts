@@ -27,6 +27,7 @@ export async function fetchPostComments(postId: string, currentUserId?: string) 
         created_at,
         user_id,
         fragment_id,
+        parent_id,
         is_edited
       `,
       )
@@ -48,7 +49,7 @@ export async function fetchPostComments(postId: string, currentUserId?: string) 
     // Fetch all users in one query
     const { data: usersData, error: usersError } = await supabase
       .from("profiles")
-      .select("id, username, avatar_url")
+      .select("id, username, display_name, avatar_url")
       .in("id", userIds);
 
     if (usersError) {
@@ -114,6 +115,7 @@ export async function fetchPostComments(postId: string, currentUserId?: string) 
       created_at: comment.created_at,
       user_id: comment.user_id,
       fragment_id: comment.fragment_id,
+      parent_id: (comment as { parent_id?: string | null }).parent_id ?? null,
       is_edited: comment.is_edited || false,
       reaction_count: reactionCountMap[comment.id] || 0,
       user_has_liked: userLikedMap[comment.id] || false,
@@ -125,6 +127,7 @@ export async function fetchPostComments(postId: string, currentUserId?: string) 
         : userMap[comment.user_id]
         ? {
             username: userMap[comment.user_id].username,
+            display_name: userMap[comment.user_id].display_name ?? null,
             avatar_url: userMap[comment.user_id].avatar_url,
           }
         : { username: "Unknown", avatar_url: "" },
@@ -154,6 +157,7 @@ export async function addComment(formData: FormData): Promise<{
     ctx,
     String(formData.get("postId") ?? ""),
     formData.get("content"),
+    formData.get("parentId"),
   );
   return result.success
     ? { success: true, showCrisisResources: result.showCrisisResources }

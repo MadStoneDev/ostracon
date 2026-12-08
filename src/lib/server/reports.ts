@@ -213,6 +213,51 @@ export async function reportUserAccount(
 }
 
 /**
+ * Report a community ("Report this community" on its About tab): stored in
+ * community_reports (migration 011), one open report per person.
+ */
+export async function reportCommunity(
+  ctx: WriteContext,
+  communityId: string,
+  reason: string,
+  details?: string | null,
+): Promise<ReportResult> {
+  const slow = await limited(ctx.userId);
+  if (slow) return slow;
+  if (typeof communityId !== "string" || !UUID_RE.test(communityId)) {
+    return failure("Community not found", 404);
+  }
+  const trimmedReason = (reason ?? "").trim();
+  if (!trimmedReason) return failure("A reason is required", 400);
+  if (trimmedReason.length > MAX_REPORT_REASON_LENGTH) return failure("That reason is too long", 400);
+  const trimmedDetails = (details ?? "").trim();
+  if (trimmedDetails.length > MAX_FLAG_DETAILS_LENGTH) {
+    return failure(`Details must be ${MAX_FLAG_DETAILS_LENGTH} characters or less`, 400);
+  }
+
+  // As the user: they must be able to see it.
+  const { data: community } = await ctx.supabase
+    .from("communities")
+    .select("id")
+    .eq("id", communityId)
+    .maybeSingle();
+  if (!community) return failure("Community not found", 404);
+
+  const { error } = await createAdminClient().from("community_reports").insert({
+    community_id: communityId,
+    reporter_id: ctx.userId,
+    reason: trimmedReason,
+    details: trimmedDetails || null,
+  });
+  if (error) {
+    if (error.code === "23505") return failure("You've already reported this community", 409);
+    console.error("Error reporting community:", error);
+    return failure("Failed to report community", 500);
+  }
+  return { success: true };
+}
+
+/**
  * Report an image (a profile photo). The uploader is looked up from
  * profile_photos when the URL is one of them.
  */
