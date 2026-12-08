@@ -174,3 +174,42 @@ decisions. Grouped by step; tick them off as you go.
       post (scrolled to the comment, highlighted), profile or chat. "Mark all
       read" clears the badge. Filters: All / Replies & mentions / Stories.
       Appeals and moderation notices open the website.
+
+## F.5 Messages
+
+- [ ] **Inbox** (Messages tab): chats newest first, "You: …" on your own
+      last message, bold with a coral dot when unread, a muted icon on muted
+      chats. The tab badge matches. A message from the second account moves
+      the chat to the top without refreshing.
+- [ ] **Requests**: from an account you don't follow, start a chat with
+      you. It appears under Requests (count in the tab) with Accept /
+      Decline / Report / Block. Accept opens it; Decline removes it. A group
+      invite shows "Group invite from @x · N people"; accept and you see the
+      messages.
+- [ ] **Conversation**: messages arrive live; day dividers ("Today",
+      "Yesterday"); your messages on the right in coral tint; in a group,
+      names over each run. Scroll up to load older ones (50 at a time).
+- [ ] The message box shows your avatar and "Message as @you". Switch
+      account from the avatar menu: the box changes to the new account.
+- [ ] **Text**: send a few messages (light tap feel). Send a self-harm
+      phrase: the crisis panel shows after it's sent. Send something the DM
+      safety check blocks: the reason appears above the box and the text
+      stays in the box.
+- [ ] **GIF** (+ › GIF): search, tap one, it sends and animates (needs
+      `EXPO_PUBLIC_GIPHY_API_KEY`).
+- [ ] **Photo** and **Voice** (+ › Photo / Voice message): until web change
+      #2 these say "isn't ready yet". After it: pick a photo, it sends;
+      record a voice note (asks for the microphone once; stops at 2
+      minutes), Send, and it plays back on both devices (web too).
+- [ ] **Reactions**: long-press a message: Heard / Hug / Same / Strength
+      (icons, no emoji), Report message (others'), Delete message (yours:
+      shows "Message deleted" for both). Tap a reaction chip to toggle it.
+      VoiceOver: the message's actions are under the rotor's "Actions".
+- [ ] "…" in a chat: View @x, Mute / Unmute conversation, Report @x, Block
+      @x (asks first, then leaves the chat).
+- [ ] **New message** (pencil in Messages, or the message icon on a
+      profile): search people, pick one for a chat or several for a group
+      (with an optional name). Production builds say starting a chat isn't
+      ready until web change #10; dev builds with the mock flag create it.
+      Someone who doesn't take messages from you is refused with the web's
+      wording.

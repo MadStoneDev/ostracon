@@ -138,7 +138,7 @@ web's actions make.
 **What.** The web's `loadSearch()` (src/lib/server/search.ts) as a route,
 returning `SearchResults` as it is now. With `client=app`, leave out
 explicit tags (category `kink` and the blocked-tag terms) and NSFW results
-whatever the account's opt-in (see #11).
+whatever the account's opt-in (see "NSFW in the apps" below).
 
 **Why.** The web's search page is a server component. Without the route,
 the app would have to reproduce its visibility rules, blocked-tag filtering
@@ -160,3 +160,35 @@ are dropped in the app either way (src/lib/tags.ts).
 account's key, so it can't show the supporter badge.
 
 **Until then.** Verified badges show; supporter badges don't.
+
+## Messages (F.5)
+
+### 10. `POST /api/conversations`
+
+**What.** Start a chat or group, running the `createConversation` server
+action's code: `{ "participantIds": ["uuid"], "title": "string|null",
+"isGroup": false }` → `201 { "id": "uuid" }` (or the existing 1:1's id,
+`200`). Errors as `{ "error": "…" }` with the action's wording
+(`message_permission` refusals, blocks), `429` from `messageRateLimiter`.
+It must also send the **group-invite pushes** (`pushGroupInvites`).
+
+**Why.** api.md covers sending messages but not starting a conversation.
+Without the route the app would skip the rate limit and invite pushes.
+
+**Until then.** Production builds say "Starting a chat from the app isn't
+ready yet. Start it on the website, then carry on here." Development
+builds with `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=1` follow the action's
+steps as the account (RLS applies). Accepting, declining, muting and
+reacting use the same direct writes the web's actions make.
+
+### 11. Message reactions in Realtime
+
+**What.** Add `message_reactions` to the `supabase_realtime` publication
+(the baseline publishes only `fragments`, `fragment_comments`, `messages`
+and `notifications`).
+
+**Why.** The app (and the web, if it wants) can then show reactions from
+the other people in a chat as they happen.
+
+**Until then.** Your own reactions show at once; other people's show the
+next time the chat is opened.
