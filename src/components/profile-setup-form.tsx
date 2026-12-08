@@ -1,13 +1,12 @@
-﻿"use client";
+"use client";
 
 import * as React from "react";
 import Link from "next/link";
-import { IconAlertCircle, IconCircleCheck, IconLoader2, IconLock } from "@tabler/icons-react";
+import { IconAlertCircle, IconCheck, IconCircleCheck, IconLoader2, IconLock } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { updateProfileSetup } from "@/app/(standalone)/profile/setup/actions";
 import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/display-name";
 import { usernameFormatProblem, usernameMessage, type UsernameState } from "@/lib/usernames";
@@ -16,6 +15,10 @@ import { loadFresh } from "@/lib/accounts/switching";
 
 const MAX_BIO = 200;
 
+/** Setup.dc.html: 13px pencil labels over 50px fields with 14px corners. */
+const labelClass = "flex flex-col gap-1.5 text-ui-sm text-pencil";
+const field = "h-[50px] rounded-field-lg text-[1rem]";
+
 /** Today as YYYY-MM-DD in the browser's time zone (the date field's max). */
 function today(): string {
   const d = new Date();
@@ -23,9 +26,11 @@ function today(): string {
 }
 
 /**
- * Profile setup (Setup): username with live availability, display name,
- * private date of birth, bio, and the one tick for "21 or older" and the
- * Terms and Privacy Policy (recorded as acceptance of the current versions).
+ * Profile setup (Setup.dc.html): username with live availability, display
+ * name, private date of birth, bio, and the one tick for "21 or older" and
+ * the Terms and Privacy Policy (recorded as acceptance of the current
+ * versions). Continue sits in a bar at the foot of the screen on phones and
+ * stays off until the username is free and the box is ticked.
  */
 export default function ProfileSetupForm() {
   const [username, setUsername] = React.useState("");
@@ -101,136 +106,164 @@ export default function ProfileSetupForm() {
 
   const usernameTone =
     state === "available"
-      ? "text-ink"
+      ? "text-moss-ink"
       : state === "taken" || state === "reserved" || state === "invalid"
         ? "text-destructive"
         : "text-pencil";
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
-      {/* Username */}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="setup-username">Username</Label>
-        <div className="relative">
-          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-ui-lg text-pencil">
-            @
+    <form onSubmit={submit} className="flex flex-col" noValidate>
+      <div className="flex flex-col gap-4">
+        {/* Username */}
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="setup-username" className={labelClass}>
+            Username
+          </label>
+          <div className="relative">
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-[1rem] text-pencil">
+              @
+            </span>
+            <Input
+              id="setup-username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value.trim())}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={30}
+              required
+              className={cn(field, "pl-8 pr-11")}
+              invalid={state === "taken" || state === "reserved" || state === "invalid"}
+              aria-describedby="setup-username-status"
+            />
+            <span className="absolute inset-y-0 right-3.5 flex items-center" aria-hidden="true">
+              {state === "checking" && <IconLoader2 size={20} className="animate-spin text-pencil" />}
+              {state === "available" && <IconCircleCheck size={20} className="text-moss-ink" />}
+              {(state === "taken" || state === "reserved" || state === "invalid") && (
+                <IconAlertCircle size={20} className="text-destructive" />
+              )}
+            </span>
+          </div>
+          <p id="setup-username-status" aria-live="polite" className={cn("text-ui-xs", usernameTone)}>
+            {usernameMessage(state, username)}
+          </p>
+        </div>
+
+        {/* Display name */}
+        <label htmlFor="setup-display-name" className={labelClass}>
+          <span>
+            Display name <span className="text-ui-xs">(optional, up to {MAX_DISPLAY_NAME_LENGTH} characters)</span>
           </span>
           <Input
-            id="setup-username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value.trim())}
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={30}
-            required
-            className="pl-8 pr-11"
-            invalid={state === "taken" || state === "reserved" || state === "invalid"}
-            aria-describedby="setup-username-status"
+            id="setup-display-name"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            maxLength={MAX_DISPLAY_NAME_LENGTH}
+            autoComplete="nickname"
+            placeholder="Sal Marin"
+            aria-describedby="setup-display-name-hint"
+            className={field}
           />
-          <span className="absolute inset-y-0 right-3.5 flex items-center" aria-hidden="true">
-            {state === "checking" && <IconLoader2 size={20} className="animate-spin text-pencil" />}
-            {state === "available" && <IconCircleCheck size={20} className="text-coral-ink" />}
-            {(state === "taken" || state === "reserved" || state === "invalid") && (
-              <IconAlertCircle size={20} className="text-destructive" />
-            )}
+          <span id="setup-display-name-hint" className="text-ui-xs">
+            Shown next to your @handle; never on anonymous posts.
           </span>
-        </div>
-        <p id="setup-username-status" aria-live="polite" className={cn("text-ui-sm", usernameTone)}>
-          {usernameMessage(state, username)}
-        </p>
-      </div>
+        </label>
 
-      {/* Display name */}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="setup-display-name" hint={`Optional. Shown next to your @handle; never on anonymous posts.`}>
-          Display name
-        </Label>
-        <Input
-          id="setup-display-name"
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-          maxLength={MAX_DISPLAY_NAME_LENGTH}
-          autoComplete="nickname"
-        />
-      </div>
+        {/* Date of birth */}
+        <label htmlFor="setup-dob" className={labelClass}>
+          <span>
+            Date of birth <span className="text-ui-xs">(private, can&apos;t be changed later)</span>
+          </span>
+          <Input
+            id="setup-dob"
+            type="date"
+            value={dateOfBirth}
+            onChange={(e) => setDateOfBirth(e.target.value)}
+            min="1900-01-01"
+            max={today()}
+            required
+            autoComplete="bday"
+            aria-describedby="setup-dob-hint"
+            className={field}
+          />
+          <span id="setup-dob-hint" className="flex items-start gap-1.5 text-ui-xs">
+            <IconLock size={14} className="mt-px shrink-0" aria-hidden="true" />
+            Never on your profile. Only you and Ostracon staff can see it.
+          </span>
+        </label>
 
-      {/* Date of birth */}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="setup-dob">Date of birth</Label>
-        <Input
-          id="setup-dob"
-          type="date"
-          value={dateOfBirth}
-          onChange={(e) => setDateOfBirth(e.target.value)}
-          min="1900-01-01"
-          max={today()}
-          required
-          autoComplete="bday"
-          aria-describedby="setup-dob-hint"
-        />
-        <p id="setup-dob-hint" className="flex items-start gap-1.5 text-ui-sm text-pencil">
-          <IconLock size={16} className="mt-px shrink-0" aria-hidden="true" />
-          Private: never on your profile. Only you and Ostracon staff can see it, and it can&apos;t be changed later.
-        </p>
-      </div>
+        {/* Bio */}
+        <label htmlFor="setup-bio" className={labelClass}>
+          <span>
+            Bio <span className="text-ui-xs">(optional)</span>
+          </span>
+          <Textarea
+            id="setup-bio"
+            value={bio}
+            onChange={(e) => setBio(e.target.value.slice(0, MAX_BIO))}
+            rows={2}
+            maxLength={MAX_BIO}
+            placeholder="A line about you"
+            aria-describedby="setup-bio-count"
+            className="min-h-0 resize-none rounded-field-lg text-[1rem]"
+          />
+          <span id="setup-bio-count" className="self-end text-ui-xs tabular-nums">
+            {bio.length}/{MAX_BIO}
+          </span>
+        </label>
 
-      {/* Bio */}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="setup-bio" hint="Optional. A line or two about you.">
-          Bio
-        </Label>
-        <Textarea
-          id="setup-bio"
-          value={bio}
-          onChange={(e) => setBio(e.target.value.slice(0, MAX_BIO))}
-          rows={3}
-          maxLength={MAX_BIO}
-          aria-describedby="setup-bio-count"
-        />
-        <p id="setup-bio-count" className="self-end text-ui-xs tabular-nums text-pencil">
-          {bio.length}/{MAX_BIO}
-        </p>
-      </div>
+        {/* 21+ and the Terms, one tick */}
+        <label htmlFor="setup-accept" className="flex cursor-pointer items-start gap-3 py-1 text-ui leading-[1.45] text-ink">
+          <input
+            id="setup-accept"
+            type="checkbox"
+            checked={accepted}
+            onChange={(e) => setAccepted(e.target.checked)}
+            required
+            className="peer sr-only"
+          />
+          <span
+            aria-hidden="true"
+            className={cn(
+              "grid size-[26px] shrink-0 place-items-center rounded-lg border transition-colors duration-160 ease-out peer-focus-visible:ring-2 peer-focus-visible:ring-coral/50 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-paper",
+              accepted ? "border-coral bg-coral text-on-coral" : "border-rule-strong bg-sheet",
+            )}
+          >
+            {accepted && <IconCheck size={16} stroke={2.5} />}
+          </span>
+          <span>
+            I&apos;m {MIN_AGE} or older and I accept the{" "}
+            <Link href="/terms-of-service" target="_blank" className="text-coral-ink underline underline-offset-2">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy-policy" target="_blank" className="text-coral-ink underline underline-offset-2">
+              Privacy Policy
+            </Link>
+            .
+          </span>
+        </label>
 
-      {/* 21+ and the Terms, one tick */}
-      <label
-        htmlFor="setup-accept"
-        className={cn(
-          "flex cursor-pointer items-start gap-3 rounded-card border px-4 py-3.5 transition-colors duration-160 ease-out",
-          accepted ? "border-coral/70 bg-coral-tint" : "border-rule-strong bg-paper hover:bg-sand/60",
+        {error && (
+          <p role="alert" className="text-ui text-destructive">
+            {error}
+          </p>
         )}
-      >
-        <input
-          id="setup-accept"
-          type="checkbox"
-          checked={accepted}
-          onChange={(e) => setAccepted(e.target.checked)}
-          required
-          className="mt-0.5 size-5 shrink-0 accent-[rgb(var(--coral-ink))]"
-        />
-        <span className="text-ui-lg leading-snug">
-          I&apos;m {MIN_AGE} or older, and I accept the{" "}
-          <Link href="/terms-of-service" target="_blank" className="text-coral-ink underline underline-offset-2">
-            Terms of Service
-          </Link>{" "}
-          and{" "}
-          <Link href="/privacy-policy" target="_blank" className="text-coral-ink underline underline-offset-2">
-            Privacy Policy
-          </Link>
-          .
-        </span>
-      </label>
+      </div>
 
-      {error && (
-        <p role="alert" className="text-ui text-destructive">
-          {error}
-        </p>
-      )}
-
-      <Button type="submit" size="lg" block loading={saving} disabled={!canSubmit}>
-        {saving ? "Setting up…" : "Start writing"}
-      </Button>
+      {/* Continue stays in reach at the foot of the screen. */}
+      <div className="sticky bottom-0 -mx-gutter mt-6 border-t border-rule bg-sheet px-gutter pb-[calc(1.625rem+env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pb-0">
+        <Button
+          type="submit"
+          size="lg"
+          block
+          loading={saving}
+          disabled={!canSubmit}
+          className="text-[1rem] disabled:bg-sand disabled:text-pencil disabled:opacity-100"
+        >
+          {saving ? "Setting up…" : "Continue"}
+        </Button>
+      </div>
     </form>
   );
 }

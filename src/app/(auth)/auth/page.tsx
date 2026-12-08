@@ -7,7 +7,7 @@ import { keptAccounts, multiAccountEnabled } from "@/lib/server/accounts";
 import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
 import { isAddMode } from "@/lib/accounts/switching";
 import { signInErrorMessage } from "@/lib/sign-in";
-import { SystemCard, SystemHeading, SystemPage } from "@/components/system/system-page";
+import { SystemHeading, SystemPage } from "@/components/system/system-page";
 import SignInForm from "@/components/auth/sign-in-form";
 import { ContinueAsList } from "@/components/auth/continue-as-list";
 import { Avatar } from "@/components/ui/avatar";
@@ -18,10 +18,11 @@ export const metadata: Metadata = {
 };
 
 /**
- * Sign in (SignIn): email and Turnstile, then the 6-digit code from the
- * email (the same email has a sign-in link). With ?add=1 it adds another
- * account and the current one stays signed in. Accounts still signed in on
- * this browser are offered first ("Continue as").
+ * Sign in (SignIn.dc.html): "Welcome in." with email and Turnstile, then the
+ * 6-digit code from the email (the same email has a sign-in link). With
+ * ?add=1 it's "Add an account.": the current one stays signed in, shown above
+ * the heading. Accounts still signed in on this browser are offered under the
+ * heading ("Continue as"). The age and Terms line sits at the foot.
  */
 export default async function AuthPage({
   searchParams,
@@ -51,25 +52,32 @@ export default async function AuthPage({
   const full = !!user && kept.length + 1 >= MAX_ACCOUNTS;
   const errorMessage = signInErrorMessage(error);
 
-  return (
-    <SystemPage>
-      <div className="flex flex-col gap-6">
-        <SystemHeading title={adding ? "Add another account" : "Sign in or join"}>
-          {adding && current ? (
-            <p>
-              You&apos;ll stay signed in as <strong className="font-semibold text-ink">@{current.username}</strong> and can
-              switch from your avatar.
-            </p>
-          ) : (
-            <p>Enter your email and we&apos;ll send you a 6-digit code. New here? This creates your account.</p>
-          )}
-        </SystemHeading>
+  const legal = (
+    <p className="text-ui-xs leading-normal text-pencil">
+      Ostracon is for adults 21 and over. By continuing you agree to the{" "}
+      <Link href="/terms-of-service" className="text-coral-ink underline-offset-2 hover:underline">
+        Terms
+      </Link>{" "}
+      and{" "}
+      <Link href="/privacy-policy" className="text-coral-ink underline-offset-2 hover:underline">
+        Privacy Policy
+      </Link>
+      .{" "}
+      <Link href="/support/contact" className="text-coral-ink underline-offset-2 hover:underline">
+        Trouble signing in?
+      </Link>
+    </p>
+  );
 
+  return (
+    <SystemPage logo="mark" bottom={legal}>
+      <div className="flex flex-col gap-[18px]">
         {adding && current && (
-          <div className="flex items-center gap-3 rounded-card border border-rule bg-sheet px-3 py-2.5">
+          <div className="flex items-center gap-2.5 rounded-field-lg border border-rule bg-sheet px-3 py-2.5">
             <Avatar src={current.avatarUrl} name={current.username} size="sm" />
-            <span className="flex-1 text-ui">
-              Signed in as <span className="font-semibold">@{current.username}</span>
+            <span className="flex-1 text-ui-sm leading-snug text-pencil">
+              Still signed in as <strong className="font-semibold text-ink">@{current.username}</strong>. Add another
+              account (up to {MAX_ACCOUNTS}).
             </span>
             <Link href="/explore" className="tap-extend text-ui font-medium text-coral-ink hover:underline">
               Cancel
@@ -77,45 +85,33 @@ export default async function AuthPage({
           </div>
         )}
 
-        {!user && kept.length > 0 && <ContinueAsList accounts={kept} />}
-
-        {errorMessage && (
-          <p role="alert" className="rounded-card border border-coral/60 bg-coral-tint px-4 py-3 text-ui text-ink">
-            {errorMessage}
-          </p>
-        )}
-
         {full ? (
-          <SystemCard>
-            <p className="text-ui-lg">
+          <SystemHeading size="lg" title="Add an account.">
+            <p>
               You&apos;re signed in to {MAX_ACCOUNTS} accounts on this browser, the most there can be. Sign out of one
               to add another.
             </p>
             <Link href="/explore" className="mt-4 inline-block text-ui font-medium text-coral-ink hover:underline">
               Back to Ostracon
             </Link>
-          </SystemCard>
+          </SystemHeading>
         ) : (
-          <SystemCard>
-            <SignInForm adding={adding} />
-          </SystemCard>
+          <SignInForm
+            adding={adding}
+            beforeForm={
+              (errorMessage || (!user && kept.length > 0)) && (
+                <>
+                  {errorMessage && (
+                    <p role="alert" className="rounded-field-lg border border-coral/60 bg-coral-tint px-4 py-3 text-ui text-ink">
+                      {errorMessage}
+                    </p>
+                  )}
+                  {!user && kept.length > 0 && <ContinueAsList accounts={kept} />}
+                </>
+              )
+            }
+          />
         )}
-
-        <p className="text-ui-sm leading-relaxed text-pencil">
-          Ostracon is for adults 21 and over. By continuing you agree to the{" "}
-          <Link href="/terms-of-service" className="text-coral-ink underline-offset-2 hover:underline">
-            Terms
-          </Link>{" "}
-          and{" "}
-          <Link href="/privacy-policy" className="text-coral-ink underline-offset-2 hover:underline">
-            Privacy Policy
-          </Link>
-          . Trouble signing in?{" "}
-          <Link href="/support/contact" className="text-coral-ink underline-offset-2 hover:underline">
-            Contact support
-          </Link>
-          .
-        </p>
       </div>
     </SystemPage>
   );

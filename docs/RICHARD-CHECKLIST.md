@@ -3,6 +3,63 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase E.7: the last four boards, reaction removals, v0.5.0 (2026-12-09)
+
+Migration **017_message_reaction_removals.sql**. Removing a message reaction
+no longer deletes the row (which Realtime sent to every signed-in
+subscriber); it's marked removed (`removed_at`), so only the conversation's
+members hear about it. Sign-in, add account, profile setup, the phone account
+switcher and the system pages now follow the SignIn, Setup, Accounts and
+System boards (`docs/design/screens/`, from `ostracon-design-v2.zip`).
+
+### Do
+
+- [ ] **Run the migration, then deploy.** In Supabase Studio's SQL editor,
+      paste and run `supabase/migrations/017_message_reaction_removals.sql`
+      (after 016). One transaction, safe to run twice. The new web code reads
+      `removed_at`, so the column must exist first; the old web code keeps
+      working against it (its deletes become removals).
+- [ ] **Regenerate the types** (`database.types.ts`) after 017. The file
+      already had uncommitted regenerated changes before E.7; they're left
+      out of the E.7 commit.
+- [ ] **Reactions in a chat** (A and B in a conversation, C not in it):
+  - [ ] A adds Hug to B's message, then taps it again to take it back: both
+        show on B's screen (the app updates live), and the count is right
+        after a reload.
+  - [ ] In Studio, `message_reactions` still has A's row, with `emojis` `[]`
+        and `removed_at` set. Reacting again clears `removed_at`.
+  - [ ] With C signed in to the app on another phone, C gets nothing when A
+        takes a reaction back.
+- [ ] **App** (`ostracon-app`): make the changes in docs/api.md → "Native app
+      changes" → "E.7": read with `.is("removed_at", null)`, remove with
+      `DELETE /api/messages/:id/reactions/:key` (or an update) instead of
+      `.delete()`, and ignore `DELETE` events. Current app builds keep working
+      until then.
+- [ ] **Screens on a phone, day and night**: sign in ("Welcome in." → "Check
+      your email.", one code field that fills from the email on iOS/Android),
+      Add another account (the "Still signed in as" strip), profile setup
+      (Continue stays in a bar at the foot), the avatar sheet in the TopBar,
+      the lock screen, `/unavailable`, a suspended test account (`/error?reason=suspended`)
+      and an under-21 account.
+- [ ] **Tag**: `v0.5.0` now points at the E.7 commit (moved from E.6; it
+      was never pushed). Push it when happy: `git push origin main --tags`.
+
+### Decide
+
+- [ ] **Setup progress bar.** The Setup board shows step 1 of 2, but setup
+      has one step (it goes straight to the app), so the bar is left out. Say
+      what step 2 should be (pick communities? set a PIN?) or drop it from the
+      board.
+- [ ] **Username length.** The Setup board's hint says 3–20 characters; the
+      server allows 3–30 (existing names may be longer than 20). Kept 3–30.
+- [ ] **Code lifetime.** The SignIn board says codes expire in 10 minutes;
+      they last 1 hour (Supabase Auth setting, and the email says so). The
+      page says 1 hour. Shorten both in Supabase if you want 10 minutes.
+- [ ] **Account sheet links.** The Accounts board has one "Profile &
+      settings" link; the sheet keeps E.5's separate "Your profile",
+      "Settings", "Help" and "Lock Ostracon" rows, now styled as the board's
+      plain text links.
+
 ## Phase E.6: admin restyle, push accounts, sign out everywhere, v0.5.0 (2026-12-09)
 
 No migration. The SignIn, Setup, Accounts and System boards still aren't in

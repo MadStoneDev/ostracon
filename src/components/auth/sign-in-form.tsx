@@ -1,23 +1,34 @@
 "use client";
 
 import * as React from "react";
-import { IconArrowLeft, IconMailCheck } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { SystemHeading } from "@/components/system/system-page";
 import Turnstile from "@/components/ui/turnstile";
 import { requestOTP, verifyOTP } from "@/app/(auth)/auth/actions";
-import { CODE_LENGTH, RESEND_COOLDOWN_SECONDS, cleanCode } from "@/lib/sign-in";
+import { CODE_EXPIRY_WORDS, CODE_LENGTH, RESEND_COOLDOWN_SECONDS, cleanCode } from "@/lib/sign-in";
 import { loadFresh } from "@/lib/accounts/switching";
 
+const field =
+  "h-[50px] rounded-field-lg text-[1rem]";
+
 /**
- * SignIn: email and Turnstile → "Check your email" with six code boxes
- * (the same email has a sign-in link), Resend after 30 seconds, and "Use a
- * different email". A full code submits itself. In add mode the account
- * that's signed in now stays signed in (the server keeps it).
+ * SignIn (SignIn.dc.html): "Welcome in." (or "Add an account." in add mode)
+ * with email and Turnstile → "Check your email." with one 6-digit code field
+ * (the same email has a sign-in link). A full code submits itself; Continue
+ * does too. "Use a different email" and "Resend code" (after 30 seconds) sit
+ * under it. In add mode the account that's signed in now stays signed in
+ * (the server keeps it). `beforeForm` (other accounts on this browser, a
+ * link error) shows under the heading on the email step.
  */
-export default function SignInForm({ adding = false }: { adding?: boolean }) {
+export default function SignInForm({
+  adding = false,
+  beforeForm,
+}: {
+  adding?: boolean;
+  beforeForm?: React.ReactNode;
+}) {
   const [step, setStep] = React.useState<"email" | "code">("email");
   const [email, setEmail] = React.useState("");
   const [code, setCode] = React.useState("");
@@ -33,7 +44,7 @@ export default function SignInForm({ adding = false }: { adding?: boolean }) {
   const needsToken = !!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   const waitingForCheck = needsToken && !turnstileToken;
 
-  const boxes = React.useRef<Array<HTMLInputElement | null>>([]);
+  const codeRef = React.useRef<HTMLInputElement>(null);
   const emailRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -53,7 +64,7 @@ export default function SignInForm({ adding = false }: { adding?: boolean }) {
         setCode("");
         setCooldown(RESEND_COOLDOWN_SECONDS);
         if (isResend) setNotice("We sent a new code. The old one no longer works.");
-        window.setTimeout(() => boxes.current[0]?.focus(), 50);
+        window.setTimeout(() => codeRef.current?.focus(), 50);
       } else {
         setError(result.error);
       }
@@ -79,170 +90,147 @@ export default function SignInForm({ adding = false }: { adding?: boolean }) {
       }
       setError(result.error);
       setCode("");
-      window.setTimeout(() => boxes.current[0]?.focus(), 0);
+      window.setTimeout(() => codeRef.current?.focus(), 0);
     } catch {
       setError("Something went wrong. Please try again.");
     }
     setVerifying(false);
   };
 
-  const setDigits = (next: string, focusAt?: number) => {
-    const clean = cleanCode(next);
-    setCode(clean);
-    if (focusAt !== undefined) boxes.current[Math.min(focusAt, CODE_LENGTH - 1)]?.focus();
-    if (clean.length === CODE_LENGTH) verify(clean);
-  };
-
   if (step === "email") {
     return (
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(false);
-        }}
-        noValidate
-      >
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sign-in-email">Email</Label>
-          <Input
-            ref={emailRef}
-            id="sign-in-email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            disabled={sending}
-            invalid={!!error}
-            aria-describedby={error ? "sign-in-error" : undefined}
-          />
-        </div>
-
-        <Turnstile key={turnstileKey} onVerify={setTurnstileToken} onExpire={() => setTurnstileToken(null)} />
-
-        {error && (
-          <p id="sign-in-error" role="alert" className="text-ui text-destructive">
-            {error}
+      <div className="flex flex-col gap-[18px]">
+        <SystemHeading size="lg" title={adding ? "Add an account." : "Welcome in."}>
+          <p>
+            No passwords. Enter your email and we&apos;ll send a code. New here? The same code creates your account.
           </p>
-        )}
+        </SystemHeading>
 
-        <Button
-          type="submit"
-          size="lg"
-          block
-          loading={sending}
-          disabled={waitingForCheck || email.trim().length === 0}
+        {beforeForm}
+
+        <form
+          className="flex flex-col gap-3.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(false);
+          }}
+          noValidate
         >
-          {sending ? "Sending…" : adding ? "Send code to add account" : "Send code"}
-        </Button>
-      </form>
+          <label htmlFor="sign-in-email" className="flex flex-col gap-1.5 text-ui-sm text-pencil">
+            Email
+            <Input
+              ref={emailRef}
+              id="sign-in-email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              disabled={sending}
+              invalid={!!error}
+              aria-describedby={error ? "sign-in-error" : undefined}
+              className={field}
+            />
+          </label>
+
+          <Turnstile key={turnstileKey} onVerify={setTurnstileToken} onExpire={() => setTurnstileToken(null)} />
+
+          {error && (
+            <p id="sign-in-error" role="alert" className="text-ui text-destructive">
+              {error}
+            </p>
+          )}
+
+          <Button
+            type="submit"
+            size="lg"
+            block
+            loading={sending}
+            disabled={waitingForCheck || email.trim().length === 0}
+            className="text-[1rem]"
+          >
+            {sending ? "Sending…" : "Email me a code"}
+          </Button>
+        </form>
+      </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-sand">
-          <IconMailCheck size={22} />
-        </span>
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="font-reading text-title font-medium">Check your email</h2>
-          <p className="text-ui text-pencil">
-            We sent a 6-digit code to <strong className="break-all font-semibold text-ink">{email}</strong>. Enter it
-            below, or tap the sign-in link in the same email.
-          </p>
-        </div>
-      </div>
+    <div className="flex flex-col gap-[18px]">
+      <SystemHeading size="lg" title="Check your email.">
+        <p>
+          We sent a 6-digit code to <strong className="break-all font-semibold text-ink">{email}</strong>. It expires
+          in {CODE_EXPIRY_WORDS}. The same email has a sign-in link too.
+        </p>
+      </SystemHeading>
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
           verify(code);
         }}
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-3.5"
       >
-        <fieldset className="flex flex-col gap-2" disabled={verifying}>
-          <legend className="sr-only">6-digit code</legend>
-          <div className="flex justify-between gap-2" onPaste={(e) => {
-            e.preventDefault();
-            setDigits(e.clipboardData.getData("text"), CODE_LENGTH - 1);
-          }}>
-            {Array.from({ length: CODE_LENGTH }, (_, i) => (
-              <input
-                key={i}
-                ref={(el) => {
-                  boxes.current[i] = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete={i === 0 ? "one-time-code" : "off"}
-                maxLength={i === 0 ? CODE_LENGTH : 1}
-                aria-label={`Digit ${i + 1} of ${CODE_LENGTH}`}
-                aria-invalid={!!error || undefined}
-                value={code[i] ?? ""}
-                onChange={(e) => {
-                  // Digits always run from the first box (focus moves to
-                  // where the code ends), so a box's change rewrites the
-                  // code from that box on.
-                  const typed = cleanCode(e.target.value);
-                  if (!typed) {
-                    setCode(code.slice(0, i));
-                    return;
-                  }
-                  setDigits(code.slice(0, i) + typed, i + typed.length);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Backspace" && !code[i] && i > 0) {
-                    setCode(code.slice(0, i - 1));
-                    boxes.current[i - 1]?.focus();
-                  } else if (e.key === "ArrowLeft" && i > 0) {
-                    boxes.current[i - 1]?.focus();
-                  } else if (e.key === "ArrowRight" && i < CODE_LENGTH - 1) {
-                    boxes.current[i + 1]?.focus();
-                  }
-                }}
-                onFocus={(e) => {
-                  // Typing always continues where the code ends.
-                  if (i > code.length) boxes.current[code.length]?.focus();
-                  else e.currentTarget.select();
-                }}
-                className="h-14 w-full min-w-0 rounded-field border border-rule-strong bg-paper text-center font-reading text-[1.625rem] text-ink transition-colors duration-160 ease-out focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 aria-[invalid=true]:border-destructive disabled:opacity-60"
-              />
-            ))}
-          </div>
-        </fieldset>
+        <label htmlFor="sign-in-code" className="flex flex-col gap-1.5 text-ui-sm text-pencil">
+          6-digit code
+          <Input
+            ref={codeRef}
+            id="sign-in-code"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="one-time-code"
+            placeholder="000000"
+            maxLength={CODE_LENGTH + 6}
+            value={code}
+            disabled={verifying}
+            invalid={!!error}
+            aria-describedby={error ? "sign-in-code-error" : notice ? "sign-in-code-notice" : undefined}
+            onChange={(e) => {
+              // Spaces and dashes from a pasted code are dropped; a full code submits.
+              const clean = cleanCode(e.target.value);
+              setCode(clean);
+              if (clean.length === CODE_LENGTH) verify(clean);
+            }}
+            className="h-14 rounded-field-lg text-[1.5rem] font-medium tracking-[0.4em] tabular-nums"
+          />
+        </label>
 
         {error && (
-          <p role="alert" className="text-ui text-destructive">
+          <p id="sign-in-code-error" role="alert" className="text-ui text-destructive">
             {error}
           </p>
         )}
         {notice && !error && (
-          <p role="status" className="text-ui text-pencil">
+          <p id="sign-in-code-notice" role="status" className="text-ui text-pencil">
             {notice}
           </p>
         )}
 
-        <Button type="submit" size="lg" block loading={verifying} disabled={code.length !== CODE_LENGTH}>
-          {verifying ? "Signing in…" : adding ? "Add account" : "Sign in"}
+        <Button
+          type="submit"
+          variant="accent"
+          size="lg"
+          block
+          loading={verifying}
+          disabled={code.length !== CODE_LENGTH}
+          className="text-[1rem]"
+        >
+          {verifying ? "Signing in…" : "Continue"}
         </Button>
-      </form>
 
-      <div className="flex flex-col gap-3 border-t border-rule pt-4">
-        <p className="text-ui-sm text-pencil">Didn&apos;t get it? Check your spam folder, or send a new code.</p>
+        {/* A new code needs a fresh Turnstile check. */}
         <Turnstile key={turnstileKey} onVerify={setTurnstileToken} onExpire={() => setTurnstileToken(null)} />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button
+
+        <div className="flex items-center justify-between text-ui">
+          <button
             type="button"
-            variant="ghost"
-            size="sm"
-            className="-ml-3"
+            className="tap-extend inline-flex min-h-tap items-center text-pencil hover:text-ink"
             onClick={() => {
               setStep("email");
               setCode("");
@@ -251,21 +239,19 @@ export default function SignInForm({ adding = false }: { adding?: boolean }) {
               window.setTimeout(() => emailRef.current?.focus(), 50);
             }}
           >
-            <IconArrowLeft aria-hidden="true" />
             Use a different email
-          </Button>
-          <Button
+          </button>
+          <button
             type="button"
-            variant="secondary"
-            size="sm"
+            className="tap-extend inline-flex min-h-tap items-center text-coral-ink hover:underline disabled:text-pencil disabled:no-underline"
             onClick={() => send(true)}
-            loading={sending}
-            disabled={cooldown > 0 || waitingForCheck}
+            disabled={sending || cooldown > 0 || waitingForCheck}
           >
-            {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
-          </Button>
+            {sending ? "Sending…" : cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+          </button>
         </div>
-      </div>
+        <p className="text-ui-sm text-pencil">Didn&apos;t get it? Check your spam folder, then resend.</p>
+      </form>
     </div>
   );
 }

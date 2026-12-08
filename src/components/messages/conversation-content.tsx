@@ -207,7 +207,8 @@ export default function ConversationContent({
     const { data: rows } = await supabase
       .from("message_reactions")
       .select("message_id, user_id, emojis")
-      .in("message_id", older.map((m) => m.id));
+      .in("message_id", older.map((m) => m.id))
+      .is("removed_at", null);
     if (rows?.length) {
       setReactions((prev) => ({ ...summariseMessageReactions(rows, currentUser.id), ...prev }));
     }
@@ -234,14 +235,22 @@ export default function ConversationContent({
     toast({ title: was ? "Notifications on for this conversation" : "Conversation muted" });
   };
 
+  // The latest toggle per message: an older answer never overwrites a newer tap.
+  const reactSeq = useRef<Record<string, number>>({});
   const react = async (messageId: string, key: MessageReactionKey) => {
+    const seq = (reactSeq.current[messageId] ?? 0) + 1;
+    reactSeq.current[messageId] = seq;
     const before = reactions[messageId] ?? [];
     setReactions((prev) => ({ ...prev, [messageId]: applyReactionToggle(prev[messageId] ?? [], key) }));
     const result = await toggleMessageReaction(messageId, key);
+    if (reactSeq.current[messageId] !== seq) return;
     if (!result.success) {
       setReactions((prev) => ({ ...prev, [messageId]: before }));
       toast({ title: result.error || "Couldn't react", variant: "destructive" });
+      return;
     }
+    // The server's counts, other people's reactions included.
+    if (result.data) setReactions((prev) => ({ ...prev, [messageId]: result.data!.reactions }));
   };
 
   const block = async () => {

@@ -98,4 +98,9 @@ run migrations/016_expo_push_tickets.sql
 echo "== re-running 016 (must be a no-op)"
 run migrations/016_expo_push_tickets.sql
 run tests/016_expo_push_tickets.test.sql
+run tests/017_message_reaction_removals.pre.sql
+run migrations/017_message_reaction_removals.sql
+echo "== re-running 017 (must be a no-op)"
+run migrations/017_message_reaction_removals.sql
+run tests/017_message_reaction_removals.test.sql
 echo "All database tests passed."

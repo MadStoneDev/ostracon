@@ -409,6 +409,7 @@ export async function pushTokenUse(userId: string, token: string): Promise<{ min
 export type KeptAccount = {
   id: string;
   username: string;
+  displayName: string | null;
   avatarUrl: string | null;
   /** False until the account has finished profile setup. */
   ready: boolean;
@@ -421,7 +422,7 @@ export async function keptAccounts(activeId: string | null): Promise<KeptAccount
   if (ids.length === 0) return [];
   const { data, error } = await createAdminClient()
     .from("profiles")
-    .select("id, username, avatar_url")
+    .select("id, username, display_name, avatar_url")
     .in("id", ids);
   if (error) {
     console.error("[accounts] kept accounts:", error.message);
@@ -433,6 +434,7 @@ export async function keptAccounts(activeId: string | null): Promise<KeptAccount
     return {
       id,
       username: (p?.username as string | null) || "new account",
+      displayName: (p?.display_name as string | null) ?? null,
       avatarUrl: (p?.avatar_url as string | null) ?? null,
       ready: !!p?.username,
     };

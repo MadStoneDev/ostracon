@@ -18,11 +18,14 @@ export default function SignOutButton({
   label = "Sign out",
   variant = "secondary",
   size = "md",
+  icon = true,
 }: {
   className?: string;
   label?: string;
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
+  /** False for a text link ("Forgot PIN? Sign in again" on the lock screen). */
+  icon?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -43,7 +46,7 @@ export default function SignOutButton({
         }
       }}
     >
-      {!busy && <IconLogout aria-hidden="true" />}
+      {!busy && icon && <IconLogout aria-hidden="true" />}
       {busy ? "Signing out…" : label}
     </Button>
   );

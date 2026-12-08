@@ -28,7 +28,7 @@ const night = themeTokens(/\.dark/, "dark");
 
 const TOKENS = [
   "paper", "sheet", "sand", "rule", "rule-strong", "ink", "pencil",
-  "coral", "coral-tint", "coral-ink", "on-coral", "amber-ink", "amber-tint",
+  "coral", "coral-tint", "coral-ink", "on-coral", "amber-ink", "amber-tint", "moss-ink",
 ];
 
 function luminance([r, g, b]) {
@@ -62,6 +62,8 @@ const TEXT_PAIRS = [
   // Admin queue timers: amber "due soon", coral-ink "urgent".
   ...["paper", "sheet", "sand", "amber-tint"].map((bg) => ["amber-ink", bg]),
   ["ink", "amber-tint"],
+  // "Available" (Setup).
+  ...["paper", "sheet", "sand"].map((bg) => ["moss-ink", bg]),
 ];
 
 test("the day tokens match DESIGN.md", () => {

@@ -1,26 +1,14 @@
 "use client";
 
 import * as React from "react";
-import {
-  IconCheck,
-  IconChevronRight,
-  IconHeartHandshake,
-  IconLifebuoy,
-  IconLoader2,
-  IconLock,
-  IconLogout,
-  IconSettings,
-  IconUser,
-  IconUserPlus,
-} from "@tabler/icons-react";
+import { IconCheck, IconLoader2, IconPlus } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { useCurrentAccount } from "@/components/account/current-account";
+import { useCurrentAccount, type Account } from "@/components/account/current-account";
 import {
   AccountCrisisDialog,
-  AccountRowBody,
   UnreadPill,
   useAccountActions,
 } from "@/components/account/account-menu";
@@ -28,13 +16,27 @@ import { signOutLabel } from "@/lib/accounts/switching";
 import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
 
 const row =
-  "press flex min-h-[52px] w-full items-center gap-3 rounded-field-lg px-3 text-left text-ui-lg text-ink hover:bg-sand disabled:pointer-events-none disabled:opacity-50 [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:text-pencil";
+  "press flex min-h-[60px] w-full items-center gap-3 rounded-field-lg px-2.5 py-1.5 text-left text-ui-lg text-ink hover:bg-sand disabled:pointer-events-none disabled:opacity-50";
+const link =
+  "press flex min-h-12 w-full items-center rounded-field-lg px-2.5 text-left text-ui-lg text-ink hover:bg-sand disabled:pointer-events-none disabled:opacity-50";
+
+/** Display name over @handle (or just the @handle), as in Accounts.dc.html. */
+function AccountLines({ account, detail }: { account: Account; detail?: string }) {
+  const name = account.displayName?.trim();
+  return (
+    <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
+      <span className="truncate text-ui-lg font-semibold">{name || `@${account.username}`}</span>
+      <span className="truncate text-ui-sm text-pencil">{detail ?? (name ? `@${account.username}` : "")}</span>
+    </span>
+  );
+}
 
 /**
- * The phone TopBar's avatar sheet (Accounts): every account signed in on
- * this browser (the current one ticked, the others with their unread
- * counts), "Add another account", the account links, and "Sign out of
- * @handle", which signs out of the current account only.
+ * The phone TopBar's avatar sheet (Accounts.dc.html): "Accounts", every
+ * account signed in on this browser as a radio list (the current one on
+ * sand with a tick, the others with their unread counts), "Add another
+ * account", then the account links and "Sign out of @handle", which signs
+ * out of the current account only. Lock Ostracon shows when a PIN is set.
  */
 export function AccountSheet({ triggerClassName }: { triggerClassName?: string }) {
   const ctx = useCurrentAccount();
@@ -62,7 +64,7 @@ export function AccountSheet({ triggerClassName }: { triggerClassName?: string }
           className={cn("relative", triggerClassName)}
           aria-label={
             account
-              ? `Account: @${account.username}${othersUnread ? " (another account has unread items)" : ""}`
+              ? `Accounts: @${account.username}${othersUnread ? " (another account has unread items)" : ""}`
               : "Account menu"
           }
           disabled={actions.busy}
@@ -72,109 +74,86 @@ export function AccountSheet({ triggerClassName }: { triggerClassName?: string }
             <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-3 rounded-full border-2 border-paper bg-coral" />
           )}
         </SheetTrigger>
-        <SheetContent title={multi ? "Accounts" : "Your account"} hideTitle={!multi}>
+        <SheetContent title="Accounts">
           <div className="flex flex-col gap-1">
             {account && (
-              <div
-                className="flex min-h-[60px] items-center gap-3 rounded-card border border-rule bg-paper px-3"
-                aria-current="true"
-              >
-                <Avatar src={account.avatarUrl} name={account.username} size="md" />
-                <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                  <span className="truncate text-ui-lg font-semibold">@{account.username}</span>
-                  <span className="text-ui-xs text-pencil">Current account</span>
-                </span>
-                <IconCheck size={20} className="text-coral-ink" aria-label="Current account" />
-              </div>
-            )}
-
-            {multi && (
-              <ul className="flex flex-col" aria-label="Other accounts on this browser">
-                {otherAccounts.map((a) => (
-                  <li key={a.id}>
+              <div role="radiogroup" aria-label="Switch account" className="flex flex-col gap-1">
+                <div role="radio" aria-checked="true" className={cn(row, "bg-sand hover:bg-sand")}>
+                  <Avatar src={account.avatarUrl} name={account.username} size="md" className="size-11" />
+                  <AccountLines account={account} />
+                  <IconCheck size={20} className="shrink-0 text-coral-ink" aria-hidden="true" />
+                </div>
+                {multi &&
+                  otherAccounts.map((a) => (
                     <button
+                      key={a.id}
                       type="button"
+                      role="radio"
+                      aria-checked="false"
                       className={row}
                       disabled={!!switchingTo}
                       onClick={() => switchAccount?.(a.id)}
                       aria-label={`Switch to @${a.username}${a.unread ? `, ${a.unread} unread` : ""}`}
                     >
-                      <AccountRowBody
-                        account={a}
-                        detail={a.ready === false ? "Finish setting up" : "Tap to switch"}
-                      />
+                      <Avatar src={a.avatarUrl} name={a.username} size="md" className="size-11" />
+                      <AccountLines account={a} detail={a.ready === false ? "Finish setting up" : undefined} />
                       {switchingTo === a.id ? (
-                        <IconLoader2 className="animate-spin" aria-hidden="true" />
+                        <IconLoader2 size={20} className="shrink-0 animate-spin text-pencil" aria-hidden="true" />
                       ) : (
                         <UnreadPill count={a.unread} />
                       )}
                     </button>
-                  </li>
-                ))}
-                <li>
-                  {addAccount ? (
-                    <button type="button" className={row} onClick={addAccount}>
-                      <span className="grid size-9 place-items-center rounded-full border border-dashed border-rule-strong">
-                        <IconUserPlus size={18} className="text-pencil" aria-hidden="true" />
-                      </span>
-                      Add another account
-                    </button>
-                  ) : limitReached ? (
-                    <p className="px-3 py-2 text-ui-sm text-pencil">
-                      You&apos;re signed in to {MAX_ACCOUNTS} accounts, the most for one browser. Sign out of
-                      one to add another.
-                    </p>
-                  ) : null}
-                </li>
-              </ul>
+                  ))}
+              </div>
             )}
 
-            <div className="my-2 h-px bg-rule" />
+            {multi &&
+              (addAccount ? (
+                <button type="button" className={cn(link, "min-h-14 gap-3")} onClick={addAccount}>
+                  <span className="grid size-11 shrink-0 place-items-center rounded-full border border-dashed border-rule-strong">
+                    <IconPlus size={18} aria-hidden="true" />
+                  </span>
+                  Add another account
+                </button>
+              ) : limitReached ? (
+                <p className="px-2.5 py-2 text-ui-sm text-pencil">
+                  You&apos;re signed in to {MAX_ACCOUNTS} accounts, the most for one browser. Sign out of one to add
+                  another.
+                </p>
+              ) : null)}
 
-            <button type="button" className={row} onClick={() => go("/profile")}>
-              <IconUser aria-hidden="true" />
-              <span className="flex-1">Your profile</span>
-              <IconChevronRight aria-hidden="true" />
+            <div className="mx-1 my-1.5 h-px bg-rule" />
+
+            <button type="button" className={link} onClick={() => go("/profile")}>
+              Your profile
             </button>
-            <button type="button" className={row} onClick={() => go("/settings")}>
-              <IconSettings aria-hidden="true" />
-              <span className="flex-1">Settings</span>
-              <IconChevronRight aria-hidden="true" />
+            <button type="button" className={link} onClick={() => go("/settings")}>
+              Settings
             </button>
-            <button type="button" className={row} onClick={() => go("/support")}>
-              <IconLifebuoy aria-hidden="true" />
-              <span className="flex-1">Help</span>
-              <IconChevronRight aria-hidden="true" />
+            <button type="button" className={link} onClick={() => go("/support")}>
+              Help
             </button>
             <button
               type="button"
-              className={row}
+              className={cn(link, "text-coral-ink")}
               onClick={() => {
                 setOpen(false);
                 actions.setCrisisOpen(true);
               }}
             >
-              <IconHeartHandshake aria-hidden="true" />
-              <span className="flex-1">Need help now?</span>
+              Need help now?
             </button>
-
-            <div className="my-2 h-px bg-rule" />
-
             {actions.hasPin && (
-              <button type="button" className={row} onClick={actions.lock} disabled={actions.busy}>
-                <IconLock aria-hidden="true" />
+              <button type="button" className={link} onClick={actions.lock} disabled={actions.busy}>
                 Lock Ostracon
               </button>
             )}
-            <button type="button" className={row} onClick={actions.signOut} disabled={actions.busy}>
-              <IconLogout aria-hidden="true" />
-              {signOutLabel(account?.username, multi)}
-              {switchingTo === "signing-out" && <IconLoader2 className="ml-auto animate-spin" aria-hidden="true" />}
+            <button type="button" className={cn(link, "gap-2")} onClick={actions.signOut} disabled={actions.busy}>
+              {signOutLabel(account?.username, true)}
+              {switchingTo === "signing-out" && <IconLoader2 size={18} className="animate-spin" aria-hidden="true" />}
             </button>
             {multi && otherAccounts.length > 0 && (
-              <p className="px-3 pt-1 text-ui-sm text-pencil">
-                Your other accounts stay signed in.
-              </p>
+              <p className="px-2.5 text-ui-sm text-pencil">Your other accounts stay signed in.</p>
             )}
           </div>
         </SheetContent>

@@ -133,6 +133,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
           .from("message_reactions")
           .select("message_id, user_id, emojis")
           .in("message_id", messages.map((m) => m.id))
+          .is("removed_at", null)
       : Promise.resolve({ data: [] as { message_id: string; user_id: string; emojis: string[] | null }[] }),
   ]);
 

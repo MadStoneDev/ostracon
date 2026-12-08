@@ -4,6 +4,12 @@
 
 export const CODE_LENGTH = 6;
 
+/**
+ * How long a code (and the email's link) works, in words: the page and the
+ * email both say it. Match the project's Auth "Email OTP expiration" (3600s).
+ */
+export const CODE_EXPIRY_WORDS = "1 hour";
+
 /** Seconds before "Resend code" works again. */
 export const RESEND_COOLDOWN_SECONDS = 30;
 

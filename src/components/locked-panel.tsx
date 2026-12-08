@@ -1,18 +1,19 @@
-﻿"use client";
+"use client";
 
 import * as React from "react";
-import { IconBackspace, IconLock } from "@tabler/icons-react";
+import { IconBackspace } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import SignOutButton from "@/components/auth/sign-out-button";
+import { SystemHeading } from "@/components/system/system-page";
 import { KEYPAD, PIN_LENGTH, pressKey, wrongPinMessage } from "@/lib/pin-pad";
 import { loadFresh } from "@/lib/accounts/switching";
 
 /**
- * The PIN lock screen (System): four dots and a keypad. Typing digits on a
- * keyboard works too (Backspace deletes, Escape clears). The fourth digit
- * submits. After too many wrong tries it stays locked; "Forgot your PIN?"
- * signs out of this account only.
+ * The PIN lock screen (System.dc.html): "Welcome back.", four dots and a
+ * keypad. Typing digits on a keyboard works too (Backspace deletes, Escape
+ * clears). The fourth digit submits. After too many wrong tries it stays
+ * locked; "Forgot PIN? Sign in again" signs out of this account only.
  */
 export default function LockedPanel() {
   const [pin, setPin] = React.useState("");
@@ -86,26 +87,21 @@ export default function LockedPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, [press]);
 
-  return (
-    <div className="mx-auto flex w-full max-w-[20rem] flex-col items-center gap-7 text-center">
-      <div className="flex flex-col items-center gap-2">
-        <span aria-hidden="true" className="mb-1 grid size-14 place-items-center rounded-full bg-sand">
-          <IconLock size={26} />
-        </span>
-        <h1 className="font-reading text-h1 font-medium">Ostracon is locked</h1>
-        <p className="text-ui-lg text-pencil">Enter your PIN to open it.</p>
-      </div>
+  const key =
+    "press grid h-[60px] place-items-center rounded-card border border-rule bg-sheet font-sans text-[1.375rem] font-medium text-ink hover:bg-sand disabled:opacity-50";
 
-      <div
-        role="img"
-        aria-label={`${pin.length} of ${PIN_LENGTH} digits entered`}
-        className="flex gap-4"
-      >
+  return (
+    <div className="flex w-full max-w-[22rem] flex-col gap-4">
+      <SystemHeading title="Welcome back.">
+        <p>Enter your PIN to open Ostracon.</p>
+      </SystemHeading>
+
+      <div role="img" aria-label={`PIN entered: ${pin.length} of ${PIN_LENGTH}`} className="flex gap-3.5 py-1.5">
         {Array.from({ length: PIN_LENGTH }, (_, i) => (
           <span
             key={i}
             className={cn(
-              "size-3.5 rounded-full border-[1.5px] transition-colors duration-160 ease-out",
+              "size-4 rounded-full border-[1.5px] transition-colors duration-160 ease-out",
               i < pin.length ? "border-ink bg-ink" : "border-rule-strong bg-transparent",
               error && "border-destructive",
             )}
@@ -113,43 +109,40 @@ export default function LockedPanel() {
         ))}
       </div>
 
-      <p role="alert" aria-live="assertive" className="-my-3 min-h-[1.25rem] text-ui text-destructive">
+      <p role="alert" aria-live="assertive" className="-my-2 min-h-[1.25rem] text-ui text-destructive">
         {error}
       </p>
 
-      <div role="group" aria-label="Keypad" className="grid w-full grid-cols-3 gap-3">
-        {KEYPAD.flat().map((key, i) =>
-          key === "" ? (
+      <div role="group" aria-label="Keypad" className="grid grid-cols-3 gap-2.5">
+        {KEYPAD.flat().map((k, i) =>
+          k === "" ? (
             <span key={i} aria-hidden="true" />
-          ) : key === "back" ? (
+          ) : k === "back" ? (
             <button
               key={i}
               type="button"
               onClick={() => press("back")}
               disabled={checking || blocked || pin.length === 0}
               aria-label="Delete"
-              className="press grid h-16 place-items-center rounded-full text-ink hover:bg-sand disabled:opacity-40"
+              className={key}
             >
-              <IconBackspace size={26} aria-hidden="true" />
+              <IconBackspace size={24} aria-hidden="true" />
             </button>
           ) : (
-            <button
-              key={i}
-              type="button"
-              onClick={() => press(key)}
-              disabled={checking || blocked}
-              className="press grid h-16 place-items-center rounded-full border border-rule bg-sheet font-reading text-[1.75rem] text-ink shadow-pressed hover:bg-sand disabled:opacity-50"
-            >
-              {key}
+            <button key={i} type="button" onClick={() => press(k)} disabled={checking || blocked} className={key}>
+              {k}
             </button>
           ),
         )}
       </div>
 
-      <div className="flex flex-col items-center gap-1 pt-2">
-        <p className="text-ui-sm text-pencil">Forgot your PIN?</p>
-        <SignOutButton variant="ghost" size="sm" label="Sign out of this account" />
-      </div>
+      <SignOutButton
+        variant="ghost"
+        size="sm"
+        icon={false}
+        label="Forgot PIN? Sign in again"
+        className="h-11 self-start px-0 text-ui text-coral-ink hover:bg-transparent hover:underline"
+      />
     </div>
   );
 }

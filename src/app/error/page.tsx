@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { IconBan, IconClockPause, IconMoodEmpty, IconUserOff } from "@tabler/icons-react";
+import { IconMoodEmpty } from "@tabler/icons-react";
 
 import SignOutButton from "@/components/auth/sign-out-button";
 import { Button } from "@/components/ui/button";
-import { SystemCard, SystemFact, SystemHeading, SystemPage } from "@/components/system/system-page";
+import { SystemHeading, SystemPage } from "@/components/system/system-page";
 import { createClient } from "@/utils/supabase/server";
 import { restrictionDetails, type RestrictionDetails } from "@/lib/server/suspension";
 import { formatEnd, restrictionReason } from "@/lib/system-pages";
@@ -12,10 +12,11 @@ import { formatEnd, restrictionReason } from "@/lib/system-pages";
 export const metadata: Metadata = { title: "Ostracon" };
 
 /**
- * Where the proxy sends restricted accounts (src/lib/account-access.ts):
- * suspended (when it ends, the rule, the moderator's note), banned and
- * deactivated, each with Appeal, Support and Sign out. Any other reason is a
- * plain "something went wrong".
+ * Where the proxy sends restricted accounts (src/lib/account-access.ts), as
+ * in System.dc.html: "Your account is paused." (who, until when, the rule,
+ * the moderator's note), banned and deactivated, each with "Appeal this
+ * decision" (not for deactivated), Contact support and Sign out. Any other
+ * reason is a plain "something went wrong".
  */
 export default async function ErrorPage({
   searchParams,
@@ -46,75 +47,103 @@ export default async function ErrorPage({
   }
 
   let details: RestrictionDetails | null = null;
-  if (reason !== "deactivated") {
-    try {
-      const supabase = await createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) details = await restrictionDetails(user.id, reason);
-    } catch (error) {
-      console.error("[error page] restriction details:", error);
+  let username: string | null = null;
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      const [found, profile] = await Promise.all([
+        reason === "deactivated" ? Promise.resolve(null) : restrictionDetails(user.id, reason),
+        supabase.from("profiles").select("username").eq("id", user.id).maybeSingle(),
+      ]);
+      details = found;
+      username = (profile.data?.username as string | null) ?? null;
     }
+  } catch (error) {
+    console.error("[error page] restriction details:", error);
   }
 
   const ends = formatEnd(details?.until);
+  const who = username ? `@${username}` : "your account";
+  const rule = details?.rule ? (
+    <>
+      {" "}
+      for breaking a rule: <strong className="font-semibold text-ink">{details.rule}</strong>
+    </>
+  ) : null;
+
   const copy = {
     suspended: {
-      icon: <IconClockPause />,
-      title: "Your account is suspended",
-      body: ends
-        ? "While it's suspended you can't post, comment or message. It lifts by itself when the time is up."
-        : "While it's suspended you can't post, comment or message. A moderator will lift it.",
+      title: "Your account is paused.",
+      body: (
+        <>
+          A moderator suspended {who}{" "}
+          {ends ? (
+            <>
+              until <strong className="font-semibold text-ink">{ends}</strong> (Brisbane time)
+            </>
+          ) : (
+            "until a moderator lifts it"
+          )}
+          {rule}.
+        </>
+      ),
+      more: ends
+        ? "While it's paused you can't post, comment or message. It lifts by itself when the time is up."
+        : "While it's paused you can't post, comment or message.",
     },
     banned: {
-      icon: <IconBan />,
-      title: "Your account has been banned",
-      body: "You can no longer use Ostracon. If you think we got this wrong, you can appeal.",
+      title: "Your account has been banned.",
+      body: (
+        <>
+          A moderator banned {who}
+          {rule}.
+        </>
+      ),
+      more: "You can no longer use Ostracon. If you think we got this wrong, you can appeal.",
     },
     deactivated: {
-      icon: <IconUserOff />,
-      title: "Your account is deactivated",
-      body: "Contact support if you'd like it back.",
+      title: "Your account is deactivated.",
+      body: <>Contact support if you&apos;d like it back.</>,
+      more: null,
     },
   }[reason];
 
   return (
-    <SystemPage width="medium">
-      <div className="flex flex-col gap-6">
-        <SystemHeading title={copy.title} icon={copy.icon}>
+    <SystemPage logo="inline">
+      <div className="flex flex-col gap-3.5">
+        <SystemHeading title={copy.title}>
           <p>{copy.body}</p>
         </SystemHeading>
 
-        {details && (ends || details.rule || details.note) && (
-          <SystemCard>
-            <dl className="flex flex-col gap-4">
-              {reason === "suspended" && (
-                <SystemFact label="Ends">{ends ? `${ends} (Brisbane time)` : "When a moderator lifts it"}</SystemFact>
-              )}
-              {details.rule && <SystemFact label="Rule">{details.rule}</SystemFact>}
-              {details.note && (
-                <SystemFact label="Note from the moderator">
-                  <span className="whitespace-pre-line font-reading text-body-sm">{details.note}</span>
-                </SystemFact>
-              )}
-            </dl>
-          </SystemCard>
+        {details?.note && (
+          <div className="rounded-field-lg border border-rule bg-sheet px-3.5 py-3 text-ui leading-normal text-ink">
+            Moderator&apos;s note: <span className="whitespace-pre-line">&ldquo;{details.note}&rdquo;</span>
+          </div>
         )}
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          {reason !== "deactivated" && (
-            <Button asChild size="lg">
-              <Link href="/appeal">Appeal</Link>
-            </Button>
-          )}
-          <Button asChild size="lg" variant="secondary">
-            <Link href="/support">Support</Link>
+        {copy.more && <p className="text-ui text-pencil">{copy.more}</p>}
+
+        {reason !== "deactivated" && (
+          <Button asChild size="lg" block className="h-[50px]">
+            <Link href="/appeal">Appeal this decision</Link>
           </Button>
-          <SignOutButton size="lg" variant="ghost" />
+        )}
+        <div className="flex items-center justify-between text-ui">
+          <Link href="/support" className="tap-extend inline-flex min-h-tap items-center text-coral-ink hover:underline">
+            Contact support
+          </Link>
+          <SignOutButton
+            variant="ghost"
+            size="sm"
+            icon={false}
+            className="h-11 px-0 text-ui font-normal text-pencil hover:bg-transparent hover:text-ink"
+          />
         </div>
 
-        <p className="text-ui text-pencil">
+        <p className="text-ui-sm text-pencil">
           Need to talk to someone now? Lifeline{" "}
           <a href="tel:131114" className="font-medium text-ink underline-offset-2 hover:underline">
             13 11 14

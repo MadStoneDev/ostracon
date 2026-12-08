@@ -13,7 +13,7 @@ export const metadata: Metadata = {
  */
 export default function LockedScreen() {
   return (
-    <SystemPage logoHref={null} footer={false}>
+    <SystemPage logo="inline" logoHref={null} footer={false}>
       <LockedPanel />
     </SystemPage>
   );

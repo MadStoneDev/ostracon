@@ -74,8 +74,22 @@ test("the vault is sealed: round trip, tamper and wrong key", async () => {
   assert.ok(!sealed.includes("refresh-1"), "the token is not readable");
   assert.deepEqual(await openVault(sealed, key), v);
   assert.deepEqual(await openVault(sealed, other), EMPTY_VAULT);
-  const flipped = sealed.slice(0, -2) + (sealed.endsWith("A") ? "B" : "A") + sealed.slice(-1);
-  assert.deepEqual(await openVault(flipped, key), EMPTY_VAULT);
+  // Tampering: flip one bit of the decoded bytes, so the cookie always
+  // changes. (Swapping a base64 character was a no-op whenever the character
+  // was already the replacement, and the vault then opened.)
+  const flipBit = (sealedValue, part, byteIndex) => {
+    const parts = sealedValue.split(".");
+    const bytes = Buffer.from(parts[part], "base64url");
+    const i = byteIndex < 0 ? bytes.length + byteIndex : byteIndex;
+    bytes[i] ^= 0x01;
+    parts[part] = bytes.toString("base64url");
+    const out = parts.join(".");
+    assert.notEqual(out, sealedValue, "the tampered cookie differs");
+    return out;
+  };
+  assert.deepEqual(await openVault(flipBit(sealed, 2, 0), key), EMPTY_VAULT, "ciphertext changed");
+  assert.deepEqual(await openVault(flipBit(sealed, 2, -1), key), EMPTY_VAULT, "tag changed");
+  assert.deepEqual(await openVault(flipBit(sealed, 1, 0), key), EMPTY_VAULT, "IV changed");
   assert.deepEqual(await openVault("garbage", key), EMPTY_VAULT);
   assert.deepEqual(await openVault(undefined, key), EMPTY_VAULT);
   // A fresh IV every time.

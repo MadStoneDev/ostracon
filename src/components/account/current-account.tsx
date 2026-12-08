@@ -18,6 +18,8 @@ export type Account = {
   id: string;
   username: string;
   avatarUrl: string | null;
+  /** Display name (migration 011), shown over the @handle in the switcher. */
+  displayName?: string | null;
   /** Unread notifications and messages, for the switcher (E.5). */
   unread?: number;
   /** False for an account that hasn't finished profile setup. */

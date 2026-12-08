@@ -755,14 +755,40 @@ emoji, which read as the nearest reaction (see
 `src/lib/messages/message-reactions.ts`). Only accepted members of the
 conversation can react (`can_react_to_message()`).
 
+**Removed reactions are marked, not deleted** (migration 017). Taking back
+your last reaction on a message leaves your row with `emojis: []` and
+`removed_at` set; reacting again clears `removed_at` on the same row. The
+database keeps the two in step whichever you write: an empty list sets
+`removed_at`, setting `removed_at` empties the list, and any reaction clears
+it. **Leave out rows with `removed_at`** when you read
+(`.is("removed_at", null)`) and when you count. Clients can't delete rows: a
+`DELETE` from a signed-in client is turned into a removal (so older app
+versions keep working), and nothing reaches Realtime as a `DELETE`.
+
+### `PUT /api/messages/:id/reactions/:key` and `DELETE /api/messages/:id/reactions/:key`
+
+Add (`PUT`) or take back (`DELETE`) one reaction (`heard`, `hug`, `same`,
+`strength`) on a message. No body. Both are idempotent and answer with the
+message's reactions afterwards (removed rows left out):
+
+```json
+{ "reactions": [{ "key": "hug", "count": 2, "mine": true }] }
+```
+
+`400` for an unknown key, `404` if the message doesn't exist or you aren't an
+accepted member of its conversation (taking back a reaction you have works
+even on a message deleted since), `403` for a suspended account, `429` when
+rate limited (the message limit). The web's toggle uses the same code. Writing
+the table directly with your token still works, as above.
+
 **Realtime.** `message_reactions` is in the `supabase_realtime` publication
-(migration 013). Subscribe to `postgres_changes` on it: `INSERT` and
-`UPDATE` reach only accepted members of the message's conversation (the
-table's read policy). A removed reaction arrives as a `DELETE` carrying only
-the primary key (`message_id`, `user_id`): Postgres can't check a policy
-against a deleted row, so Realtime sends it to every signed-in subscriber of
-the table. Ignore `DELETE`s for messages you haven't loaded. Signed-out
-(`anon`) sockets get nothing.
+(migration 013). Subscribe to `postgres_changes` on it: `INSERT` and `UPDATE`
+(removals included) reach only accepted members of the message's
+conversation (the table's read policy). Treat an `UPDATE` with `removed_at`
+set as "this person has no reactions on this message". The only `DELETE`s
+left are rows removed with their message or account; they carry nothing but
+the row's random `id` (`REPLICA IDENTITY USING INDEX`), never the message or
+the person, so ignore them. Signed-out (`anon`) sockets get nothing.
 
 ## Reports
 
@@ -1197,12 +1223,29 @@ What the web side has done from the app's list
 | 8 | `GET /api/search` | Done (F.9); NSFW follows `APP_NSFW` since F.10 |
 | 9 | Supporter flag readable by others | Done (F.10): `supporter_ids()` / `is_supporter()` (migration 014) |
 | 10 | `POST /api/conversations` (rate limit, request rules, group-invite pushes) | Done (F.9) |
-| 11 | `message_reactions` in Realtime | Done (F.10): migration 013, members only (removals: see Message reactions) |
+| 11 | `message_reactions` in Realtime | Done (F.10): migration 013, members only. Removals too since E.7 (migration 017): see below |
 | 12 | Native pushes through Expo | Done (F.10): `data.userId`, `channelId`, `@handle ·` on shared devices, receipts in the push-flush cron, dead tokens deleted |
 | 13 | Push routes take Bearer; `platform` only `web`, `ios` or `android` | Done (F.9) |
 | 14 | NSFW in the apps | Decided and done (F.10): `APP_NSFW` (`follow_web` default, or `off`), enforced in the API and in row-level security (migration 015) |
 | 15 | Account delete and export with Bearer, emailed export link | Done (F.9) |
 | 16 | A sign-in App Review can use | Done (F.10): `REVIEW_ACCOUNT_EMAIL` + `REVIEW_ACCOUNT_CODE` |
+
+**E.7: message reaction removals (app change needed).** Removing a
+reaction no longer deletes the row, so removals stop going to every
+signed-in subscriber (migration 017). For the app:
+
+- Read and count only rows with `removed_at` null
+  (`loadReactions`: add `.is("removed_at", null)`, and select `removed_at`
+  if you pass rows to `summariseMessageReactions`, which now skips removed
+  ones).
+- Remove with `DELETE /api/messages/:id/reactions/:key`, or update your row
+  to `emojis: []`, instead of `.delete()` (`toggleMessageReaction`). An
+  existing `.delete()` keeps working: the database turns it into a removal.
+  Adding is `PUT /api/messages/:id/reactions/:key`, or update/insert as now
+  (a removed row is still yours, so update it rather than insert).
+- Realtime: a removal now arrives as an `UPDATE` (`removed_at` set) and only
+  for members. Ignore `DELETE` events on `message_reactions`: the only ones
+  left carry just a random `id`.
 
 Other F.10 changes: two-factor (`mfa_required`) and the current Terms
 (`terms_required`, accepted with `/api/account/terms`) are checked on every

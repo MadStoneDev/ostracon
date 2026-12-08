@@ -113,8 +113,11 @@ The set follows the post type automatically; authors never pick it.
 | Search (All, People, Posts, Stories, Communities, Tags) | Search.dc.html | Designed |
 | Settings (help card first, appearance, privacy and content, account, data) | Settings.dc.html | Designed |
 | Ostracon+ subscribe page | — | Being designed |
-| Sign-in, profile setup, system pages | — | Being designed |
-| Admin dashboard | — | Being designed |
+| Sign in and Add another account (email code, Turnstile) | SignIn.dc.html | Designed |
+| Profile setup (username check, display name, DOB, 21+ and terms tick) | Setup.dc.html | Designed |
+| Account switcher on phone (bottom sheet from the TopBar avatar) | Accounts.dc.html | Designed |
+| System pages: PIN lock, temporarily unavailable, suspended (with reason, appeal), under 21 | System.dc.html | Designed |
+| Admin dashboard | — | Restyle with the existing components and tokens; no board |
 
 Screens not designed yet follow this system. New board files will be added to `screens/` as they're finished.
 

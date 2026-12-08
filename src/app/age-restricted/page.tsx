@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { IconPhone, IconWorld } from "@tabler/icons-react";
+import Link from "next/link";
 
 import { createClient } from "@/utils/supabase/server";
 import { calculateAge } from "@/utils/validation";
@@ -12,8 +12,9 @@ import { YOUNG_PEOPLE_HELP_LINES } from "@/lib/system-pages";
 export const metadata: Metadata = { title: "Ostracon is for adults | Ostracon" };
 
 /**
- * Under 21 (System): Ostracon is for adults, with help lines for young
- * people (Kids Helpline 1800 55 1800 first) and sign out.
+ * Under 21 (System.dc.html): Ostracon is for adults, with help lines for
+ * young people in a tinted box (Kids Helpline 1800 55 1800 first), Contact
+ * support and Sign out.
  */
 export default async function AgeRestrictedPage() {
   const supabase = await createClient();
@@ -34,28 +35,27 @@ export default async function AgeRestrictedPage() {
   }
 
   return (
-    <SystemPage width="medium">
-      <div className="flex flex-col gap-6">
-        <SystemHeading title={`Ostracon is for people ${MIN_AGE} and over`}>
+    <SystemPage logo="inline">
+      <div className="flex flex-col gap-3.5">
+        <SystemHeading title={`Ostracon is for adults ${MIN_AGE} and over.`}>
           <p>
-            We can&apos;t let you in yet, and that&apos;s not a judgement on you or what you&apos;re going through. If
-            you need someone to talk to right now, these people are there for you, any time, for free.
+            Based on the date of birth you gave, you can&apos;t use Ostracon yet. If that&apos;s a mistake, contact
+            support.
           </p>
         </SystemHeading>
 
-        <ul className="flex flex-col divide-y divide-rule overflow-hidden rounded-card-lg border border-rule bg-sheet shadow-raised">
-          {YOUNG_PEOPLE_HELP_LINES.map((line) => (
-            <li key={line.name} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-col">
-                <span className="text-ui-lg font-semibold">{line.name}</span>
-                <span className="text-ui text-pencil">{line.detail}</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <a
-                  href={`tel:${line.tel}`}
-                  className="press inline-flex h-11 items-center gap-2 rounded-pill bg-ink px-4 text-ui-lg font-medium text-paper hover:bg-ink/90"
-                >
-                  <IconPhone size={18} aria-hidden="true" />
+        <section
+          aria-labelledby="help-now"
+          className="flex flex-col gap-2.5 rounded-field-lg border border-coral/60 bg-coral-tint p-3.5 text-ui leading-normal text-ink"
+        >
+          <h2 id="help-now" className="font-semibold">
+            Need someone to talk to now?
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {YOUNG_PEOPLE_HELP_LINES.map((line) => (
+              <li key={line.name} className="flex flex-wrap items-baseline gap-x-2">
+                <span>{line.name}</span>
+                <a href={`tel:${line.tel}`} className="tap-extend font-semibold underline underline-offset-2">
                   {line.phone}
                 </a>
                 {line.web && (
@@ -63,23 +63,28 @@ export default async function AgeRestrictedPage() {
                     href={line.web}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="press inline-flex h-11 items-center gap-2 rounded-pill border border-rule-strong px-4 text-ui-lg text-ink hover:bg-sand"
+                    className="tap-extend underline underline-offset-2"
                     aria-label={`${line.name} website (opens in a new tab)`}
                   >
-                    <IconWorld size={18} aria-hidden="true" />
                     Website
                   </a>
                 )}
-              </div>
-            </li>
-          ))}
-        </ul>
+                <span className="w-full text-ui-sm">{line.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-        <div className="flex flex-col gap-3">
-          <SignOutButton size="lg" variant="secondary" />
-          <p className="text-ui-sm text-pencil">
-            Entered your date of birth wrong? Contact support from the help page and we&apos;ll sort it out.
-          </p>
+        <div className="flex items-center justify-between text-ui">
+          <Link href="/support" className="tap-extend inline-flex min-h-tap items-center text-coral-ink hover:underline">
+            Contact support
+          </Link>
+          <SignOutButton
+            variant="ghost"
+            size="sm"
+            icon={false}
+            className="h-11 px-0 text-ui font-normal text-pencil hover:bg-transparent hover:text-ink"
+          />
         </div>
       </div>
     </SystemPage>

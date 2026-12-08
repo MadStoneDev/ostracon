@@ -7,6 +7,7 @@ import {
   applyReactionToggle,
   isMessageReactionKey,
   messageReactionKey,
+  setStoredReaction,
   summariseMessageReactions,
   toggleStoredReaction,
 } from "./message-reactions.ts";
@@ -55,4 +56,26 @@ test("optimistic toggle adds, removes and keeps order", () => {
   assert.deepEqual(list[0], { key: "hug", count: 3, mine: true });
   list = applyReactionToggle(list, "strength");
   assert.deepEqual(list, [{ key: "hug", count: 3, mine: true }]);
+});
+
+test("removed rows (migration 017) don't count", () => {
+  const rows = [
+    { message_id: "m1", user_id: "a", emojis: ["hug"], removed_at: null },
+    { message_id: "m1", user_id: "b", emojis: [], removed_at: "2026-12-09T00:00:00Z" },
+    // A removed row never counts, even if an old client left keys in it.
+    { message_id: "m1", user_id: "c", emojis: ["hug"], removed_at: "2026-12-09T00:00:00Z" },
+    { message_id: "m2", user_id: "b", emojis: ["same"], removed_at: "2026-12-09T00:00:00Z" },
+  ];
+  assert.deepEqual(summariseMessageReactions(rows, "b"), {
+    m1: [{ key: "hug", count: 1, mine: false }],
+  });
+});
+
+test("setting a reaction on or off is idempotent and drops old emoji for it", () => {
+  assert.deepEqual(setStoredReaction([], "hug", true), ["hug"]);
+  assert.deepEqual(setStoredReaction(["hug"], "hug", true), ["hug"]);
+  assert.deepEqual(setStoredReaction(["❤️", "same"], "hug", true), ["same", "hug"]);
+  assert.deepEqual(setStoredReaction(["❤️", "hug", "same"], "hug", false), ["same"]);
+  assert.deepEqual(setStoredReaction(["same"], "hug", false), ["same"]);
+  assert.deepEqual(setStoredReaction(null, "hug", false), []);
 });

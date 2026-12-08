@@ -61,14 +61,24 @@ export type MessageReactionCount = {
 /**
  * Per message, each reaction's count and whether the viewer picked it, in
  * MESSAGE_REACTIONS order. Each person counts once per reaction, even if
- * an old emoji and the new key both map to it.
+ * an old emoji and the new key both map to it. Removed rows (removed_at set,
+ * migration 017) don't count.
  */
+export type MessageReactionRow = {
+  message_id: string;
+  user_id: string;
+  emojis: readonly string[] | null;
+  /** Set when the person took their reactions back (migration 017). */
+  removed_at?: string | null;
+};
+
 export function summariseMessageReactions(
-  rows: readonly { message_id: string; user_id: string; emojis: readonly string[] | null }[],
+  rows: readonly MessageReactionRow[],
   viewerId: string,
 ): Record<string, MessageReactionCount[]> {
   const seen = new Map<string, Map<MessageReactionKey, Set<string>>>();
   for (const row of rows) {
+    if (row.removed_at) continue;
     let byKey = seen.get(row.message_id);
     if (!byKey) {
       byKey = new Map();
@@ -108,6 +118,20 @@ export function toggleStoredReaction(
   const had = current.some((s) => messageReactionKey(s) === key);
   const kept = current.filter((s) => messageReactionKey(s) !== key);
   return had ? kept : [...kept, key];
+}
+
+/**
+ * The viewer's stored values with `key` on or off (the API's PUT and
+ * DELETE). Like toggleStoredReaction, old emoji for the same reaction go
+ * when it's turned off. An empty list means "removed".
+ */
+export function setStoredReaction(
+  stored: readonly string[] | null | undefined,
+  key: MessageReactionKey,
+  on: boolean,
+): string[] {
+  const kept = (stored ?? []).filter((s) => messageReactionKey(s) !== key);
+  return on ? [...kept, key] : kept;
 }
 
 /** Apply a toggle to a summary (the optimistic update). */

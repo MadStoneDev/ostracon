@@ -41,11 +41,16 @@ export default async function RootLayout({
   if (user) {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("username, avatar_url")
+      .select("username, display_name, avatar_url")
       .eq("id", user.id)
       .single();
     if (profile?.username) {
-      account = { id: user.id, username: profile.username, avatarUrl: profile.avatar_url ?? null };
+      account = {
+        id: user.id,
+        username: profile.username,
+        displayName: (profile as { display_name?: string | null }).display_name ?? null,
+        avatarUrl: profile.avatar_url ?? null,
+      };
     }
   }
   const otherAccounts: Account[] = account ? await keptAccounts(account.id) : [];

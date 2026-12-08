@@ -15,7 +15,8 @@
  *   ink and pencil on paper, sheet, sand and coral-tint; coral-ink on paper
  *   and sheet only (on sand or coral-tint use ink); on-coral on coral;
  *   paper on ink (the primary button); amber-ink on paper, sheet, sand and
- *   amber-tint (admin "due soon"). rule-strong (control edges) holds
+ *   amber-tint (admin "due soon"); moss-ink on paper, sheet and sand
+ *   ("available"). rule-strong (control edges) holds
  *   3:1 against paper and sheet (WCAG 1.4.11).
  */
 @layer base {
@@ -35,6 +36,7 @@
     --on-coral: 31 29 27;       /* text on a coral fill */
     --amber-ink: 134 90 20;     /* #865A14 "due soon" text (admin queue timers) */
     --amber-tint: 246 234 210;  /* #F6EAD2 "due soon" background */
+    --moss-ink: 63 107 74;      /* #3F6B4A "available" and other good-news text (Setup) */
     --shadow: 31 29 27;
   }
 
@@ -84,6 +86,7 @@
     --on-coral: 23 21 19;       /* #171513 */
     --amber-ink: 221 176 106;   /* #DDB06A */
     --amber-tint: 53 42 26;     /* #352A1A */
+    --moss-ink: 169 196 154;    /* #A9C49A */
     --shadow: 0 0 0;
     --destructive: 232 120 108;
     --destructive-foreground: 23 21 19;

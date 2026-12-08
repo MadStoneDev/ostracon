@@ -1,5 +1,5 @@
-﻿import ProfileSetupForm from "@/components/profile-setup-form";
-import { SystemCard, SystemHeading, SystemPage } from "@/components/system/system-page";
+import ProfileSetupForm from "@/components/profile-setup-form";
+import { SystemHeading, SystemPage } from "@/components/system/system-page";
 import SignOutButton from "@/components/auth/sign-out-button";
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
@@ -46,14 +46,12 @@ export default async function ProfileSetup() {
   }
 
   return (
-    <SystemPage width="medium">
-      <div className="flex flex-col gap-6">
-        <SystemHeading title="Make it yours">
-          <p>Pick the name people will know you by. You can post anonymously whenever you like.</p>
+    <SystemPage logo="none" footer={false} className="justify-start pt-7 sm:justify-center">
+      <div className="flex flex-col gap-4">
+        <SystemHeading title="Make it yours.">
+          <p>You can post anonymously any time. Your username is how people find you otherwise.</p>
         </SystemHeading>
-        <SystemCard>
-          <ProfileSetupForm />
-        </SystemCard>
+        <ProfileSetupForm />
         <div className="flex flex-wrap items-center gap-x-2 text-ui text-pencil">
           Signed in with the wrong email?
           <SignOutButton variant="ghost" size="sm" className="-ml-2" />
