@@ -12,6 +12,118 @@ export type Database = {
   }
   public: {
     Tables: {
+      age_verification_warnings: {
+        Row: {
+          id: string
+          user_id: string
+          issued_by: string | null
+          report_id: string | null
+          reason: string | null
+          issued_at: string
+          acknowledged_at: string | null
+          resolved_at: string | null
+          resolution: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          issued_by?: string | null
+          report_id?: string | null
+          reason?: string | null
+          issued_at?: string
+          acknowledged_at?: string | null
+          resolved_at?: string | null
+          resolution?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          issued_by?: string | null
+          report_id?: string | null
+          reason?: string | null
+          issued_at?: string
+          acknowledged_at?: string | null
+          resolved_at?: string | null
+          resolution?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "age_verification_warnings_issued_by_fkey"
+            columns: ["issued_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "age_verification_warnings_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      blocked_dm_attempts: {
+        Row: {
+          id: string
+          sender_id: string
+          conversation_id: string | null
+          category: string
+          content: string | null
+          self_harm: boolean
+          created_at: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          content_purged_at: string | null
+        }
+        Insert: {
+          id?: string
+          sender_id: string
+          conversation_id?: string | null
+          category: string
+          content?: string | null
+          self_harm?: boolean
+          created_at?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          content_purged_at?: string | null
+        }
+        Update: {
+          id?: string
+          sender_id?: string
+          conversation_id?: string | null
+          category?: string
+          content?: string | null
+          self_harm?: boolean
+          created_at?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          content_purged_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "blocked_dm_attempts_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "blocked_dm_attempts_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "blocked_dm_attempts_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       blocked_users: {
         Row: {
           blocker_id: string
@@ -28,7 +140,22 @@ export type Database = {
           blocked_id?: string
           created_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "blocked_users_blocked_id_fkey"
+            columns: ["blocked_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "blocked_users_blocker_id_fkey"
+            columns: ["blocker_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       comment_edit_history: {
         Row: {
@@ -49,7 +176,15 @@ export type Database = {
           previous_content?: string
           edited_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "comment_edit_history_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "fragment_comments"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       comment_reactions: {
         Row: {
@@ -73,7 +208,29 @@ export type Database = {
           type?: string
           created_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "comment_reactions_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "fragment_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comment_reactions_type_fkey"
+            columns: ["type"]
+            isOneToOne: false
+            referencedRelation: "fragment_reaction_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comment_reactions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       communities: {
         Row: {
@@ -130,7 +287,15 @@ export type Database = {
           updated_at?: string | null
           post_permission?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "communities_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       community_bans: {
         Row: {
@@ -157,28 +322,68 @@ export type Database = {
           banned_at?: string
           expires_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "community_bans_banned_by_fkey"
+            columns: ["banned_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_bans_community_id_fkey"
+            columns: ["community_id"]
+            isOneToOne: false
+            referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_bans_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       community_join_requests: {
         Row: {
           community_id: string
           user_id: string
-          requested_at: string
+          status: string
           message: string | null
+          created_at: string
         }
         Insert: {
           community_id: string
           user_id: string
-          requested_at?: string
+          status?: string
           message?: string | null
+          created_at?: string
         }
         Update: {
           community_id?: string
           user_id?: string
-          requested_at?: string
+          status?: string
           message?: string | null
+          created_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "community_join_requests_community_id_fkey"
+            columns: ["community_id"]
+            isOneToOne: false
+            referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_join_requests_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       community_members: {
         Row: {
@@ -202,7 +407,22 @@ export type Database = {
           show_in_feed?: boolean | null
           joined_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "community_members_community_id_fkey"
+            columns: ["community_id"]
+            isOneToOne: false
+            referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       conversation_participants: {
         Row: {
@@ -210,20 +430,38 @@ export type Database = {
           user_id: string
           last_read_at: string | null
           joined_at: string | null
+          status: string
         }
         Insert: {
           conversation_id: string
           user_id: string
           last_read_at?: string | null
           joined_at?: string | null
+          status?: string
         }
         Update: {
           conversation_id?: string
           user_id?: string
           last_read_at?: string | null
           joined_at?: string | null
+          status?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "conversation_participants_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_participants_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       conversations: {
         Row: {
@@ -259,43 +497,76 @@ export type Database = {
           is_accepted?: boolean
           initiated_by?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "conversations_initiated_by_fkey"
+            columns: ["initiated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       flag_appeals: {
         Row: {
           id: string
           resolution_id: string
-          appealed_by: string
+          user_id: string
           reason: string
           status: string | null
           reviewed_by: string | null
           reviewed_at: string | null
           review_notes: Json | null
+          reviewer_notes: string | null
           created_at: string | null
         }
         Insert: {
           id?: string
           resolution_id: string
-          appealed_by: string
+          user_id: string
           reason: string
           status?: string | null
           reviewed_by?: string | null
           reviewed_at?: string | null
           review_notes?: Json | null
+          reviewer_notes?: string | null
           created_at?: string | null
         }
         Update: {
           id?: string
           resolution_id?: string
-          appealed_by?: string
+          user_id?: string
           reason?: string
           status?: string | null
           reviewed_by?: string | null
           reviewed_at?: string | null
           review_notes?: Json | null
+          reviewer_notes?: string | null
           created_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "flag_appeals_resolution_id_fkey"
+            columns: ["resolution_id"]
+            isOneToOne: false
+            referencedRelation: "fragment_flag_resolutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flag_appeals_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flag_appeals_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       follows: {
         Row: {
@@ -313,7 +584,55 @@ export type Database = {
           following_id?: string
           created_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "follows_follower_id_fkey"
+            columns: ["follower_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "follows_following_id_fkey"
+            columns: ["following_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fragment_authors: {
+        Row: {
+          fragment_id: string
+          user_id: string
+          created_at: string
+        }
+        Insert: {
+          fragment_id: string
+          user_id: string
+          created_at?: string
+        }
+        Update: {
+          fragment_id?: string
+          user_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fragment_authors_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: true
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragment_authors_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fragment_comments: {
         Row: {
@@ -349,7 +668,29 @@ export type Database = {
           created_at?: string | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fragment_comments_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragment_comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "fragment_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragment_comments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fragment_flag_resolutions: {
         Row: {
@@ -361,6 +702,7 @@ export type Database = {
           priority: string | null
           resolved_by: string | null
           resolved_at: string | null
+          resolution: string | null
           resolution_notes: Json | null
           created_at: string | null
           updated_at: string | null
@@ -374,6 +716,7 @@ export type Database = {
           priority?: string | null
           resolved_by?: string | null
           resolved_at?: string | null
+          resolution?: string | null
           resolution_notes?: Json | null
           created_at?: string | null
           updated_at?: string | null
@@ -387,11 +730,27 @@ export type Database = {
           priority?: string | null
           resolved_by?: string | null
           resolved_at?: string | null
+          resolution?: string | null
           resolution_notes?: Json | null
           created_at?: string | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fragment_flag_resolutions_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: true
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragment_flag_resolutions_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fragment_flags: {
         Row: {
@@ -402,6 +761,10 @@ export type Database = {
           details: string | null
           created_at: string | null
           community_id: string | null
+          status: string
+          resolved_at: string | null
+          resolved_by: string | null
+          admin_notes: string | null
         }
         Insert: {
           id?: string
@@ -411,6 +774,10 @@ export type Database = {
           details?: string | null
           created_at?: string | null
           community_id?: string | null
+          status?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          admin_notes?: string | null
         }
         Update: {
           id?: string
@@ -420,8 +787,41 @@ export type Database = {
           details?: string | null
           created_at?: string | null
           community_id?: string | null
+          status?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          admin_notes?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fragment_flags_community_id_fkey"
+            columns: ["community_id"]
+            isOneToOne: false
+            referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragment_flags_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragment_flags_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragment_flags_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fragment_reaction_types: {
         Row: {
@@ -469,7 +869,29 @@ export type Database = {
           type?: string
           created_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fragment_reactions_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragment_reactions_type_fkey"
+            columns: ["type"]
+            isOneToOne: false
+            referencedRelation: "fragment_reaction_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragment_reactions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fragments: {
         Row: {
@@ -490,6 +912,8 @@ export type Database = {
           series_title: string | null
           series_position: number | null
           visibility: string
+          is_anonymous: boolean
+          content_warning: string | null
         }
         Insert: {
           id?: string
@@ -509,6 +933,8 @@ export type Database = {
           series_title?: string | null
           series_position?: number | null
           visibility?: string
+          is_anonymous?: boolean
+          content_warning?: string | null
         }
         Update: {
           id?: string
@@ -528,8 +954,25 @@ export type Database = {
           series_title?: string | null
           series_position?: number | null
           visibility?: string
+          is_anonymous?: boolean
+          content_warning?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fragments_community_id_fkey"
+            columns: ["community_id"]
+            isOneToOne: false
+            referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fragments_tags: {
         Row: {
@@ -544,7 +987,22 @@ export type Database = {
           fragment_id?: string
           tag_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fragments_tags_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fragments_tags_tag_id_fkey"
+            columns: ["tag_id"]
+            isOneToOne: false
+            referencedRelation: "tags"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       images_moderation: {
         Row: {
@@ -595,7 +1053,36 @@ export type Database = {
           resolved_at?: string | null
           resolved_by?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "images_moderation_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "images_moderation_reported_by_fkey"
+            columns: ["reported_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "images_moderation_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "images_moderation_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       message_reactions: {
         Row: {
@@ -619,7 +1106,107 @@ export type Database = {
           created_at?: string | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "message_reactions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "message_reactions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      message_reports: {
+        Row: {
+          id: string
+          message_id: string | null
+          conversation_id: string
+          reporter_id: string | null
+          reported_user_id: string | null
+          source: string
+          reason: string
+          details: string | null
+          message_content: string | null
+          message_type: string | null
+          media_url: string | null
+          message_created_at: string | null
+          risk_level: string
+          status: string
+          resolved_by: string | null
+          resolved_at: string | null
+          admin_notes: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          message_id?: string | null
+          conversation_id: string
+          reporter_id?: string | null
+          reported_user_id?: string | null
+          source?: string
+          reason: string
+          details?: string | null
+          message_content?: string | null
+          message_type?: string | null
+          media_url?: string | null
+          message_created_at?: string | null
+          risk_level?: string
+          status?: string
+          resolved_by?: string | null
+          resolved_at?: string | null
+          admin_notes?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          message_id?: string | null
+          conversation_id?: string
+          reporter_id?: string | null
+          reported_user_id?: string | null
+          source?: string
+          reason?: string
+          details?: string | null
+          message_content?: string | null
+          message_type?: string | null
+          media_url?: string | null
+          message_created_at?: string | null
+          risk_level?: string
+          status?: string
+          resolved_by?: string | null
+          resolved_at?: string | null
+          admin_notes?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_reports_reported_user_id_fkey"
+            columns: ["reported_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "message_reports_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "message_reports_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       messages: {
         Row: {
@@ -628,6 +1215,8 @@ export type Database = {
           sender_id: string | null
           content: string | null
           message_type: string | null
+          media_url: string | null
+          media_type: string | null
           is_deleted: boolean | null
           created_at: string | null
           updated_at: string | null
@@ -638,6 +1227,8 @@ export type Database = {
           sender_id?: string | null
           content?: string | null
           message_type?: string | null
+          media_url?: string | null
+          media_type?: string | null
           is_deleted?: boolean | null
           created_at?: string | null
           updated_at?: string | null
@@ -648,11 +1239,28 @@ export type Database = {
           sender_id?: string | null
           content?: string | null
           message_type?: string | null
+          media_url?: string | null
+          media_type?: string | null
           is_deleted?: boolean | null
           created_at?: string | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       moderation_audit_log: {
         Row: {
@@ -685,7 +1293,15 @@ export type Database = {
           metadata?: Json
           created_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "moderation_audit_log_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       moderation_history: {
         Row: {
@@ -727,7 +1343,43 @@ export type Database = {
           action_details?: Json
           created_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "moderation_history_flag_id_fkey"
+            columns: ["flag_id"]
+            isOneToOne: false
+            referencedRelation: "fragment_flags"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "moderation_history_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "moderation_history_moderator_id_fkey"
+            columns: ["moderator_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "moderation_history_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "user_reports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "moderation_history_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       muted_conversations: {
         Row: {
@@ -748,7 +1400,22 @@ export type Database = {
           muted_until?: string | null
           created_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "muted_conversations_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "muted_conversations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       muted_users: {
         Row: {
@@ -769,7 +1436,22 @@ export type Database = {
           muted_until?: string | null
           created_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "muted_users_muted_id_fkey"
+            columns: ["muted_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "muted_users_muter_id_fkey"
+            columns: ["muter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       notifications: {
         Row: {
@@ -808,7 +1490,43 @@ export type Database = {
           expires_at?: string | null
           created_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "notifications_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "fragment_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       posts_moderation: {
         Row: {
@@ -825,6 +1543,7 @@ export type Database = {
           resolved_at: string | null
           resolved_by: string | null
           community_id: string | null
+          comment_id: string | null
         }
         Insert: {
           id?: string
@@ -840,6 +1559,7 @@ export type Database = {
           resolved_at?: string | null
           resolved_by?: string | null
           community_id?: string | null
+          comment_id?: string | null
         }
         Update: {
           id?: string
@@ -855,8 +1575,52 @@ export type Database = {
           resolved_at?: string | null
           resolved_by?: string | null
           community_id?: string | null
+          comment_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "posts_moderation_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posts_moderation_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "fragment_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posts_moderation_community_id_fkey"
+            columns: ["community_id"]
+            isOneToOne: false
+            referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posts_moderation_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posts_moderation_reported_by_fkey"
+            columns: ["reported_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "posts_moderation_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profile_photos: {
         Row: {
@@ -883,7 +1647,15 @@ export type Database = {
           created_at?: string | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profile_photos_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profile_private: {
         Row: {
@@ -893,6 +1665,8 @@ export type Database = {
           stripe_customer_id: string | null
           created_at: string
           updated_at: string
+          show_nsfw: boolean
+          show_nsfw_changed_at: string | null
         }
         Insert: {
           user_id: string
@@ -901,6 +1675,8 @@ export type Database = {
           stripe_customer_id?: string | null
           created_at?: string
           updated_at?: string
+          show_nsfw?: boolean
+          show_nsfw_changed_at?: string | null
         }
         Update: {
           user_id?: string
@@ -909,8 +1685,18 @@ export type Database = {
           stripe_customer_id?: string | null
           created_at?: string
           updated_at?: string
+          show_nsfw?: boolean
+          show_nsfw_changed_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profile_private_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {
@@ -927,6 +1713,7 @@ export type Database = {
           updated_at: string | null
           is_admin: boolean | null
           is_verified: boolean | null
+          suspended_until: string | null
         }
         Insert: {
           id: string
@@ -942,6 +1729,7 @@ export type Database = {
           updated_at?: string | null
           is_admin?: boolean | null
           is_verified?: boolean | null
+          suspended_until?: string | null
         }
         Update: {
           id?: string
@@ -957,8 +1745,17 @@ export type Database = {
           updated_at?: string | null
           is_admin?: boolean | null
           is_verified?: boolean | null
+          suspended_until?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_id_fkey"
+            columns: ["id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles_moderation: {
         Row: {
@@ -1003,43 +1800,247 @@ export type Database = {
           resolved_at?: string | null
           resolved_by?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_moderation_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_moderation_reported_by_fkey"
+            columns: ["reported_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_moderation_reported_user_id_fkey"
+            columns: ["reported_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_moderation_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_delivery_state: {
+        Row: {
+          user_id: string
+          last_sent_at: string | null
+          last_priority_sent_at: string | null
+        }
+        Insert: {
+          user_id: string
+          last_sent_at?: string | null
+          last_priority_sent_at?: string | null
+        }
+        Update: {
+          user_id?: string
+          last_sent_at?: string | null
+          last_priority_sent_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_delivery_state_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_outbox: {
+        Row: {
+          id: string
+          user_id: string
+          category: string
+          title: string
+          body: string
+          url: string
+          tag: string | null
+          priority: boolean
+          dedupe_key: string | null
+          created_at: string
+          sent_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          category: string
+          title: string
+          body?: string
+          url?: string
+          tag?: string | null
+          priority?: boolean
+          dedupe_key?: string | null
+          created_at?: string
+          sent_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          category?: string
+          title?: string
+          body?: string
+          url?: string
+          tag?: string | null
+          priority?: boolean
+          dedupe_key?: string | null
+          created_at?: string
+          sent_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_outbox_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_tokens: {
+        Row: {
+          id: string
+          user_id: string
+          token: string
+          platform: string
+          created_at: string | null
+          last_used_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          token: string
+          platform?: string
+          created_at?: string | null
+          last_used_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          token?: string
+          platform?: string
+          created_at?: string | null
+          last_used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       report_appeals: {
         Row: {
           id: string
           resolution_id: string
-          appealed_by: string
+          user_id: string
           reason: string
           status: string | null
           reviewed_by: string | null
           reviewed_at: string | null
           review_notes: Json | null
+          reviewer_notes: string | null
           created_at: string | null
         }
         Insert: {
           id?: string
           resolution_id: string
-          appealed_by: string
+          user_id: string
           reason: string
           status?: string | null
           reviewed_by?: string | null
           reviewed_at?: string | null
           review_notes?: Json | null
+          reviewer_notes?: string | null
           created_at?: string | null
         }
         Update: {
           id?: string
           resolution_id?: string
-          appealed_by?: string
+          user_id?: string
           reason?: string
           status?: string | null
           reviewed_by?: string | null
           reviewed_at?: string | null
           review_notes?: Json | null
+          reviewer_notes?: string | null
           created_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "report_appeals_resolution_id_fkey"
+            columns: ["resolution_id"]
+            isOneToOne: false
+            referencedRelation: "user_report_resolutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_appeals_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_appeals_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reposts: {
+        Row: {
+          id: string
+          user_id: string
+          original_fragment_id: string
+          comment: string | null
+          created_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          original_fragment_id: string
+          comment?: string | null
+          created_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          original_fragment_id?: string
+          comment?: string | null
+          created_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reposts_original_fragment_id_fkey"
+            columns: ["original_fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reposts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       saved_fragments: {
         Row: {
@@ -1057,6 +2058,75 @@ export type Database = {
           fragment_id?: string
           created_at?: string | null
         }
+        Relationships: [
+          {
+            foreignKeyName: "saved_fragments_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saved_fragments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      series_follows: {
+        Row: {
+          user_id: string
+          author_id: string
+          series_slug: string
+          created_at: string
+        }
+        Insert: {
+          user_id: string
+          author_id: string
+          series_slug: string
+          created_at?: string
+        }
+        Update: {
+          user_id?: string
+          author_id?: string
+          series_slug?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "series_follows_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "series_follows_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff_alerts: {
+        Row: {
+          dedupe_key: string
+          title: string
+          created_at: string
+        }
+        Insert: {
+          dedupe_key: string
+          title: string
+          created_at?: string
+        }
+        Update: {
+          dedupe_key?: string
+          title?: string
+          created_at?: string
+        }
         Relationships: []
       }
       subscription_packages: {
@@ -1066,13 +2136,13 @@ export type Database = {
           display_name: string
           description: string | null
           price_aud_cents: number
-          paddle_price_id: string | null
           max_photos: number | null
           features: Json | null
           is_active: boolean | null
           display_order: number | null
           created_at: string | null
           updated_at: string | null
+          stripe_price_id: string | null
         }
         Insert: {
           id?: string
@@ -1080,13 +2150,13 @@ export type Database = {
           display_name: string
           description?: string | null
           price_aud_cents?: number
-          paddle_price_id?: string | null
           max_photos?: number | null
           features?: Json | null
           is_active?: boolean | null
           display_order?: number | null
           created_at?: string | null
           updated_at?: string | null
+          stripe_price_id?: string | null
         }
         Update: {
           id?: string
@@ -1094,13 +2164,13 @@ export type Database = {
           display_name?: string
           description?: string | null
           price_aud_cents?: number
-          paddle_price_id?: string | null
           max_photos?: number | null
           features?: Json | null
           is_active?: boolean | null
           display_order?: number | null
           created_at?: string | null
           updated_at?: string | null
+          stripe_price_id?: string | null
         }
         Relationships: []
       }
@@ -1109,8 +2179,6 @@ export type Database = {
           id: string
           profile_id: string
           package_id: string
-          paddle_subscription_id: string | null
-          paddle_checkout_id: string | null
           status: string | null
           current_period_start: string | null
           current_period_end: string | null
@@ -1118,13 +2186,13 @@ export type Database = {
           cancelled_at: string | null
           created_at: string | null
           updated_at: string | null
+          stripe_subscription_id: string | null
+          stripe_checkout_id: string | null
         }
         Insert: {
           id?: string
           profile_id: string
           package_id: string
-          paddle_subscription_id?: string | null
-          paddle_checkout_id?: string | null
           status?: string | null
           current_period_start?: string | null
           current_period_end?: string | null
@@ -1132,13 +2200,13 @@ export type Database = {
           cancelled_at?: string | null
           created_at?: string | null
           updated_at?: string | null
+          stripe_subscription_id?: string | null
+          stripe_checkout_id?: string | null
         }
         Update: {
           id?: string
           profile_id?: string
           package_id?: string
-          paddle_subscription_id?: string | null
-          paddle_checkout_id?: string | null
           status?: string | null
           current_period_start?: string | null
           current_period_end?: string | null
@@ -1146,8 +2214,25 @@ export type Database = {
           cancelled_at?: string | null
           created_at?: string | null
           updated_at?: string | null
+          stripe_subscription_id?: string | null
+          stripe_checkout_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_package_id_fkey"
+            columns: ["package_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_packages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscriptions_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       tags: {
         Row: {
@@ -1185,6 +2270,61 @@ export type Database = {
         }
         Relationships: []
       }
+      terms_acceptances: {
+        Row: {
+          id: string
+          user_id: string
+          terms_version: string
+          privacy_version: string
+          accepted_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          terms_version: string
+          privacy_version: string
+          accepted_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          terms_version?: string
+          privacy_version?: string
+          accepted_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "terms_acceptances_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_activity_days: {
+        Row: {
+          user_id: string
+          day: string
+        }
+        Insert: {
+          user_id: string
+          day: string
+        }
+        Update: {
+          user_id?: string
+          day?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_activity_days_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_report_resolutions: {
         Row: {
           id: string
@@ -1195,6 +2335,7 @@ export type Database = {
           priority: string | null
           resolved_by: string | null
           resolved_at: string | null
+          resolution: string | null
           resolution_notes: Json | null
           created_at: string | null
           updated_at: string | null
@@ -1208,6 +2349,7 @@ export type Database = {
           priority?: string | null
           resolved_by?: string | null
           resolved_at?: string | null
+          resolution?: string | null
           resolution_notes?: Json | null
           created_at?: string | null
           updated_at?: string | null
@@ -1221,11 +2363,27 @@ export type Database = {
           priority?: string | null
           resolved_by?: string | null
           resolved_at?: string | null
+          resolution?: string | null
           resolution_notes?: Json | null
           created_at?: string | null
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "user_report_resolutions_reported_user_id_fkey"
+            columns: ["reported_user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_report_resolutions_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_reports: {
         Row: {
@@ -1235,6 +2393,10 @@ export type Database = {
           reason: string
           details: string | null
           created_at: string | null
+          status: string
+          resolved_at: string | null
+          resolved_by: string | null
+          admin_notes: string | null
         }
         Insert: {
           id?: string
@@ -1243,6 +2405,10 @@ export type Database = {
           reason: string
           details?: string | null
           created_at?: string | null
+          status?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          admin_notes?: string | null
         }
         Update: {
           id?: string
@@ -1251,30 +2417,306 @@ export type Database = {
           reason?: string
           details?: string | null
           created_at?: string | null
+          status?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          admin_notes?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "user_reports_reported_user_id_fkey"
+            columns: ["reported_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_reports_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_reports_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_warnings: {
+        Row: {
+          id: string
+          user_id: string
+          issued_by: string | null
+          reason: string
+          source_kind: string | null
+          source_id: string | null
+          created_at: string
+          acknowledged_at: string | null
+          rule: string | null
+          rule_source: string | null
+          community_id: string | null
+          note: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          issued_by?: string | null
+          reason: string
+          source_kind?: string | null
+          source_id?: string | null
+          created_at?: string
+          acknowledged_at?: string | null
+          rule?: string | null
+          rule_source?: string | null
+          community_id?: string | null
+          note?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          issued_by?: string | null
+          reason?: string
+          source_kind?: string | null
+          source_id?: string | null
+          created_at?: string
+          acknowledged_at?: string | null
+          rule?: string | null
+          rule_source?: string | null
+          community_id?: string | null
+          note?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_warnings_community_id_fkey"
+            columns: ["community_id"]
+            isOneToOne: false
+            referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_warnings_issued_by_fkey"
+            columns: ["issued_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_warnings_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
+      moderation_report_items: {
+        Row: {
+          kind: string | null
+          id: string | null
+          created_at: string | null
+          resolved_at: string | null
+          is_open: boolean | null
+        }
+        Relationships: []
+      }
       tag_count_discrepancies: {
         Row: {
           id: string | null
           tag: string | null
           stored_count: number | null
           actual_count: number | null
-          difference: string | null
-        }
-        Insert: {
-          [_ in never]: never
-        }
-        Update: {
-          [_ in never]: never
+          difference: number | null
         }
         Relationships: []
       }
     }
     Functions: {
-      [_ in never]: never
+      accept_terms: {
+        Args: {
+          p_terms_version: string
+          p_privacy_version: string
+        }
+        Returns: string
+      }
+      admin_find_users_by_email: {
+        Args: {
+          p_query: string
+        }
+        Returns: Json[]
+      }
+      admin_headline_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      anonymous_user_id: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      can_react_to_message: {
+        Args: {
+          p_message_id: string
+        }
+        Returns: boolean
+      }
+      claim_push_slot: {
+        Args: {
+          p_user_id: string
+          p_priority: boolean
+          p_gap: string
+        }
+        Returns: boolean
+      }
+      community_role: {
+        Args: {
+          p_community_id: string
+        }
+        Returns: string
+      }
+      conversation_auto_accepts: {
+        Args: {
+          p_conversation_id: string
+        }
+        Returns: boolean
+      }
+      create_notification: {
+        Args: {
+          p_user_id: string
+          p_type: string
+          p_fragment_id: string
+          p_comment_id: string
+          p_conversation_id: string
+        }
+        Returns: string
+      }
+      get_allow_messages: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: string
+      }
+      get_my_group_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: Json[]
+      }
+      get_repeat_blocked_dm_senders: {
+        Args: {
+          p_threshold: number
+          p_window: string
+        }
+        Returns: Json[]
+      }
+      is_active_conversation_participant: {
+        Args: {
+          p_conversation_id: string
+        }
+        Returns: boolean
+      }
+      is_community_creator: {
+        Args: {
+          p_community_id: string
+        }
+        Returns: boolean
+      }
+      is_conversation_initiator: {
+        Args: {
+          p_conversation_id: string
+        }
+        Returns: boolean
+      }
+      is_conversation_participant: {
+        Args: {
+          p_conversation_id: string
+        }
+        Returns: boolean
+      }
+      is_empty_conversation_of_caller: {
+        Args: {
+          p_conversation_id: string
+        }
+        Returns: boolean
+      }
+      is_site_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_site_staff: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      lift_expired_suspensions: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      message_permission: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: string
+      }
+      my_recent_message_count: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      purge_blocked_dm_text: {
+        Args: {
+          p_older_than: string
+        }
+        Returns: number
+      }
+      remove_flagged_image: {
+        Args: {
+          p_actor_id: string
+          p_flag_id: string
+          p_note: string
+        }
+        Returns: Json
+      }
+      report_message: {
+        Args: {
+          p_message_id: string
+          p_reason: string
+          p_details: string
+        }
+        Returns: string
+      }
+      review_blocked_dms: {
+        Args: {
+          p_sender_id: string
+        }
+        Returns: number
+      }
+      set_account_status: {
+        Args: {
+          p_actor_id: string
+          p_target_id: string
+          p_status: string
+          p_reason: string
+          p_action: string
+          p_metadata: Json
+          p_until: string
+        }
+        Returns: undefined
+      }
+      take_pending_pushes: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: string[]
+      }
+      touch_activity: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      viewer_shows_nsfw: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

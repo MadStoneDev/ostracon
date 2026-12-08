@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Profile of another user</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F1D1B}a:hover{color:#B4473A}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F3EE; color: #1F1D1B; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; position: relative">
+<header style="padding: 12px 12px 0; display: flex; justify-content: space-between">
+<a href="Feed.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1F1D1B"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6l6 6"></path></svg></a>
+<button type="button" aria-label="More options" onClick="{{toggleMenu}}" style="width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: #1F1D1B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg></button>
+</header>
+<div style="flex: 1; overflow-y: auto">
+<section style="padding: 6px 20px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="width: 76px; height: 76px; border-radius: 999px; background: #C9DDD6; display: flex; align-items: center; justify-content: center; font: 600 28px Newsreader, Georgia, serif">N</div>
+<h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 26px; font-weight: 600">Nora</h1>
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span style="font-size: 14px; color: #5E5852">@nightshiftnora</span><span style="height: 22px; padding: 0 8px; border-radius: 999px; background: #EFE9E1; font-size: 11px; font-weight: 500; display: inline-flex; align-items: center">Follows you</span></div>
+<p style="margin: 0; font-size: 15px; line-height: 1.5">ICU nurse. Nights. Writing it down so I don't carry it home.</p>
+<div style="display: flex; gap: 18px; font-size: 14px">
+<a href="Followers.dc.html" style="text-decoration: none"><strong style="font-weight: 600">{{followers}}</strong> <span style="color: #5E5852">followers</span></a>
+<a href="Followers.dc.html" style="text-decoration: none"><strong style="font-weight: 600">188</strong> <span style="color: #5E5852">following</span></a>
+</div>
+<div style="display: flex; gap: 8px; padding-top: 4px">
+<button type="button" onClick="{{toggleFollow}}" style="{{followStyle}}">{{followLabel}}</button>
+<button type="button" style="flex: 1; height: 44px; border: 1px solid #D6CEC4; border-radius: 999px; background: #FDFCFA; font: 500 14px Geist, sans-serif; color: #1F1D1B; cursor: pointer">Message</button>
+</div>
+</section>
+<div role="tablist" style="display: flex; gap: 24px; padding: 0 20px; border-bottom: 1px solid #E4DED6">
+<button type="button" role="tab" aria-selected="true" style="height: 44px; padding: 0; border: 0; border-bottom: 2px solid #F29A8D; margin-bottom: -1px; background: transparent; font: 500 15px Geist, sans-serif; color: #1F1D1B">Posts</button>
+<button type="button" role="tab" aria-selected="false" style="height: 44px; padding: 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; font: 500 15px Geist, sans-serif; color: #5E5852">Stories</button>
+<button type="button" role="tab" aria-selected="false" style="height: 44px; padding: 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; font: 500 15px Geist, sans-serif; color: #5E5852">Communities</button>
+</div>
+<main style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<article style="padding: 18px; border-radius: 18px; background: #FDFCFA; border: 1px solid #E4DED6; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #5E5852">3h · in Night Shift</span>
+<p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 1.55">Lost one tonight. Drove home with the radio off. That's all, I just needed to say it somewhere.</p>
+<span style="font-size: 12px; color: #5E5852">Hug 112 · Heard 64 · Comments off</span>
+</article>
+</main>
+</div>
+<sc-if value="{{menu}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; right: 12px; top: 56px; width: 220px; padding: 6px; border-radius: 16px; background: #FDFCFA; border: 1px solid #E4DED6; box-shadow: 0 18px 40px -18px rgba(31,29,27,0.35); display: flex; flex-direction: column">
+<button type="button" style="height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; font: 15px Geist, sans-serif; color: #1F1D1B; cursor: pointer">Mute @nightshiftnora</button>
+<button type="button" style="height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; font: 15px Geist, sans-serif; color: #1F1D1B; cursor: pointer">Block</button>
+<button type="button" style="height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; font: 15px Geist, sans-serif; color: #B4473A; cursor: pointer">Report</button>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { following: false, menu: false }; }
+  renderVals() {
+    const f = this.state.following;
+    return { menu: this.state.menu, followers: f ? 1042 : 1041,
+      followLabel: f ? 'Following' : 'Follow back',
+      toggleFollow: () => this.setState({ following: !f }),
+      toggleMenu: () => this.setState({ menu: !this.state.menu }),
+      followStyle: 'flex:1;height:44px;border-radius:999px;cursor:pointer;font:500 14px Geist,sans-serif;transition:background 180ms ease-out;' + (f ? 'background:#FDFCFA;color:#1F1D1B;border:1px solid #D6CEC4' : 'background:#1F1D1B;color:#F6F3EE;border:1px solid #1F1D1B') };
+  }
+}
+</script>
+</body>
+</html>
