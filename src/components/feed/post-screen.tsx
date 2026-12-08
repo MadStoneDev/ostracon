@@ -7,6 +7,7 @@ import PostComments from "@/components/feed/post-comments";
 import type { User } from "@supabase/supabase-js";
 import type { Database } from "../../../database.types";
 import type { UserSettings } from "@/types/settings.types";
+import type { ReactionSummary } from "@/lib/reactions";
 
 type FragmentRow = Database["public"]["Tables"]["fragments"]["Row"];
 type CommunityRow = Database["public"]["Tables"]["communities"]["Row"];
@@ -17,9 +18,8 @@ type EnhancedFragment = FragmentRow & {
     id?: string;
   } | null;
   communities?: Pick<CommunityRow, "name" | "id"> | null;
-  likeCount: number;
+  reactions: ReactionSummary;
   commentCount: number;
-  userLiked: boolean;
   userCommented: boolean;
 };
 
@@ -86,9 +86,9 @@ export default function PostScreen({
 
           contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
           // Pass interaction data from enhanced post
-          initialLikeCount={post.likeCount}
+          initialReactions={post.reactions}
+          postType={(post as { post_type?: string | null }).post_type ?? null}
           initialCommentCount={post.commentCount || comments?.length || 0}
-          initialUserLiked={post.userLiked}
           initialUserCommented={post.userCommented}
         />
       </div>

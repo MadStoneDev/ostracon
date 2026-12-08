@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactionSummary } from "@/lib/reactions";
 import { User } from "@supabase/supabase-js";
 import type { Database } from "../../../database.types";
 import Post from "@/components/feed/single-post";
@@ -7,9 +8,8 @@ import { IconBookmark } from "@tabler/icons-react";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type Fragment = Database["public"]["Tables"]["fragments"]["Row"] & {
-  likeCount?: number;
+  reactions?: ReactionSummary;
   commentCount?: number;
-  userLiked?: boolean;
   userCommented?: boolean;
 };
 
@@ -63,9 +63,9 @@ export default function SavedFeed({
               authorId={post.user_id || ""}
 
               contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
-              initialLikeCount={post.likeCount || 0}
+              initialReactions={post.reactions}
+              postType={(post as { post_type?: string | null }).post_type ?? null}
               initialCommentCount={post.commentCount || 0}
-              initialUserLiked={post.userLiked || false}
               initialUserCommented={post.userCommented || false}
             />
           </article>

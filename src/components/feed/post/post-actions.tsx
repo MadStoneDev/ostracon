@@ -2,9 +2,6 @@
 import Link from "next/link";
 
 import {
-  IconHeart,
-  IconHeartFilled,
-  IconHeartOff,
   IconMessage,
   IconMessageFilled,
   IconMessageOff,
@@ -12,11 +9,14 @@ import {
   IconBookmark,
   IconBookmarkFilled,
   IconRepeat,
+  IconUsersGroup,
 } from "@tabler/icons-react";
 
+import { REACTION_SETS, totalReactions, type ReactionSummary } from "@/lib/reactions";
+import { ReactionIcon } from "@/components/feed/post/reaction-icon";
+
 type PostState = {
-  liked: boolean;
-  likeCount: number;
+  reactions: ReactionSummary;
   hasCommented: boolean;
   commentCount: number;
 };
@@ -26,7 +26,8 @@ type PostActionsProps = {
   reactionsAllowed?: boolean;
   optimisticState: PostState;
   isPending: boolean;
-  handleLike: () => Promise<void>;
+  /** Tap a reaction: sets it, switches to it, or (if it's yours) removes it. */
+  handleReact: (key: string) => Promise<void>;
   commentsAllowed?: boolean;
   setStartReply: (value: boolean) => void;
   startReply: boolean;
@@ -45,7 +46,7 @@ export const PostActions = React.memo(
     reactionsAllowed,
     optimisticState,
     isPending,
-    handleLike,
+    handleReact,
     commentsAllowed,
     setStartReply,
     startReply,
@@ -70,27 +71,12 @@ export const PostActions = React.memo(
           ></div>
         )}
         <div className="flex gap-3">
-          {reactionsAllowed ? (
-            <button
-              className={`transition-all duration-300 ease-in-out ${
-                isPending || isLoading ? "opacity-70 pointer-events-none" : ""
-              }`}
-              onClick={handleLike}
-              disabled={isPending || isLoading}
-              aria-label={optimisticState.liked ? "Unlike" : "Like"}
-              title={optimisticState.liked ? "Unlike" : "Like"}
-            >
-              {optimisticState.liked ? (
-                <IconHeartFilled size={24} strokeWidth={2} />
-              ) : (
-                <IconHeart size={24} strokeWidth={2} />
-              )}
-            </button>
-          ) : (
-            <div className="opacity-50 cursor-not-allowed">
-              <IconHeartOff size={24} strokeWidth={2} />
-            </div>
-          )}
+          <ReactionBar
+            reactions={optimisticState.reactions}
+            allowed={!!reactionsAllowed}
+            busy={isPending || isLoading}
+            onReact={handleReact}
+          />
 
           {commentsAllowed ? (
             <button
@@ -142,14 +128,12 @@ export const PostActions = React.memo(
           <Link
             href={`/post/${postId}/likes`}
             className="flex items-center gap-1 opacity-30 hover:opacity-100 transition-all duration-300 ease-in-out"
+            aria-label="Who reacted"
+            title="Who reacted"
           >
-            {optimisticState.liked ? (
-              <IconHeartFilled size={20} strokeWidth={2.5} />
-            ) : (
-              <IconHeart size={20} strokeWidth={2.5} />
-            )}
+            <IconUsersGroup size={20} strokeWidth={2.5} />
             <span className="font-sans text-sm font-bold">
-              {isLoading ? "..." : optimisticState.likeCount}
+              {isLoading ? "..." : totalReactions(optimisticState.reactions)}
             </span>
           </Link>
 
@@ -193,3 +177,58 @@ export const PostActions = React.memo(
     </section>
   ),
 );
+
+PostActions.displayName = "PostActions";
+
+/**
+ * The post's reaction set: four Tabler icons with a count each. The viewer's
+ * reaction is highlighted; with reactions off, counts show but can't be
+ * tapped (removing your own still works).
+ */
+function ReactionBar({
+  reactions,
+  allowed,
+  busy,
+  onReact,
+}: {
+  reactions: ReactionSummary;
+  allowed: boolean;
+  busy: boolean;
+  onReact: (key: string) => Promise<void>;
+}) {
+  const set = REACTION_SETS[reactions.set];
+  return (
+    <div
+      role="group"
+      aria-label={`${set.name} reactions`}
+      className={`flex items-center gap-2 ${busy ? "opacity-70" : ""}`}
+    >
+      {set.reactions.map((r) => {
+        const mine = reactions.viewerReaction === r.key;
+        const count = reactions.counts[r.key] ?? 0;
+        const canTap = !busy && (allowed || mine);
+        return (
+          <button
+            key={r.key}
+            type="button"
+            onClick={() => canTap && onReact(r.key)}
+            disabled={!canTap}
+            aria-pressed={mine}
+            aria-label={`${r.label}${count ? ` (${count})` : ""}${mine ? ", your reaction" : ""}`}
+            title={mine ? `${r.label} (tap to remove)` : r.label}
+            className={`flex items-center gap-0.5 rounded-full px-1.5 py-0.5 transition-all duration-300 ease-in-out ${
+              mine
+                ? "bg-primary/15 text-primary"
+                : allowed
+                  ? "hover:bg-dark/5 dark:hover:bg-light/10"
+                  : "opacity-50 cursor-not-allowed"
+            }`}
+          >
+            <ReactionIcon icon={r.icon} active={mine} size={20} />
+            <span className="font-sans text-xs font-bold tabular-nums">{count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

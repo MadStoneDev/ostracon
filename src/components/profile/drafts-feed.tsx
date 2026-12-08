@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import type { ReactionSummary } from "@/lib/reactions";
 import { User } from "@supabase/supabase-js";
 import type { Database } from "../../../database.types";
 import { fetchDraftFeedWithInteractions } from "@/utils/supabase/fetch-supabase";
@@ -12,9 +13,8 @@ import { PostSkeleton } from "@/components/ui/skeleton-loaders";
 // Types
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type Fragment = Database["public"]["Tables"]["fragments"]["Row"] & {
-  likeCount?: number;
+  reactions?: ReactionSummary;
   commentCount?: number;
-  userLiked?: boolean;
   userCommented?: boolean;
 };
 
@@ -91,9 +91,9 @@ export default function DraftsFeed({
 
               contentWarning={(draft as { content_warning?: string | null }).content_warning ?? null}
               // Pass pre-fetched data to avoid loading delay
-              initialLikeCount={draft.likeCount || 0}
+              initialReactions={draft.reactions}
+              postType={(draft as { post_type?: string | null }).post_type ?? null}
               initialCommentCount={draft.commentCount || 0}
-              initialUserLiked={draft.userLiked || false}
               initialUserCommented={draft.userCommented || false}
             />
           </article>

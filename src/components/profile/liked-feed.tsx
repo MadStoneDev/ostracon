@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import type { ReactionSummary } from "@/lib/reactions";
 import { useState, useEffect } from "react";
 import { User } from "@supabase/supabase-js";
 import type { Database } from "../../../database.types";
@@ -13,9 +14,8 @@ import { PostSkeleton } from "@/components/ui/skeleton-loaders";
 // Types
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type Fragment = Database["public"]["Tables"]["fragments"]["Row"] & {
-  likeCount?: number;
+  reactions?: ReactionSummary;
   commentCount?: number;
-  userLiked?: boolean;
   userCommented?: boolean;
 };
 
@@ -60,7 +60,7 @@ export default function LikedFeed({
     return (
       <div className="p-8 text-center">
         <p className="text-gray-500 mb-4">
-          {user.username} hasn't liked any posts yet.
+          {user.username} hasn't reacted to any posts yet.
         </p>
 
         {isViewingOwnProfile && (
@@ -104,9 +104,9 @@ export default function LikedFeed({
               authorId={post.user_id || ""}
 
               contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
-              initialLikeCount={post.likeCount || 0}
+              initialReactions={post.reactions}
+              postType={(post as { post_type?: string | null }).post_type ?? null}
               initialCommentCount={post.commentCount || 0}
-              initialUserLiked={post.userLiked || false}
               initialUserCommented={post.userCommented || false}
             />
           </article>
@@ -121,10 +121,10 @@ export default function LikedFeed({
               disabled={isLoading}
               className={`px-4 py-2 text-sm bg-gray-100 dark:bg-gray-800 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors`}
             >
-              {isLoading ? "Loading..." : "Load More Liked Posts"}
+              {isLoading ? "Loading..." : "Load more"}
             </button>
           ) : (
-            <p className="text-gray-500 text-sm">No more liked posts to show</p>
+            <p className="text-gray-500 text-sm">No more posts to show</p>
           )}
         </div>
       )}

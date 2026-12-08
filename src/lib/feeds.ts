@@ -6,6 +6,8 @@
  * browser.
  */
 
+import type { ReactionSummary } from "@/lib/reactions";
+
 export const FEED_TABS = ["following", "discover"] as const;
 export type FeedTab = (typeof FEED_TABS)[number];
 
@@ -140,9 +142,9 @@ export type FeedPost = {
   contentWarning: string | null;
   commentsOpen: boolean;
   reactionsOpen: boolean;
-  likeCount: number;
+  /** Reactions in the post's current set (see src/lib/reactions.ts). */
+  reactions: ReactionSummary;
   commentCount: number;
-  viewerLiked: boolean;
   viewerCommented: boolean;
   /** The viewer's muted tags on it (Following only): show it collapsed. */
   mutedTags: string[];

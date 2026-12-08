@@ -26,6 +26,8 @@ import {
   IconUsers,
   IconAt,
 } from "@tabler/icons-react";
+import { reactionByKey, reactionNotificationText } from "@/lib/reactions";
+import { ReactionIcon } from "@/components/feed/post/reaction-icon";
 import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@/lib/anonymous";
 
 type NotificationRow = {
@@ -35,6 +37,8 @@ type NotificationRow = {
   type: string;
   fragment_id: string | null;
   comment_id: string | null;
+  /** For a 'reaction': which one (e.g. vent.hug). */
+  reaction_key?: string | null;
   read: boolean | null;
   created_at: string | null;
   actor?: {
@@ -48,12 +52,19 @@ type NotificationListProps = {
   currentUserId?: string;
 };
 
-function getNotificationText(type: string, actorName: string): string {
+function getNotificationText(
+  type: string,
+  actorName: string,
+  reactionKey?: string | null,
+): string {
   switch (type) {
     case "comment":
       return `${actorName} commented on your post`;
     case "reaction":
-      return `${actorName} liked your post`;
+      // "sal reacted Hug to your post"
+      return reactionNotificationText(actorName, reactionKey);
+    case "like":
+      return `${actorName} reacted to your post`;
     case "follow":
       return `${actorName} started listening to you`;
     case "mention":
@@ -75,11 +86,14 @@ function getNotificationText(type: string, actorName: string): string {
   }
 }
 
-function getNotificationIcon(type: string) {
+function getNotificationIcon(type: string, reactionKey?: string | null) {
+  const reaction = type === "reaction" ? reactionByKey(reactionKey) : null;
+  if (reaction) return <ReactionIcon icon={reaction.icon} size={20} />;
   switch (type) {
     case "comment":
       return <IconMessage size={20} />;
     case "reaction":
+    case "like":
     case "comment_reaction":
       return <IconHeart size={20} />;
     case "follow":
@@ -172,7 +186,19 @@ export default function NotificationList({
               newNotif.actor = actor;
             }
           }
-          setNotifications((prev) => [newNotif, ...prev]);
+          // Switching reactions replaces that person's earlier one.
+          setNotifications((prev) => [
+            newNotif,
+            ...prev.filter(
+              (n) =>
+                !(
+                  newNotif.type === "reaction" &&
+                  n.type === "reaction" &&
+                  n.actor_id === newNotif.actor_id &&
+                  n.fragment_id === newNotif.fragment_id
+                ),
+            ),
+          ]);
         },
       )
       .subscribe();
@@ -268,7 +294,7 @@ export default function NotificationList({
           >
             {/* Icon */}
             <div className="shrink-0 mt-1 opacity-60">
-              {getNotificationIcon(notification.type)}
+              {getNotificationIcon(notification.type, notification.reaction_key)}
             </div>
 
             {/* Actor avatar */}
@@ -288,7 +314,7 @@ export default function NotificationList({
               if (isUnread) handleMarkRead(notification.id);
             }}>
               <p className="text-sm">
-                {getNotificationText(notification.type, actorName)}
+                {getNotificationText(notification.type, actorName, notification.reaction_key)}
               </p>
               {notification.created_at && (
                 <span className="text-xs opacity-50">

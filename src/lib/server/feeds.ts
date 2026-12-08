@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped RPCs and embeds */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { LIKE_REACTION_TYPE_ID } from "@/lib/reactions";
+import { loadReactionSummaries } from "@/lib/reaction-summaries";
+import { emptyReactionSummary, reactionSetFor } from "@/lib/reactions";
 import { isAnonymousAuthor } from "@/lib/anonymous";
 import { resolveTagFilters } from "@/utils/tag-filter";
 import {
@@ -77,7 +78,7 @@ export async function loadFeed(
   return { tab, posts, nextCursor };
 }
 
-/** Post details, counts and the viewer's likes/comments, in feed order. */
+/** Post details, counts and the viewer's reactions/comments, in feed order. */
 async function hydrate(
   supabase: SupabaseClient,
   userId: string,
@@ -86,18 +87,14 @@ async function hydrate(
 ): Promise<FeedPost[]> {
   if (ids.length === 0) return [];
 
-  const [postsRes, likesRes, commentsRes, mineRes, settingsRes] = await Promise.all([
+  const [postsRes, reactionMap, commentsRes, mineRes, settingsRes] = await Promise.all([
     supabase
       .from("fragments")
       .select(
-        "id, user_id, title, content, published_at, visibility, is_anonymous, is_nsfw, content_warning, comments_open, reactions_open, community_id, profiles:user_id (username, avatar_url), communities:community_id (name)",
+        "id, user_id, title, content, published_at, visibility, is_anonymous, is_nsfw, post_type, content_warning, comments_open, reactions_open, community_id, profiles:user_id (username, avatar_url), communities:community_id (name)",
       )
       .in("id", ids),
-    supabase
-      .from("fragment_reactions")
-      .select("fragment_id, user_id")
-      .eq("type", LIKE_REACTION_TYPE_ID)
-      .in("fragment_id", ids),
+    loadReactionSummaries(supabase, ids),
     supabase.from("fragment_comments").select("fragment_id, user_id").in("fragment_id", ids),
     // The viewer's own anonymous posts among these (only theirs are readable).
     supabase.from("fragment_authors").select("fragment_id").in("fragment_id", ids),
@@ -107,12 +104,6 @@ async function hydrate(
   ]);
 
   const mine = new Set(((mineRes.data ?? []) as any[]).map((r) => r.fragment_id as string));
-  const likes = new Map<string, number>();
-  const liked = new Set<string>();
-  for (const r of (likesRes.data ?? []) as any[]) {
-    likes.set(r.fragment_id, (likes.get(r.fragment_id) ?? 0) + 1);
-    if (r.user_id === userId) liked.add(r.fragment_id);
-  }
   const comments = new Map<string, number>();
   const commented = new Set<string>();
   for (const r of (commentsRes.data ?? []) as any[]) {
@@ -165,9 +156,10 @@ async function hydrate(
       contentWarning: p.content_warning ?? null,
       commentsOpen: p.comments_open !== false,
       reactionsOpen: p.reactions_open !== false,
-      likeCount: likes.get(p.id) ?? 0,
+      reactions:
+        reactionMap[p.id] ??
+        emptyReactionSummary(reactionSetFor({ postType: p.post_type, isNsfw: p.is_nsfw })),
       commentCount: comments.get(p.id) ?? 0,
-      viewerLiked: liked.has(p.id),
       viewerCommented: commented.has(p.id),
       mutedTags: mutedLabels.get(p.id) ?? [],
     });

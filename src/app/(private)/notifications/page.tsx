@@ -16,7 +16,7 @@ export default async function NotificationsPage() {
   const { data: notifications } = await supabase
     .from("notifications")
     .select(
-      "id, user_id, actor_id, type, fragment_id, comment_id, read, created_at",
+      "id, user_id, actor_id, type, fragment_id, comment_id, reaction_key, read, created_at",
     )
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })

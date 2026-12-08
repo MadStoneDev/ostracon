@@ -3,6 +3,52 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase D.4: Reaction sets, v0.4.0 (2026-12-08)
+
+### Do
+
+- [ ] **Run the migration, then deploy.** In Supabase Studio's SQL editor,
+      paste and run `supabase/migrations/010_reactions.sql` (after 009). One
+      transaction, safe to run twice. The new app needs it (it calls
+      `set_fragment_reaction()` and `fragment_reaction_summaries()`); the old
+      app keeps working after it except for liking posts (new rows need a
+      reaction key), so run it right before the deploy. Every existing post
+      like becomes the heart of the post's set: Hug, Loved it or Into it.
+- [ ] **Regenerate `database.types.ts`** for 010 (new `fragment_reactions`
+      columns `reaction_key`, `reaction_set`; `notifications.reaction_key`;
+      functions `reaction_set_for`, `is_reaction_key`, `set_fragment_reaction`,
+      `fragment_reaction_summaries`). Your uncommitted `database.types.ts`
+      changes were left out of my commit.
+- [ ] **Push the tag when you're ready:** `git push origin main v0.4.0`
+      (the `v0.4.0` tag is local only).
+- [ ] **Test** (two accounts, A posts, B reacts):
+  - [ ] A Vent post shows Heard, Hug, Same, Strength; a thread or chapter
+        shows Loved it, Gripping, Beautiful, More please; an NSFW post shows
+        Hot, Into it, Wow, Encore. Each has a count.
+  - [ ] As B: tap Hug (highlights, count 1), tap Same (switches), tap Same
+        again (removed). Reload and check it stuck.
+  - [ ] A gets "B reacted Hug to your post" in Notifications with the heart
+        icon, and a push saying the same. Switching to Same changes the
+        notification to "reacted Same"; no second push.
+  - [ ] On an anonymous post the real author still gets it.
+  - [ ] Flag a reacted Vent post NSFW: the After dark set shows with zero
+        counts. Unflag it: the old reactions are back.
+  - [ ] Reactions off on a post: can't react, can remove your own.
+  - [ ] Settings → Push: the new "Reactions to my posts" switch stops them.
+  - [ ] Comments still have a single like.
+- [ ] **Native apps:** `docs/api.md` → Reactions (`GET`/`PUT`/`DELETE
+      /api/posts/:id/reaction`). Feed posts now carry `reactions` instead
+      of `likeCount`/`viewerLiked`.
+
+### Decide
+
+- [ ] **Old likes became the heart of each set** (Hug / Loved it / Into
+      it). Say if you'd rather drop them and start counts from zero.
+- [ ] **Switching notifies again** (the notification is replaced, so the
+      author sees the latest one), but only the first reaction pushes.
+- [ ] **The profile "Likes" tab** now lists posts you've reacted to, with
+      any reaction. Say if it should be renamed "Reactions".
+
 ## Phase D.3: Stories (2026-12-08)
 
 ### Do

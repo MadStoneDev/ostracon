@@ -1,5 +1,6 @@
 import { createClient } from "@/utils/supabase/server";
 import { redirect, notFound } from "next/navigation";
+import { reactionSetFor } from "@/lib/reactions";
 import {
   IconUsers,
   IconArticle,
@@ -61,7 +62,7 @@ export default async function CommunityAnalyticsPage({
       // Reactions on community posts
       supabase
         .from("fragment_reactions")
-        .select("fragment_id, fragments!inner(community_id)", { count: "exact" })
+        .select("reaction_set, fragments!inner(community_id, post_type, is_nsfw)")
         .eq("fragments.community_id", community.id),
       // Comments on community posts
       supabase
@@ -86,7 +87,13 @@ export default async function CommunityAnalyticsPage({
     ]);
 
   const totalPosts = postsRes.count || 0;
-  const totalReactions = reactionsRes.count || 0;
+  // Only reactions in each post's current set count (migration 010).
+  const totalReactions = (reactionsRes.data || []).filter((r) => {
+    const f = (Array.isArray(r.fragments) ? r.fragments[0] : r.fragments) as
+      | { post_type?: string | null; is_nsfw?: boolean | null }
+      | null;
+    return !!f && r.reaction_set === reactionSetFor({ postType: f.post_type, isNsfw: f.is_nsfw });
+  }).length;
   const totalComments = commentsRes.count || 0;
   const newMembers30d = recentMembersRes.count || 0;
 

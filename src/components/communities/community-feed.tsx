@@ -3,7 +3,9 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Post from "@/components/feed/single-post";
 import { createClient } from "@/utils/supabase/client";
-import { LIKE_REACTION_TYPE_ID } from "@/lib/reactions";
+import { emptyReactionSummary, reactionSetFor } from "@/lib/reactions";
+import { loadReactionSummaries } from "@/lib/reaction-summaries";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 const PAGE_SIZE = 25;
 
@@ -49,27 +51,14 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
       // Fetch interaction data
       const postIds = rawPosts.map((p) => p.id);
 
-      const [likesData, commentsData] = await Promise.all([
-        supabase
-          .from("fragment_reactions")
-          .select("fragment_id, user_id")
-          .eq("type", LIKE_REACTION_TYPE_ID)
-          .in("fragment_id", postIds),
+      const [reactionMap, commentsData] = await Promise.all([
+        loadReactionSummaries(supabase as unknown as SupabaseClient, postIds),
         supabase
           .from("fragment_comments")
           .select("fragment_id, user_id")
           .in("fragment_id", postIds),
       ]);
 
-      const likeCountMap: Record<string, number> = {};
-      const userLikedMap: Record<string, boolean> = {};
-      for (const like of likesData.data || []) {
-        if (like.fragment_id) {
-          likeCountMap[like.fragment_id] =
-            (likeCountMap[like.fragment_id] || 0) + 1;
-          if (userId === like.user_id) userLikedMap[like.fragment_id] = true;
-        }
-      }
 
       const commentCountMap: Record<string, number> = {};
       const userCommentedMap: Record<string, boolean> = {};
@@ -84,9 +73,15 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
 
       return rawPosts.map((post) => ({
         ...post,
-        likeCount: likeCountMap[post.id] || 0,
+        reactions:
+          reactionMap[post.id] ??
+          emptyReactionSummary(
+            reactionSetFor({
+              postType: (post as { post_type?: string | null }).post_type,
+              isNsfw: post.is_nsfw,
+            }),
+          ),
         commentCount: commentCountMap[post.id] || 0,
-        userLiked: userLikedMap[post.id] || false,
         userCommented: userCommentedMap[post.id] || false,
       }));
     },
@@ -188,9 +183,8 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
 
             contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
             onDelete={handleDeletePost}
-            initialLikeCount={post.likeCount}
+            initialReactions={post.reactions}
             initialCommentCount={post.commentCount}
-            initialUserLiked={post.userLiked}
             initialUserCommented={post.userCommented}
           />
         </article>

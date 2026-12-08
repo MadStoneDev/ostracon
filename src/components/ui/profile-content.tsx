@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import type { ReactionSummary } from "@/lib/reactions";
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -41,9 +42,8 @@ import StoriesFeed, { type ProfileStory } from "@/components/profile/stories-fee
 // Types
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type Fragment = Database["public"]["Tables"]["fragments"]["Row"] & {
-  likeCount?: number;
+  reactions?: ReactionSummary;
   commentCount?: number;
-  userLiked?: boolean;
   userCommented?: boolean;
 };
 

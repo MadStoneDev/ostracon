@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import type { ReactionSummary } from "@/lib/reactions";
 import { User } from "@supabase/supabase-js";
 import type { Database } from "../../../database.types";
 import { fetchPostedFeedWithInteractions } from "@/utils/supabase/fetch-supabase";
@@ -12,9 +13,8 @@ import { PostSkeleton } from "@/components/ui/skeleton-loaders";
 // Types
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type Fragment = Database["public"]["Tables"]["fragments"]["Row"] & {
-  likeCount?: number;
+  reactions?: ReactionSummary;
   commentCount?: number;
-  userLiked?: boolean;
   userCommented?: boolean;
 };
 
@@ -105,9 +105,9 @@ export default function PostedFeed({
 
               contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
               // Pass pre-fetched data to avoid loading delay
-              initialLikeCount={post.likeCount || 0}
+              initialReactions={post.reactions}
+              postType={(post as { post_type?: string | null }).post_type ?? null}
               initialCommentCount={post.commentCount || 0}
-              initialUserLiked={post.userLiked || false}
               initialUserCommented={post.userCommented || false}
             />
           </article>

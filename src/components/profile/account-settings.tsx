@@ -36,6 +36,7 @@ const PUSH_SWITCHES: {
 }[] = [
   { key: "messages", label: "Messages and message requests" },
   { key: "replies", label: "Replies to my posts" },
+  { key: "reactions", label: "Reactions to my posts" },
   { key: "follows", label: "New followers" },
   { key: "stories", label: "New chapters in stories I follow" },
   { key: "priority_reports", label: "Top-priority reports (staff)", staffOnly: true },

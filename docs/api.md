@@ -103,8 +103,7 @@ Delete your own post. `200`: `{ "deleted": true }`
 - **Post types.** `fragments.post_type` is `vent` (a single post), `thread`
   (a quick thread: `series_slug`/`series_title` set) or `story` (a chapter:
   `story_id` and `chapter_position` set). The server sets it from
-  `seriesTitle`/`storyId`; the reaction set follows it (Phase D.4: the Story
-  set for threads and chapters).
+  `seriesTitle`/`storyId`; the reaction set follows it (see Reactions).
 - **Anonymous.** A published anonymous post's `fragments.user_id` is the
   Anonymous placeholder, `00000000-0000-4000-a000-00000000a404` (a profile with
   username "Anonymous"). The real author is in `fragment_authors`, which only
@@ -113,13 +112,13 @@ Delete your own post. `200`: `{ "deleted": true }`
   "Anonymous" with no profile link, and don't offer follow, block, message or
   "report user" for the placeholder (`POST /api/reports` with `type: "user"`
   refuses it). Anonymous posts never appear on the author's public profile;
-  staff see the author in /admin only. Notifications about the post (likes,
+  staff see the author in /admin only. Notifications about the post (reactions,
   comments) still reach the author; mentions from it arrive with
   `actor_id` = the placeholder.
 - **Comments off** (`commentsOpen: false`): new comments are refused, existing
   ones stay visible, reactions still work.
-- **Reactions off** (`reactionsOpen: false`): new likes are refused; removing
-  an existing like still works.
+- **Reactions off** (`reactionsOpen: false`): new reactions (and switching)
+  are refused with `403`; removing your existing reaction still works.
 - **Content warning** (`fragments.content_warning`): show the post collapsed
   ("Content warning: … · Tap to read") unless the reader has
   `profile_private.settings.expand_content_warnings = true`, or it's their own.
@@ -129,6 +128,76 @@ Delete your own post. `200`: `{ "deleted": true }`
   see their own. `show_nsfw` can only be changed on the website (Settings);
   apps read it but can't write it.
 
+
+## Reactions
+
+Every post shows one fixed set of four reactions, chosen from the post; authors
+never pick. Show them with these Tabler icons (no emoji anywhere):
+
+| Set (`reactions.set`) | When | Reactions: key, label, Tabler icon |
+| --- | --- | --- |
+| `after_dark` | Any NSFW post (`is_nsfw`), whatever its type | `after_dark.hot` Hot (`flame`), `after_dark.into_it` Into it (`heart`), `after_dark.wow` Wow (`eye`), `after_dark.encore` Encore (`repeat`) |
+| `story` | `post_type` `thread` or `story` | `story.loved_it` Loved it (`heart`), `story.gripping` Gripping (`bolt`), `story.beautiful` Beautiful (`star`), `story.more_please` More please (`book`) |
+| `vent` | Everything else (`post_type` `vent`) | `vent.heard` Heard (`ear`), `vent.hug` Hug (`heart`), `vent.same` Same (`users`), `vent.strength` Strength (`shield`) |
+
+Show them in that order, each with its count. The source of truth is
+`src/lib/reactions.ts` (and `reaction_set_for()` / `is_reaction_key()` in
+migration 010).
+
+- **One reaction per person per post.** Tapping another reaction switches to
+  it; tapping your current one removes it (send `DELETE`).
+- **Stored by key** in `fragment_reactions.reaction_key` (`reaction_set` is
+  derived from it). If a post's set changes (it gets flagged NSFW), its old
+  reactions stay in the database but aren't shown or counted; only the
+  current set is. If it changes back, they show again.
+- The database enforces all this (a trigger refuses a reaction outside the
+  post's current set, on a post you can't see, on a draft, or with reactions
+  off), but write through these routes.
+- **Comments** keep a single like (`comment_reactions`, unchanged).
+
+The `reactions` object (in these routes and in feed posts):
+
+```json
+{
+  "set": "vent",
+  "counts": { "vent.heard": 2, "vent.hug": 5, "vent.same": 0, "vent.strength": 1 },
+  "viewerReaction": "vent.hug"
+}
+```
+
+`counts` has every key of the set; `viewerReaction` is yours in the current
+set, or `null`. For other lists of posts, call the database function
+`fragment_reaction_summaries(p_fragment_ids uuid[])` with the user's token (up
+to 200 ids): one row per post you can see with `reaction_set`, `counts` (only
+keys with reactions) and `viewer_reaction`.
+
+### `GET /api/posts/:id/reaction`
+
+`200`: `{ "reactions": { ... } }`. `404` if you can't see the post.
+
+### `PUT /api/posts/:id/reaction`
+
+Body: `{ "reaction": "vent.hug" }`. Sets your reaction, switching from any
+other in the set; sending the one you already have changes nothing.
+`200`: `{ "reactions": { ... } }` (the post's reactions afterwards).
+`400` for a key that isn't in the post's current set, `403` with reactions
+off, `404` if you can't see the post, `429` when rate limited.
+
+### `DELETE /api/posts/:id/reaction`
+
+Removes your reaction (also with reactions off). `200`: `{ "reactions": { ... } }`.
+
+### Reaction notifications
+
+Reacting, or switching to another reaction, notifies the post's author
+(the real author for anonymous posts; never yourself). The `notifications` row
+has `type: "reaction"` and `reaction_key`; show it as
+**"sal reacted Hug to your post"** using the reaction's label, with its icon.
+Switching replaces that person's earlier notification on the post (the old
+row is deleted and a new one inserted), so each person appears once per post.
+The push says the same ("sal reacted Hug to your post"), at most once per
+person and post, and obeys `settings.push_notifications.reactions`. Older
+`type: "like"` rows have no `reaction_key`: show "reacted to your post".
 
 ## Stories
 
@@ -376,9 +445,12 @@ can still change between pages, so drop a post you've already shown.
       "contentWarning": "string or null",
       "commentsOpen": true,
       "reactionsOpen": true,
-      "likeCount": 3,
+      "reactions": {
+        "set": "vent",
+        "counts": { "vent.heard": 1, "vent.hug": 2, "vent.same": 0, "vent.strength": 0 },
+        "viewerReaction": null
+      },
       "commentCount": 1,
-      "viewerLiked": false,
       "viewerCommented": false,
       "mutedTags": []
     }
@@ -481,5 +553,5 @@ Mark one of your warnings as seen. `200`: `{ "acknowledged": true }`;
 ## Not covered here
 
 Apart from the feeds and stories, reads still go straight to Supabase with the user's token (row-level security
-decides what they can see). Reactions, follows, blocks, saves and profile
+decides what they can see). Follows, blocks, saves, comment likes and profile
 edits are unchanged: they aren't locked down yet.

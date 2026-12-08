@@ -10,7 +10,7 @@ import React, {
 } from "react";
 
 import { createClient } from "@/utils/supabase/client";
-import { toggleFragmentReaction, deleteFragment } from "@/actions/fragment-actions";
+import { setFragmentReaction, deleteFragment } from "@/actions/fragment-actions";
 import { saveFragment, unsaveFragment } from "@/actions/save-actions";
 import { createRepost, deleteRepost } from "@/actions/repost-actions";
 
@@ -22,12 +22,19 @@ import { PostActions } from "@/components/feed/post/post-actions";
 import { ContentWarningGate } from "@/components/feed/post/content-warning-gate";
 import { useReaderPrefs } from "@/hooks/use-reader-prefs";
 import { isAnonymousAuthor } from "@/lib/anonymous";
-import { User } from "@supabase/supabase-js";
-import { LIKE_REACTION_TYPE_ID } from "@/lib/reactions";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
+import {
+  applyViewerReaction,
+  reactionAfterTap,
+  type ReactionSummary,
+} from "@/lib/reactions";
+import {
+  loadReactionSummaries,
+  placeholderReactionSummary,
+} from "@/lib/reaction-summaries";
 
 type PostState = {
-  liked: boolean;
-  likeCount: number;
+  reactions: ReactionSummary;
   hasCommented: boolean;
   commentCount: number;
 };
@@ -52,10 +59,12 @@ type PostProps = {
   /** Optional content warning: the post stays collapsed until opened. */
   contentWarning?: string | null;
   onDelete?: (postId: string) => void;
+  /** vent / thread / story: picks the reaction set until reactions load. */
+  postType?: string | null;
   // Pre-fetched data props
-  initialLikeCount?: number;
+  /** The post's reactions (loaded here if not given). */
+  initialReactions?: ReactionSummary;
   initialCommentCount?: number;
-  initialUserLiked?: boolean;
   initialUserCommented?: boolean;
 };
 
@@ -78,11 +87,10 @@ export default function Post({
   authorId = "",
   contentWarning = null,
   onDelete,
-  // Default values for pre-fetched data
-  initialLikeCount = 0,
-  initialCommentCount = 0,
-  initialUserLiked = false,
-  initialUserCommented = false,
+  postType = null,
+  initialReactions,
+  initialCommentCount,
+  initialUserCommented,
 }: PostProps) {
   // Hooks
   const router = useRouter();
@@ -108,10 +116,9 @@ export default function Post({
 
   // Initialize state with pre-fetched data
   const [baseState, setBaseState] = useState<PostState>({
-    liked: initialUserLiked,
-    likeCount: initialLikeCount,
-    hasCommented: initialUserCommented,
-    commentCount: initialCommentCount,
+    reactions: initialReactions ?? placeholderReactionSummary({ postType, isNsfw: nsfw }),
+    hasCommented: initialUserCommented ?? false,
+    commentCount: initialCommentCount ?? 0,
   });
 
   const [isPending, startTransition] = useTransition();
@@ -197,131 +204,65 @@ export default function Post({
     checkIfCurrentUserPost();
   }, [supabase, username, authorId, postId, anonymous]);
 
-  // Only fetch post data if not provided through props
+  // Only fetch what wasn't provided through props
   useEffect(() => {
-    // If we have pre-fetched data for all metrics, no need to fetch again
-    const hasAllPreFetchedData =
-      initialLikeCount !== undefined &&
-      initialCommentCount !== undefined &&
-      initialUserLiked !== undefined &&
-      initialUserCommented !== undefined;
+    const needReactions = initialReactions === undefined;
+    const needComments =
+      initialCommentCount === undefined || initialUserCommented === undefined;
+    if (!needReactions && !needComments) return;
 
-    if (hasAllPreFetchedData) {
-      return;
-    }
-
+    let cancelled = false;
     const fetchPostData = async () => {
       setIsDataLoading(true);
       try {
         const { data: userData } = await supabase.auth.getUser();
-        const isLoggedIn = !!userData?.user;
+        const userId = userData?.user?.id;
 
-        // Execute all queries in parallel for better performance
-        const [likesResult, commentsResult] = await Promise.all([
-          // Only fetch likes if not provided
-          initialLikeCount === undefined || initialUserLiked === undefined
-            ? supabase
-                .from("fragment_reactions")
-                .select("*", { count: "exact", head: true })
-                .eq("fragment_id", postId)
-                .eq("type", LIKE_REACTION_TYPE_ID)
+        const [summaries, commentsResult, userCommentedResult] = await Promise.all([
+          needReactions
+            ? loadReactionSummaries(supabase as unknown as SupabaseClient, [postId])
             : Promise.resolve(null),
-
-          // Only fetch comments if not provided
-          initialCommentCount === undefined ||
-          initialUserCommented === undefined
+          needComments
             ? supabase
                 .from("fragment_comments")
                 .select("*", { count: "exact", head: true })
                 .eq("fragment_id", postId)
             : Promise.resolve(null),
+          needComments && userId
+            ? supabase
+                .from("fragment_comments")
+                .select("id")
+                .eq("fragment_id", postId)
+                .eq("user_id", userId)
+                .limit(1)
+                .maybeSingle()
+            : Promise.resolve(null),
         ]);
+        if (cancelled) return;
 
-        // Prepare updated state
         const stateUpdate: Partial<PostState> = {};
-
-        // Only update if we needed to fetch
-        if (likesResult) {
-          stateUpdate.likeCount = likesResult.error
-            ? 0
-            : likesResult.count || 0;
-        }
-
+        if (summaries?.[postId]) stateUpdate.reactions = summaries[postId];
         if (commentsResult) {
-          stateUpdate.commentCount = commentsResult.error
-            ? 0
-            : commentsResult.count || 0;
+          stateUpdate.commentCount = commentsResult.error ? 0 : commentsResult.count || 0;
         }
-
-        // Check the user's interactions only if logged in and not provided
-        if (
-          isLoggedIn &&
-          (initialUserLiked === undefined || initialUserCommented === undefined)
-        ) {
-          const userId = userData.user.id;
-          const interactions = await Promise.all([
-            // Only fetch user liked status if not provided
-            initialUserLiked === undefined
-              ? supabase
-                  .from("fragment_reactions")
-                  .select("id")
-                  .eq("fragment_id", postId)
-                  .eq("user_id", userId)
-                  .eq("type", LIKE_REACTION_TYPE_ID)
-                  .maybeSingle()
-              : Promise.resolve(null),
-
-            // Only fetch user commented status if not provided
-            initialUserCommented === undefined
-              ? supabase
-                  .from("fragment_comments")
-                  .select("id")
-                  .eq("fragment_id", postId)
-                  .eq("user_id", userId)
-                  .limit(1)
-                  .maybeSingle()
-              : Promise.resolve(null),
-          ]);
-
-          const [userLikedResult, userCommentedResult] = interactions;
-
-          if (userLikedResult) {
-            stateUpdate.liked =
-              !userLikedResult.error && !!userLikedResult.data;
-          }
-
-          if (userCommentedResult) {
-            stateUpdate.hasCommented =
-              !userCommentedResult.error && !!userCommentedResult.data;
-          }
+        if (userCommentedResult) {
+          stateUpdate.hasCommented = !userCommentedResult.error && !!userCommentedResult.data;
         }
-
-        // Only update state if we have changes
         if (Object.keys(stateUpdate).length > 0) {
-          setBaseState((prev) => ({
-            ...prev,
-            ...stateUpdate,
-          }));
+          setBaseState((prev) => ({ ...prev, ...stateUpdate }));
         }
       } catch {
         // Error handled silently
       } finally {
-        setIsDataLoading(false);
+        if (!cancelled) setIsDataLoading(false);
       }
     };
 
-    // Only run the fetch if we're missing some data
-    if (!hasAllPreFetchedData) {
-      fetchPostData();
-    }
-  }, [
-    postId,
-    supabase,
-    initialLikeCount,
-    initialCommentCount,
-    initialUserLiked,
-    initialUserCommented,
-  ]);
+    fetchPostData();
+    return () => {
+      cancelled = true;
+    };
+  }, [postId, supabase, initialReactions, initialCommentCount, initialUserCommented]);
 
   // Update blurred state when nsfw or blur props change
   useEffect(() => {
@@ -335,75 +276,51 @@ export default function Post({
     }
   }, [commentsAllowed, startReply]);
 
-  // Memoized handlers to prevent re-creation on each render
-  const handleLike = useCallback(async () => {
-    if (!reactionsAllowed || isPending) return;
+  // Tap a reaction: set it, switch to it, or remove it if it's yours.
+  const handleReact = useCallback(
+    async (key: string) => {
+      if (isPending) return;
+      const previous = baseState.reactions;
+      const next = reactionAfterTap(previous.viewerReaction, key);
+      // Reactions off: only removing your own still works.
+      if (!reactionsAllowed && next !== null) return;
 
-    // Check if user is logged in
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData?.user) {
-      router.push("/login");
-      return;
-    }
-
-    // Calculate new states
-    const newLikedState = !optimisticState.liked;
-    const newLikeCount = optimisticState.likeCount + (newLikedState ? 1 : -1);
-
-    // Update optimistic state immediately
-    startTransition(() => {
-      updateOptimisticState({
-        liked: newLikedState,
-        likeCount: Math.max(0, newLikeCount),
-      });
-    });
-
-    // Save previous state for rollback
-    const previousState = {
-      liked: baseState.liked,
-      likeCount: baseState.likeCount,
-    };
-
-    // Update base state immediately to prevent flickering
-    setBaseState((prev) => ({
-      ...prev,
-      liked: newLikedState,
-      likeCount: Math.max(0, newLikeCount),
-    }));
-
-    try {
-      const result = await toggleFragmentReaction(postId, "like");
-
-      if (!result.success) {
-        throw new Error(result.error || "Failed to update reaction");
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData?.user) {
+        router.push("/login");
+        return;
       }
-    } catch {
-      // Revert both states on error
-      setBaseState((prev) => ({
-        ...prev,
-        liked: previousState.liked,
-        likeCount: previousState.likeCount,
-      }));
 
+      const optimistic = applyViewerReaction(previous, next);
       startTransition(() => {
-        updateOptimisticState({
-          liked: previousState.liked,
-          likeCount: previousState.likeCount,
-        });
+        updateOptimisticState({ reactions: optimistic });
       });
-    }
-  }, [
-    reactionsAllowed,
-    isPending,
-    supabase,
-    router,
-    optimisticState.liked,
-    optimisticState.likeCount,
-    baseState.liked,
-    baseState.likeCount,
-    postId,
-    updateOptimisticState,
-  ]);
+      setBaseState((prev) => ({ ...prev, reactions: optimistic }));
+
+      try {
+        const result = await setFragmentReaction(postId, next);
+        if (!result.success || !result.data) {
+          throw new Error(result.error || "Failed to update reaction");
+        }
+        const confirmed = result.data.reactions;
+        setBaseState((prev) => ({ ...prev, reactions: confirmed }));
+      } catch {
+        setBaseState((prev) => ({ ...prev, reactions: previous }));
+        startTransition(() => {
+          updateOptimisticState({ reactions: previous });
+        });
+      }
+    },
+    [
+      reactionsAllowed,
+      isPending,
+      supabase,
+      router,
+      baseState.reactions,
+      postId,
+      updateOptimisticState,
+    ],
+  );
 
   const handleToggleSave = useCallback(async () => {
     const previousSaved = isSaved;
@@ -562,7 +479,7 @@ export default function Post({
             reactionsAllowed={reactionsAllowed}
             optimisticState={optimisticState}
             isPending={isPending}
-            handleLike={handleLike}
+            handleReact={handleReact}
             commentsAllowed={commentsAllowed}
             setStartReply={setStartReply}
             startReply={startReply}

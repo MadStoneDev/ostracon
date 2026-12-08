@@ -3,6 +3,8 @@
  * All server actions and API routes should use these shapes.
  */
 
+import type { ReactionSummary } from "@/lib/reactions";
+
 /** Standard action result for mutations */
 export type ActionResult<T = null> = {
   success: boolean;
@@ -47,10 +49,9 @@ export type PostSummary = {
   community?: {
     name: string;
   } | null;
-  likeCount: number;
+  reactions: ReactionSummary;
   commentCount: number;
   repostCount: number;
-  userLiked: boolean;
   userCommented: boolean;
   userReposted: boolean;
 };

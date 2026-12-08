@@ -167,11 +167,18 @@ Manual testing checklist for every feature and flow. Work through each section t
 
 ## 4. Reactions & Engagement
 
-### 4.1 Default Like Reaction
-- [ ] On a post, click the heart/like button
-- [ ] Verify like count increments
-- [ ] Click again — verify unlike and count decrements
-- [ ] Verify the like count in the right-side stats
+### 4.1 Reaction sets
+- [ ] A normal post (Vent) shows Heard (ear), Hug (heart), Same (people), Strength (shield), each with a count
+- [ ] A thread or story chapter shows Loved it (heart), Gripping (bolt), Beautiful (star), More please (book)
+- [ ] An NSFW post shows Hot (flame), Into it (heart), Wow (eye), Encore (repeat)
+- [ ] Tap a reaction — it highlights and its count goes up
+- [ ] Tap another — your reaction switches (old count down, new count up)
+- [ ] Tap your current one again — it's removed
+- [ ] Reload: counts and your reaction stay. The group icon on the right shows the total and opens "Reactions" (who reacted with what)
+- [ ] Reactions off: reactions can't be tapped, but your existing one can still be removed
+- [ ] React to a Vent post, then flag it NSFW (edit): the After dark set shows with zero counts; unflag it and the old reactions come back
+- [ ] No emoji anywhere in reactions, notifications or pushes
+- [ ] Comments still have a single like (heart)
 
 ### 4.2 Reposts
 - [ ] On another user's post, click the repost button (loop icon)
@@ -268,7 +275,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 ### 7.1 Notification Types
 Test each by performing the triggering action from a second account:
 
-- [ ] **Like:** Like someone's post → notification appears
+- [ ] **Reaction:** React Hug to someone's post → they see "<you> reacted Hug to your post" with the ear/heart/etc. icon; switching to Same replaces it with "reacted Same"; they get one push saying the same
 - [ ] **Comment:** Comment on someone's post → notification appears
 - [ ] **Follow:** Follow someone → notification appears
 - [ ] **Repost:** Repost someone's post → notification appears
@@ -346,7 +353,7 @@ Test each by performing the triggering action from a second account:
 
 ### 9.2 Profile Tabs
 - [ ] Posts tab — verify user's published posts load
-- [ ] Liked tab — verify liked posts load
+- [ ] Likes tab — verify posts you've reacted to load
 - [ ] Saved tab — verify bookmarked posts
 - [ ] Drafts tab (own profile only) — verify draft posts
 - [ ] Listeners tab — verify follower/following lists

@@ -1,0 +1,101 @@
+import { after } from "next/server";
+import { writeRateLimiter } from "@/utils/rate-limit";
+import { pushReaction } from "@/lib/push/events";
+import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
+import { loadReactionSummaries } from "@/lib/reaction-summaries";
+import { reactionByKey, type ReactionSummary } from "@/lib/reactions";
+
+/**
+ * Post reactions (migration 010), for the server action and the JSON API
+ * (/api/posts/:id/reaction). The write runs as the user through
+ * set_fragment_reaction(), so row-level security and the reaction-set
+ * trigger decide what's allowed. Server only.
+ */
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type ReactionResult = { success: true; reactions: ReactionSummary } | WriteFailure;
+
+/** A post's reactions as the caller sees them. */
+export async function getPostReactions(
+  ctx: WriteContext,
+  fragmentId: string,
+): Promise<ReactionResult> {
+  if (typeof fragmentId !== "string" || !UUID_RE.test(fragmentId)) {
+    return failure("Post not found", 404);
+  }
+  const summaries = await loadReactionSummaries(ctx.supabase, [fragmentId]);
+  const reactions = summaries[fragmentId];
+  return reactions ? { success: true, reactions } : failure("Post not found", 404);
+}
+
+/**
+ * Set the caller's reaction on a post (switching from another one), or
+ * remove it with null. Returns the post's reactions afterwards.
+ */
+export async function setPostReaction(
+  ctx: WriteContext,
+  fragmentId: string,
+  reaction: string | null,
+): Promise<ReactionResult> {
+  if (typeof fragmentId !== "string" || !UUID_RE.test(fragmentId)) {
+    return failure("Post not found", 404);
+  }
+  if (reaction !== null && !reactionByKey(reaction)) {
+    return failure("Unknown reaction", 400);
+  }
+
+  const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
+  if (!allowed) return failure("Too many requests. Please slow down.", 429);
+  const blocked = await checkCanWrite(ctx.userId);
+  if (blocked) return blocked;
+
+  // Before: to notify only when the reaction actually changes.
+  const before = (await loadReactionSummaries(ctx.supabase, [fragmentId]))[fragmentId];
+  if (!before) return failure("Post not found", 404);
+
+  const { error } = await ctx.supabase.rpc("set_fragment_reaction", {
+    p_fragment_id: fragmentId,
+    p_reaction: reaction,
+  });
+  if (error) {
+    switch (error.code) {
+      case "P0002":
+        return failure("Post not found", 404);
+      case "22023":
+        return failure("That reaction isn't available on this post", 400);
+      case "42501":
+        return failure("Reactions are turned off on this post", 403);
+      default:
+        console.error("[reactions] set failed:", error);
+        return failure("Failed to update reaction", 500);
+    }
+  }
+
+  const reactions =
+    (await loadReactionSummaries(ctx.supabase, [fragmentId]))[fragmentId] ?? before;
+
+  if (reaction !== null && before.viewerReaction !== reaction) {
+    // The author hears about it (not about their own). For an anonymous
+    // post user_id is the placeholder and the database finds the real author.
+    const { data: post } = await ctx.supabase
+      .from("fragments")
+      .select("user_id")
+      .eq("id", fragmentId)
+      .maybeSingle();
+    if (post && post.user_id !== ctx.userId) {
+      const { error: notifyError } = await ctx.supabase.rpc("create_notification", {
+        p_user_id: post.user_id,
+        p_type: "reaction",
+        p_fragment_id: fragmentId,
+      });
+      if (notifyError && notifyError.code !== "42501") {
+        console.error("[reactions] notification failed:", notifyError);
+      }
+      after(() => pushReaction(ctx.userId, fragmentId, reaction));
+    }
+  }
+
+  return { success: true, reactions };
+}

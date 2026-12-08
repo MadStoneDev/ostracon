@@ -298,9 +298,8 @@ export default function ExploreFeed({
               authorId={post.author?.id || ""}
               contentWarning={post.contentWarning}
               onDelete={handleDeletePost}
-              initialLikeCount={post.likeCount}
+              initialReactions={post.reactions}
               initialCommentCount={post.commentCount}
-              initialUserLiked={post.viewerLiked}
               initialUserCommented={post.viewerCommented}
             />
           );

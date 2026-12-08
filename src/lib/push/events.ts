@@ -3,6 +3,7 @@ import { queuePushes, type PushEvent } from "@/lib/push/dispatch";
 import { clip } from "@/lib/push/push-policy";
 import { emailStaffPriorityAlert } from "@/lib/admin/alerts";
 import { isAnonymousAuthor } from "@/lib/anonymous";
+import { reactionNotificationText } from "@/lib/reactions";
 
 /**
  * The pushes the app sends. Each looks up what it needs with the service role
@@ -164,6 +165,46 @@ export async function pushReply(
     ]);
   } catch (error) {
     console.error("[push] reply:", error);
+  }
+}
+
+/**
+ * Someone reacted to your post: "sal reacted Hug to your post". One push per
+ * person and post (switching reactions doesn't push again).
+ */
+export async function pushReaction(reactorId: string, fragmentId: string, reactionKey: string) {
+  try {
+    const admin = createAdminClient();
+    const [{ data: post }, { data: reactor }] = await Promise.all([
+      admin.from("fragments").select("user_id, title").eq("id", fragmentId).maybeSingle(),
+      admin.from("profiles").select("username").eq("id", reactorId).maybeSingle(),
+    ]);
+    if (!post) return;
+    // Anonymous post: the real author (the placeholder has no devices).
+    let authorId = post.user_id as string;
+    if (isAnonymousAuthor(authorId)) {
+      const { data: author } = await admin
+        .from("fragment_authors")
+        .select("user_id")
+        .eq("fragment_id", fragmentId)
+        .maybeSingle();
+      if (!author || author.user_id === reactorId) return;
+      authorId = author.user_id as string;
+    }
+    await queuePushes([
+      {
+        userId: authorId,
+        category: "reaction",
+        title: clip(reactionNotificationText(reactor?.username ?? "Someone", reactionKey), 120),
+        body: post.title ? clip(post.title, 80) : "",
+        url: `/post/${fragmentId}`,
+        tag: `post:${fragmentId}`,
+        actorId: reactorId,
+        dedupeKey: `reaction:${fragmentId}:${reactorId}`,
+      },
+    ]);
+  } catch (error) {
+    console.error("[push] reaction:", error);
   }
 }
 

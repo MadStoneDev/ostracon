@@ -1,4 +1,5 @@
 ﻿import { Tables } from "../../database.types";
+import type { ReactionSummary } from "@/lib/reactions";
 
 // Extended types with relationships (only these)
 export type FragmentWithAuthor = Tables<"fragments"> & {
@@ -20,7 +21,7 @@ export type FragmentWithDetails = Tables<"fragments"> & {
   > | null;
   fragment_reactions: Array<{
     user_id: string;
-    type: string;
+    reaction_key: string;
   }>;
   fragment_comments: Array<{
     id: string;
@@ -73,8 +74,7 @@ export type EnhancedFragment = Tables<"fragments"> & {
     Tables<"communities">,
     "id" | "name" | "display_name"
   > | null;
-  likeCount: number;
+  reactions: ReactionSummary;
   commentCount: number;
-  userLiked: boolean;
   userCommented: boolean;
 };

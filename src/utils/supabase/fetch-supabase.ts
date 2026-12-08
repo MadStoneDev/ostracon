@@ -2,7 +2,12 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { Database } from "../../../database.types";
-import { LIKE_REACTION_TYPE_ID } from "@/lib/reactions";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ReactionSummary } from "@/lib/reactions";
+import {
+  loadReactionSummaries,
+  placeholderReactionSummary,
+} from "@/lib/reaction-summaries";
 import { myAnonymousPostIds } from "@/lib/server/post-owner";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -10,11 +15,25 @@ type Fragment = Database["public"]["Tables"]["fragments"]["Row"];
 
 // Enhanced type to include interaction data
 type EnhancedFragment = Fragment & {
-  likeCount: number;
+  /** Reactions in the post's current set, and the viewer's. */
+  reactions: ReactionSummary;
   commentCount: number;
-  userLiked: boolean;
   userCommented: boolean;
 };
+
+/** The post's reactions, or an empty summary for its set. */
+function reactionsFor(
+  reactionMap: Record<string, ReactionSummary>,
+  post: { id: string; is_nsfw?: boolean | null },
+): ReactionSummary {
+  return (
+    reactionMap[post.id] ??
+    placeholderReactionSummary({
+      postType: (post as { post_type?: string | null }).post_type,
+      isNsfw: post.is_nsfw,
+    })
+  );
+}
 
 export async function fetchCurrentUser() {
   const supabase = await createClient();
@@ -86,12 +105,11 @@ export async function fetchProfileById(userId: string) {
 async function fetchInteractionData(postIds: string[], currentUserId?: string) {
   const supabase = await createClient();
 
-  // 1. Fetch all likes for these posts
-  const { data: allLikes } = await supabase
-    .from("fragment_reactions")
-    .select("fragment_id, user_id")
-    .eq("type", LIKE_REACTION_TYPE_ID)
-    .in("fragment_id", postIds);
+  // 1. Reactions: each post's current set, counts and the viewer's
+  const reactionMap = await loadReactionSummaries(
+    supabase as unknown as SupabaseClient,
+    postIds,
+  );
 
   // 2. Fetch all comments for these posts
   const { data: allComments } = await supabase
@@ -100,25 +118,6 @@ async function fetchInteractionData(postIds: string[], currentUserId?: string) {
     .in("fragment_id", postIds);
 
   // Process the results manually in JavaScript
-
-  // Count likes per post
-  const likeCountMap: Record<string, number> = {};
-  const userLikedMap: Record<string, boolean> = {};
-
-  if (allLikes && allLikes.length > 0) {
-    for (const like of allLikes) {
-      if (like.fragment_id) {
-        // Increment like count
-        likeCountMap[like.fragment_id] =
-          (likeCountMap[like.fragment_id] || 0) + 1;
-
-        // Check if current user liked this post
-        if (currentUserId && like.user_id === currentUserId) {
-          userLikedMap[like.fragment_id] = true;
-        }
-      }
-    }
-  }
 
   // Count comments per post
   const commentCountMap: Record<string, number> = {};
@@ -148,9 +147,8 @@ async function fetchInteractionData(postIds: string[], currentUserId?: string) {
   }
 
   return {
-    likeCountMap,
+    reactionMap,
     commentCountMap,
-    userLikedMap,
     userCommentedMap,
   };
 }
@@ -192,15 +190,14 @@ export async function fetchPostedFeedWithInteractions(
   const postIds = posts.map((post) => post.id);
 
   // Get interaction data
-  const { likeCountMap, commentCountMap, userLikedMap, userCommentedMap } =
+  const { reactionMap, commentCountMap, userCommentedMap } =
     await fetchInteractionData(postIds, currentUserId);
 
   // Combine all the data
   const enhancedPosts: EnhancedFragment[] = posts.map((post) => ({
     ...post,
-    likeCount: likeCountMap[post.id] || 0,
+    reactions: reactionsFor(reactionMap, post),
     commentCount: commentCountMap[post.id] || 0,
-    userLiked: userLikedMap[post.id] || false,
     userCommented: userCommentedMap[post.id] || false,
   }));
 
@@ -217,12 +214,12 @@ export async function fetchLikedFeedWithInteractions(
   const supabase = await createClient();
   const offset = page * pageSize;
 
-  // Get the posts the user has liked with pagination
+  // The posts the user has reacted to, newest reaction first
   const { data: reactions } = await supabase
     .from("fragment_reactions")
     .select("fragment_id")
     .eq("user_id", userId)
-    .eq("type", LIKE_REACTION_TYPE_ID)
+    .order("created_at", { ascending: false })
     .range(offset, offset + pageSize - 1);
 
   if (!reactions || reactions.length === 0) return [];
@@ -238,15 +235,14 @@ export async function fetchLikedFeedWithInteractions(
   if (!fragments || fragments.length === 0) return [];
 
   // Get interaction data (reuse existing method)
-  const { likeCountMap, commentCountMap, userLikedMap, userCommentedMap } =
+  const { reactionMap, commentCountMap, userCommentedMap } =
     await fetchInteractionData(fragmentIds, currentUserId);
 
   // Combine all the data
   const enhancedPosts: EnhancedFragment[] = fragments.map((post) => ({
     ...post,
-    likeCount: likeCountMap[post.id] || 0,
+    reactions: reactionsFor(reactionMap, post),
     commentCount: commentCountMap[post.id] || 0,
-    userLiked: userLikedMap[post.id] || false,
     userCommented: userCommentedMap[post.id] || false,
   }));
 
@@ -282,15 +278,14 @@ export async function fetchSavedFeedWithInteractions(
   if (!fragments || fragments.length === 0) return [];
 
   // Get interaction data
-  const { likeCountMap, commentCountMap, userLikedMap, userCommentedMap } =
+  const { reactionMap, commentCountMap, userCommentedMap } =
     await fetchInteractionData(fragmentIds, currentUserId);
 
   // Combine all the data
   const enhancedPosts: EnhancedFragment[] = fragments.map((post) => ({
     ...post,
-    likeCount: likeCountMap[post.id] || 0,
+    reactions: reactionsFor(reactionMap, post),
     commentCount: commentCountMap[post.id] || 0,
-    userLiked: userLikedMap[post.id] || false,
     userCommented: userCommentedMap[post.id] || false,
   }));
 
@@ -440,15 +435,14 @@ export async function fetchSinglePostWithInteractions(
   }
 
   // Use the existing helper to get interaction data for this single post
-  const { likeCountMap, commentCountMap, userLikedMap, userCommentedMap } =
+  const { reactionMap, commentCountMap, userCommentedMap } =
     await fetchInteractionData([postId], currentUserId);
 
   // Combine the data
   const enhancedPost: EnhancedFragment = {
     ...post,
-    likeCount: likeCountMap[postId] || 0,
+    reactions: reactionsFor(reactionMap, post),
     commentCount: commentCountMap[postId] || 0,
-    userLiked: userLikedMap[postId] || false,
     userCommented: userCommentedMap[postId] || false,
   };
 
@@ -479,15 +473,14 @@ export async function fetchDraftFeedWithInteractions(
   const draftIds = drafts.map((draft) => draft.id);
 
   // Get interaction data (for drafts that were previously published)
-  const { likeCountMap, commentCountMap, userLikedMap, userCommentedMap } =
+  const { reactionMap, commentCountMap, userCommentedMap } =
     await fetchInteractionData(draftIds, currentUserId);
 
   // Combine all the data
   const enhancedDrafts: EnhancedFragment[] = drafts.map((draft) => ({
     ...draft,
-    likeCount: likeCountMap[draft.id] || 0,
+    reactions: reactionsFor(reactionMap, draft),
     commentCount: commentCountMap[draft.id] || 0,
-    userLiked: userLikedMap[draft.id] || false,
     userCommented: userCommentedMap[draft.id] || false,
   }));
 

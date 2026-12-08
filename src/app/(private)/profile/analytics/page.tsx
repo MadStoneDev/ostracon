@@ -1,5 +1,6 @@
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
+import { reactionSetFor } from "@/lib/reactions";
 import {
   IconArticle,
   IconHeart,
@@ -40,7 +41,7 @@ export default async function UserAnalyticsPage() {
     // Reactions received on user's posts
     supabase
       .from("fragment_reactions")
-      .select("id, type, created_at, fragments!inner(user_id)")
+      .select("id, reaction_set, created_at, fragments!inner(user_id, post_type, is_nsfw)")
       .eq("fragments.user_id", user.id),
     // Comments received on user's posts
     supabase
@@ -55,7 +56,7 @@ export default async function UserAnalyticsPage() {
     // Reactions with timestamps for best-time analysis (last 90 days)
     supabase
       .from("fragment_reactions")
-      .select("created_at, fragments!inner(user_id, published_at)")
+      .select("created_at, reaction_set, fragments!inner(user_id, published_at, post_type, is_nsfw)")
       .eq("fragments.user_id", user.id)
       .gte(
         "created_at",
@@ -64,7 +65,15 @@ export default async function UserAnalyticsPage() {
   ]);
 
   const totalPosts = postsRes.count || 0;
-  const totalReactions = reactionsRes.data?.length || 0;
+  // Only reactions in each post's current set count (migration 010).
+  const inCurrentSet = (r: { reaction_set: string | null; fragments: unknown }) => {
+    const f = (Array.isArray(r.fragments) ? r.fragments[0] : r.fragments) as
+      | { post_type?: string | null; is_nsfw?: boolean | null }
+      | null;
+    return !!f && r.reaction_set === reactionSetFor({ postType: f.post_type, isNsfw: f.is_nsfw });
+  };
+  const currentReactions = (reactionsRes.data || []).filter(inCurrentSet);
+  const totalReactions = currentReactions.length;
   const totalComments = commentsRes.data?.length || 0;
   const followers = followersRes.count || 0;
   const engagementRate =
@@ -76,7 +85,7 @@ export default async function UserAnalyticsPage() {
   const hourCounts = new Array(24).fill(0);
   const dayCounts = new Array(7).fill(0);
 
-  for (const reaction of recentReactionsRes.data || []) {
+  for (const reaction of (recentReactionsRes.data || []).filter(inCurrentSet)) {
     const fragment = reaction.fragments as any;
     if (fragment?.published_at) {
       const pubDate = new Date(fragment.published_at);
@@ -91,7 +100,7 @@ export default async function UserAnalyticsPage() {
 
   // Top posts (by engagement)
   const postEngagement: Record<string, { reactions: number; comments: number }> = {};
-  for (const r of reactionsRes.data || []) {
+  for (const r of currentReactions) {
     const frag = r.fragments as any;
     if (!postEngagement[frag?.user_id ? r.id : ""]) {
       // We need fragment_id, not available directly — use post-level aggregation later

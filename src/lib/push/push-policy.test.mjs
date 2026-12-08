@@ -25,6 +25,8 @@ test("settings: each category obeys its switch; missing switches are on", () => 
   assert.equal(wantsPush(settings, "chapter"), true, "stories not set yet: on");
   assert.equal(wantsPush(settings, "priority_report"), true);
   assert.equal(wantsPush({ push_notifications: { stories: false } }, "chapter"), false);
+  assert.equal(wantsPush(settings, "reaction"), true, "reactions not set: on");
+  assert.equal(wantsPush({ push_notifications: { reactions: false } }, "reaction"), false);
   assert.equal(wantsPush({ push_notifications: { priority_reports: false } }, "priority_report"), false);
   assert.equal(wantsPush(null, "message"), true);
   assert.equal(wantsPush({}, "message"), true);

@@ -7,6 +7,7 @@ export type PushCategory =
   | "message"
   | "message_request"
   | "reply"
+  | "reaction"
   | "follow"
   | "chapter"
   | "priority_report";
@@ -16,6 +17,7 @@ export const PUSH_SETTING_FOR: Record<PushCategory, string> = {
   message: "messages",
   message_request: "messages",
   reply: "replies",
+  reaction: "reactions",
   follow: "follows",
   chapter: "stories",
   priority_report: "priority_reports",
@@ -67,6 +69,7 @@ const NOUNS: Record<PushCategory, [string, string]> = {
   message: ["new message", "new messages"],
   message_request: ["message request", "message requests"],
   reply: ["reply to your posts", "replies to your posts"],
+  reaction: ["reaction to your posts", "reactions to your posts"],
   follow: ["new follower", "new followers"],
   chapter: ["new chapter", "new chapters"],
   priority_report: ["top-priority report", "top-priority reports"],
@@ -77,6 +80,7 @@ const ORDER: PushCategory[] = [
   "message",
   "message_request",
   "reply",
+  "reaction",
   "follow",
   "chapter",
 ];
