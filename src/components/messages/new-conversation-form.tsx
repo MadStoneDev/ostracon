@@ -7,6 +7,8 @@ import { toast } from "@/hooks/use-toast";
 import { createConversation } from "@/actions/conversation-actions";
 import UserAvatar from "@/components/ui/user-avatar";
 import { IconSearch, IconArrowLeft, IconUserPlus } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 type UserType = {
   id: string;
@@ -97,21 +99,22 @@ export default function NewConversationForm({
       <div className="mb-4 flex items-center">
         <button
           onClick={handleBack}
-          className="mr-2 p-1 rounded-full hover:bg-dark/10 dark:hover:bg-light/10"
+          className="press -ml-2 mr-1 inline-flex size-11 items-center justify-center rounded-pill text-ink hover:bg-sand"
+          aria-label="Back to messages"
         >
-          <IconArrowLeft size={24} />
+          <IconArrowLeft size={22} stroke={1.5} aria-hidden="true" />
         </button>
-        <h1 className="text-2xl font-bold">New Message</h1>
+        <h1 className="font-reading text-h1 font-medium text-ink">New Message</h1>
       </div>
 
       {/* Group toggle */}
       <div className="mb-4 flex items-center">
-        <label className="flex items-center cursor-pointer">
+        <label className="flex min-h-tap items-center cursor-pointer text-ui text-ink">
           <input
             type="checkbox"
             checked={isGroup}
             onChange={handleToggleGroup}
-            className="mr-2"
+            className="mr-3 size-5 shrink-0 accent-ink cursor-pointer"
           />
           <span>Make this a group conversation</span>
         </label>
@@ -120,12 +123,11 @@ export default function NewConversationForm({
       {/* Group name (if group) */}
       {isGroup && (
         <div className="mb-4">
-          <input
+          <Input
             type="text"
             value={groupName}
             onChange={(e) => setGroupName(e.target.value)}
             placeholder="Group name (optional)"
-            className="w-full p-2 border rounded focus:outline-none"
           />
         </div>
       )}
@@ -133,12 +135,12 @@ export default function NewConversationForm({
       {/* Selected users */}
       {selectedUsers.length > 0 && (
         <div className="mb-4">
-          <div className="text-sm font-medium mb-2">To:</div>
+          <div className="text-label uppercase text-pencil mb-2">To:</div>
           <div className="flex flex-wrap gap-2">
             {selectedUsers.map((user) => (
               <div
                 key={user.id}
-                className="flex items-center bg-dark/10 dark:bg-light/10 rounded-full pl-1 pr-2 py-1"
+                className="flex items-center bg-sand text-ink text-ui rounded-pill pl-1 pr-0.5 py-0.5"
               >
                 <UserAvatar
                   username={user.username}
@@ -149,7 +151,8 @@ export default function NewConversationForm({
                 <span className="mx-1">{user.username}</span>
                 <button
                   onClick={() => handleRemoveUser(user.id)}
-                  className="text-dark/60 dark:text-light/60 hover:text-dark dark:hover:text-light"
+                  className="press tap-extend inline-flex size-9 items-center justify-center rounded-pill text-ink text-ui-lg hover:bg-rule"
+                  aria-label={`Remove ${user.username}`}
                 >
                   &times;
                 </button>
@@ -163,16 +166,18 @@ export default function NewConversationForm({
       {(isGroup || selectedUsers.length === 0) && (
         <div className="mb-4">
           <div className="relative">
-            <input
+            <Input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search users..."
-              className={`w-full p-2 pl-10 border rounded focus:outline-none`}
+              className="pl-10"
             />
             <IconSearch
               size={20}
-              className="absolute left-3 top-1/2 transform -translate-y-1/2 text-dark/40 dark:text-light/40"
+              stroke={1.5}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-pencil"
             />
           </div>
         </div>
@@ -181,7 +186,7 @@ export default function NewConversationForm({
       {/* User list */}
       <div className={`flex-grow overflow-y-auto`}>
         {filteredUsers.length === 0 ? (
-          <div className="text-center py-8 text-dark/60 dark:text-light/60">
+          <div className="text-center py-8 text-ui text-pencil">
             <p>No users found</p>
           </div>
         ) : (
@@ -190,7 +195,7 @@ export default function NewConversationForm({
               <button
                 key={user.id}
                 onClick={() => handleSelectUser(user)}
-                className="w-full p-2 flex items-center hover:bg-dark/5 dark:hover:bg-light/5 rounded"
+                className="w-full min-h-tap p-2 flex items-center text-ui-lg text-ink transition-colors duration-160 ease-out hover:bg-sand rounded-field"
               >
                 <UserAvatar
                   username={user.username}
@@ -207,14 +212,15 @@ export default function NewConversationForm({
 
       {/* Create button */}
       <div className="mt-4">
-        <button
+        <Button
+          variant="accent"
+          block
           onClick={handleCreateConversation}
           disabled={selectedUsers.length === 0 || isCreating}
-          className="w-full py-2 flex items-center justify-center gap-2 bg-primary text-white rounded disabled:opacity-50"
         >
-          <IconUserPlus size={20} />
+          <IconUserPlus size={20} stroke={1.5} aria-hidden="true" />
           {isGroup ? "Create Group Conversation" : "Start Conversation"}
-        </button>
+        </Button>
       </div>
     </div>
   );

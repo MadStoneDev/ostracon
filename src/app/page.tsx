@@ -206,7 +206,7 @@ export default async function Landing() {
               </p>
             </div>
             <div className="flex flex-col gap-2 rounded-card-lg border border-rule bg-sheet p-6 shadow-raised">
-              <span className="self-start rounded-pill bg-coral-tint px-3 py-1 text-ui-sm font-semibold text-coral-ink">
+              <span className="self-start rounded-pill bg-coral-tint px-3 py-1 text-ui-sm font-semibold text-ink">
                 Coming soon
               </span>
               <p className="mt-2 font-reading text-display font-medium">

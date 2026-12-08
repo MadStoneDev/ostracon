@@ -2,7 +2,9 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { requireAdminContext } from "@/utils/admin";
 import AdminCommunityRow from "@/components/admin/admin-community-row";
-import { IconSearch, IconX } from "@tabler/icons-react";
+import { IconSearch, IconUsersGroup, IconX } from "@tabler/icons-react";
+import { AdminCard, AdminEmpty, AdminHeader } from "@/components/admin/admin-ui";
+import { Input } from "@/components/ui/input";
 
 interface PageProps {
   searchParams: Promise<{ q?: string }>;
@@ -32,47 +34,49 @@ export default async function AdminCommunities({ searchParams }: PageProps) {
   const { data: communities } = await communityQuery;
 
   return (
-    <div className="grid gap-6">
-      <header>
-        <h1 className="text-2xl font-bold">Communities</h1>
-        <p className="text-sm opacity-60">
-          {ctx.isAdmin
+    <div className="flex flex-col gap-6">
+      <AdminHeader
+        title="Communities"
+        description={
+          ctx.isAdmin
             ? "Inspect or delete any community on the site."
-            : "Read-only — only admins can delete communities."}
-        </p>
-      </header>
+            : "Read-only — only admins can delete communities."
+        }
+      />
 
-      <form className="relative max-w-md">
+      <form role="search" className="relative w-full lg:max-w-md">
         <IconSearch
-          size={16}
-          className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none"
+          size={18}
+          stroke={1.5}
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-pencil"
         />
-        <input
+        <Input
           type="search"
           name="q"
           defaultValue={query}
           placeholder="Search by name or description…"
-          className="w-full pl-9 pr-9 py-2.5 text-sm rounded-full bg-neutral-100 dark:bg-neutral-900 border border-transparent focus:border-primary focus:outline-none transition-all"
+          aria-label="Search communities"
+          className="pl-10 pr-12 [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <Link
             href="/admin/communities"
             aria-label="Clear"
-            className="absolute right-3 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100"
+            className="press absolute right-0.5 top-px grid size-11 place-items-center rounded-pill text-pencil hover:text-ink"
           >
-            <IconX size={14} />
+            <IconX size={18} stroke={1.5} aria-hidden="true" />
           </Link>
         )}
       </form>
 
       {!communities || communities.length === 0 ? (
-        <div className="py-12 text-center rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
-          <p className="text-sm opacity-60">
-            {query ? `No communities match "${query}".` : "No communities yet."}
-          </p>
-        </div>
+        <AdminEmpty
+          icon={<IconUsersGroup stroke={1.5} />}
+          title={query ? `No communities match "${query}".` : "No communities yet."}
+        />
       ) : (
-        <ul className="grid gap-1">
+        <AdminCard as="ul">
           {communities.map((c) => (
             <AdminCommunityRow
               key={c.id}
@@ -80,7 +84,7 @@ export default async function AdminCommunities({ searchParams }: PageProps) {
               canDelete={ctx.isAdmin}
             />
           ))}
-        </ul>
+        </AdminCard>
       )}
     </div>
   );

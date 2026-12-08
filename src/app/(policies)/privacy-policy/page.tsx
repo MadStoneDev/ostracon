@@ -12,18 +12,18 @@ export const metadata = {
 
 export default function PrivacyPolicy() {
   return (
-    <main className={`relative flex-grow flex flex-col h-full`}>
+    <main className={`relative flex-grow flex flex-col h-full text-ink`}>
       {/* Main Content */}
       <div
         className={`mt-4 flex-grow px-[25px] grid grid-cols-1 items-center max-w-md lg:max-w-xl`}
       >
-        <h1 className="text-4xl font-serif mb-4">Privacy Policy</h1>
+        <h1 className="text-4xl font-reading font-semibold mb-4">Privacy Policy</h1>
         <p className="mb-8">
           <strong>Last Updated: {PRIVACY_LAST_UPDATED}</strong>
         </p>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">1. Introduction</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">1. Introduction</h2>
           <p className="mb-4">
             Welcome to Ostracon. We are committed to protecting your privacy and
             ensuring transparency in how we handle your data. This Privacy
@@ -33,9 +33,9 @@ export default function PrivacyPolicy() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">2. Information We Collect</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">2. Information We Collect</h2>
 
-          <h3 className="text-lg font-serif mb-3">
+          <h3 className="text-lg font-reading font-medium mb-3">
             2.1 Information You Provide
           </h3>
           <ul className="list-disc ml-6 mb-4">
@@ -55,7 +55,7 @@ export default function PrivacyPolicy() {
             <li className="mb-2">Settings preferences</li>
           </ul>
 
-          <h3 className="text-lg font-serif mb-3">
+          <h3 className="text-lg font-reading font-medium mb-3">
             2.2 Information Automatically Collected
           </h3>
           <ul className="list-disc ml-6 mb-4">
@@ -70,7 +70,7 @@ export default function PrivacyPolicy() {
             </li>
           </ul>
 
-          <h3 className="text-lg font-serif mb-3">
+          <h3 className="text-lg font-reading font-medium mb-3">
             2.3 Information We Do Not Collect
           </h3>
           <ul className="list-disc ml-6 mb-4">
@@ -85,7 +85,7 @@ export default function PrivacyPolicy() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">
+          <h2 className="text-xl font-reading font-semibold mb-4">
             3. How We Use Your Information
           </h2>
           <p>We use your information to:</p>
@@ -103,10 +103,10 @@ export default function PrivacyPolicy() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">
+          <h2 className="text-xl font-reading font-semibold mb-4">
             4. Information Sharing and Disclosure
           </h2>
-          <h3 className="text-lg font-serif mb-3">
+          <h3 className="text-lg font-reading font-medium mb-3">
             4.1 Information Visible to Other Users
           </h3>
           <ul className="list-disc ml-6 mb-4">
@@ -115,7 +115,7 @@ export default function PrivacyPolicy() {
             <li className="mb-2">Interaction with posts (likes, comments)</li>
           </ul>
 
-          <h3 className="text-lg font-serif mb-3">
+          <h3 className="text-lg font-reading font-medium mb-3">
             4.2 Information We Do Not Share
           </h3>
           <ul className="list-disc ml-6 mb-4">
@@ -131,7 +131,7 @@ export default function PrivacyPolicy() {
             <li className="mb-2">We do not track you across other websites</li>
           </ul>
 
-          <h3 className="text-lg font-serif mb-3">
+          <h3 className="text-lg font-reading font-medium mb-3">
             4.3 Limited Third-Party Sharing
           </h3>
           <p>We may share information with:</p>
@@ -145,7 +145,7 @@ export default function PrivacyPolicy() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">
+          <h2 className="text-xl font-reading font-semibold mb-4">
             5. Data Protection and Security
           </h2>
           <ul className="list-disc ml-6 mb-4">
@@ -164,7 +164,7 @@ export default function PrivacyPolicy() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">
+          <h2 className="text-xl font-reading font-semibold mb-4">
             6. Your Rights and Controls
           </h2>
           <p>You can:</p>
@@ -181,7 +181,7 @@ export default function PrivacyPolicy() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">7. Data Retention</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">7. Data Retention</h2>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">
               Active account data is retained until account deletion
@@ -199,7 +199,7 @@ export default function PrivacyPolicy() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">8. Children's Privacy</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">8. Children's Privacy</h2>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">
               Ostracon is not intended for users under 21
@@ -217,7 +217,7 @@ export default function PrivacyPolicy() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">9. Changes to This Policy</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">9. Changes to This Policy</h2>
           <p className="mb-4">
             We will notify users of material changes via email and in-app
             notifications. Unless noted otherwise, changes become effective 30
@@ -227,7 +227,7 @@ export default function PrivacyPolicy() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">10. Contact Us</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">10. Contact Us</h2>
           {/* TODO-RICHARD: Australian Privacy Principles (APP 1.4) expect the
               entity's name and contact details, how to complain, and that
               complaints can go to the OAIC (oaic.gov.au). Add the legal
@@ -236,12 +236,12 @@ export default function PrivacyPolicy() {
             For privacy questions or requests, email{" "}
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
-              className={`text-primary font-bold`}
+              className={`font-semibold text-coral-ink underline underline-offset-2`}
             >
               {SUPPORT_EMAIL}
             </a>{" "}
             or use the contact form on our{" "}
-            <Link href={`/support`} className={`text-primary font-bold`}>
+            <Link href={`/support`} className={`font-semibold text-coral-ink underline underline-offset-2`}>
               support page
             </Link>
             .
@@ -250,16 +250,16 @@ export default function PrivacyPolicy() {
       </div>
 
       <footer
-        className={`px-[25px] flex flex-col justify-center items-start h-[60px]`}
+        className={`px-[25px] py-3 flex flex-col justify-center items-start h-fit`}
       >
-        <p className={`text-xs text-dark/50 dark:text-light/50`}>
+        <p className={`text-ui-xs text-pencil`}>
           Copyright © 2026 Ostracon. All rights reserved.
         </p>
-        <div className={`flex gap-2 text-xs`}>
-          <Link href={`/privacy-policy`} className={`text-primary font-bold`}>
+        <div className={`flex gap-4 text-ui-xs`}>
+          <Link href={`/privacy-policy`} className={`inline-flex min-h-tap items-center font-semibold text-coral-ink underline-offset-2 hover:underline`}>
             Privacy Policy
           </Link>
-          <Link href={`/terms-of-service`} className={`text-primary font-bold`}>
+          <Link href={`/terms-of-service`} className={`inline-flex min-h-tap items-center font-semibold text-coral-ink underline-offset-2 hover:underline`}>
             Terms of Service
           </Link>
         </div>

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { clip, isMuteActive, summarisePushes, wantsPush } from "./push-policy.ts";
+import { addressPush, clip, isMuteActive, summarisePushes, switchPath, wantsPush } from "./push-policy.ts";
 
 const item = (category, extra = {}) => ({
   category,
@@ -94,4 +94,25 @@ test("a top-priority report leads any batch", () => {
 test("clip keeps text short and on one line", () => {
   assert.equal(clip("a\n  b"), "a b");
   assert.equal(clip("x".repeat(10), 5), "xxxx…");
+});
+
+test("shared device: the title starts with the account, and a tap can switch to it", () => {
+  const payload = { title: "Nora replied to you", body: "b", url: "/post/1", tag: "reply" };
+  const account = { id: "u1", username: "quietharbour" };
+  assert.deepEqual(addressPush(payload, account, false), payload);
+  const shared = addressPush(payload, account, true);
+  assert.equal(shared.title, "@quietharbour · Nora replied to you");
+  assert.equal(shared.account, "u1");
+  assert.equal(shared.tag, "u1:reply");
+  assert.equal(shared.url, "/post/1");
+  // A summary push is just the account.
+  assert.equal(addressPush({ ...payload, title: "Ostracon" }, account, true).title, "@quietharbour");
+  // No username yet: the title is left alone, but the tap still switches.
+  const fresh = addressPush(payload, { id: "u2", username: null }, true);
+  assert.equal(fresh.title, "Nora replied to you");
+  assert.equal(fresh.account, "u2");
+});
+
+test("switchPath encodes the account and the destination", () => {
+  assert.equal(switchPath("u1", "/post/1?x=2"), "/switch?to=u1&next=%2Fpost%2F1%3Fx%3D2");
 });

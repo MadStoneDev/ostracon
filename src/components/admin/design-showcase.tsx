@@ -2,6 +2,7 @@
 
 import React, { useId, useState } from "react";
 import {
+  IconAlertTriangle,
   IconArrowRight,
   IconBookmark,
   IconDots,
@@ -40,6 +41,8 @@ import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@/components/ui/s
 import BottomNav from "@/components/ui/bottom-nav";
 import TopBar from "@/components/ui/top-bar";
 import { Logo } from "@/components/ui/logo";
+import { AdminHeader, Pill, type Tone } from "@/components/admin/admin-ui";
+import SlaTimer from "@/components/admin/sla-timer";
 
 /**
  * /admin/design: every ui component, each shown in a day and a night panel
@@ -50,16 +53,17 @@ import { Logo } from "@/components/ui/logo";
  */
 export default function DesignShowcase() {
   return (
-    <div className="flex flex-col gap-10 pb-10 font-sans">
-      <header className="flex flex-col gap-2">
-        <span className="text-label uppercase text-pencil">Admin · E.1</span>
-        <h1 className="font-reading text-h1 font-medium">Design system</h1>
-        <p className="max-w-prose text-ui text-pencil">
-          Each component in day (paper) and night (lamplight). The source of truth is
-          docs/design/DESIGN.md; tokens live in src/app/globals.css and components in
-          src/components/ui. Menus, sheets and toasts open in the app&apos;s current theme.
-        </p>
-      </header>
+    <div className="flex flex-col gap-6 pb-10 font-sans">
+      <AdminHeader
+        title="Design system"
+        description={
+          <span className="block max-w-prose">
+            Each component in day (paper) and night (lamplight). The source of truth is
+            docs/design/DESIGN.md; tokens live in src/app/globals.css and components in
+            src/components/ui. Menus, sheets and toasts open in the app&apos;s current theme.
+          </span>
+        }
+      />
 
       <Row title="Colour tokens" render={() => <Swatches />} />
       <Row title="Type" render={() => <Type />} />
@@ -73,6 +77,7 @@ export default function DesignShowcase() {
       <Row title="Cards: press and pointer light" render={() => <Cards />} />
       <Row title="Menu, sheet and toast" render={() => <Overlays />} />
       <Row title="Top bar and bottom nav" render={() => <Shell />} />
+      <Row title="Admin: pills and response timer" render={() => <AdminPieces />} />
     </div>
   );
 }
@@ -110,6 +115,8 @@ const TOKENS: [string, string][] = [
   ["coral", "bg-coral"],
   ["coral-tint", "bg-coral-tint"],
   ["coral-ink", "bg-coral-ink"],
+  ["amber-tint", "bg-amber-tint"],
+  ["amber-ink", "bg-amber-ink"],
 ];
 
 function Swatches() {
@@ -539,6 +546,49 @@ function Shell() {
       <div className="relative h-[220px] overflow-hidden rounded-card border border-rule bg-paper [transform:translateZ(0)]">
         <TopBar signedIn />
         <BottomNav />
+      </div>
+    </div>
+  );
+}
+
+const PILL_TONES: [Tone, string][] = [
+  ["neutral", "Neutral"],
+  ["due", "Due"],
+  ["urgent", "Urgent"],
+  ["good", "Good"],
+  ["accent", "Accent"],
+];
+
+/** SlaTimer ages: under 12 hours (calm), 12+ (amber, due), 20+ (coral-ink, urgent), past 24. */
+const SLA_SAMPLE_HOURS: [number, string][] = [
+  [2, "Under 12 hours"],
+  [13, "12 hours (due)"],
+  [21, "20 hours (urgent)"],
+  [30, "Past the 24-hour target"],
+];
+
+function AdminPieces() {
+  // Fixed once per mount; the timer itself ticks every minute.
+  const [now] = useState(() => Date.now());
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-2">
+        {PILL_TONES.map(([tone, label]) => (
+          <Pill key={tone} tone={tone}>
+            {label}
+          </Pill>
+        ))}
+        <Pill tone="due" icon={<IconAlertTriangle stroke={1.5} aria-hidden="true" />}>
+          With icon
+        </Pill>
+      </div>
+      <div className="flex flex-col gap-2">
+        {SLA_SAMPLE_HOURS.map(([hours, label]) => (
+          <div key={hours} className="flex items-center justify-between gap-3">
+            <span className="text-ui-sm text-pencil">{label}</span>
+            <SlaTimer createdAt={new Date(now - hours * 3_600_000).toISOString()} />
+          </div>
+        ))}
       </div>
     </div>
   );

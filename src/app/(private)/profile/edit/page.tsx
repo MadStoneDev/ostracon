@@ -25,8 +25,8 @@ export default async function EditProfilePage() {
 
   return (
     <div className="grid z-0 pb-[70px]">
-      <section className="pb-4 border-b border-dark/20 dark:border-light/20">
-        <h1 className="text-2xl font-bold">Edit Profile</h1>
+      <section className="pb-4 border-b border-rule">
+        <h1 className="text-2xl font-bold text-ink">Edit Profile</h1>
       </section>
 
       <section className="pt-4">

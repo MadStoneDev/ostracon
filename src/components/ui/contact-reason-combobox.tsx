@@ -44,16 +44,16 @@ export function ContactReasonCombobox({ value, onChange }: ContactReasonProps) {
         <button
           role="combobox"
           aria-expanded={open}
-          className={`p-2 w-full focus:outline-none border-b border-primary bg-transparent focus:bg-primary ${
+          className={`min-h-tap px-3 py-2 w-full text-ui-lg text-left border border-rule-strong rounded-field bg-sheet hover:bg-sand focus-visible:outline-none focus-visible:border-coral-ink focus-visible:ring-2 focus-visible:ring-coral/50 ${
             value
-              ? "text-dark dark:text-light"
-              : "text-dark/30 dark:text-light/30"
-          } transition-all duration-300 ease-in-out flex items-center justify-between`}
+              ? "text-ink"
+              : "text-pencil"
+          } transition-[background-color,border-color,box-shadow] duration-160 ease-out flex items-center justify-between`}
         >
           {value
             ? reasons.find((reason) => reason.value === value)?.label
             : "Select a reason"}
-          <IconChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          <IconChevronDown stroke={1.5} aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 text-pencil" />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-full p-0">
@@ -79,6 +79,8 @@ export function ContactReasonCombobox({ value, onChange }: ContactReasonProps) {
                     }}
                   >
                     <IconCheck
+                      stroke={1.5}
+                      aria-hidden="true"
                       className={cn(
                         "mr-2 h-4 w-4",
                         value === reason.value ? "opacity-100" : "opacity-0",

@@ -29,25 +29,25 @@ const OPTIONS: Array<{
     value: "public",
     label: "Public",
     hint: "Anyone can find and read this post.",
-    icon: <IconWorld size={16} />,
+    icon: <IconWorld size={16} stroke={1.5} aria-hidden="true" />,
   },
   {
     value: "followers",
     label: "Followers",
     hint: "Only people who follow you.",
-    icon: <IconUsers size={16} />,
+    icon: <IconUsers size={16} stroke={1.5} aria-hidden="true" />,
   },
   {
     value: "mutuals",
     label: "Mutuals",
     hint: "Only people you follow back.",
-    icon: <IconHeartHandshake size={16} />,
+    icon: <IconHeartHandshake size={16} stroke={1.5} aria-hidden="true" />,
   },
   {
     value: "ghost",
     label: "Unlisted",
     hint: "Hidden from all feeds. Share the link manually.",
-    icon: <IconGhost3 size={16} />,
+    icon: <IconGhost3 size={16} stroke={1.5} aria-hidden="true" />,
   },
 ];
 
@@ -69,15 +69,17 @@ export default function VisibilityPicker({ value, onChange, only }: Props) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-full transition-all ${
+        aria-expanded={open}
+        aria-haspopup="true"
+        className={`press tap-extend flex items-center gap-2 min-h-9 px-3 py-2 text-ui-xs font-medium rounded-pill ${
           value === "public"
-            ? "bg-sand hover:bg-neutral-200 dark:hover:bg-neutral-700 text-dark/70 dark:text-light/70"
+            ? "bg-sand hover:bg-ink/10 text-ink"
             : "bg-coral-tint text-ink border border-coral/40"
         }`}
       >
         {current.icon}
         <span>{current.label}</span>
-        <IconChevronDown size={12} className="opacity-60" />
+        <IconChevronDown size={12} stroke={1.5} className="text-pencil" aria-hidden="true" />
       </button>
 
       {open && (
@@ -93,16 +95,16 @@ export default function VisibilityPicker({ value, onChange, only }: Props) {
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`flex items-start gap-3 px-3 py-2.5 text-left rounded-lg transition-colors ${
+                  className={`flex items-start gap-3 min-h-tap px-3 py-2.5 text-left rounded-field transition-colors duration-160 ease-out ${
                     active
-                      ? "bg-primary/10"
+                      ? "bg-coral-tint"
                       : "hover:bg-sand"
                   }`}
                 >
                   <span
                     className={`p-1.5 rounded-md flex-shrink-0 ${
                       active
-                        ? "bg-primary text-light"
+                        ? "bg-coral text-on-coral"
                         : "bg-sand"
                     }`}
                   >
@@ -110,12 +112,12 @@ export default function VisibilityPicker({ value, onChange, only }: Props) {
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold">{opt.label}</span>
+                      <span className="text-ui font-semibold">{opt.label}</span>
                       {active && (
-                        <IconCheck size={12} className="text-coral-ink" />
+                        <IconCheck size={12} stroke={1.5} className="text-ink" aria-hidden="true" />
                       )}
                     </span>
-                    <span className="block text-xs opacity-60 mt-0.5">
+                    <span className="block text-ui-xs text-pencil mt-0.5">
                       {opt.hint}
                     </span>
                   </span>

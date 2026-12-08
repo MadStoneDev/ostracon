@@ -12,21 +12,21 @@ export default async function ReportPage({
   const userId = (await params).id;
 
   return (
-    <div className={`grid z-0`}>
+    <div className={`grid z-0 text-ink`}>
       <section
-        className={`pb-4 border-b border-dark/20 dark:border-light/20 transition-all duration-300 ease-in-out`}
+        className={`pb-4 border-b border-rule`}
       >
-        <h1 className={`text-xl font-bold`}>Report</h1>
+        <h1 className={`font-reading text-xl font-semibold`}>Report</h1>
       </section>
 
-      <section className={`py-4 scale-90 opacity-70`}>
+      <section className={`py-4 scale-90`}>
         <SingleUser userId={userId} referenceOnly={true} />
       </section>
 
       <section
-        className={`pt-4 pb-[70px] border-t border-dark/20 dark:border-light/20 transition-all duration-300 ease-in-out`}
+        className={`pt-4 pb-[70px] border-t border-rule`}
       >
-        <h2 className={`font-bold`}>Why are you reporting this user?</h2>
+        <h2 className={`text-ui-lg font-semibold`}>Why are you reporting this user?</h2>
         <ReportForm userId={userId} />
       </section>
     </div>

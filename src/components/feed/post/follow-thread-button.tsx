@@ -32,16 +32,16 @@ export default function FollowThreadButton({
           else setError(result.error ?? "Something went wrong");
           setBusy(false);
         }}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors disabled:opacity-50 ${
+        className={`press tap-extend inline-flex items-center gap-1.5 h-9 px-3 rounded-pill text-ui-xs font-semibold border disabled:opacity-50 ${
           following
-            ? "border-primary bg-primary/10 text-primary"
-            : "border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            ? "border-coral bg-coral-tint text-ink"
+            : "border-rule-strong text-ink hover:bg-sand"
         }`}
       >
-        {following ? <IconBellCheck size={14} /> : <IconBell size={14} />}
+        {following ? <IconBellCheck size={14} stroke={1.5} aria-hidden="true" /> : <IconBell size={14} stroke={1.5} aria-hidden="true" />}
         {following ? "Following thread" : "Follow thread"}
       </button>
-      {error && <span className="mt-1 text-xs text-red-600">{error}</span>}
+      {error && <span className="mt-1 text-ui-xs text-destructive">{error}</span>}
     </span>
   );
 }

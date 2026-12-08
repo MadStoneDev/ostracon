@@ -13,10 +13,10 @@ export const metadata = {
 
 export default function TermsOfService() {
   return (
-    <main className={`relative flex-grow flex flex-col h-full`}>
+    <main className={`relative flex-grow flex flex-col h-full text-ink`}>
       {/* Main Content */}
       <div className="mt-4 flex-grow px-[25px] grid grid-cols-1 items-center max-w-md lg:max-w-xl">
-        <h1 className="text-4xl font-serif mb-4">Terms of Service</h1>
+        <h1 className="text-4xl font-reading font-semibold mb-4">Terms of Service</h1>
         <p className="mb-8">
           <strong>Last Updated: {TERMS_LAST_UPDATED}</strong>
         </p>
@@ -24,7 +24,7 @@ export default function TermsOfService() {
         {/* TODO-RICHARD: these Terms never say who "we" are. Name the legal
             entity (and ABN) that operates Ostracon, here or in section 13. */}
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">1. Agreement to Terms</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">1. Agreement to Terms</h2>
           <p className="mb-4">
             By accessing or using Ostracon, you agree to be bound by these Terms
             of Service ("Terms"). If you disagree with any part of the terms,
@@ -33,7 +33,7 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">2. Account Registration</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">2. Account Registration</h2>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">
               You must be {MIN_AGE} years or older to use Ostracon
@@ -56,9 +56,9 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">3. Content Guidelines</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">3. Content Guidelines</h2>
 
-          <h3 className="text-lg font-serif mb-3">3.1 Acceptable Content</h3>
+          <h3 className="text-lg font-reading font-medium mb-3">3.1 Acceptable Content</h3>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">Text posts</li>
             <li className="mb-2">Profile photos (must be SFW)</li>
@@ -67,7 +67,7 @@ export default function TermsOfService() {
             <li className="mb-2">Private messages</li>
           </ul>
 
-          <h3 className="text-lg font-serif mb-3">3.2 Prohibited Content</h3>
+          <h3 className="text-lg font-reading font-medium mb-3">3.2 Prohibited Content</h3>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">Illegal content</li>
             <li className="mb-2">
@@ -81,7 +81,7 @@ export default function TermsOfService() {
             <li className="mb-2">Copyright or trademark infringement</li>
           </ul>
 
-          <h3 className="text-lg font-serif mb-3">3.3 NSFW Content</h3>
+          <h3 className="text-lg font-reading font-medium mb-3">3.3 NSFW Content</h3>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">Must be properly tagged</li>
             <li className="mb-2">Not allowed in profile pictures</li>
@@ -92,7 +92,7 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">4. User Conduct</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">4. User Conduct</h2>
           <p className="mb-4">Users must not:</p>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">Violate any laws or regulations</li>
@@ -108,7 +108,7 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">5. Content Moderation</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">5. Content Moderation</h2>
           <p className="mb-4">We reserve the right to:</p>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">Remove any content</li>
@@ -120,7 +120,7 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">6. Intellectual Property</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">6. Intellectual Property</h2>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">You retain rights to your content</li>
             <li className="mb-2">
@@ -137,7 +137,7 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">
+          <h2 className="text-xl font-reading font-semibold mb-4">
             7. Privacy and Communication
           </h2>
           <ul className="list-disc ml-6 mb-4">
@@ -154,9 +154,9 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">8. Platform Rules</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">8. Platform Rules</h2>
 
-          <h3 className="text-lg font-serif mb-3">8.1 Strike System</h3>
+          <h3 className="text-lg font-reading font-medium mb-3">8.1 Strike System</h3>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">Violations result in strikes</li>
             <li className="mb-2">
@@ -168,7 +168,7 @@ export default function TermsOfService() {
             <li className="mb-2">Appeals process is available</li>
           </ul>
 
-          <h3 className="text-lg font-serif mb-3">8.2 Community Guidelines</h3>
+          <h3 className="text-lg font-reading font-medium mb-3">8.2 Community Guidelines</h3>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">Respectful communication required</li>
             <li className="mb-2">No harassment or bullying</li>
@@ -179,7 +179,7 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">9. Termination</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">9. Termination</h2>
           <p className="mb-4">
             We may terminate or suspend your account if you:
           </p>
@@ -198,7 +198,7 @@ export default function TermsOfService() {
             "no warranties of any kind" needs a carve-out. Have the
             disclaimer, liability cap and indemnity written or reviewed. */}
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">
+          <h2 className="text-xl font-reading font-semibold mb-4">
             10. Disclaimers and Limitations
           </h2>
           <ul className="list-disc ml-6 mb-4">
@@ -210,7 +210,7 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">11. Changes to Terms</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">11. Changes to Terms</h2>
           <ul className="list-disc ml-6 mb-4">
             <li className="mb-2">Terms may be updated periodically</li>
             <li className="mb-2">Users will be notified of changes</li>
@@ -223,7 +223,7 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">12. Governing Law</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">12. Governing Law</h2>
           <p className="mb-4">
             These Terms are governed by the laws of Queensland, Australia. You
             and we submit to the non-exclusive jurisdiction of the courts of
@@ -246,14 +246,14 @@ export default function TermsOfService() {
         </section>
 
         <section className="mb-8">
-          <h2 className="text-xl font-serif mb-4">13. Contact Information</h2>
+          <h2 className="text-xl font-reading font-semibold mb-4">13. Contact Information</h2>
           <p className="mb-4">
             Questions about these Terms? Email{" "}
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="text-primary font-bold">
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-coral-ink underline underline-offset-2">
               {SUPPORT_EMAIL}
             </a>{" "}
             or use the contact form on our{" "}
-            <Link href="/support" className="text-primary font-bold">
+            <Link href="/support" className="font-semibold text-coral-ink underline underline-offset-2">
               support page
             </Link>
             .
@@ -264,16 +264,16 @@ export default function TermsOfService() {
       </div>
 
       <footer
-        className={`px-[25px] flex flex-col justify-center items-start h-[60px]`}
+        className={`px-[25px] py-3 flex flex-col justify-center items-start h-fit`}
       >
-        <p className={`text-xs text-dark/50 dark:text-light/50`}>
+        <p className={`text-ui-xs text-pencil`}>
           Copyright © 2026 Ostracon. All rights reserved.
         </p>
-        <div className={`flex gap-2 text-xs`}>
-          <Link href={`/privacy-policy`} className={`text-primary font-bold`}>
+        <div className={`flex gap-4 text-ui-xs`}>
+          <Link href={`/privacy-policy`} className={`inline-flex min-h-tap items-center font-semibold text-coral-ink underline-offset-2 hover:underline`}>
             Privacy Policy
           </Link>
-          <Link href={`/terms-of-service`} className={`text-primary font-bold`}>
+          <Link href={`/terms-of-service`} className={`inline-flex min-h-tap items-center font-semibold text-coral-ink underline-offset-2 hover:underline`}>
             Terms of Service
           </Link>
         </div>

@@ -8,7 +8,9 @@ import {
   IconShieldCheck,
   IconShieldOff,
   IconCopy,
+  IconCheck,
 } from "@tabler/icons-react";
+import { buttonVariants } from "@/components/ui/button";
 
 type TwoFactorSetupProps = {
   isMfaEnabled: boolean;
@@ -118,16 +120,16 @@ export default function TwoFactorSetup({
   };
 
   return (
-    <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+    <div className="rounded-card border border-rule bg-sheet p-6 text-ink">
       <div className="flex items-center gap-3 mb-4">
         {isMfaEnabled ? (
-          <IconShieldCheck size={24} className="text-green-500" />
+          <IconShieldCheck size={24} stroke={1.5} className="text-ink" aria-hidden="true" />
         ) : (
-          <IconShieldOff size={24} className="text-muted-foreground" />
+          <IconShieldOff size={24} stroke={1.5} className="text-pencil" aria-hidden="true" />
         )}
         <div>
-          <h2 className="text-lg font-semibold">Two-Factor Authentication</h2>
-          <p className="text-sm text-muted-foreground">
+          <h2 className="font-reading text-lg font-semibold text-ink">Two-Factor Authentication</h2>
+          <p className="text-ui text-pencil">
             {isMfaEnabled
               ? "Your account is protected with 2FA"
               : "Add an extra layer of security to your account"}
@@ -138,14 +140,14 @@ export default function TwoFactorSetup({
       {/* Enabled state */}
       {isMfaEnabled && !isEnrolling && (
         <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200 text-sm font-medium">
-            <span className="w-2 h-2 rounded-full bg-green-500" />
+          <span className="inline-flex items-center gap-1.5 rounded-pill border border-rule-strong px-3 py-1 text-ui font-medium text-ink">
+            <IconCheck size={16} stroke={1.5} aria-hidden="true" />
             Enabled
           </span>
           <button
             onClick={handleDisable}
             disabled={isLoading}
-            className="px-3 py-1.5 text-sm font-medium rounded-md text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors disabled:opacity-50"
+            className="press inline-flex min-h-tap items-center rounded-pill px-4 text-ui font-medium text-destructive transition-colors duration-200 ease-out hover:bg-destructive/10 disabled:opacity-50"
           >
             {isLoading ? "..." : "Disable 2FA"}
           </button>
@@ -157,7 +159,7 @@ export default function TwoFactorSetup({
         <button
           onClick={handleEnroll}
           disabled={isLoading}
-          className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 font-medium"
+          className={buttonVariants({ variant: "accent" })}
         >
           {isLoading ? "Setting up..." : "Enable 2FA"}
         </button>
@@ -166,12 +168,12 @@ export default function TwoFactorSetup({
       {/* Enrollment flow */}
       {isEnrolling && qrCode && (
         <div className="mt-4 space-y-4">
-          <p className="text-sm">
+          <p className="text-ui text-ink">
             Scan this QR code with your authenticator app (Google Authenticator,
             Authy, 1Password, etc.):
           </p>
 
-          <div className="flex justify-center p-4 bg-white rounded-lg w-fit mx-auto">
+          <div className="flex justify-center p-4 bg-white rounded-card w-fit mx-auto">
             <Image
               src={qrCode}
               alt="2FA QR Code"
@@ -182,38 +184,40 @@ export default function TwoFactorSetup({
           </div>
 
           {secret && (
-            <div className="flex items-center gap-2 p-3 bg-gray-100 dark:bg-gray-800 rounded-lg text-sm">
+            <div className="flex items-center gap-2 rounded-field bg-sand py-1 pl-3 pr-1 text-ui text-ink">
               <code className="flex-grow font-mono break-all">{secret}</code>
               <button
                 onClick={copySecret}
-                className="shrink-0 p-1 hover:text-primary transition-colors"
+                className="press inline-flex size-11 shrink-0 items-center justify-center rounded-pill text-ink transition-colors duration-200 ease-out hover:bg-sheet"
                 title="Copy secret"
+                aria-label="Copy secret"
               >
-                <IconCopy size={18} />
+                <IconCopy size={18} stroke={1.5} aria-hidden="true" />
               </button>
             </div>
           )}
 
           <div>
-            <label className="block text-sm font-medium mb-2">
+            <label htmlFor="mfa-verify-code" className="block text-ui font-medium text-ink mb-2">
               Enter the 6-digit code from your authenticator app:
             </label>
             <div className="flex gap-2">
               <input
+                id="mfa-verify-code"
                 type="text"
                 value={verifyCode}
                 onChange={(e) =>
                   setVerifyCode(e.target.value.replace(/\D/g, "").slice(0, 6))
                 }
                 placeholder="000000"
-                className="flex-grow px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-transparent text-center font-mono text-lg tracking-widest focus:outline-none focus:border-primary"
+                className="h-11 min-w-0 flex-grow rounded-field border border-rule-strong bg-sheet px-3 text-center font-mono text-lg tracking-widest text-ink placeholder:text-pencil/80 transition-colors duration-200 ease-out focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50"
                 maxLength={6}
                 inputMode="numeric"
               />
               <button
                 onClick={handleVerify}
                 disabled={isLoading || verifyCode.length !== 6}
-                className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 font-medium"
+                className={buttonVariants({ variant: "accent" })}
               >
                 {isLoading ? "..." : "Verify"}
               </button>
@@ -226,7 +230,7 @@ export default function TwoFactorSetup({
               setQrCode(null);
               setSecret(null);
             }}
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex min-h-tap items-center text-ui text-pencil transition-colors duration-200 ease-out hover:text-ink"
           >
             Cancel setup
           </button>

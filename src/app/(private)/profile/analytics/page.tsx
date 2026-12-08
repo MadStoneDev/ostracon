@@ -127,8 +127,8 @@ export default async function UserAnalyticsPage() {
   return (
     <div className="flex flex-col gap-6 p-4 pb-[100px]">
       <div>
-        <h1 className="text-2xl font-bold">Your Analytics</h1>
-        <p className="text-muted-foreground">See how your content is performing</p>
+        <h1 className="text-2xl font-bold text-ink">Your Analytics</h1>
+        <p className="text-pencil">See how your content is performing</p>
       </div>
 
       {/* Stat cards */}
@@ -136,11 +136,11 @@ export default async function UserAnalyticsPage() {
         {stats.map((stat) => (
           <div
             key={stat.label}
-            className="p-4 rounded-xl border border-gray-200 dark:border-gray-700"
+            className="p-4 rounded-card border border-rule bg-sheet text-ink"
           >
-            <div className="flex items-center gap-2 text-muted-foreground mb-1">
-              <stat.icon size={18} />
-              <span className="text-sm">{stat.label}</span>
+            <div className="flex items-center gap-2 text-pencil mb-1">
+              <stat.icon size={18} stroke={1.5} aria-hidden="true" />
+              <span className="text-ui">{stat.label}</span>
             </div>
             <p className="text-2xl font-bold">{stat.value}</p>
           </div>
@@ -149,13 +149,13 @@ export default async function UserAnalyticsPage() {
 
       {/* Best posting time */}
       {totalReactions > 0 && (
-        <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+        <div className="rounded-card border border-rule bg-sheet text-ink p-4">
           <div className="flex items-center gap-2 mb-3">
-            <IconClock size={20} />
+            <IconClock size={20} stroke={1.5} aria-hidden="true" />
             <h2 className="text-lg font-semibold">Best Posting Times</h2>
           </div>
 
-          <p className="text-sm text-muted-foreground mb-4">
+          <p className="text-ui text-pencil mb-4">
             Your posts get the most engagement on{" "}
             <strong>{dayNames[bestDay]}s</strong> around{" "}
             <strong>{formatHour(bestHour)}</strong>
@@ -163,7 +163,7 @@ export default async function UserAnalyticsPage() {
 
           {/* Hour heatmap */}
           <div className="space-y-1">
-            <p className="text-xs text-muted-foreground mb-2">Reactions by hour of day</p>
+            <p className="text-ui-xs text-pencil mb-2">Reactions by hour of day</p>
             <div className="grid grid-cols-12 gap-1">
               {hourCounts.map((count, hour) => {
                 const intensity = count / maxHourCount;
@@ -172,12 +172,12 @@ export default async function UserAnalyticsPage() {
                     <div
                       className="h-8 rounded"
                       style={{
-                        backgroundColor: `rgba(99, 102, 241, ${Math.max(0.05, intensity)})`,
+                        backgroundColor: `rgb(var(--coral) / ${Math.max(0.05, intensity)})`,
                       }}
                       title={`${formatHour(hour)}: ${count} reactions`}
                     />
                     {hour % 3 === 0 && (
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-[10px] text-pencil">
                         {formatHour(hour).replace(" ", "")}
                       </span>
                     )}
@@ -190,7 +190,7 @@ export default async function UserAnalyticsPage() {
       )}
 
       {totalPosts === 0 && (
-        <p className="text-center text-muted-foreground py-8">
+        <p className="text-center text-pencil py-8">
           Start posting to see your analytics!
         </p>
       )}

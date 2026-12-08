@@ -11,6 +11,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 interface DeleteCommunityButtonProps {
   communityName: string;
@@ -59,16 +61,13 @@ export function DeleteCommunityButton({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <button
-          type="button"
-          className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors"
-        >
+        <Button type="button" variant="danger">
           Delete Community
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle className="text-red-600">Delete Community</DialogTitle>
+          <DialogTitle className="text-destructive">Delete Community</DialogTitle>
           <DialogDescription>
             This action cannot be undone. This will permanently delete the{" "}
             <strong>{communityDisplayName}</strong> community and remove all
@@ -78,19 +77,19 @@ export function DeleteCommunityButton({
 
         <div className="py-4">
           {error && (
-            <div className="mb-4 p-3 text-sm text-red-600 bg-red-50 rounded-md border border-red-200">
+            <div className="mb-4 p-3 text-ui text-destructive bg-destructive/10 rounded-field border border-destructive/30">
               {error}
             </div>
           )}
 
-          <label className="block text-sm font-medium mb-2">
+          <label className="block text-ui-sm font-medium text-ink mb-2">
             Type{" "}
-            <code className="px-1 py-0.5 bg-muted rounded">
+            <code className="px-1 py-0.5 bg-sand text-ink rounded">
               {communityName}
             </code>{" "}
             to confirm:
           </label>
-          <input
+          <Input
             type="text"
             value={confirmText}
             onChange={(e) => {
@@ -98,28 +97,27 @@ export function DeleteCommunityButton({
               setError(null);
             }}
             placeholder={communityName}
-            className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-red-500"
             disabled={isDeleting}
           />
         </div>
 
         <DialogFooter>
-          <button
+          <Button
             type="button"
+            variant="secondary"
             onClick={() => setOpen(false)}
-            className="px-4 py-2 border rounded-md"
             disabled={isDeleting}
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="danger"
             onClick={handleDelete}
             disabled={isDeleting || confirmText !== communityName}
-            className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {isDeleting ? "Deleting..." : "Delete Community"}
-          </button>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

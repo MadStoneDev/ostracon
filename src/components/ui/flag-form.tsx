@@ -1,6 +1,9 @@
 "use client";
 
 import RadioGroup from "@/components/ui/radio-group";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/input";
+import { IconCircleCheck } from "@tabler/icons-react";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { flagComment, flagFragment } from "@/actions/report-actions";
@@ -70,7 +73,8 @@ export default function FlagForm({
   if (success) {
     return (
       <div className="p-4 grid gap-4">
-        <p className="text-center text-green-600 dark:text-green-400 font-bold">
+        <p className="flex items-center justify-center gap-2 text-center text-ui-lg font-semibold text-ink">
+          <IconCircleCheck size={20} stroke={1.5} aria-hidden="true" className="shrink-0" />
           {isWorried
             ? "Thank you for looking out for them. Our team looks at these first."
             : "Thank you for your report. We will review it shortly."}
@@ -92,20 +96,20 @@ export default function FlagForm({
       />
 
       {selectedReason && "hint" in selectedReason && (
-        <p className="mt-3 text-sm opacity-80">
+        <p className="mt-3 text-ui text-pencil">
           {selectedReason.hint} If they&apos;re in immediate danger, call 000
           (or your local emergency number).
         </p>
       )}
 
       <article className={`my-4`}>
-        <span className={`text-sm font-bold`}>
+        <span className={`text-label uppercase text-pencil`}>
           {MIN_REASON_LENGTH > 0
             ? `Please provide more details (min. ${MIN_REASON_LENGTH} words)`
             : "Anything that would help us (optional)"}
         </span>
-        <textarea
-          className={`py-2 w-full h-[100px] bg-white dark:bg-dark text-sm font-light resize-none border-b border-neutral-300 focus:outline-none focus:ring-none placeholder:text-neutral-400 dark:placeholder:text-light`}
+        <Textarea
+          className={`mt-2 h-[100px] min-h-0 resize-none`}
           placeholder={`Start typing here...`}
           value={moreInfo}
           onChange={(e) => {
@@ -115,14 +119,16 @@ export default function FlagForm({
       </article>
 
       {error && (
-        <div className="mb-2 p-2 text-sm bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded">
+        <div role="alert" className="mb-2 p-3 text-ui bg-destructive/10 text-destructive rounded-field">
           {error}
         </div>
       )}
 
-      <button
+      <Button
         type="submit"
-        className={`mt-2 py-2 enabled:bg-primary disabled:bg-neutral-400 text-light dark:text-dark hover:enabled:bg-dark dark:hover:enabled:bg-light font-bold disabled:opacity-50 transition-all duration-300 ease-in-out`}
+        variant="accent"
+        block
+        className={`mt-2`}
         disabled={
           selectedOption === null ||
           moreInfoLength < MIN_REASON_LENGTH ||
@@ -130,7 +136,7 @@ export default function FlagForm({
         }
       >
         {isSubmitting ? "Submitting..." : commentId ? "Report Comment" : "Flag Post"}
-      </button>
+      </Button>
     </form>
   );
 }

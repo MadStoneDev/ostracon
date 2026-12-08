@@ -52,18 +52,20 @@ export default function SchedulePicker({ scheduledFor, onChange }: SchedulePicke
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-full bg-sand hover:bg-ink/10 text-ink transition-colors min-h-9"
+          aria-expanded={open}
+          className="press tap-extend flex items-center gap-2 px-3 py-2 text-ui-xs font-medium rounded-pill bg-sand hover:bg-ink/10 text-ink min-h-9"
         >
-          <IconCalendarClock size={14} />
+          <IconCalendarClock size={14} stroke={1.5} aria-hidden="true" />
           <span>Schedule</span>
         </button>
       ) : (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-          <IconCalendarClock size={14} />
+        <div className="flex items-center gap-1 pl-3 rounded-pill bg-amber-tint text-amber-ink min-h-9">
+          <IconCalendarClock size={14} stroke={1.5} aria-hidden="true" />
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
-            className="text-xs font-semibold"
+            aria-expanded={open}
+            className="tap-extend inline-flex items-center min-h-9 px-1 rounded-pill text-ui-xs font-semibold"
           >
             {formatShort(scheduledFor!)}
           </button>
@@ -71,9 +73,9 @@ export default function SchedulePicker({ scheduledFor, onChange }: SchedulePicke
             type="button"
             onClick={() => onChange(null)}
             aria-label="Cancel schedule"
-            className="opacity-70 hover:opacity-100"
+            className="tap-extend grid place-content-center size-9 rounded-pill hover:bg-amber-ink/10"
           >
-            <IconX size={14} />
+            <IconX size={14} stroke={1.5} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -81,15 +83,15 @@ export default function SchedulePicker({ scheduledFor, onChange }: SchedulePicke
       {open && (
         <div className="absolute z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] right-0 bg-sheet text-ink border border-rule rounded-card shadow-pop p-4">
           <div className="grid gap-2">
-            <label className="text-xs font-semibold opacity-70">Publish at</label>
+            <label className="text-label uppercase text-pencil">Publish at</label>
             <input
               type="datetime-local"
               value={toLocalInput(scheduledFor)}
               min={toLocalInput(new Date(Date.now() + 5 * 60 * 1000).toISOString())}
               onChange={(e) => onChange(fromLocalInput(e.target.value))}
-              className="w-full px-3 py-2 text-sm rounded-field bg-sheet border border-rule-strong focus-visible:border-coral-ink focus-visible:outline-none"
+              className="w-full min-h-tap px-3 py-2 text-ui rounded-field bg-sheet text-ink border border-rule-strong focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50"
             />
-            <p className="text-xs opacity-60">
+            <p className="text-ui-xs text-pencil">
               Your post stays hidden until this time, then appears in feeds automatically.
             </p>
           </div>

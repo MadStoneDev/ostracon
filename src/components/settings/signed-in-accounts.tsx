@@ -9,6 +9,7 @@ import { useCurrentAccount } from "@/components/account/current-account";
 import { AccountRowBody, UnreadPill } from "@/components/account/account-menu";
 import { signOutEveryAccount } from "@/actions/account-actions";
 import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
+import { browserPushToken } from "@/lib/push/browser";
 import { signOutLabel, loadFresh } from "@/lib/accounts/switching";
 
 /** The list on Settings → Signed-in accounts. */
@@ -83,7 +84,7 @@ export default function SignedInAccounts() {
         isLoading={busy}
         onConfirm={async () => {
           setBusy(true);
-          await signOutEveryAccount();
+          await signOutEveryAccount(await browserPushToken());
           loadFresh("/");
         }}
       />

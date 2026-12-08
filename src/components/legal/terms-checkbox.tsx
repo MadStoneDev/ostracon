@@ -21,15 +21,15 @@ export default function TermsCheckbox({
         onChange={(e) => onChange(e.target.checked)}
         disabled={disabled}
         required
-        className="mt-1 h-4 w-4 flex-shrink-0 accent-primary"
+        className="mt-0.5 h-5 w-5 flex-shrink-0 accent-coral-ink"
       />
-      <label htmlFor={id} className="text-sm">
+      <label htmlFor={id} className="text-ui text-ink">
         I accept the{" "}
         <a
           href="/terms-of-service"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-primary font-bold"
+          className="font-semibold text-coral-ink underline underline-offset-2 hover:no-underline"
         >
           Terms of Service
         </a>{" "}
@@ -38,7 +38,7 @@ export default function TermsCheckbox({
           href="/privacy-policy"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-primary font-bold"
+          className="font-semibold text-coral-ink underline underline-offset-2 hover:no-underline"
         >
           Privacy Policy
         </a>

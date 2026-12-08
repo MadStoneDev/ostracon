@@ -139,14 +139,14 @@ export default async function CommunitySettingsPage({
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Link
           href={`/connect/${name}`}
-          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-fit"
+          className="press -ml-2 inline-flex min-h-tap w-fit items-center gap-2 rounded-pill px-2 text-ui text-pencil hover:bg-sand hover:text-ink"
         >
-          <IconArrowLeft className="h-4 w-4" />
+          <IconArrowLeft className="h-4 w-4" stroke={1.5} aria-hidden="true" />
           Back to {community.display_name}
         </Link>
         <Link
           href={`/connect/${name}/moderation`}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+          className="press inline-flex min-h-tap items-center gap-1.5 px-4 text-ui font-medium rounded-pill border border-rule-strong text-ink hover:bg-sand"
         >
           Reports queue
         </Link>
@@ -154,14 +154,14 @@ export default async function CommunitySettingsPage({
 
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold">Community Settings</h1>
-        <p className="text-muted-foreground">{community.display_name}</p>
+        <h1 className="font-reading text-h1 font-medium text-ink">Community Settings</h1>
+        <p className="mt-1 text-ui-lg text-pencil">{community.display_name}</p>
         <div className="flex items-center gap-2 mt-2">
-          <span className="text-sm px-2 py-1 bg-primary/10 text-primary rounded-full">
+          <span className="text-ui-sm font-medium px-2.5 py-1 bg-coral-tint text-ink rounded-pill">
             {membership?.role}
           </span>
           {user.id === community.created_by && (
-            <span className="text-sm px-2 py-1 bg-yellow-100 text-yellow-800 rounded-full">
+            <span className="text-ui-sm font-medium px-2.5 py-1 bg-amber-tint text-amber-ink rounded-pill">
               Creator
             </span>
           )}
@@ -169,24 +169,24 @@ export default async function CommunitySettingsPage({
       </div>
 
       {/* Statistics */}
-      <div className="border rounded-lg p-4">
-        <h2 className="font-semibold mb-4">Community Statistics</h2>
+      <div className="border border-rule bg-sheet rounded-card p-4">
+        <h2 className="text-ui-lg font-semibold text-ink mb-4">Community Statistics</h2>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="p-3 bg-muted rounded-md">
-            <p className="text-2xl font-bold">{members?.length || 0}</p>
-            <p className="text-sm text-muted-foreground">Total Members</p>
+          <div className="p-3 bg-sand rounded-field">
+            <p className="text-h2 font-semibold text-ink tabular-nums">{members?.length || 0}</p>
+            <p className="text-ui-sm text-pencil">Total Members</p>
           </div>
-          <div className="p-3 bg-muted rounded-md">
-            <p className="text-2xl font-bold">{adminCount}</p>
-            <p className="text-sm text-muted-foreground">Admins</p>
+          <div className="p-3 bg-sand rounded-field">
+            <p className="text-h2 font-semibold text-ink tabular-nums">{adminCount}</p>
+            <p className="text-ui-sm text-pencil">Admins</p>
           </div>
-          <div className="p-3 bg-muted rounded-md">
-            <p className="text-2xl font-bold">{modCount}</p>
-            <p className="text-sm text-muted-foreground">Moderators</p>
+          <div className="p-3 bg-sand rounded-field">
+            <p className="text-h2 font-semibold text-ink tabular-nums">{modCount}</p>
+            <p className="text-ui-sm text-pencil">Moderators</p>
           </div>
-          <div className="p-3 bg-muted rounded-md">
-            <p className="text-2xl font-bold">{memberCount}</p>
-            <p className="text-sm text-muted-foreground">Members</p>
+          <div className="p-3 bg-sand rounded-field">
+            <p className="text-h2 font-semibold text-ink tabular-nums">{memberCount}</p>
+            <p className="text-ui-sm text-pencil">Members</p>
           </div>
         </div>
       </div>
@@ -203,18 +203,18 @@ export default async function CommunitySettingsPage({
       <CommunitySettingsForm community={community} />
 
       {/* Community Rules */}
-      <div className="border rounded-lg p-4">
-        <h2 className="font-semibold mb-4">Community Rules</h2>
-        <p className="text-sm text-muted-foreground mb-4">
+      <div className="border border-rule bg-sheet rounded-card p-4">
+        <h2 className="text-ui-lg font-semibold text-ink mb-4">Community Rules</h2>
+        <p className="text-ui text-pencil -mt-2 mb-4">
           Set clear rules for your community members to follow.
         </p>
         <CommunityRulesEditor communityName={name} initialRules={rules} />
       </div>
 
       {/* Member Management */}
-      <div className="border rounded-lg p-4">
-        <h2 className="font-semibold mb-4">Member Management</h2>
-        <p className="text-sm text-muted-foreground mb-4">
+      <div className="border border-rule bg-sheet rounded-card p-4">
+        <h2 className="text-ui-lg font-semibold text-ink mb-4">Member Management</h2>
+        <p className="text-ui text-pencil -mt-2 mb-4">
           Manage community members, assign roles, and remove members.
         </p>
         <CommunityMemberManagement
@@ -227,18 +227,18 @@ export default async function CommunitySettingsPage({
       </div>
 
       {/* Banned users */}
-      <div className="border rounded-lg p-4">
-        <h2 className="font-semibold mb-4">Banned users</h2>
-        <p className="text-sm text-muted-foreground mb-4">
+      <div className="border border-rule bg-sheet rounded-card p-4">
+        <h2 className="text-ui-lg font-semibold text-ink mb-4">Banned users</h2>
+        <p className="text-ui text-pencil -mt-2 mb-4">
           Users here can't rejoin or post. Unban to restore access.
         </p>
         <CommunityBannedUsers communityName={name} bannedUsers={bannedUsers} />
       </div>
 
       {/* Danger Zone */}
-      <div className="border border-red-200 rounded-lg p-4">
-        <h2 className="font-semibold mb-4 text-red-600">Danger Zone</h2>
-        <p className="text-sm text-muted-foreground mb-4">
+      <div className="border border-destructive/40 bg-sheet rounded-card p-4">
+        <h2 className="text-ui-lg font-semibold mb-4 text-destructive">Danger Zone</h2>
+        <p className="text-ui text-pencil -mt-2 mb-4">
           Permanently delete this community. This action cannot be undone. All
           posts, members, and data will be lost.
         </p>
@@ -248,7 +248,7 @@ export default async function CommunitySettingsPage({
             communityDisplayName={community.display_name}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-ui text-pencil">
             Only the community creator can delete the community.
           </p>
         )}

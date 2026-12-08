@@ -18,6 +18,7 @@ import {
   type AccountAnnouncement,
 } from "@/lib/accounts/switching";
 import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
+import { browserPushToken } from "@/lib/push/browser";
 import { CurrentAccountProvider, type Account } from "@/components/account/current-account";
 
 /**
@@ -124,7 +125,7 @@ export function AccountsProvider({
   const signOutCurrent = React.useCallback(async () => {
     setSwitchingTo("signing-out");
     try {
-      const { next } = await signOutCurrentAccount();
+      const { next } = await signOutCurrentAccount(await browserPushToken());
       announceAndGo(next ? AFTER_SWITCH_PATH : "/");
     } catch {
       setSwitchingTo(null);

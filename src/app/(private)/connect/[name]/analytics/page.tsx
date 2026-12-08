@@ -130,8 +130,8 @@ export default async function CommunityAnalyticsPage({
   return (
     <div className="flex flex-col gap-6 p-4 pb-[100px]">
       <div>
-        <h1 className="text-2xl font-bold">{community.display_name} Analytics</h1>
-        <p className="text-muted-foreground">Community performance overview</p>
+        <h1 className="font-reading text-h1 font-medium text-ink">{community.display_name} Analytics</h1>
+        <p className="mt-1 text-ui-lg text-pencil">Community performance overview</p>
       </div>
 
       {/* Stat cards */}
@@ -139,15 +139,15 @@ export default async function CommunityAnalyticsPage({
         {stats.map((stat) => (
           <div
             key={stat.label}
-            className="p-4 rounded-xl border border-gray-200 dark:border-gray-700"
+            className="p-4 rounded-card border border-rule bg-sheet"
           >
-            <div className="flex items-center gap-2 text-muted-foreground mb-1">
-              <stat.icon size={18} />
-              <span className="text-sm">{stat.label}</span>
+            <div className="flex items-center gap-2 text-pencil mb-1">
+              <stat.icon size={18} stroke={1.5} aria-hidden="true" />
+              <span className="text-ui">{stat.label}</span>
             </div>
-            <p className="text-2xl font-bold">{stat.value}</p>
+            <p className="text-h2 font-semibold text-ink tabular-nums">{stat.value}</p>
             {"change" in stat && (
-              <p className="text-xs text-green-600 mt-0.5">{stat.change}</p>
+              <p className="text-ui-xs text-pencil mt-0.5">{stat.change}</p>
             )}
           </div>
         ))}
@@ -155,21 +155,21 @@ export default async function CommunityAnalyticsPage({
 
       {/* Top posters */}
       <div>
-        <h2 className="text-lg font-semibold mb-3">Top Contributors</h2>
+        <h2 className="text-label uppercase text-pencil mb-3">Top Contributors</h2>
         {topPosters.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No posts yet</p>
+          <p className="text-pencil text-ui">No posts yet</p>
         ) : (
           <div className="space-y-2">
             {topPosters.map(([userId, data], i) => (
               <div
                 key={userId}
-                className="flex items-center gap-3 p-2 rounded-lg bg-gray-50 dark:bg-gray-800/50"
+                className="flex items-center gap-3 px-3 py-2.5 rounded-field bg-sand"
               >
-                <span className="text-sm font-bold text-muted-foreground w-6">
+                <span className="text-ui font-semibold text-ink w-6 tabular-nums">
                   #{i + 1}
                 </span>
-                <span className="font-medium">@{data.username}</span>
-                <span className="ml-auto text-sm text-muted-foreground">
+                <span className="text-ui font-medium text-ink">@{data.username}</span>
+                <span className="ml-auto text-ui text-ink">
                   {data.count} post{data.count === 1 ? "" : "s"}
                 </span>
               </div>

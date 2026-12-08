@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { User } from "@supabase/supabase-js";
-import { IconFlag, IconSkull, IconX } from "@tabler/icons-react";
+import { IconCheck, IconFlag, IconSkull, IconX } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/input";
 import { toast } from "@/hooks/use-toast";
 import { reportFromButton } from "@/actions/report-actions";
 
@@ -73,7 +75,7 @@ export default function ReportButton({
   const [isReported, setIsReported] = useState(false);
 
   const iconSize = size === "sm" ? "16" : size === "lg" ? "30" : "24";
-  const buttonSize = size === "sm" ? "p-1" : size === "lg" ? "p-3" : "p-2";
+  const buttonSize = size === "sm" ? "tap-extend size-9" : size === "lg" ? "size-14" : "size-11";
 
   const handleReport = async () => {
     if (!selectedReason) return;
@@ -105,9 +107,10 @@ export default function ReportButton({
   if (isReported && !hideTrigger) {
     return (
       <div
-        className={`${buttonSize} text-green-600 dark:text-green-400 ${className}`}
+        className={`${buttonSize} inline-flex items-center justify-center gap-1 text-ink ${className}`}
       >
-        <span className="text-xs">Reported</span>
+        <IconCheck size={14} stroke={1.5} aria-hidden="true" className="shrink-0" />
+        <span className="text-ui-xs">Reported</span>
       </div>
     );
   }
@@ -117,86 +120,88 @@ export default function ReportButton({
       {!hideTrigger && (
       <button
         onClick={() => setShowModal(true)}
-        className={`${buttonSize} text-dark dark:text-light hover:text-primary md:hover:scale-110 transition-all duration-300 ease-in-out ${className}`}
+        className={`press ${buttonSize} inline-grid place-items-center rounded-full text-ink hover:bg-sand ${className}`}
         title={`Report ${type}`}
+        aria-label={`Report ${type}`}
       >
         {type === "profile" ? (
-          <IconSkull size={iconSize} />
+          <IconSkull size={iconSize} stroke={1.5} aria-hidden="true" />
         ) : (
-          <IconFlag size={iconSize} />
+          <IconFlag size={iconSize} stroke={1.5} aria-hidden="true" />
         )}
       </button>
       )}
 
       {/* Report Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-ink/40 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-ink/40 z-50 flex items-center justify-center p-4 animate-fade-in">
           <div role="dialog" aria-modal="true" aria-label={`Report ${type}`} className="w-full max-w-md rounded-card-lg border border-rule bg-sheet text-ink shadow-pop">
             <div className="p-6">
               <div className="flex justify-between items-start mb-4">
-                <h3 className="text-lg font-bold">Report {type}</h3>
+                <h3 className="font-reading text-title font-medium">Report {type}</h3>
                 <button
                   onClick={() => setShowModal(false)}
-                  className="text-neutral-500 hover:text-neutral-700"
+                  aria-label="Close"
+                  className="press -mr-3 -mt-3 grid size-11 shrink-0 place-items-center rounded-full text-pencil hover:bg-sand hover:text-ink"
                 >
-                  <IconX className="w-5 h-5" />
+                  <IconX size={20} stroke={1.5} aria-hidden="true" />
                 </button>
               </div>
 
               <div className="mb-4">
-                <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-3">
+                <p className="text-ui text-pencil mb-3">
                   Why are you reporting this {type}?
                 </p>
 
-                <div className="space-y-2">
+                <div>
                   {reportReasons[type].map((reason) => (
-                    <label key={reason} className="flex items-center">
+                    <label key={reason} className="flex min-h-tap cursor-pointer items-center gap-3">
                       <input
                         type="radio"
                         name="reason"
                         value={reason}
                         checked={selectedReason === reason}
                         onChange={(e) => setSelectedReason(e.target.value)}
-                        className="mr-2"
+                        className="size-4 shrink-0 accent-coral-ink"
                       />
-                      <span className="text-sm">{reason}</span>
+                      <span className="text-ui-lg">{reason}</span>
                     </label>
                   ))}
                 </div>
 
                 {selectedReason === "Other" && (
-                  <textarea
+                  <Textarea
                     value={customReason}
                     onChange={(e) => setCustomReason(e.target.value)}
                     placeholder="Please describe the issue..."
-                    className="w-full mt-3 p-2 border border-neutral-300 dark:border-neutral-600 rounded focus:ring-2 focus:ring-primary focus:border-transparent dark:bg-neutral-700"
+                    className="mt-3"
                     rows={3}
                   />
                 )}
               </div>
 
               <div className="flex gap-3 justify-end">
-                <button
+                <Button
+                  variant="ghost"
                   onClick={() => {
                     setSelectedReason("");
                     setShowModal(false);
                   }}
-                  className="px-4 py-2 text-neutral-600 hover:text-neutral-800 transition-colors"
                   disabled={isSubmitting}
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="danger"
                   onClick={handleReport}
                   disabled={
                     !selectedReason ||
                     (selectedReason === "Other" && !customReason.trim()) ||
                     isSubmitting
                   }
-                  className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isSubmitting ? "Reporting..." : "Submit Report"}
-                </button>
+                </Button>
               </div>
             </div>
           </div>

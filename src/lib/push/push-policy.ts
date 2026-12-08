@@ -63,6 +63,12 @@ export type PushPayload = {
   body: string;
   url: string;
   tag: string;
+  /**
+   * Set when the device holds more than one signed-in account: the user id
+   * the push is for. Tapping it switches to that account first (public/sw.js
+   * opens /switch).
+   */
+  account?: string;
 };
 
 const NOUNS: Record<PushCategory, [string, string]> = {
@@ -164,4 +170,35 @@ export function summarisePushes(items: QueuedPush[]): PushPayload | null {
 export function clip(text: string, max = 120): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length <= max ? flat : `${flat.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** Where a tap on a push for `account` goes: switch first, then `url`. */
+export function switchPath(account: string, url: string): string {
+  return `/switch?to=${encodeURIComponent(account)}&next=${encodeURIComponent(url)}`;
+}
+
+/**
+ * Address a push to one of several accounts on the same device: the title
+ * starts with the account ("@quietharbour · Nora replied to you"), the tag is
+ * kept apart from the other accounts' pushes, and `account` lets a tap switch
+ * to it. With a single account on the device the payload is unchanged.
+ */
+export function addressPush(
+  payload: PushPayload,
+  account: { id: string; username: string | null | undefined },
+  sharedDevice: boolean,
+): PushPayload {
+  if (!sharedDevice) return payload;
+  const handle = account.username ? `@${account.username}` : null;
+  const title = !handle
+    ? payload.title
+    : payload.title === "Ostracon" || !payload.title
+      ? handle
+      : `${handle} · ${payload.title}`;
+  return {
+    ...payload,
+    title: title.slice(0, 200),
+    tag: `${account.id}:${payload.tag}`,
+    account: account.id,
+  };
 }

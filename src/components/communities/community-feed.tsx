@@ -136,18 +136,18 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
         {[1, 2, 3].map((i) => (
           <div
             key={i}
-            className="w-full py-4 animate-pulse"
+            className="w-full py-4 animate-pulse motion-reduce:animate-none"
           >
             <div className="flex items-center space-x-3">
-              <div className="rounded-full bg-gray-200 dark:bg-gray-700 h-10 w-10" />
+              <div className="rounded-full bg-sand h-10 w-10" />
               <div className="flex-1 space-y-2">
-                <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/4" />
-                <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-1/5" />
+                <div className="h-4 bg-sand rounded w-1/4" />
+                <div className="h-3 bg-sand rounded w-1/5" />
               </div>
             </div>
             <div className="space-y-2 mt-4">
-              <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-3/4" />
-              <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-full" />
+              <div className="h-4 bg-sand rounded w-3/4" />
+              <div className="h-4 bg-sand rounded w-full" />
             </div>
           </div>
         ))}
@@ -157,7 +157,7 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
 
   if (posts.length === 0) {
     return (
-      <p className="text-muted-foreground text-center py-8">
+      <p className="text-pencil text-ui text-center py-8">
         No posts in this community yet. Be the first to share something!
       </p>
     );
@@ -194,19 +194,19 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
       <div ref={loadingRef} className="py-4 text-center">
         {isLoadingMore ? (
           <div className="flex justify-center items-center space-x-2">
-            <div className="w-4 h-4 rounded-full bg-primary animate-pulse" />
-            <div className="w-4 h-4 rounded-full bg-primary animate-pulse delay-150" />
-            <div className="w-4 h-4 rounded-full bg-primary animate-pulse delay-300" />
+            <div className="w-4 h-4 rounded-full bg-coral animate-pulse motion-reduce:animate-none" />
+            <div className="w-4 h-4 rounded-full bg-coral animate-pulse motion-reduce:animate-none delay-150" />
+            <div className="w-4 h-4 rounded-full bg-coral animate-pulse motion-reduce:animate-none delay-300" />
           </div>
         ) : hasMore ? (
           <button
             onClick={loadMore}
-            className="px-4 py-2 text-sm bg-gray-100 dark:bg-gray-800 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+            className="press min-h-tap px-5 text-ui font-medium text-ink bg-sand rounded-pill hover:bg-rule"
           >
             Load more posts
           </button>
         ) : posts.length > PAGE_SIZE ? (
-          <p className="text-gray-500 text-sm">No more posts to show</p>
+          <p className="text-pencil text-ui">No more posts to show</p>
         ) : null}
       </div>
     </div>

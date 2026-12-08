@@ -8,7 +8,7 @@ export default function UserAvatar({
   username,
   avatar_url,
   avatarSize = `h-10 w-10`,
-  letterColour = `text-primary`,
+  letterColour = `text-coral-ink`,
   textSize = `text-2xl`,
   action,
   userId,
@@ -42,7 +42,7 @@ export default function UserAvatar({
 
   return (
     <article
-      className={`cursor-pointer relative shrink-0 ${avatarSize} rounded-full bg-dark dark:bg-light border-[2px] border-dark dark:border-light overflow-hidden`}
+      className={`cursor-pointer relative shrink-0 ${avatarSize} rounded-full bg-sheet border-[2px] border-rule-strong overflow-hidden`}
       onClick={() => action?.()}
     >
       {avatar_url ? (
@@ -63,7 +63,7 @@ export default function UserAvatar({
         <div
           className={`absolute left-0 top-0 right-0 bottom-0 grid place-content-center`}
         >
-          <span className={`${textSize} font-accent ${letterColour}`}>
+          <span className={`${textSize} font-reading ${letterColour}`}>
             {username.charAt(0).toUpperCase()}
           </span>
         </div>
@@ -71,7 +71,7 @@ export default function UserAvatar({
 
       {/* Online indicator */}
       {isOnline && (
-        <div className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-white dark:border-gray-900 rounded-full z-10" />
+        <div className="absolute bottom-0 right-0 w-3 h-3 bg-green-600 border-2 border-paper rounded-full z-10" />
       )}
 
       {/* Verification badge */}
@@ -84,7 +84,7 @@ export default function UserAvatar({
       {/* Full Screen Image */}
       {showFullScreen && (
         <article
-          className={`fixed top-[60px] left-0 bottom-0 right-0 bg-dark overflow-hidden z-50`}
+          className={`fixed top-[60px] left-0 bottom-0 right-0 bg-ink overflow-hidden z-50`}
         >
           {fullscreenImage && (
             <Image
@@ -97,14 +97,14 @@ export default function UserAvatar({
           )}
 
           <button
+            aria-label="Close"
+            className={`press absolute top-2 right-2 z-10 grid size-11 place-items-center rounded-full text-paper hover:bg-paper/15`}
             onClick={() => {
               setShowFullScreen(false);
               setFullScreenImage(``);
             }}
           >
-            <IconX
-              className={`absolute top-4 right-4 z-10 text-light/50 text-2xl cursor-pointer`}
-            />
+            <IconX size={24} stroke={1.5} aria-hidden="true" />
           </button>
         </article>
       )}

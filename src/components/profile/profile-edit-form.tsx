@@ -134,7 +134,7 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
     <form onSubmit={handleSubmit} className="grid gap-6">
       {/* Cover Photo */}
       <div className="relative">
-        <div className="relative w-full h-32 md:h-48 bg-neutral-200 dark:bg-neutral-800 rounded-lg overflow-hidden">
+        <div className="relative w-full h-32 md:h-48 bg-sand rounded-card overflow-hidden">
           {coverUrl && (
             <Image
               src={coverUrl}
@@ -146,22 +146,23 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
           )}
         </div>
         <label
-          className={`absolute bottom-2 right-2 p-2 bg-dark/70 dark:bg-light/70 text-light dark:text-dark rounded-full cursor-pointer hover:bg-dark dark:hover:bg-light transition-all duration-300 ease-in-out ${
+          className={`absolute bottom-2 right-2 size-11 grid place-content-center bg-ink/80 text-paper rounded-pill cursor-pointer hover:bg-ink transition-colors duration-200 ease-out focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-coral-ink ${
             isUploadingCover ? "opacity-50 pointer-events-none" : ""
           }`}
         >
-          <IconCamera size={20} />
+          <IconCamera size={20} stroke={1.5} aria-hidden="true" />
           <input
             type="file"
             accept="image/*"
             onChange={handleCoverUpload}
-            className="hidden"
+            aria-label="Change cover photo"
+            className="sr-only"
             disabled={isUploadingCover}
           />
         </label>
         {isUploadingCover && (
-          <div className="absolute inset-0 bg-dark/30 grid place-content-center rounded-lg">
-            <span className="text-light text-sm">Uploading...</span>
+          <div className="absolute inset-0 bg-ink/60 grid place-content-center rounded-card">
+            <span className="text-paper text-ui">Uploading...</span>
           </div>
         )}
       </div>
@@ -176,33 +177,34 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
             textSize="text-3xl"
           />
           <label
-            className={`absolute bottom-0 right-0 p-1.5 bg-dark/70 dark:bg-light/70 text-light dark:text-dark rounded-full cursor-pointer hover:bg-dark dark:hover:bg-light transition-all duration-300 ease-in-out ${
+            className={`tap-extend absolute -bottom-1 -right-1 size-9 grid place-content-center bg-ink/80 text-paper rounded-pill cursor-pointer hover:bg-ink transition-colors duration-200 ease-out focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-coral-ink ${
               isUploadingAvatar ? "opacity-50 pointer-events-none" : ""
             }`}
           >
-            <IconCamera size={16} />
+            <IconCamera size={16} stroke={1.5} aria-hidden="true" />
             <input
               type="file"
               accept="image/*"
               onChange={handleAvatarUpload}
-              className="hidden"
+              aria-label="Change avatar"
+              className="sr-only"
               disabled={isUploadingAvatar}
             />
           </label>
           {isUploadingAvatar && (
-            <div className="absolute inset-0 bg-dark/30 grid place-content-center rounded-full">
-              <span className="text-light text-xs">...</span>
+            <div className="absolute inset-0 bg-ink/60 grid place-content-center rounded-full">
+              <span className="text-paper text-ui-xs">...</span>
             </div>
           )}
         </div>
         <div>
-          <h2 className="font-sans font-bold text-lg">@{profile.username}</h2>
+          <h2 className="font-sans font-bold text-ui-lg text-ink">@{profile.username}</h2>
         </div>
       </div>
 
       {/* Display name (optional, migration 011) */}
       <div className="grid gap-2">
-        <label htmlFor="display-name" className="text-sm font-bold">
+        <label htmlFor="display-name" className="text-label uppercase text-pencil">
           Display name ({[...displayName].length}/{MAX_DISPLAY_NAME_LENGTH})
         </label>
         <input
@@ -213,16 +215,16 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
           placeholder="Optional"
           autoComplete="nickname"
           aria-describedby="display-name-hint"
-          className="w-full h-11 px-3 bg-neutral-200/70 dark:bg-neutral-50/10 rounded-lg border border-dark/10 dark:border-light/10 focus:outline-none focus:border-primary"
+          className="w-full h-11 px-3 bg-sheet text-ink text-ui-lg placeholder:text-pencil rounded-field border border-rule-strong transition-colors duration-160 ease-out focus-visible:outline-none focus-visible:border-coral-ink focus-visible:ring-2 focus-visible:ring-coral/50"
         />
-        <p id="display-name-hint" className="text-xs opacity-70">
+        <p id="display-name-hint" className="text-ui-xs text-pencil">
           Shows as “{nameAndHandle(displayName, profile.username)}”. Never shown on anonymous posts.
         </p>
       </div>
 
       {/* Bio */}
       <div className="grid gap-2">
-        <label className="text-sm font-bold">
+        <label className="text-label uppercase text-pencil">
           Bio ({bio.length}/500)
         </label>
         <textarea
@@ -233,19 +235,19 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
           placeholder="Tell people about yourself..."
           maxLength={500}
           rows={4}
-          className="w-full p-3 bg-neutral-200/70 dark:bg-neutral-50/10 rounded-lg border border-dark/10 dark:border-light/10 focus:outline-none focus:border-primary resize-none transition-all duration-300 ease-in-out"
+          className="w-full p-3 bg-sheet text-ink text-ui-lg placeholder:text-pencil rounded-field border border-rule-strong focus-visible:outline-none focus-visible:border-coral-ink focus-visible:ring-2 focus-visible:ring-coral/50 resize-none transition-colors duration-160 ease-out"
         />
       </div>
 
       {/* Error/Success Messages */}
       {error && (
-        <div className="p-3 text-sm bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded-lg">
+        <div role="alert" className="p-3 text-ui bg-destructive/10 text-destructive rounded-field">
           {error}
         </div>
       )}
       {success && (
-        <div className="p-3 text-sm bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-300 rounded-lg flex items-center gap-2">
-          <IconCheck size={16} />
+        <div role="status" className="p-3 text-ui text-ink border border-rule-strong rounded-field flex items-center gap-2">
+          <IconCheck size={16} stroke={1.5} aria-hidden="true" />
           Profile updated! Redirecting...
         </div>
       )}
@@ -254,7 +256,7 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
       <button
         type="submit"
         disabled={isSubmitting || isUploadingAvatar || isUploadingCover}
-        className="py-3 bg-primary text-light font-bold rounded-lg hover:bg-dark dark:hover:bg-light dark:hover:text-dark disabled:opacity-50 transition-all duration-300 ease-in-out"
+        className="press min-h-tap py-3 bg-coral text-on-coral text-ui-lg font-bold rounded-pill hover:bg-coral/90 disabled:opacity-50"
       >
         {isSubmitting ? "Saving..." : "Save Changes"}
       </button>

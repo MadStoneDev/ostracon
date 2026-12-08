@@ -64,22 +64,23 @@ export default function ReportActions({
   };
 
   return (
-    <div className="mt-3 flex items-center gap-2 flex-wrap">
+    <div className="mt-3 flex flex-wrap items-center gap-2">
       <input
         type="text"
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder="Optional note…"
-        className="flex-1 min-w-[160px] px-2 py-1.5 text-xs rounded-md bg-neutral-100 dark:bg-neutral-800 border border-transparent focus:border-primary focus:outline-none"
+        aria-label="Note"
+        className="h-11 min-w-[160px] flex-1 rounded-field border border-rule-strong bg-sheet px-3 text-ui text-ink placeholder:text-pencil/80 focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50"
         disabled={pending}
       />
       <button
         type="button"
         onClick={resolve}
         disabled={pending}
-        className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-50"
+        className="press flex min-h-tap items-center gap-1.5 rounded-pill bg-ink px-4 text-ui font-semibold text-paper hover:bg-ink/90 disabled:opacity-50"
       >
-        <IconCheck size={12} />
+        <IconCheck size={16} stroke={1.5} aria-hidden="true" />
         Resolve
       </button>
       {kind === "image" && canRemoveImage && (
@@ -87,9 +88,9 @@ export default function ReportActions({
           type="button"
           onClick={removeImage}
           disabled={pending}
-          className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50"
+          className="press flex min-h-tap items-center gap-1.5 rounded-pill border border-coral-ink/60 bg-sheet px-4 text-ui font-semibold text-coral-ink hover:bg-paper disabled:opacity-50"
         >
-          <IconPhotoOff size={12} />
+          <IconPhotoOff size={16} stroke={1.5} aria-hidden="true" />
           Remove image
         </button>
       )}
@@ -98,9 +99,9 @@ export default function ReportActions({
           type="button"
           onClick={deletePost}
           disabled={pending}
-          className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50"
+          className="press flex min-h-tap items-center gap-1.5 rounded-pill border border-coral-ink/60 bg-sheet px-4 text-ui font-semibold text-coral-ink hover:bg-paper disabled:opacity-50"
         >
-          <IconTrash size={12} />
+          <IconTrash size={16} stroke={1.5} aria-hidden="true" />
           Delete post
         </button>
       )}

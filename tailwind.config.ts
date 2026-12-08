@@ -63,6 +63,8 @@ const config: Config = {
           ink: token("coral-ink"),
         },
         "on-coral": token("on-coral"),
+        // Admin queue "due soon" (12h); overdue (20h) uses coral-ink.
+        amber: { ink: token("amber-ink"), tint: token("amber-tint") },
 
         // Legacy palette, kept (nudged onto the new tones) for screens that
         // are restyled in E.2–E.5. New code uses the tokens above.

@@ -28,7 +28,7 @@ type Status =
 const EMPTY = { name: "", username: "", email: "", reason: "", message: "" };
 
 const inputClass =
-  "p-2 w-full focus:outline-none focus:ring-none border-b border-primary bg-transparent focus:bg-primary text-dark dark:text-light placeholder:text-dark/30 dark:placeholder:text-light/30 transition-all duration-300 ease-in-out";
+  "min-h-[46px] w-full rounded-field border border-rule-strong bg-sheet px-3.5 py-2.5 font-sans text-ui-lg text-ink placeholder:text-pencil/80 transition-colors duration-200 ease-out hover:border-pencil/60 focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive";
 
 export default function ContactForm({
   defaultReason,
@@ -111,23 +111,25 @@ export default function ContactForm({
     return (
       <div
         role="status"
-        className="mt-10 max-w-sm p-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10"
+        className="mt-10 max-w-sm p-4 rounded-card border border-rule-strong bg-sheet text-ink"
       >
         <div className="flex items-start gap-3">
           <IconCircleCheck
             size={24}
-            className="flex-shrink-0 text-emerald-600 dark:text-emerald-400"
+            stroke={1.5}
+            aria-hidden="true"
+            className="flex-shrink-0 text-ink"
           />
           <div>
-            <p className="font-bold">Message sent</p>
-            <p className="mt-1 text-sm opacity-80">
+            <p className="font-semibold">Message sent</p>
+            <p className="mt-1 text-ui text-pencil">
               Thanks for getting in touch. We&apos;ll reply to the email
               address you gave us, usually within a few days.
             </p>
             <button
               type="button"
               onClick={() => setStatus({ state: "idle" })}
-              className="mt-3 text-sm font-bold text-primary hover:underline"
+              className="mt-1 inline-flex min-h-tap items-center text-ui font-semibold text-coral-ink underline-offset-2 hover:underline"
             >
               Send another message
             </button>
@@ -141,7 +143,7 @@ export default function ContactForm({
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="mt-10 flex flex-col items-start gap-5 max-w-sm transition-all duration-300 ease-in-out"
+      className="mt-10 flex flex-col items-start gap-5 max-w-sm"
     >
       <Field error={errors.name}>
         <input
@@ -219,11 +221,13 @@ export default function ContactForm({
       {status.state === "failed" && (
         <div
           role="alert"
-          className="w-full p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-sm flex items-start gap-2"
+          className="w-full p-3 rounded-field bg-destructive/10 text-destructive text-ui flex items-start gap-2"
         >
           <IconAlertTriangle
             size={18}
-            className="flex-shrink-0 text-red-600 dark:text-red-400"
+            stroke={1.5}
+            aria-hidden="true"
+            className="flex-shrink-0"
           />
           <span>
             <strong>Not sent.</strong> {status.error}
@@ -233,7 +237,7 @@ export default function ContactForm({
 
       <BigButton
         title={sending ? "Sending your message..." : "Send Message"}
-        indicator={<IconArrowRight size={26} strokeWidth={1.5} />}
+        indicator={<IconArrowRight size={26} strokeWidth={1.5} aria-hidden="true" />}
         active={!sending}
         disabled={sending}
         type="submit"
@@ -251,10 +255,10 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 w-full transition-all duration-300 ease-in-out">
+    <div className="flex flex-col gap-2 w-full">
       {children}
       {error && (
-        <span className="text-sm text-red-600 dark:text-red-500">{error}</span>
+        <span className="text-ui text-destructive">{error}</span>
       )}
     </div>
   );

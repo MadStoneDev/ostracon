@@ -1,6 +1,7 @@
 "use client";
 
 import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
 
 type ErrorStateProps = {
   message?: string;
@@ -13,16 +14,13 @@ export default function ErrorState({
 }: ErrorStateProps) {
   return (
     <div className="flex flex-col items-center justify-center p-8 text-center">
-      <IconAlertTriangle size={40} className="text-muted-foreground mb-3" />
-      <p className="text-muted-foreground mb-4">{message}</p>
+      <IconAlertTriangle size={40} stroke={1.5} className="text-pencil mb-3" aria-hidden="true" />
+      <p className="text-ui-lg text-pencil mb-4">{message}</p>
       {onRetry && (
-        <button
-          onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors font-medium"
-        >
-          <IconRefresh size={18} />
+        <Button variant="accent" onClick={onRetry}>
+          <IconRefresh size={18} stroke={1.5} aria-hidden="true" />
           Try Again
-        </button>
+        </Button>
       )}
     </div>
   );

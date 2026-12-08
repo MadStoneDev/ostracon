@@ -16,21 +16,21 @@ export default async function ContactPage({
   const { reason } = await searchParams;
   return (
     <main
-      className={`flex-grow flex flex-col h-full bg-light dark:bg-dark shadow-xl shadow-neutral-900/30`}
+      className={`flex-grow flex flex-col h-full bg-paper text-ink`}
     >
       <section className={`flex-grow px-[25px] grid grid-cols-1 items-center`}>
         <article>
-          <h1 className={`font-serif text-5xl font-black`}>Contact Us</h1>
-          <h2 className={`font-serif text-xl`}>
+          <h1 className={`font-reading text-5xl font-semibold`}>Contact Us</h1>
+          <h2 className={`font-reading text-xl text-pencil`}>
             We'd love to hear from you! Please fill out the form below and we'll
             get back to you as soon as possible.
           </h2>
 
           <ContactForm defaultReason={reason} />
 
-          <p className={`mt-6 max-w-sm text-sm`}>
+          <p className={`mt-6 max-w-sm text-ui`}>
             Looking for answers or crisis support?{" "}
-            <Link href={`/support`} className={`text-primary font-bold`}>
+            <Link href={`/support`} className={`inline-flex min-h-tap items-center font-semibold text-coral-ink underline-offset-2 hover:underline`}>
               Visit our support page.
             </Link>
           </p>
@@ -42,7 +42,7 @@ export default async function ContactPage({
         className={`px-[25px] pb-4 flex flex-col justify-center items-start h-fit`}
       >
         <section className={`mt-5`}>
-          <p className={`text-xs text-dark/50 dark:text-light/50`}>
+          <p className={`text-ui-xs text-pencil`}>
             Copyright © 2026 Ostracon. All rights reserved.
           </p>
         </section>

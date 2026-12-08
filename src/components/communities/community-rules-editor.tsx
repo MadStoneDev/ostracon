@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { IconTrash, IconPlus } from "@tabler/icons-react";
+import { IconTrash, IconPlus, IconCheck } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
 
 interface Rule {
   title: string;
@@ -80,56 +82,57 @@ export function CommunityRulesEditor({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       {error && (
-        <div className="p-3 text-sm text-red-600 bg-red-50 rounded-md border border-red-200">
+        <div className="p-3 text-ui text-destructive bg-destructive/10 rounded-field border border-destructive/30">
           {error}
         </div>
       )}
 
       {success && (
-        <div className="p-3 text-sm text-green-600 bg-green-50 rounded-md border border-green-200">
+        <div className="flex items-center gap-2 p-3 text-ui text-ink bg-sheet rounded-field border border-rule-strong">
+          <IconCheck className="h-4 w-4 shrink-0" stroke={1.5} aria-hidden="true" />
           Community rules updated successfully!
         </div>
       )}
 
       <div className="space-y-4">
         {rules.map((rule, index) => (
-          <div key={index} className="border rounded-lg p-4 relative">
+          <div key={index} className="border border-rule bg-sheet rounded-card p-4 relative">
             <button
               type="button"
               onClick={() => removeRule(index)}
-              className="absolute top-2 right-2 p-1 text-red-500 hover:bg-red-50 rounded"
+              className="press absolute top-1 right-1 inline-flex items-center justify-center size-11 text-destructive hover:bg-destructive/10 rounded-pill disabled:opacity-50"
               disabled={isSubmitting}
+              aria-label={`Remove rule ${index + 1}`}
             >
-              <IconTrash className="h-4 w-4" />
+              <IconTrash className="h-5 w-5" stroke={1.5} aria-hidden="true" />
             </button>
 
-            <div className="space-y-3 pr-8">
+            <div className="space-y-3 pr-11">
               <div>
-                <label className="block text-sm font-medium mb-1">
+                <label className="block text-ui-sm font-medium text-ink mb-1.5">
                   Rule {index + 1} Title
                 </label>
-                <input
+                <Input
                   type="text"
                   value={rule.title}
                   onChange={(e) => updateRule(index, "title", e.target.value)}
                   placeholder="Be respectful"
-                  className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
                   maxLength={100}
                   disabled={isSubmitting}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium mb-1">
+                <label className="block text-ui-sm font-medium text-ink mb-1.5">
                   Description
                 </label>
-                <textarea
+                <Textarea
                   value={rule.description}
                   onChange={(e) =>
                     updateRule(index, "description", e.target.value)
                   }
                   placeholder="Treat all members with respect and kindness"
-                  className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                  className="resize-none min-h-0"
                   rows={2}
                   maxLength={500}
                   disabled={isSubmitting}
@@ -143,21 +146,17 @@ export function CommunityRulesEditor({
       <button
         type="button"
         onClick={addRule}
-        className="flex items-center gap-2 px-4 py-2 border border-dashed rounded-md hover:bg-muted transition-colors"
+        className="press flex items-center justify-center gap-2 min-h-tap px-4 text-ui font-medium text-ink border border-dashed border-rule-strong rounded-card hover:bg-sand disabled:opacity-50"
         disabled={isSubmitting}
       >
-        <IconPlus className="h-4 w-4" />
+        <IconPlus className="h-4 w-4" stroke={1.5} aria-hidden="true" />
         Add Rule
       </button>
 
       <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="px-4 py-2 bg-primary text-primary-foreground rounded-md disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary/90 transition-colors"
-        >
+        <Button type="submit" variant="accent" disabled={isSubmitting}>
           {isSubmitting ? "Saving..." : "Save Rules"}
-        </button>
+        </Button>
       </div>
     </form>
   );

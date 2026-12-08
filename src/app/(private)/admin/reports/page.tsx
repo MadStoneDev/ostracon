@@ -1,9 +1,18 @@
-import Link from "next/link";
-import { IconFlag3, IconChevronRight } from "@tabler/icons-react";
+import { IconAlertTriangle, IconFlag3 } from "@tabler/icons-react";
 import { requireAdminContext } from "@/utils/admin";
 import { loadQueue, type QueueItem } from "@/lib/admin/queue";
 import { ageMs, isOverdueForSummary, nowMs, slaLevel } from "@/lib/admin/queue-policy";
 import SlaTimer from "@/components/admin/sla-timer";
+import { FilterChips } from "@/components/ui/filter-chips";
+import {
+  AdminCard,
+  AdminEmpty,
+  AdminHeader,
+  AdminRowLink,
+  KindLabel,
+  Meta,
+  Pill,
+} from "@/components/admin/admin-ui";
 
 /**
  * One queue for everything: post, comment, DM, user and image reports,
@@ -41,60 +50,48 @@ export default async function AdminQueue({
         : items;
 
   return (
-    <div className="grid gap-4 min-w-0">
-      <header className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold">Queue</h1>
-          <p className="text-sm opacity-60">
-            Everything waiting, top priority first, then oldest. Target: 24 hours.
-          </p>
-        </div>
-        <div className="flex gap-2 flex-wrap text-sm">
-          <span className="px-3 py-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800">
-            {items.length} open
-          </span>
-          {topCount > 0 && (
-            <span className="px-3 py-1.5 rounded-full bg-rose-600 text-white font-semibold">
-              {topCount} top priority
-            </span>
-          )}
-          {overdueCount > 0 && (
-            <span className="px-3 py-1.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 font-semibold">
-              {overdueCount} over 20h
-            </span>
-          )}
-        </div>
-      </header>
+    <div className="flex min-w-0 flex-col gap-5">
+      <AdminHeader
+        title="Queue"
+        description="Everything waiting, top priority first, then oldest. Target: 24 hours."
+      >
+        <Pill>{items.length} open</Pill>
+        {topCount > 0 && (
+          <Pill tone="urgent" icon={<IconAlertTriangle stroke={1.5} aria-hidden="true" />}>
+            {topCount} top priority
+          </Pill>
+        )}
+        {overdueCount > 0 && <Pill tone="urgent">{overdueCount} over 20h</Pill>}
+      </AdminHeader>
 
-      <nav className="flex gap-2 overflow-x-auto -mx-1 px-1">
-        {FILTERS.map((filter) => (
-          <Link
-            key={filter.value}
-            href={filter.value === "all" ? "/admin/reports" : `/admin/reports?f=${filter.value}`}
-            className={`px-4 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap ${
-              f === filter.value
-                ? "bg-primary text-light"
-                : "bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700"
-            }`}
-          >
-            {filter.label}
-            {filter.value === "top" && topCount > 0 ? ` (${topCount})` : ""}
-            {filter.value === "late" && lateCount > 0 ? ` (${lateCount})` : ""}
-          </Link>
-        ))}
-      </nav>
+      <FilterChips
+        ariaLabel="Show"
+        value={FILTERS.some((x) => x.value === f) ? f : "all"}
+        items={FILTERS.map((filter) => ({
+          value: filter.value as string,
+          href: filter.value === "all" ? "/admin/reports" : `/admin/reports?f=${filter.value}`,
+          label: (
+            <>
+              {filter.label}
+              {filter.value === "top" && topCount > 0 ? ` (${topCount})` : ""}
+              {filter.value === "late" && lateCount > 0 ? ` (${lateCount})` : ""}
+            </>
+          ),
+        }))}
+      />
 
       {shown.length === 0 ? (
-        <div className="py-16 text-center rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
-          <IconFlag3 size={32} className="mx-auto opacity-30 mb-3" />
-          <p className="text-sm opacity-60">Nothing here. 🎉</p>
-        </div>
+        <AdminEmpty
+          icon={<IconFlag3 stroke={1.5} />}
+          title="Nothing here"
+          description="The queue is clear for this filter."
+        />
       ) : (
-        <ul className="grid gap-2">
+        <AdminCard as="ul">
           {shown.map((item) => (
             <QueueRow key={item.key} item={item} />
           ))}
-        </ul>
+        </AdminCard>
       )}
     </div>
   );
@@ -108,39 +105,30 @@ function QueueRow({ item }: { item: QueueItem }) {
       : null;
   return (
     <li>
-      <Link
+      <AdminRowLink
         href={`/admin/reports/${item.kind}/${encodeURIComponent(item.id)}`}
-        className={`flex items-center gap-3 p-4 rounded-xl border transition-colors active:scale-[0.99] ${
-          item.top
-            ? "border-rose-600 border-2 bg-rose-500/10 hover:border-rose-700"
-            : item.underage
-              ? "border-rose-500/60 bg-rose-500/5 hover:border-rose-500"
-              : "border-neutral-200 dark:border-neutral-800 hover:border-primary/40"
-        }`}
+        tone={item.top || item.underage ? "urgent" : undefined}
+        className="py-3.5"
       >
-        <div className="flex-1 min-w-0 grid gap-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-neutral-200/70 dark:bg-neutral-800">
-              {item.label}
-            </span>
-            <SlaTimer createdAt={item.createdAt} />
-          </div>
-          <div className="text-sm font-semibold">{item.title}</div>
-          {item.reason && <div className="text-xs opacity-70 line-clamp-1">{item.reason}</div>}
-          {item.snippet && (
-            <p className="text-xs opacity-60 line-clamp-2 break-words">{item.snippet}</p>
-          )}
-          <div className="text-xs opacity-60 flex gap-x-3 flex-wrap">
-            {who && <span>about {who}</span>}
-            <span>
-              {item.reporter
-                ? `reported by ${item.reporter.username ? `@${item.reporter.username}` : "a user"}`
-                : "automatic"}
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <KindLabel>{item.label}</KindLabel>
+          {item.top && <Pill tone="urgent">Top priority</Pill>}
+          <SlaTimer createdAt={item.createdAt} />
         </div>
-        <IconChevronRight size={20} className="opacity-40 flex-shrink-0" />
-      </Link>
+        <div className="text-ui-lg font-medium text-ink">{item.title}</div>
+        {item.reason && <div className="line-clamp-1 text-ui text-ink">{item.reason}</div>}
+        {item.snippet && (
+          <p className="line-clamp-2 break-words font-reading text-body-sm text-pencil">{item.snippet}</p>
+        )}
+        <Meta>
+          {who && <span>about {who}</span>}
+          <span>
+            {item.reporter
+              ? `reported by ${item.reporter.username ? `@${item.reporter.username}` : "a user"}`
+              : "automatic"}
+          </span>
+        </Meta>
+      </AdminRowLink>
     </li>
   );
 }

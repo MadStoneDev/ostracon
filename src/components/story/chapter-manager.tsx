@@ -86,21 +86,21 @@ export default function ChapterManager({
   return (
     <section className="grid gap-3">
       <header className="flex items-center justify-between gap-3">
-        <h2 className="font-serif text-xl font-semibold">Chapters</h2>
+        <h2 className="font-reading text-xl font-semibold text-ink">Chapters</h2>
         <Link
           href={`/post/new?mode=story&story=${storyId}`}
-          className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-primary text-light text-sm font-semibold"
+          className="press inline-flex items-center gap-1.5 h-11 px-4 rounded-pill bg-coral text-on-coral text-ui font-semibold hover:bg-coral/90"
         >
-          <IconPlus size={16} stroke={1.5} />
+          <IconPlus size={16} stroke={1.5} aria-hidden="true" />
           Add chapter
         </Link>
       </header>
 
       {chapters.length === 0 ? (
-        <p className="text-sm opacity-60">No chapters yet.</p>
+        <p className="text-ui text-pencil">No chapters yet.</p>
       ) : (
         <>
-          <p className="text-xs opacity-60" aria-live="polite">
+          <p className="text-ui-xs text-pencil" aria-live="polite">
             {saving ? "Saving order…" : "Drag a chapter, or use the arrows, to change the order."}
           </p>
           <ol className="grid gap-2">
@@ -122,19 +122,19 @@ export default function ChapterManager({
                   setDragging(null);
                 }}
                 onDragEnd={() => setDragging(null)}
-                className={`flex items-center gap-2 p-3 rounded-2xl border bg-white dark:bg-neutral-900 transition-opacity ${
+                className={`flex items-center gap-2 p-3 rounded-card border bg-sheet text-ink transition-opacity duration-200 ease-out motion-reduce:transition-none ${
                   dragging === i
-                    ? "opacity-50 border-primary"
-                    : "border-neutral-200 dark:border-neutral-800"
+                    ? "opacity-50 border-coral-ink"
+                    : "border-rule"
                 }`}
               >
-                <IconGripVertical size={18} stroke={1.5} className="shrink-0 opacity-40 cursor-grab" aria-hidden />
-                <div className="w-8 shrink-0 text-center text-sm font-semibold tabular-nums opacity-70">
+                <IconGripVertical size={18} stroke={1.5} className="shrink-0 text-pencil cursor-grab" aria-hidden />
+                <div className="w-8 shrink-0 text-center text-ui font-semibold tabular-nums text-pencil">
                   {numbers.get(c.id) ?? "–"}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="font-medium truncate">{c.title || "Untitled chapter"}</div>
-                  <div className="text-xs opacity-60">{chapterState(c)}</div>
+                  <div className="text-ui-xs text-pencil">{chapterState(c)}</div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <button
@@ -142,26 +142,26 @@ export default function ChapterManager({
                     onClick={() => void move(i, i - 1)}
                     disabled={i === 0 || saving}
                     aria-label={`Move "${c.title || "chapter"}" up`}
-                    className="w-10 h-10 grid place-content-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-30"
+                    className="press size-11 grid place-content-center rounded-pill text-ink hover:bg-sand disabled:opacity-30"
                   >
-                    <IconArrowUp size={18} stroke={1.5} />
+                    <IconArrowUp size={18} stroke={1.5} aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => void move(i, i + 1)}
                     disabled={i === chapters.length - 1 || saving}
                     aria-label={`Move "${c.title || "chapter"}" down`}
-                    className="w-10 h-10 grid place-content-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-30"
+                    className="press size-11 grid place-content-center rounded-pill text-ink hover:bg-sand disabled:opacity-30"
                   >
-                    <IconArrowDown size={18} stroke={1.5} />
+                    <IconArrowDown size={18} stroke={1.5} aria-hidden="true" />
                   </button>
                   {!c.deleted_at && (
                     <Link
                       href={`/post/${c.id}/edit`}
                       aria-label={`Edit "${c.title || "chapter"}"`}
-                      className="w-10 h-10 grid place-content-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      className="press size-11 grid place-content-center rounded-pill text-ink hover:bg-sand"
                     >
-                      <IconPencil size={18} stroke={1.5} />
+                      <IconPencil size={18} stroke={1.5} aria-hidden="true" />
                     </Link>
                   )}
                 </div>
@@ -171,13 +171,13 @@ export default function ChapterManager({
         </>
       )}
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-ui text-destructive">{error}</p>}
 
-      <div className="mt-6 pt-4 border-t border-neutral-200 dark:border-neutral-800">
+      <div className="mt-6 pt-4 border-t border-rule">
         <button
           type="button"
           onClick={() => setConfirmDelete(true)}
-          className="text-sm text-red-600 hover:underline"
+          className="inline-flex items-center min-h-tap text-ui text-destructive hover:underline"
         >
           Delete story
         </button>

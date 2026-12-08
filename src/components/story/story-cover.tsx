@@ -40,7 +40,7 @@ export default function StoryCover({
       <img
         src={coverUrl}
         alt={`Cover of ${title}`}
-        className={`${dims} shrink-0 rounded-xl object-cover border border-neutral-200 dark:border-neutral-800 ${className}`}
+        className={`${dims} shrink-0 rounded-card object-cover border border-rule ${className}`}
       />
     );
   }
@@ -50,9 +50,9 @@ export default function StoryCover({
     <div
       role="img"
       aria-label={`Cover of ${title}`}
-      className={`${dims} ${tintFor(title)} shrink-0 rounded-xl p-2.5 flex flex-col justify-between border border-black/5 dark:border-white/5 ${className}`}
+      className={`${dims} ${tintFor(title)} shrink-0 rounded-card p-2.5 flex flex-col justify-between border border-black/5 dark:border-white/5 ${className}`}
     >
-      <span className={`font-serif font-semibold leading-tight line-clamp-5 ${text}`}>{title}</span>
+      <span className={`font-reading font-semibold leading-tight line-clamp-5 ${text}`}>{title}</span>
       {author && size !== "sm" && (
         <span className="text-[10px] uppercase tracking-wider opacity-70 truncate">{author}</span>
       )}

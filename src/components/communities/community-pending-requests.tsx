@@ -70,7 +70,7 @@ export function CommunityPendingRequests({
   return (
     <div className="space-y-4">
       {requests.length === 0 ? (
-        <p className="text-center text-muted-foreground py-8">
+        <p className="text-center text-ui text-pencil py-8">
           No pending requests
         </p>
       ) : (
@@ -78,7 +78,7 @@ export function CommunityPendingRequests({
           {requests.map((request) => (
             <div
               key={request.user_id}
-              className="flex items-center justify-between p-3 border rounded-lg"
+              className="flex items-center justify-between gap-3 p-3 border border-rule bg-sheet rounded-card"
             >
               <div className="flex items-center gap-3">
                 {request.profiles.avatar_url ? (
@@ -87,32 +87,32 @@ export function CommunityPendingRequests({
                     alt={request.profiles.username}
                     width={40}
                     height={40}
-                    className="w-10 h-10 rounded-full"
+                    className="w-10 h-10 rounded-full object-cover"
                     unoptimized
                   />
                 ) : (
-                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-                    <span className="text-sm font-medium">
+                  <div className="w-10 h-10 rounded-full bg-sand flex items-center justify-center">
+                    <span className="text-ui font-medium text-ink">
                       {request.profiles.username[0].toUpperCase()}
                     </span>
                   </div>
                 )}
 
                 <div className="flex-1">
-                  <p className="font-medium">{request.profiles.username}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-ui font-medium text-ink">{request.profiles.username}</p>
+                  <p className="text-ui-xs text-pencil">
                     Requested{" "}
                     {new Date(request.requested_at).toLocaleDateString()}
                   </p>
                   {request.profiles.bio && (
-                    <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                    <p className="text-ui-sm text-pencil mt-1 line-clamp-2">
                       {request.profiles.bio}
                     </p>
                   )}
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex shrink-0 gap-2">
                 <button
                   onClick={() =>
                     handleRequest(
@@ -122,10 +122,11 @@ export function CommunityPendingRequests({
                     )
                   }
                   disabled={isLoading}
-                  className="p-2 bg-green-600 text-white hover:bg-green-700 rounded disabled:opacity-50"
+                  className="press inline-flex items-center justify-center size-11 bg-ink text-paper hover:bg-ink/90 rounded-pill disabled:opacity-50"
                   title="Approve"
+                  aria-label="Approve"
                 >
-                  <IconCheck className="h-4 w-4" />
+                  <IconCheck className="h-5 w-5" stroke={1.5} aria-hidden="true" />
                 </button>
                 <button
                   onClick={() =>
@@ -136,10 +137,11 @@ export function CommunityPendingRequests({
                     )
                   }
                   disabled={isLoading}
-                  className="p-2 bg-red-600 text-white hover:bg-red-700 rounded disabled:opacity-50"
+                  className="press inline-flex items-center justify-center size-11 border border-rule-strong text-destructive hover:bg-destructive/10 rounded-pill disabled:opacity-50"
                   title="Reject"
+                  aria-label="Reject"
                 >
-                  <IconX className="h-4 w-4" />
+                  <IconX className="h-5 w-5" stroke={1.5} aria-hidden="true" />
                 </button>
               </div>
             </div>

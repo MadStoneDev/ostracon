@@ -1,6 +1,9 @@
 "use client";
 
 import RadioGroup from "@/components/ui/radio-group";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/input";
+import { IconCircleCheck } from "@tabler/icons-react";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { reportUser } from "@/actions/report-actions";
@@ -82,7 +85,8 @@ export default function ReportForm({ userId }: { userId: string }) {
   if (success) {
     return (
       <div className="p-4 text-center">
-        <p className="text-green-600 dark:text-green-400 font-bold">
+        <p className="inline-flex items-center gap-2 text-ui-lg font-semibold text-ink">
+          <IconCircleCheck size={20} stroke={1.5} aria-hidden="true" className="shrink-0" />
           Thank you for your report. We will review it shortly.
         </p>
       </div>
@@ -101,11 +105,11 @@ export default function ReportForm({ userId }: { userId: string }) {
       />
 
       <article className={`my-4`}>
-        <span className={`text-sm font-bold`}>
+        <span className={`text-label uppercase text-pencil`}>
           Please provide more details (min. {MIN_REASON_LENGTH} words)
         </span>
-        <textarea
-          className={`py-2 w-full h-[100px] bg-white dark:bg-dark text-sm font-light resize-none border-b border-neutral-300 focus:outline-none focus:ring-none placeholder:text-neutral-400 dark:placeholder:text-light`}
+        <Textarea
+          className={`mt-2 h-[100px] min-h-0 resize-none`}
           placeholder={`Start typing here...`}
           value={moreInfo}
           onChange={(e) => {
@@ -115,14 +119,16 @@ export default function ReportForm({ userId }: { userId: string }) {
       </article>
 
       {error && (
-        <div className="mb-2 p-2 text-sm bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded">
+        <div role="alert" className="mb-2 p-3 text-ui bg-destructive/10 text-destructive rounded-field">
           {error}
         </div>
       )}
 
-      <button
+      <Button
         type="submit"
-        className={`mt-2 py-2 enabled:bg-primary disabled:bg-neutral-400 text-light dark:text-dark hover:enabled:bg-dark dark:hover:enabled:bg-light font-bold disabled:opacity-50 transition-all duration-300 ease-in-out`}
+        variant="accent"
+        block
+        className={`mt-2`}
         disabled={
           selectedOption === null ||
           moreInfoLength < MIN_REASON_LENGTH ||
@@ -130,7 +136,7 @@ export default function ReportForm({ userId }: { userId: string }) {
         }
       >
         {isSubmitting ? "Submitting..." : "Report User"}
-      </button>
+      </Button>
     </form>
   );
 }

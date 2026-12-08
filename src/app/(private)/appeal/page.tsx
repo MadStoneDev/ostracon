@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
+import { buttonVariants } from "@/components/ui/button";
 import SignOutButton from "@/components/auth/sign-out-button";
 
 /**
@@ -67,24 +68,24 @@ export default async function AppealIndexPage() {
   ];
 
   return (
-    <div className="max-w-2xl mx-auto w-full grid gap-6">
+    <div className="max-w-2xl mx-auto w-full grid gap-6 text-ink">
       <header>
-        <h1 className="text-2xl font-bold">Appeals</h1>
+        <h1 className="font-reading text-2xl font-semibold">Appeals</h1>
         {restricted ? (
-          <p className="mt-2 text-sm opacity-80">
+          <p className="mt-2 text-ui text-pencil">
             Your account is {status}. You can appeal a decision below. If your
             account was {status} without a decision listed here, or you want
             to explain anything else, contact support and we&apos;ll review it.
           </p>
         ) : (
-          <p className="mt-2 text-sm opacity-80">
+          <p className="mt-2 text-ui text-pencil">
             Decisions about your account and posts that you can appeal.
           </p>
         )}
       </header>
 
       {decisions.length === 0 ? (
-        <p className="text-sm opacity-70 p-4 rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
+        <p className="text-ui text-pencil p-4 rounded-card bg-sand">
           No decisions to appeal.
         </p>
       ) : (
@@ -93,11 +94,11 @@ export default async function AppealIndexPage() {
             <li key={d.key}>
               <Link
                 href={d.href}
-                className="block p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-primary/40"
+                className="press-card block p-4 rounded-card border border-rule bg-sheet transition-colors duration-200 ease-out hover:border-rule-strong"
               >
-                <div className="font-semibold text-sm">{d.label}</div>
-                <div className="mt-1 text-sm opacity-80">{d.detail}</div>
-                <div className="mt-1 text-xs opacity-60">
+                <div className="font-semibold text-ui">{d.label}</div>
+                <div className="mt-1 text-ui text-pencil">{d.detail}</div>
+                <div className="mt-1 text-ui-xs text-pencil">
                   {d.status === "appealed" ? "Appeal submitted" : "Open to appeal"}
                   {d.at ? ` · ${new Date(d.at).toLocaleDateString()}` : ""}
                 </div>
@@ -110,7 +111,7 @@ export default async function AppealIndexPage() {
       <div className="flex flex-wrap gap-3">
         <Link
           href="/support#contact-form"
-          className="px-4 py-2 text-sm font-medium rounded-lg border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          className={buttonVariants({ variant: "secondary" })}
         >
           Contact support
         </Link>

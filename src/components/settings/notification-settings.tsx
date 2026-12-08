@@ -18,6 +18,7 @@ import {
 import { useUserSettings } from "@/components/settings/use-user-settings";
 import { toast } from "@/hooks/use-toast";
 import type { UserSettings } from "@/types/settings.types";
+import { browserPushUse } from "@/actions/account-actions";
 
 const PUSH_SWITCHES: {
   key: keyof UserSettings["push_notifications"];
@@ -34,14 +35,21 @@ const PUSH_SWITCHES: {
 
 type PushState = "unsupported" | "off" | "on" | "denied";
 
-/** Whether this browser can push, and whether it's subscribed. */
+/**
+ * Whether this browser can push, and whether it pushes for this account. One
+ * browser subscription serves every account signed in here, each with its own
+ * push_tokens row, so "on" means this account has a row for it.
+ */
 async function detectPush(): Promise<PushState> {
   if (!("Notification" in window) || !("serviceWorker" in navigator)) return "unsupported";
   if (Notification.permission === "denied") return "denied";
   if (Notification.permission !== "granted") return "off";
   try {
     const reg = await navigator.serviceWorker.ready;
-    return (await reg.pushManager.getSubscription()) ? "on" : "off";
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return "off";
+    const { mine } = await browserPushUse(JSON.stringify(sub.toJSON()));
+    return mine ? "on" : "off";
   } catch {
     return "off";
   }
@@ -68,12 +76,15 @@ export default function NotificationSettings({ isStaff }: { isStaff: boolean }) 
       if (push === "on") {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
+          const token = JSON.stringify(sub.toJSON());
           await fetch("/api/push/subscribe", {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ token: JSON.stringify(sub.toJSON()) }),
+            body: JSON.stringify({ token }),
           });
-          await sub.unsubscribe();
+          // Other accounts on this browser keep their pushes.
+          const { shared } = await browserPushUse(token).catch(() => ({ shared: true }));
+          if (!shared) await sub.unsubscribe();
         }
         setPush("off");
         return;
@@ -88,7 +99,10 @@ export default function NotificationSettings({ isStaff }: { isStaff: boolean }) 
         toast({ title: "Push notifications aren't set up yet", variant: "destructive" });
         return;
       }
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKey });
+      // Reuse the subscription another account here may already have.
+      const sub =
+        (await reg.pushManager.getSubscription()) ??
+        (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKey }));
       await fetch("/api/push/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

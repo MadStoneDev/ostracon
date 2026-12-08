@@ -44,21 +44,21 @@ export default async function SeriesPage({ params }: PageProps) {
       <div className="mb-6">
         <Link
           href={`/profile/${username}`}
-          className="inline-flex items-center gap-1 text-xs opacity-60 hover:opacity-100 mb-3 transition-opacity"
+          className="inline-flex items-center gap-1 min-h-tap text-ui-xs text-pencil hover:text-ink mb-1 transition-colors duration-160 ease-out"
         >
-          <IconArrowLeft size={14} />
+          <IconArrowLeft size={14} stroke={1.5} aria-hidden="true" />
           @{username}
         </Link>
 
         <div className="flex items-start gap-3">
-          <div className="p-3 rounded-xl bg-primary/10 text-primary">
-            <IconBookmarks size={28} />
+          <div className="p-3 rounded-card bg-coral-tint text-ink">
+            <IconBookmarks size={28} stroke={1.5} aria-hidden="true" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-[10px] uppercase tracking-wider opacity-50 font-semibold">
+            <div className="text-label uppercase text-pencil">
               Thread
             </div>
-            <h1 className="text-2xl md:text-3xl font-bold leading-tight">
+            <h1 className="text-2xl md:text-3xl font-bold leading-tight text-ink">
               {series.title}
             </h1>
             {following !== null && (
@@ -70,7 +70,7 @@ export default async function SeriesPage({ params }: PageProps) {
                 />
               </div>
             )}
-            <div className="mt-1 flex items-center gap-3 text-xs opacity-60">
+            <div className="mt-1 flex items-center gap-3 text-ui-xs text-pencil">
               <span>
                 {series.posts.length} {series.posts.length === 1 ? "part" : "parts"}
               </span>
@@ -78,7 +78,7 @@ export default async function SeriesPage({ params }: PageProps) {
                 <>
                   <span>·</span>
                   <span className="flex items-center gap-1">
-                    <IconBook2 size={12} />
+                    <IconBook2 size={12} stroke={1.5} aria-hidden="true" />
                     {totalMinutes} min total
                   </span>
                 </>
@@ -97,9 +97,9 @@ export default async function SeriesPage({ params }: PageProps) {
             <li key={post.id}>
               <Link
                 href={`/post/${post.id}`}
-                className="group grid grid-cols-[auto_1fr] gap-4 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-primary/50 hover:bg-neutral-50 dark:hover:bg-neutral-900/50 transition-all"
+                className="group grid grid-cols-[auto_1fr] gap-4 p-4 rounded-card border border-rule bg-sheet text-ink hover:border-rule-strong press-card"
               >
-                <div className="grid place-content-center w-10 h-10 rounded-lg bg-neutral-100 dark:bg-neutral-800 group-hover:bg-primary group-hover:text-light text-sm font-bold transition-colors">
+                <div className="grid place-content-center w-10 h-10 rounded-field bg-sand text-ink group-hover:bg-coral group-hover:text-on-coral text-ui font-bold transition-colors duration-200 ease-out">
                   {post.series_position ?? i + 1}
                 </div>
                 <div className="min-w-0">
@@ -107,11 +107,11 @@ export default async function SeriesPage({ params }: PageProps) {
                     {post.title || preview.slice(0, 60) || "Untitled"}
                   </h2>
                   {preview && (
-                    <p className="mt-1 text-sm opacity-60 line-clamp-2">
+                    <p className="mt-1 text-ui text-pencil line-clamp-2">
                       {preview}
                     </p>
                   )}
-                  <div className="mt-2 flex items-center gap-2 text-xs opacity-50">
+                  <div className="mt-2 flex items-center gap-2 text-ui-xs text-pencil">
                     {mins > 0 && <span>{mins} min</span>}
                     {post.published_at && (
                       <>
@@ -127,7 +127,7 @@ export default async function SeriesPage({ params }: PageProps) {
                     {post.is_nsfw && (
                       <>
                         <span>·</span>
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-tint text-amber-ink font-semibold">
                           NSFW
                         </span>
                       </>

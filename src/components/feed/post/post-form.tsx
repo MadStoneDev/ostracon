@@ -9,7 +9,7 @@ import { createFragment, updateFragment, deleteFragment } from "@/actions/fragme
 
 const PostEditor = dynamic(() => import("@/components/feed/post-editor"), {
   ssr: false,
-  loading: () => <div className="h-[200px] animate-pulse bg-neutral-200 dark:bg-neutral-800 rounded-lg" />,
+  loading: () => <div className="h-[200px] animate-pulse bg-sand rounded-card motion-reduce:animate-none" />,
 });
 
 import { IconChevronDown, IconMask, IconTrash, IconX } from "@tabler/icons-react";

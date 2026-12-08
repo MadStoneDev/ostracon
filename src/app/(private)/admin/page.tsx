@@ -1,8 +1,17 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped Supabase queries */
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireAdminContext } from "@/utils/admin";
 import { loadQueue } from "@/lib/admin/queue";
 import { ageMs, nowMs, slaLevel } from "@/lib/admin/queue-policy";
+import {
+  AdminCard,
+  AdminEmpty,
+  AdminHeader,
+  AdminSection,
+  AdminTable,
+  StatTile,
+} from "@/components/admin/admin-ui";
 import {
   IconFlag3,
   IconScale,
@@ -101,17 +110,14 @@ export default async function AdminOverview() {
   ];
 
   return (
-    <div className="grid gap-6 min-w-0">
-      <header>
-        <h1 className="text-2xl font-bold">Overview</h1>
-        <p className="text-sm opacity-60">Site-wide health and workload at a glance.</p>
-      </header>
+    <div className="flex min-w-0 flex-col gap-6">
+      <AdminHeader title="Overview" description="Site-wide health and workload at a glance." />
 
-      <section className="grid gap-3 grid-cols-2 lg:grid-cols-3">
-        <StatCard
-          icon={<IconFlag3 size={18} />}
+      <section aria-label="Workload" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <StatTile
+          icon={<IconFlag3 stroke={1.5} />}
           label="Open in queue"
-          value={queue.length}
+          value={queue.length.toLocaleString()}
           hint={
             topCount > 0
               ? `${topCount} top priority`
@@ -119,56 +125,80 @@ export default async function AdminOverview() {
                 ? `${amberOrRed} over 12 hours`
                 : "Nothing urgent"
           }
-          emphasis={topCount > 0 || overdue > 0}
+          tone={topCount > 0 || overdue > 0 ? "urgent" : amberOrRed > 0 ? "due" : "neutral"}
           href={topCount > 0 ? "/admin/reports?f=top" : "/admin/reports"}
         />
-        <StatCard
-          icon={<IconClock size={18} />}
+        <StatTile
+          icon={<IconClock stroke={1.5} />}
           label="Over 20 hours"
-          value={overdue}
+          value={overdue.toLocaleString()}
           hint="Target: 24 hours"
-          emphasis={overdue > 0}
+          tone={overdue > 0 ? "urgent" : "neutral"}
           href="/admin/reports?f=late"
         />
-        <StatCard
-          icon={<IconScale size={18} />}
+        <StatTile
+          icon={<IconScale stroke={1.5} />}
           label="Open appeals"
-          value={openAppeals}
+          value={openAppeals.toLocaleString()}
           hint="Awaiting review"
-          emphasis={openAppeals > 0}
+          tone={openAppeals > 0 ? "due" : "neutral"}
           href="/admin/appeals"
         />
-        <StatCard
-          icon={<IconAlertTriangle size={18} />}
+        <StatTile
+          icon={<IconAlertTriangle stroke={1.5} />}
           label="Age warnings"
-          value={openAgeWarnings}
+          value={openAgeWarnings.toLocaleString()}
           hint="Unresolved underage flags"
-          emphasis={openAgeWarnings > 0}
+          tone={openAgeWarnings > 0 ? "due" : "neutral"}
           href="/admin/warnings"
         />
-        <StatCard
-          icon={<IconBuildingCommunity size={18} />}
+        <StatTile
+          icon={<IconBuildingCommunity stroke={1.5} />}
           label="Communities"
-          value={communities}
+          value={communities.toLocaleString()}
           hint="Active spaces"
           href="/admin/communities"
         />
       </section>
 
-      <section className="grid gap-2">
-        <h2 className="text-sm font-bold uppercase tracking-wide opacity-70">Headline stats</h2>
+      <AdminSection
+        title="Headline stats"
+        bare
+        footer="Days are counted in Brisbane time. Active users are counted from migration 006 onwards."
+      >
         {!stats ? (
-          <p className="text-sm opacity-60">
-            Stats aren&apos;t available yet (run migration 006).
-          </p>
+          <AdminEmpty title="Stats aren't available yet" description="Run migration 006." />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
-            <table className="w-full text-sm">
+          <>
+            {/* Phones: one card per measure, the three periods side by side. */}
+            <AdminCard as="ul" className="md:hidden">
+              {rows.map((row) => (
+                <li key={row.label} className="flex flex-col gap-2 px-4 py-3">
+                  <div className="flex flex-col">
+                    <span className="text-ui-lg font-medium">{row.label}</span>
+                    {row.hint && <span className="text-ui-xs text-pencil">{row.hint}</span>}
+                  </div>
+                  <dl className="grid grid-cols-3 gap-2">
+                    {windows.map((w) => (
+                      <div key={w.key} className="flex flex-col">
+                        <dt className="text-ui-xs text-pencil">{w.label}</dt>
+                        <dd className="font-reading text-title font-medium tabular-nums">
+                          {row.value(stats[w.key])}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </li>
+              ))}
+            </AdminCard>
+            <AdminTable className="hidden md:block">
               <thead>
-                <tr className="text-xs uppercase tracking-wide opacity-60">
-                  <th className="text-left font-semibold p-3"></th>
+                <tr>
+                  <th scope="col">
+                    <span className="sr-only">Measure</span>
+                  </th>
                   {windows.map((w) => (
-                    <th key={w.key} className="text-right font-semibold p-3 whitespace-nowrap">
+                    <th key={w.key} scope="col" className="!text-right whitespace-nowrap">
                       {w.label}
                     </th>
                   ))}
@@ -176,69 +206,23 @@ export default async function AdminOverview() {
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.label} className="border-t border-neutral-200 dark:border-neutral-800">
-                    <th className="text-left font-medium p-3">
+                  <tr key={row.label}>
+                    <th scope="row" className="!text-ui !font-medium !normal-case !tracking-normal !text-ink">
                       {row.label}
-                      {row.hint && <div className="text-[10px] font-normal opacity-50">{row.hint}</div>}
+                      {row.hint && <div className="text-ui-xs font-normal text-pencil">{row.hint}</div>}
                     </th>
                     {windows.map((w) => (
-                      <td key={w.key} className="text-right p-3 tabular-nums font-semibold whitespace-nowrap">
+                      <td key={w.key} className="whitespace-nowrap text-right font-reading text-title font-medium tabular-nums">
                         {row.value(stats[w.key])}
                       </td>
                     ))}
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+            </AdminTable>
+          </>
         )}
-        <p className="text-xs opacity-50">
-          Days are counted in Brisbane time. Active users are counted from migration 006 onwards.
-        </p>
-      </section>
+      </AdminSection>
     </div>
   );
-}
-
-function StatCard({
-  icon,
-  label,
-  value,
-  hint,
-  emphasis,
-  href,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  hint?: string;
-  emphasis?: boolean;
-  href?: string;
-}) {
-  const className = `p-5 rounded-xl border transition-all ${
-    emphasis
-      ? "border-amber-500/40 bg-amber-500/5"
-      : "border-neutral-200 dark:border-neutral-800"
-  } ${href ? "hover:border-primary cursor-pointer" : ""}`;
-  const body = (
-    <>
-      <div className="flex items-center gap-2 text-xs font-semibold opacity-70 uppercase tracking-wide">
-        <span className={emphasis ? "text-amber-600 dark:text-amber-400" : "text-primary"}>{icon}</span>
-        {label}
-      </div>
-      <div className="mt-2 text-3xl font-bold tabular-nums">
-        {value.toLocaleString()}
-      </div>
-      {hint && <div className="mt-1 text-xs opacity-60">{hint}</div>}
-    </>
-  );
-  if (href) {
-    // Using plain <a> so server component doesn't need Link import here — layout is server
-    return (
-      <a href={href} className={className}>
-        {body}
-      </a>
-    );
-  }
-  return <div className={className}>{body}</div>;
 }

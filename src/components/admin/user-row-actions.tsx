@@ -4,6 +4,7 @@ import { useTransition, useState, useEffect, useRef } from "react";
 import { IconDotsVertical } from "@tabler/icons-react";
 import { setUserRole, setAccountStatus } from "@/actions/admin-actions";
 import { toast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 
 interface Props {
   userId: string;
@@ -53,7 +54,7 @@ export default function UserRowActions({
   };
 
   if (isSelf) {
-    return <span className="text-xs opacity-50 px-2">you</span>;
+    return <span className="px-2 text-ui-sm text-pencil">you</span>;
   }
 
   return (
@@ -61,18 +62,17 @@ export default function UserRowActions({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="p-2 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+        className="press grid size-11 place-items-center rounded-pill text-pencil hover:bg-sand hover:text-ink disabled:opacity-50"
         aria-label="Actions"
+        aria-expanded={open}
         disabled={pending}
       >
-        <IconDotsVertical size={16} />
+        <IconDotsVertical size={20} stroke={1.5} aria-hidden="true" />
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-20 w-52 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg shadow-lg overflow-hidden">
-          <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide opacity-50">
-            Status
-          </div>
+        <div className="absolute right-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-card border border-rule bg-sheet py-1 text-ink shadow-pop">
+          <div className="px-4 pb-1 pt-2 text-label uppercase text-pencil">Status</div>
           <MenuItem
             onClick={() => handleStatus("active")}
             active={currentStatus === "active"}
@@ -83,24 +83,22 @@ export default function UserRowActions({
           <MenuItem
             onClick={() => handleStatus("suspended")}
             active={currentStatus === "suspended"}
-            tone="amber"
+            tone="due"
           >
             Suspend
           </MenuItem>
           <MenuItem
             onClick={() => handleStatus("banned")}
             active={currentStatus === "banned"}
-            tone="rose"
+            tone="urgent"
           >
             Ban
           </MenuItem>
 
           {isAdmin && (
             <>
-              <div className="border-t border-neutral-200 dark:border-neutral-800" />
-              <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide opacity-50">
-                Role
-              </div>
+              <div className="my-1 border-t border-sand" />
+              <div className="px-4 pb-1 pt-2 text-label uppercase text-pencil">Role</div>
               <MenuItem
                 onClick={() => handleRole("member")}
                 active={currentRole === "member"}
@@ -138,24 +136,21 @@ function MenuItem({
   onClick: () => void;
   active?: boolean;
   disabled?: boolean;
-  tone?: "amber" | "rose";
+  tone?: "due" | "urgent";
 }) {
-  const toneClass =
-    tone === "amber"
-      ? "text-amber-600 dark:text-amber-400"
-      : tone === "rose"
-        ? "text-rose-600 dark:text-rose-400"
-        : "";
+  const toneClass = tone === "due" ? "text-amber-ink" : tone === "urgent" ? "text-coral-ink" : "text-ink";
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`w-full text-left px-3 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-40 disabled:pointer-events-none ${toneClass} ${
-        active ? "font-bold" : ""
-      }`}
+      className={cn(
+        "flex min-h-tap w-full items-center gap-1.5 px-4 text-left text-ui transition-colors duration-160 ease-out hover:bg-paper/70 disabled:pointer-events-none disabled:opacity-50",
+        toneClass,
+        active && "font-semibold",
+      )}
     >
-      {children} {active && <span className="opacity-50 text-xs">· current</span>}
+      {children} {active && <span className="text-ui-xs font-normal text-pencil">· current</span>}
     </button>
   );
 }

@@ -113,23 +113,23 @@ export default function CommunitySelector({
   return (
     <div
       ref={containerRef}
-      className={`relative flex gap-2 items-center max-h-8 text-sm overflow-hidden`}
+      className={`relative flex gap-2 items-center text-ui`}
     >
       {/* Default and Selected States */}
       <div
-        className={`flex-shrink-0 flex gap-2 max-h-8 ${
-          isSearchMode ? "max-w-0" : "max-w-[999px]"
-        } overflow-hidden transition-all duration-200 ease-in-out`}
+        className={`flex-shrink-0 flex gap-2 ${
+          isSearchMode ? "max-w-0" : "max-w-[999px] p-1 -m-1"
+        } overflow-hidden transition-[max-width] duration-200 ease-out motion-reduce:transition-none`}
       >
         {/* Public Pill */}
         <button
           onClick={() => handleSpecialSelect("public")}
           className={`
-            px-3 py-1 rounded-full border focus:border-primary outline-none transition-all duration-300 ease-in-out
+            press min-h-tap px-4 rounded-pill border font-medium
             ${
               selectedCommunity === "public"
-                ? "bg-primary text-white"
-                : "bg-neutral-200 text-neutral-600"
+                ? "bg-coral text-on-coral border-coral"
+                : "bg-sand text-ink border-rule hover:bg-coral-tint"
             }
           `}
         >
@@ -140,11 +140,11 @@ export default function CommunitySelector({
         <button
           onClick={() => handleSpecialSelect("draft")}
           className={`
-            px-3 py-1 rounded-full border focus:border-primary outline-none transition-all duration-300 ease-in-out
+            press min-h-tap px-4 rounded-pill border font-medium
             ${
               selectedCommunity === "draft"
-                ? "bg-primary text-white"
-                : "bg-neutral-200 text-neutral-600"
+                ? "bg-coral text-on-coral border-coral"
+                : "bg-sand text-ink border-rule hover:bg-coral-tint"
             }
           `}
         >
@@ -154,23 +154,20 @@ export default function CommunitySelector({
         {/* Specific Community Pill */}
         {selectedCommunity && typeof selectedCommunity !== "string" && (
           <div
-            className="group flex-grow lg:flex-none flex justify-between items-center px-2 py-1 bg-sky-100 text-sky-600 rounded-full transition-all duration-200 ease-in-out"
-            style={{
-              backgroundColor: "#0070f320",
-              color: "#0070f3",
-            }}
+            className="group flex-grow lg:flex-none flex justify-between items-center min-h-tap pl-4 pr-1 bg-coral-tint text-ink font-medium rounded-pill"
             title={getSelectedCommunityName()}
           >
             {getSelectedCommunityName()}
             <div
-              className={`ml-2 lg:ml-0 group-hover:ml-2 flex items-center justify-center lg:max-w-0 group-hover:max-w-96 overflow-hidden transition-all duration-200 ease-in-out`}
+              className={`ml-2 lg:ml-0 group-hover:ml-2 group-focus-within:ml-2 flex items-center justify-center lg:max-w-0 group-hover:max-w-96 group-focus-within:max-w-96 overflow-hidden transition-[max-width,margin] duration-200 ease-out motion-reduce:transition-none`}
             >
               |
               <button
                 onClick={() => onChange("public")}
-                className="ml-2 hover:scale-125 rounded-full transition-all duration-200 ease-in-out"
+                aria-label="Remove community"
+                className="press ml-1 grid size-9 place-items-center rounded-full hover:bg-ink/10 focus-visible:outline-offset-[-2px]"
               >
-                <IconTrash size={16} />
+                <IconTrash size={16} stroke={1.5} aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -182,11 +179,7 @@ export default function CommunitySelector({
           !isSearchMode && (
             <button
               onClick={() => setIsSearchMode(true)}
-              className="
-              px-3 py-1 rounded-full border focus:border-primary outline-none 
-              bg-neutral-200 text-neutral-600 hover:bg-neutral-300 
-              transition-all duration-200 ease-in-out
-            "
+              className="press min-h-tap px-4 rounded-pill border border-rule bg-sand text-ink font-medium hover:bg-coral-tint"
             >
               Select a Community
             </button>
@@ -205,7 +198,7 @@ export default function CommunitySelector({
               onKeyDown={handleInputKeyDown}
               placeholder="Search communities..."
               autoFocus
-              className="w-[150px] max-h-8 border border-rule-strong bg-sheet focus-visible:border-coral-ink outline-none rounded-pill px-3 py-1 transition-all duration-200 ease-in-out"
+              className="w-[150px] h-11 border border-rule-strong bg-sheet text-ink placeholder:text-pencil focus-visible:outline-none focus-visible:border-coral-ink focus-visible:ring-2 focus-visible:ring-coral/50 rounded-pill px-4 transition-[border-color,box-shadow] duration-160 ease-out"
             />
 
             {/* Autocomplete Dropdown */}
@@ -216,17 +209,17 @@ export default function CommunitySelector({
                     key={community.id}
                     onClick={() => handleCommunitySelect(community)}
                     className={`
-                      px-2 py-1 cursor-pointer 
+                      flex min-h-tap items-center px-3 py-2 cursor-pointer
                       ${
                         index === highlightedIndex
-                          ? "bg-primary/10 font-semibold"
-                          : "hover:bg-gray-100"
+                          ? "bg-coral-tint text-ink font-semibold"
+                          : "hover:bg-sand"
                       }
                     `}
                   >
                     {community.display_name || community.name}
                     {index === highlightedIndex && (
-                      <span className="text-xs text-pencil ml-2">
+                      <span className="text-ui-xs font-normal text-pencil ml-2">
                         (Press Enter ↵)
                       </span>
                     )}

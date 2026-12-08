@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import PlanCard from "@/components/subscription/plan-card";
 import type { UserSubscription } from "@/utils/subscription";
 import { IconCheck, IconAlertCircle } from "@tabler/icons-react";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 type Plan = {
   id: string;
@@ -58,33 +60,33 @@ export default function SubscriptionManager({
     <div className="flex flex-col gap-6">
       {/* Success/Cancel banners */}
       {isSuccess && (
-        <div className="flex items-center gap-2 p-4 rounded-lg bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200">
-          <IconCheck size={20} />
+        <div className="flex items-center gap-2 p-4 rounded-card border border-rule-strong bg-sheet text-ui text-ink">
+          <IconCheck size={20} stroke={1.5} aria-hidden="true" className="shrink-0" />
           <span>Subscription activated! Thank you for your support.</span>
         </div>
       )}
 
       {isCancelled && (
-        <div className="flex items-center gap-2 p-4 rounded-lg bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-200">
-          <IconAlertCircle size={20} />
+        <div className="flex items-center gap-2 p-4 rounded-card bg-amber-tint text-ui text-amber-ink">
+          <IconAlertCircle size={20} stroke={1.5} aria-hidden="true" className="shrink-0" />
           <span>Checkout was cancelled. No charges were made.</span>
         </div>
       )}
 
       {/* Current subscription info */}
       {currentSubscription && (
-        <div className="p-4 rounded-lg bg-primary/5 border border-primary/20">
-          <h2 className="font-semibold">
+        <div className="p-4 rounded-card border border-rule bg-sheet text-ink">
+          <h2 className="font-reading text-lg font-semibold">
             Current Plan: {currentSubscription.package_display_name}
           </h2>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="text-ui text-pencil mt-1">
             Status:{" "}
             <span className="capitalize font-medium">
               {currentSubscription.status}
             </span>
           </p>
           {currentSubscription.current_period_end && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-ui text-pencil">
               {currentSubscription.status === "active"
                 ? "Renews"
                 : "Expires"}:{" "}
@@ -97,7 +99,7 @@ export default function SubscriptionManager({
           {hasStripeCustomer && (
             <button
               onClick={handleManageBilling}
-              className="mt-3 px-4 py-2 text-sm font-medium rounded-md bg-neutral-200/70 dark:bg-neutral-50/10 hover:bg-neutral-300 dark:hover:bg-neutral-50/20 transition-colors"
+              className={cn(buttonVariants({ variant: "secondary" }), "mt-3")}
             >
               Manage Billing
             </button>
@@ -107,12 +109,12 @@ export default function SubscriptionManager({
 
       {/* Plan cards */}
       <div>
-        <h2 className="text-lg font-semibold mb-4">
+        <h2 className="font-reading text-lg font-semibold text-ink mb-4">
           {currentSubscription ? "Change Plan" : "Choose a Plan"}
         </h2>
 
         {plans.length === 0 ? (
-          <p className="text-muted-foreground">
+          <p className="text-ui text-pencil">
             No subscription plans available yet. Check back soon!
           </p>
         ) : (

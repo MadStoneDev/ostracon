@@ -62,7 +62,7 @@ export function CommunityBannedUsers({
   return (
     <div className="space-y-4">
       {bannedUsers.length === 0 ? (
-        <p className="text-center text-muted-foreground py-8">
+        <p className="text-center text-ui text-pencil py-8">
           No banned users
         </p>
       ) : (
@@ -70,7 +70,7 @@ export function CommunityBannedUsers({
           {bannedUsers.map((ban) => (
             <div
               key={ban.user_id}
-              className="flex items-center justify-between p-3 border rounded-lg"
+              className="flex items-center justify-between gap-3 p-3 border border-rule bg-sheet rounded-card"
             >
               <div className="flex items-center gap-3">
                 {ban.profiles.avatar_url ? (
@@ -79,22 +79,22 @@ export function CommunityBannedUsers({
                     alt={ban.profiles.username}
                     width={40}
                     height={40}
-                    className="w-10 h-10 rounded-full"
+                    className="w-10 h-10 rounded-full object-cover"
                     unoptimized
                   />
                 ) : (
-                  <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
-                    <IconUserX className="h-5 w-5 text-red-600" />
+                  <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                    <IconUserX className="h-5 w-5 text-destructive" stroke={1.5} aria-hidden="true" />
                   </div>
                 )}
 
                 <div>
-                  <p className="font-medium">{ban.profiles.username}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-ui font-medium text-ink">{ban.profiles.username}</p>
+                  <p className="text-ui-xs text-pencil">
                     Banned {new Date(ban.banned_at).toLocaleDateString()}
                   </p>
                   {ban.reason && (
-                    <p className="text-xs text-muted-foreground mt-1">
+                    <p className="text-ui-sm text-pencil mt-1">
                       Reason: {ban.reason}
                     </p>
                   )}
@@ -104,9 +104,9 @@ export function CommunityBannedUsers({
               <button
                 onClick={() => unbanUser(ban.user_id, ban.profiles.username)}
                 disabled={isLoading}
-                className="flex items-center gap-1 px-3 py-1 text-sm border border-green-600 text-green-600 hover:bg-green-50 rounded disabled:opacity-50"
+                className="press flex shrink-0 items-center gap-1.5 min-h-tap px-4 text-ui font-medium border border-rule-strong text-ink hover:bg-sand rounded-pill disabled:opacity-50"
               >
-                <IconUserCheck className="h-4 w-4" />
+                <IconUserCheck className="h-4 w-4" stroke={1.5} aria-hidden="true" />
                 Unban
               </button>
             </div>

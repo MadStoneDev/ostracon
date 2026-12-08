@@ -78,61 +78,61 @@ export default async function CommunityModeration({ params }: PageProps) {
       <div>
         <Link
           href={`/connect/${name}`}
-          className="inline-flex items-center gap-1 text-xs opacity-60 hover:opacity-100 mb-3 transition-opacity"
+          className="press -ml-2 mb-2 inline-flex min-h-tap w-fit items-center gap-1 rounded-pill px-2 text-ui text-pencil hover:bg-sand hover:text-ink"
         >
-          <IconArrowLeft size={14} /> Back to {community.display_name}
+          <IconArrowLeft size={16} stroke={1.5} aria-hidden="true" /> Back to {community.display_name}
         </Link>
-        <h1 className="text-2xl font-bold">Moderation</h1>
-        <p className="text-sm opacity-60">
+        <h1 className="font-reading text-h1 font-medium text-ink">Moderation</h1>
+        <p className="mt-1 text-ui text-pencil">
           Reports against posts in {community.display_name}. Resolving here doesn&apos;t
           remove the site-wide flag if one exists.
         </p>
       </div>
 
       {rows.length === 0 ? (
-        <div className="py-16 text-center rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
-          <IconFlag3 size={32} className="mx-auto opacity-30 mb-3" />
-          <p className="text-sm opacity-60">Nothing in the queue for this community.</p>
+        <div className="py-16 text-center rounded-card-lg bg-sand">
+          <IconFlag3 size={32} stroke={1.5} className="mx-auto text-pencil mb-3" aria-hidden="true" />
+          <p className="text-ui text-pencil">Nothing in the queue for this community.</p>
         </div>
       ) : (
         <ul className="grid gap-2">
           {rows.map((row) => (
             <li
               key={row.key}
-              className="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-primary/40 transition-colors"
+              className="p-4 rounded-card border border-rule bg-sheet transition-colors duration-200 ease-out hover:border-rule-strong"
             >
               <div className="flex items-start gap-3">
                 <div
-                  className={`p-2 rounded-md flex-shrink-0 ${
+                  className={`p-2 rounded-field flex-shrink-0 ${
                     row.kind === "auto"
-                      ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                      : "bg-primary/10 text-primary"
+                      ? "bg-amber-tint text-amber-ink"
+                      : "bg-coral-tint text-ink"
                   }`}
                 >
                   {row.kind === "auto" ? (
-                    <IconAlertTriangle size={16} />
+                    <IconAlertTriangle size={16} stroke={1.5} aria-hidden="true" />
                   ) : (
-                    <IconFlag3 size={16} />
+                    <IconFlag3 size={16} stroke={1.5} aria-hidden="true" />
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-semibold">{row.title}</span>
+                    <span className="text-ui font-semibold text-ink">{row.title}</span>
                     <Link
                       href={`/post/${row.postId}`}
-                      className="text-xs font-mono text-primary hover:underline"
+                      className="tap-extend text-ui-xs font-mono text-coral-ink underline-offset-2 hover:underline"
                     >
                       post {row.postId.slice(0, 8)}
                     </Link>
-                    <span className="text-xs opacity-50 ml-auto">
+                    <span className="text-ui-xs text-pencil ml-auto">
                       {row.createdAt
                         ? new Date(row.createdAt).toLocaleString()
                         : ""}
                     </span>
                   </div>
-                  <div className="mt-1 text-sm">{row.reason}</div>
+                  <div className="mt-1 text-ui text-ink">{row.reason}</div>
                   {row.detail && (
-                    <p className="mt-1 text-xs opacity-70 line-clamp-3">{row.detail}</p>
+                    <p className="mt-1 text-ui-sm text-pencil line-clamp-3">{row.detail}</p>
                   )}
                   <ReportActions
                     kind={row.kind}

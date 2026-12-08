@@ -52,20 +52,20 @@ export default async function Page({
 
   return (
     <div className={`grid z-0`}>
-      <section className={`pb-4 border-b`}>
-        <h1 className={`text-xl font-bold`}>Reactions</h1>
+      <section className={`pb-4 border-b border-rule`}>
+        <h1 className={`text-xl font-bold text-ink`}>Reactions</h1>
         <Link
           href={`/post/${postId}`}
-          className={`mt-2 flex items-center gap-1 text-neutral-500 hover:text-primary text-sm transition-all duration-300 ease-in-out`}
+          className={`mt-1 inline-flex items-center gap-1 min-h-tap text-pencil hover:text-coral-ink text-ui transition-colors duration-160 ease-out`}
         >
-          <IconArrowLeft size={18} strokeWidth={1.5} /> Back to Post
+          <IconArrowLeft size={18} strokeWidth={1.5} aria-hidden="true" /> Back to Post
         </Link>
         {result && reactions.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-3 text-sm">
+          <div className="mt-3 flex flex-wrap gap-3 text-ui">
             {REACTION_SETS[result.set].reactions.map((r) => {
               const n = reactions.filter((x) => x.reaction_key === r.key).length;
               return (
-                <span key={r.key} className="flex items-center gap-1 opacity-70">
+                <span key={r.key} className="flex items-center gap-1 text-pencil">
                   <ReactionIcon icon={r.icon} size={16} /> {r.label} {n}
                 </span>
               );
@@ -74,22 +74,22 @@ export default async function Page({
         )}
       </section>
 
-      <section className={`pb-[70px] transition-all duration-300 ease-in-out`}>
+      <section className={`pb-[70px]`}>
         {reactions.length === 0 ? (
-          <div className="py-8 text-center text-gray-500">No reactions yet</div>
+          <div className="py-8 text-center text-pencil">No reactions yet</div>
         ) : (
           reactions.map((reaction) => {
             const def = reactionByKey(reaction.reaction_key);
             return (
               <div
                 key={`reaction-${reaction.user_id}`}
-                className={`py-4 flex items-center gap-3 border-b border-dark/5 dark:border-light/5`}
+                className={`py-4 flex items-center gap-3 border-b border-rule`}
               >
                 <div className="flex-grow min-w-0">
                   <SingleUser userId={reaction.user_id} />
                 </div>
                 {def && (
-                  <span className="shrink-0 flex items-center gap-1 text-sm text-primary">
+                  <span className="shrink-0 flex items-center gap-1 text-ui text-coral-ink">
                     <ReactionIcon icon={def.icon} active size={18} /> {def.label}
                   </span>
                 )}

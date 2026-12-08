@@ -73,7 +73,7 @@ export default function ProcessedContent({
             a: ({ node, ...props }) => (
               <a
                 {...props}
-                className="text-primary hover:text-primary/65 font-bold transition-all duration-300 ease-in-out"
+                className="text-coral-ink underline-offset-2 hover:underline font-bold"
               />
             ),
           }}
@@ -86,7 +86,7 @@ export default function ProcessedContent({
         <Link
           key={index}
           href={segment.url || ""}
-          className={`py-0.5 px-1 bg-primary rounded-md text-light dark:text-dark hover:opacity-65 font-bold transition-all duration-300 ease-in-out`}
+          className="py-0.5 px-1 bg-coral rounded-md text-on-coral hover:bg-coral/90 font-bold transition-colors duration-200 ease-out"
         >
           {segment.content}
         </Link>
@@ -96,7 +96,7 @@ export default function ProcessedContent({
         <Link
           key={index}
           href={segment.url || ""}
-          className="text-primary hover:text-primary/65 font-bold transition-all duration-300 ease-in-out"
+          className="text-coral-ink underline-offset-2 hover:underline font-bold"
         >
           {segment.content}
         </Link>
@@ -108,7 +108,7 @@ export default function ProcessedContent({
       <a
         key={index}
         href={segment.url}
-        className="text-primary hover:text-primary/65 font-bold transition-all duration-300 ease-in-out"
+        className="text-coral-ink underline-offset-2 hover:underline font-bold"
       >
         {segment.content}
       </a>
@@ -127,12 +127,12 @@ export default function ProcessedContent({
 
       {truncate && wasTruncated && !isExpanded && (
         <div
-          className={`absolute bottom-0 left-0 right-0 pt-16 pb-2 bg-gradient-to-t from-light dark:from-dark to-transparent flex justify-center items-end`}
+          className={`absolute bottom-0 left-0 right-0 pt-16 pb-2 bg-gradient-to-t from-sheet to-transparent flex justify-center items-end`}
         >
           {showExpandButton && (
             <Link
               href={`/post/${postId}`}
-              className={`px-3 py-1 bg-light/80 dark:bg-dark/80 text-dark dark:text-light rounded-full text-xs font-bold hover:bg-primary hover:text-light transition-all duration-300 ease-in-out`}
+              className="press tap-extend inline-flex items-center h-9 px-4 bg-sheet border border-rule-strong text-ink rounded-pill text-ui-xs font-bold hover:bg-coral hover:text-on-coral hover:border-coral"
             >
               Read more
             </Link>

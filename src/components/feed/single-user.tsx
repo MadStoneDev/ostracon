@@ -128,7 +128,7 @@ const SingleUserClient = ({
 
   if (loading || !user) {
     return (
-      <div className="animate-pulse h-8 bg-gray-200 dark:bg-gray-700 rounded-full w-full max-w-[200px]"></div>
+      <div className="animate-pulse motion-reduce:animate-none h-8 bg-sand rounded-pill w-full max-w-[200px]"></div>
     );
   }
 
@@ -140,7 +140,7 @@ const SingleUserClient = ({
   return (
     <section className={`flex items-center gap-2`}>
       <article
-        className={`relative w-8 h-8 rounded-full bg-dark dark:bg-light overflow-hidden`}
+        className={`relative w-8 h-8 rounded-full bg-sand overflow-hidden`}
       >
         {avatar_url ? (
           <Image src={avatar_url} alt={`Avatar photo of ${username}`} width={32} height={32} className="w-full h-full object-cover" unoptimized />
@@ -148,7 +148,7 @@ const SingleUserClient = ({
           <div
             className={`absolute left-0 top-0 right-0 bottom-0 grid place-content-center`}
           >
-            <span className={`text-2xl font-accent text-primary`}>
+            <span className={`text-2xl font-accent text-ink`}>
               {username.charAt(0).toUpperCase()}
             </span>
           </div>
@@ -158,7 +158,7 @@ const SingleUserClient = ({
       <div className={`flex-grow inline-flex items-center`}>
         <Link
           href={`/profile/${username}`}
-          className={`hover:opacity-65 transition-all duration-300 ease-in-out`}
+          className={`inline-flex items-center min-h-tap text-ink hover:text-coral-ink transition-colors duration-200 ease-out`}
         >
           <h3
             className={`max-w-[150px] xs:max-w-[250px] sm:max-w-full font-sans font-bold truncate`}
@@ -171,10 +171,10 @@ const SingleUserClient = ({
       {showFollowButton && (
         <button
           onClick={optimisticFollowState ? handleUnfollow : handleFollow}
-          className={`px-3 py-1 text-xs font-bold uppercase rounded-full transition-all duration-200 ${
+          className={`press tap-extend h-9 px-4 text-ui-xs font-bold uppercase rounded-pill ${
             optimisticFollowState
-              ? "bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600"
-              : "bg-blue-500 hover:bg-blue-600 text-white"
+              ? "bg-sand text-ink hover:bg-ink/10"
+              : "bg-coral text-on-coral hover:bg-coral/90"
           }`}
         >
           {optimisticFollowState ? "Unfollow" : "Follow"}

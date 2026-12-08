@@ -14,7 +14,8 @@
  * Contrast (checked by src/lib/design-tokens.test.mjs, 4.5:1 for text):
  *   ink and pencil on paper, sheet, sand and coral-tint; coral-ink on paper
  *   and sheet only (on sand or coral-tint use ink); on-coral on coral;
- *   paper on ink (the primary button). rule-strong (control edges) holds
+ *   paper on ink (the primary button); amber-ink on paper, sheet, sand and
+ *   amber-tint (admin "due soon"). rule-strong (control edges) holds
  *   3:1 against paper and sheet (WCAG 1.4.11).
  */
 @layer base {
@@ -32,6 +33,8 @@
     --coral-tint: 252 227 222;  /* #FCE3DE selected option background */
     --coral-ink: 180 71 58;     /* #B4473A coral text and links */
     --on-coral: 31 29 27;       /* text on a coral fill */
+    --amber-ink: 134 90 20;     /* #865A14 "due soon" text (admin queue timers) */
+    --amber-tint: 246 234 210;  /* #F6EAD2 "due soon" background */
     --shadow: 31 29 27;
   }
 
@@ -79,6 +82,8 @@
     --coral-tint: 58 39 35;     /* #3A2723 (derived) */
     --coral-ink: 244 164 151;   /* #F4A497: coral reads as text at night */
     --on-coral: 23 21 19;       /* #171513 */
+    --amber-ink: 221 176 106;   /* #DDB06A */
+    --amber-tint: 53 42 26;     /* #352A1A */
     --shadow: 0 0 0;
     --destructive: 232 120 108;
     --destructive-foreground: 23 21 19;
@@ -326,6 +331,26 @@ svg.tabler-icon {
   [class*="animate-sheet-out"],
   [class*="animate-pop-out"] {
     animation-name: ost-fade-out !important;
+  }
+
+  /* Attention loops stop; loading skeletons hold still. Spinners keep
+     turning (they show work in progress) but slower. */
+  .animate-bounce,
+  .animate-ping,
+  .animate-pulse {
+    animation: none !important;
+  }
+  .animate-spin {
+    animation-duration: 1.6s !important;
+  }
+  /* Hover lifts and zooms (hover:scale-…, hover:-translate-y-…) stay put. */
+  [class*="hover:scale-"]:hover,
+  [class*="hover:-translate-y-"]:hover,
+  .group:hover [class*="group-hover:scale-"] {
+    transform: none !important;
+  }
+  html:focus-within {
+    scroll-behavior: auto !important;
   }
 
   /* tailwindcss-animate (older dialogs, toasts, popovers): keep the fade,

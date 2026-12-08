@@ -127,7 +127,7 @@ const TagSelector = ({
   const chip = (key: string, label: string, colour: string | null, onRemove: () => void) => (
     <div
       key={key}
-      className="group flex-grow lg:flex-none flex justify-between items-center px-2 py-1 rounded-full transition-all duration-200 ease-in-out"
+      className="group flex-grow lg:flex-none flex justify-between items-center min-h-9 pl-3 pr-1 py-1 rounded-pill text-ui"
       style={{
         backgroundColor: (colour || "#000") + "20",
         color: colour || undefined,
@@ -136,16 +136,16 @@ const TagSelector = ({
     >
       {label}
       <div
-        className={`ml-2 lg:ml-0 group-hover:ml-2 flex items-center justify-center lg:max-w-0 group-hover:max-w-96 overflow-hidden transition-all duration-200 ease-in-out`}
+        className={`ml-2 lg:ml-0 group-hover:ml-2 group-focus-within:ml-2 flex items-center justify-center lg:max-w-0 group-hover:max-w-96 group-focus-within:max-w-96 overflow-hidden transition-[max-width,margin] duration-200 ease-out motion-reduce:transition-none`}
       >
         |
         <button
           type="button"
           onClick={onRemove}
           aria-label={`Remove tag ${label}`}
-          className="ml-2 hover:scale-125 rounded-full transition-all duration-200 ease-in-out"
+          className="press tap-extend ml-1 grid size-9 place-items-center rounded-full hover:bg-ink/10 focus-visible:outline-offset-[-2px]"
         >
-          <IconTrash size={16} />
+          <IconTrash size={16} stroke={1.5} aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -153,7 +153,7 @@ const TagSelector = ({
 
   return (
     <div className="grid gap-1">
-      <div className="flex flex-wrap gap-2 items-center text-sm">
+      <div className="flex flex-wrap gap-2 items-center text-ui">
         {selectedTags.map((tag) =>
           chip(tag.id, tag.tag, tag.colour, () => onTagRemove(tag.id)),
         )}
@@ -172,7 +172,7 @@ const TagSelector = ({
               placeholder={`${canCreate ? "Add or create tags" : "Add tags"} (${total}/${maxTags})`}
               aria-label="Tags"
               aria-invalid={!!tagError || (createCheck ? !createCheck.ok : false)}
-              className="w-full border border-rule-strong bg-sheet focus-visible:border-coral-ink outline-none rounded-pill px-3 py-1.5 transition-all duration-300 ease-in-out"
+              className="w-full h-11 border border-rule-strong bg-sheet text-ink placeholder:text-pencil focus-visible:outline-none focus-visible:border-coral-ink focus-visible:ring-2 focus-visible:ring-coral/50 rounded-pill px-4 transition-[border-color,box-shadow] duration-160 ease-out"
             />
 
             {(suggestedTags.length > 0 || offerCreate) && (
@@ -184,15 +184,15 @@ const TagSelector = ({
                       onTagAdd(tag);
                       reset();
                     }}
-                    className={`px-2 py-1 cursor-pointer flex items-center justify-between ${
+                    className={`min-h-tap px-3 py-2 cursor-pointer flex items-center justify-between ${
                       index === highlightedIndex && !offerCreate
-                        ? "bg-primary/10 font-semibold"
-                        : "hover:bg-gray-100 dark:hover:bg-neutral-800"
+                        ? "bg-coral-tint text-ink font-semibold"
+                        : "hover:bg-sand"
                     }`}
                   >
                     <span>{tag.tag}</span>
                     {index === highlightedIndex && !offerCreate && (
-                      <span className="min text-xs text-pencil ml-2">
+                      <span className="min text-ui-xs font-normal text-pencil ml-2">
                         (Press Enter ↵)
                       </span>
                     )}
@@ -201,16 +201,16 @@ const TagSelector = ({
                 {offerCreate && createCheck && (
                   <li
                     onClick={addCustom}
-                    className={`px-2 py-1 flex items-center gap-1 ${
+                    className={`min-h-tap px-3 py-2 flex items-center gap-1 ${
                       createCheck.ok
-                        ? "cursor-pointer bg-primary/10 font-semibold"
-                        : "cursor-not-allowed text-red-600 dark:text-red-400"
+                        ? "cursor-pointer bg-coral-tint text-ink font-semibold"
+                        : "cursor-not-allowed text-destructive"
                     }`}
                   >
                     {createCheck.ok ? (
                       <>
-                        <IconPlus size={14} /> Create &ldquo;{typed}&rdquo;
-                        <span className="text-xs text-pencil ml-2">(Press Enter ↵)</span>
+                        <IconPlus size={14} stroke={1.5} aria-hidden="true" /> Create &ldquo;{typed}&rdquo;
+                        <span className="text-ui-xs font-normal text-pencil ml-2">(Press Enter ↵)</span>
                       </>
                     ) : (
                       <span className="whitespace-normal max-w-xs">{createCheck.error}</span>
@@ -223,7 +223,7 @@ const TagSelector = ({
         )}
       </div>
       {tagError && (
-        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+        <p role="alert" className="text-ui-xs text-destructive">
           {tagError}
         </p>
       )}

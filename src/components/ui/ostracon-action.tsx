@@ -13,13 +13,14 @@ export default function OstraconAction() {
   return (
     <Link
       href={`/post/new`}
-      className={`fixed pr-0.5 grid place-content-center w-14 h-14 rounded-full bg-primary shadow-lg hover:shadow-xl shadow-dark/70 hover:scale-110 text-dark z-50 transition-all duration-300 ease-in-out`}
+      aria-label="New post"
+      className={`press fixed pr-0.5 grid place-content-center w-14 h-14 rounded-full bg-coral text-on-coral shadow-write hover:bg-coral/90 z-50`}
       style={{
         bottom: "65px",
         right: "15px",
       }}
     >
-      <IconBallpen size={30} strokeWidth={1.5} />
+      <IconBallpen size={30} strokeWidth={1.5} aria-hidden="true" />
     </Link>
   );
 }

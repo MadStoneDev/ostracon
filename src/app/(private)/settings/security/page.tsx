@@ -3,6 +3,7 @@ import { createClient } from "@/utils/supabase/server";
 import { isPinEnabled } from "@/utils/redis/pin-lock";
 import TwoFactorSetup from "./two-factor-setup";
 import PinLockSetting from "@/components/settings/pin-lock-setting";
+import SignOutEverywhere from "@/components/settings/sign-out-everywhere";
 import { SettingsPage, SettingsPageHeader } from "@/components/settings/settings-ui";
 
 export const metadata = {
@@ -22,9 +23,10 @@ export default async function SecuritySettingsPage() {
 
   return (
     <SettingsPage>
-      <SettingsPageHeader title="Security" description="Two-factor sign-in and the app lock PIN." />
+      <SettingsPageHeader title="Security" description="Two-factor sign-in, the app lock PIN and where you're signed in." />
       <TwoFactorSetup isMfaEnabled={isMfaEnabled} factorId={totpFactor?.id} />
       <PinLockSetting initialHasPin={isPinEnabled(user)} />
+      <SignOutEverywhere />
     </SettingsPage>
   );
 }

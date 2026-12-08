@@ -4,6 +4,7 @@ import { useState } from "react";
 import { IconHeart } from "@tabler/icons-react";
 
 import { signOutCurrentAccount } from "@/actions/account-actions";
+import { browserPushToken } from "@/lib/push/browser";
 import { AFTER_SWITCH_PATH, signOutLabel, loadFresh } from "@/lib/accounts/switching";
 import { useCurrentAccount } from "@/components/account/current-account";
 import AppearanceSettings from "@/components/profile/appearance-settings";
@@ -72,7 +73,7 @@ export default function SettingsHome({
   const signOut = async () => {
     setSigningOut(true);
     try {
-      const { next } = await signOutCurrentAccount();
+      const { next } = await signOutCurrentAccount(await browserPushToken());
       loadFresh(next ? AFTER_SWITCH_PATH : "/");
     } catch {
       setSigningOut(false);

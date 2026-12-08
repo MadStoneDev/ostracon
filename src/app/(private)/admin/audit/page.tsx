@@ -1,5 +1,7 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped Supabase queries */
 import { createClient } from "@/utils/supabase/server";
 import { IconHistory } from "@tabler/icons-react";
+import { AdminCard, AdminEmpty, AdminHeader, Pill } from "@/components/admin/admin-ui";
 
 interface PageProps {
   searchParams: Promise<{ actor?: string; action?: string }>;
@@ -22,60 +24,57 @@ export default async function AdminAudit({ searchParams }: PageProps) {
   const { data: entries } = await q;
 
   return (
-    <div className="grid gap-6">
-      <header>
-        <h1 className="text-2xl font-bold">Audit log</h1>
-        <p className="text-sm opacity-60">
-          Every privileged action, newest first. Filter via{" "}
-          <code className="text-xs bg-neutral-100 dark:bg-neutral-800 px-1 rounded">?action=user.</code>{" "}
-          or{" "}
-          <code className="text-xs bg-neutral-100 dark:bg-neutral-800 px-1 rounded">?actor=&lt;uuid&gt;</code>.
-        </p>
-      </header>
+    <div className="flex flex-col gap-6">
+      <AdminHeader
+        title="Audit log"
+        description={
+          <>
+            Every privileged action, newest first. Filter via{" "}
+            <code className="rounded-sm bg-sand px-1 font-mono text-ui-sm text-ink">?action=user.</code> or{" "}
+            <code className="rounded-sm bg-sand px-1 font-mono text-ui-sm text-ink">?actor=&lt;uuid&gt;</code>.
+          </>
+        }
+      />
 
       {!entries || entries.length === 0 ? (
-        <div className="py-16 text-center rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
-          <IconHistory size={32} className="mx-auto opacity-30 mb-3" />
-          <p className="text-sm opacity-60">No audit entries yet.</p>
-        </div>
+        <AdminEmpty icon={<IconHistory stroke={1.5} />} title="No audit entries yet." />
       ) : (
-        <ul className="grid gap-1">
+        <AdminCard as="ul">
           {entries.map((e: any) => (
-            <li
-              key={e.id}
-              className="p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 font-mono text-xs grid gap-1"
-            >
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-bold">
+            <li key={e.id} className="flex min-w-0 flex-col gap-1.5 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <Pill tone="accent" className="font-mono">
                   {e.action}
-                </span>
+                </Pill>
                 {e.target_type && (
-                  <span className="opacity-60">
+                  <span className="font-mono text-ui-sm text-pencil">
                     {e.target_type}:{String(e.target_id).slice(0, 8)}
                   </span>
                 )}
-                <span className="opacity-50 ml-auto">
+                <span className="ml-auto text-ui-sm tabular-nums text-pencil">
                   {new Date(e.created_at).toLocaleString()}
                 </span>
               </div>
-              <div className="text-sans text-[11px] flex items-center gap-2 flex-wrap">
-                <span className="opacity-60">by</span>
-                <span className="font-semibold">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-ui">
+                <span className="text-pencil">by</span>
+                <span className="font-semibold text-ink">
                   @{e.actor?.username ?? "deleted-user"}
                 </span>
-                {e.reason && <span className="opacity-70">— {e.reason}</span>}
+                {e.reason && <span className="text-pencil">— {e.reason}</span>}
               </div>
               {e.metadata && Object.keys(e.metadata).length > 0 && (
-                <details className="text-[10px] opacity-60">
-                  <summary className="cursor-pointer hover:opacity-100">metadata</summary>
-                  <pre className="mt-1 whitespace-pre-wrap">
+                <details className="text-ui-sm text-pencil">
+                  <summary className="-ml-2 inline-flex min-h-tap cursor-pointer items-center rounded-pill px-2 font-medium transition-colors duration-160 ease-out hover:bg-sand hover:text-ink">
+                    metadata
+                  </summary>
+                  <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-field bg-paper p-3 font-mono text-ui-xs text-ink">
                     {JSON.stringify(e.metadata, null, 2)}
                   </pre>
                 </details>
               )}
             </li>
           ))}
-        </ul>
+        </AdminCard>
       )}
     </div>
   );

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { Tables } from "../../../database.types";
 import { IconShield, IconShieldExclamation, IconCrown, IconUserX, IconSearch, IconBan } from "@tabler/icons-react";
 import { toast } from "@/hooks/use-toast";
+import { Input } from "@/components/ui/input";
 
 type Profile = Tables<"profiles">;
 type CommunityMember = Tables<"community_members"> & {
@@ -192,8 +193,8 @@ export function CommunityMemberManagement({
 
     if (isCreator) {
       return (
-        <span className="flex items-center gap-1 px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded-full">
-          <IconCrown className="h-3 w-3" />
+        <span className="flex items-center gap-1 px-2.5 py-1 text-ui-xs font-medium rounded-pill bg-amber-tint text-amber-ink">
+          <IconCrown className="h-3.5 w-3.5" stroke={1.5} aria-hidden="true" />
           Creator
         </span>
       );
@@ -202,21 +203,21 @@ export function CommunityMemberManagement({
     switch (role) {
       case "admin":
         return (
-          <span className="flex items-center gap-1 px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded-full">
-            <IconShieldExclamation className="h-3 w-3" />
+          <span className="flex items-center gap-1 px-2.5 py-1 text-ui-xs font-medium rounded-pill bg-destructive/10 text-destructive">
+            <IconShieldExclamation className="h-3.5 w-3.5" stroke={1.5} aria-hidden="true" />
             Admin
           </span>
         );
       case "moderator":
         return (
-          <span className="flex items-center gap-1 px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
-            <IconShield className="h-3 w-3" />
+          <span className="flex items-center gap-1 px-2.5 py-1 text-ui-xs font-medium rounded-pill bg-coral-tint text-ink">
+            <IconShield className="h-3.5 w-3.5" stroke={1.5} aria-hidden="true" />
             Moderator
           </span>
         );
       default:
         return (
-          <span className="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-800 rounded-full">
+          <span className="px-2.5 py-1 text-ui-xs font-medium bg-sand text-ink rounded-pill">
             Member
           </span>
         );
@@ -245,18 +246,18 @@ export function CommunityMemberManagement({
     <div className="space-y-4">
       {/* Search Bar */}
       <div className="relative">
-        <IconSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <input
+        <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-pencil" stroke={1.5} aria-hidden="true" />
+        <Input
           type="text"
           placeholder="Search members..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-10 pr-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+          className="pl-10 pr-4"
         />
       </div>
 
       {/* Member Count */}
-      <p className="text-sm text-muted-foreground">
+      <p className="text-ui text-pencil">
         {filteredMembers.length} of {members.length} members
       </p>
 
@@ -265,7 +266,7 @@ export function CommunityMemberManagement({
         {filteredMembers.map((member) => (
           <div
             key={member.user_id}
-            className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors"
+            className="flex items-center justify-between gap-3 p-3 border border-rule bg-sheet rounded-card"
           >
             <div className="flex items-center gap-3">
               {member.profiles.avatar_url ? (
@@ -274,26 +275,26 @@ export function CommunityMemberManagement({
                   alt={member.profiles.username}
                   width={40}
                   height={40}
-                  className="w-10 h-10 rounded-full"
+                  className="w-10 h-10 rounded-full object-cover"
                   unoptimized
                 />
               ) : (
-                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-                  <span className="text-sm font-medium">
+                <div className="w-10 h-10 rounded-full bg-sand flex items-center justify-center">
+                  <span className="text-ui font-medium text-ink">
                     {member.profiles.username[0].toUpperCase()}
                   </span>
                 </div>
               )}
 
               <div>
-                <p className="font-medium">{member.profiles.username}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-ui font-medium text-ink">{member.profiles.username}</p>
+                <p className="text-ui-xs text-pencil">
                   Joined {new Date(member.joined_at!).toLocaleDateString()}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {getRoleBadge(member.role || "member", member.user_id)}
 
               {canModifyMember(member.role || "member", member.user_id) && (
@@ -308,7 +309,7 @@ export function CommunityMemberManagement({
                       )
                     }
                     disabled={isLoading}
-                    className="text-xs px-2 py-1 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="h-11 px-2.5 text-ui-sm rounded-field border border-rule-strong bg-sheet text-ink transition-colors duration-160 ease-out focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 disabled:opacity-50"
                   >
                     <option value="member">Member</option>
                     <option value="moderator">Moderator</option>
@@ -324,10 +325,11 @@ export function CommunityMemberManagement({
                       banMember(member.user_id, member.profiles.username)
                     }
                     disabled={isLoading}
-                    className="p-1 text-red-700 hover:bg-red-50 rounded disabled:opacity-50"
+                    className="press inline-flex items-center justify-center size-11 text-destructive hover:bg-destructive/10 rounded-pill disabled:opacity-50"
                     title="Ban from community"
+                    aria-label="Ban from community"
                   >
-                    <IconBan className="h-4 w-4" />
+                    <IconBan className="h-5 w-5" stroke={1.5} aria-hidden="true" />
                   </button>
 
                   {/* Remove Member Button */}
@@ -336,10 +338,11 @@ export function CommunityMemberManagement({
                       removeMember(member.user_id, member.profiles.username)
                     }
                     disabled={isLoading}
-                    className="p-1 text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
+                    className="press inline-flex items-center justify-center size-11 text-destructive hover:bg-destructive/10 rounded-pill disabled:opacity-50"
                     title="Remove member"
+                    aria-label="Remove member"
                   >
-                    <IconUserX className="h-4 w-4" />
+                    <IconUserX className="h-5 w-5" stroke={1.5} aria-hidden="true" />
                   </button>
                 </div>
               )}
@@ -356,7 +359,7 @@ export function CommunityMemberManagement({
                       )
                     }
                     disabled={isLoading}
-                    className="text-xs px-2 py-1 border border-yellow-600 text-yellow-600 hover:bg-yellow-50 rounded disabled:opacity-50"
+                    className="press min-h-tap px-4 text-ui-sm font-medium border border-rule-strong text-amber-ink bg-amber-tint hover:bg-amber-tint/80 rounded-pill disabled:opacity-50"
                   >
                     Transfer Ownership
                   </button>
@@ -367,7 +370,7 @@ export function CommunityMemberManagement({
       </div>
 
       {filteredMembers.length === 0 && (
-        <p className="text-center text-muted-foreground py-8">
+        <p className="text-center text-ui text-pencil py-8">
           No members found
         </p>
       )}

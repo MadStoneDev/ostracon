@@ -29,7 +29,7 @@ export type StoryFormValues = {
 };
 
 const inputClass =
-  "w-full px-4 py-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 focus:outline-none focus:border-primary";
+  "w-full px-4 py-2.5 min-h-tap rounded-field bg-sheet text-ink text-ui-lg placeholder:text-pencil border border-rule-strong transition-colors duration-160 ease-out focus-visible:outline-none focus-visible:border-coral-ink focus-visible:ring-2 focus-visible:ring-coral/50";
 
 /** Create or edit a story's details. Chapters are written on the Write screen. */
 export default function StoryForm({
@@ -119,9 +119,9 @@ export default function StoryForm({
     >
       <div className="flex gap-4 items-start">
         <StoryCover title={title.trim() || "Untitled"} coverUrl={coverUrl} author={`@${username}`} />
-        <div className="grid gap-2 text-sm">
-          <span className="text-xs font-semibold uppercase tracking-wider opacity-60">Cover</span>
-          <p className="text-xs opacity-60 max-w-xs">
+        <div className="grid gap-2 text-ui">
+          <span className="text-label uppercase text-pencil">Cover</span>
+          <p className="text-ui-xs text-pencil max-w-xs">
             Optional. Without one, readers see the title set on a plain cover.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -129,18 +129,18 @@ export default function StoryForm({
               type="button"
               onClick={() => fileRef.current?.click()}
               disabled={uploading}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-50"
+              className="press inline-flex items-center gap-1.5 h-11 px-4 rounded-pill border border-rule-strong text-ink text-ui hover:bg-sand disabled:opacity-50"
             >
-              <IconPhoto size={16} stroke={1.5} />
+              <IconPhoto size={16} stroke={1.5} aria-hidden="true" />
               {uploading ? "Checking image…" : coverUrl ? "Change cover" : "Add cover"}
             </button>
             {coverUrl && (
               <button
                 type="button"
                 onClick={() => setCoverUrl(null)}
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                className="press inline-flex items-center gap-1.5 h-11 px-4 rounded-pill border border-rule-strong text-ink text-ui hover:bg-sand"
               >
-                <IconTrash size={16} stroke={1.5} />
+                <IconTrash size={16} stroke={1.5} aria-hidden="true" />
                 Remove
               </button>
             )}
@@ -156,22 +156,22 @@ export default function StoryForm({
       </div>
 
       <label className="grid gap-1.5">
-        <span className="text-xs font-semibold uppercase tracking-wider opacity-60">Title</span>
+        <span className="text-label uppercase text-pencil">Title</span>
         <input
           type="text"
           value={title}
           maxLength={MAX_STORY_TITLE_LENGTH}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="The Lighthouse Keeper"
-          className={`${inputClass} font-serif text-lg`}
+          className={`${inputClass} font-reading text-lg`}
           required
         />
       </label>
 
       <label className="grid gap-1.5">
-        <span className="flex justify-between text-xs font-semibold uppercase tracking-wider opacity-60">
+        <span className="flex justify-between text-label uppercase text-pencil">
           <span>Blurb</span>
-          <span className={`tabular-nums ${blurbChars > MAX_STORY_BLURB_LENGTH ? "text-red-600 opacity-100" : ""}`}>
+          <span className={`tabular-nums ${blurbChars > MAX_STORY_BLURB_LENGTH ? "text-destructive" : ""}`}>
             {blurbChars}/{MAX_STORY_BLURB_LENGTH}
           </span>
         </span>
@@ -185,16 +185,16 @@ export default function StoryForm({
       </label>
 
       <fieldset className="grid gap-1.5">
-        <legend className="text-xs font-semibold uppercase tracking-wider opacity-60 mb-1.5">Status</legend>
-        <div className="inline-flex w-fit gap-1 p-1 rounded-full bg-neutral-100 dark:bg-neutral-800">
+        <legend className="text-label uppercase text-pencil mb-1.5">Status</legend>
+        <div className="inline-flex w-fit gap-1 p-1 rounded-pill bg-sand">
           {STORY_STATUSES.map((s) => (
             <button
               key={s}
               type="button"
               aria-pressed={status === s}
               onClick={() => setStatus(s)}
-              className={`h-9 px-4 rounded-full text-sm font-medium transition-colors ${
-                status === s ? "bg-dark text-light dark:bg-light dark:text-dark" : ""
+              className={`press tap-extend h-9 px-4 rounded-pill text-ui font-medium ${
+                status === s ? "bg-ink text-paper" : "text-ink hover:bg-sheet"
               }`}
             >
               {STORY_STATUS_LABELS[s]}
@@ -204,7 +204,7 @@ export default function StoryForm({
       </fieldset>
 
       <label className="grid gap-1.5">
-        <span className="text-xs font-semibold uppercase tracking-wider opacity-60">
+        <span className="text-label uppercase text-pencil">
           Content warning (every chapter)
         </span>
         <input
@@ -219,8 +219,8 @@ export default function StoryForm({
 
       <label className="flex items-center justify-between gap-4 min-h-[48px]">
         <span className="grid">
-          <span className="font-medium">NSFW</span>
-          <span className="text-xs opacity-60">
+          <span className="font-medium text-ink">NSFW</span>
+          <span className="text-ui-xs text-pencil">
             Every chapter is hidden unless readers opt in on the web.
           </span>
         </span>
@@ -229,13 +229,13 @@ export default function StoryForm({
           role="switch"
           checked={isNsfw}
           onChange={(e) => setIsNsfw(e.target.checked)}
-          className="h-6 w-11 accent-primary"
+          className="h-6 w-11 accent-ink"
         />
       </label>
 
       {communities.length > 0 && (
         <label className="grid gap-1.5">
-          <span className="text-xs font-semibold uppercase tracking-wider opacity-60">Community</span>
+          <span className="text-label uppercase text-pencil">Community</span>
           <select
             value={communityId}
             onChange={(e) => setCommunityId(e.target.value)}
@@ -248,29 +248,29 @@ export default function StoryForm({
               </option>
             ))}
           </select>
-          <span className="text-xs opacity-60">New chapters are posted there too.</span>
+          <span className="text-ui-xs text-pencil">New chapters are posted there too.</span>
         </label>
       )}
 
-      <p className="text-xs opacity-60">
+      <p className="text-ui-xs text-pencil">
         Stories are always posted under your name. To share something anonymously, use Vent.
       </p>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {saved && <p className="text-sm text-primary">Saved.</p>}
+      {error && <p className="text-ui text-destructive">{error}</p>}
+      {saved && <p className="text-ui text-coral-ink">Saved.</p>}
 
       <div className="flex gap-2">
         <button
           type="submit"
           disabled={busy || uploading}
-          className="h-11 px-6 rounded-full bg-primary text-light font-semibold disabled:opacity-50"
+          className="press h-11 px-6 rounded-pill bg-coral text-on-coral text-ui-lg font-semibold hover:bg-coral/90 disabled:opacity-50"
         >
           {busy ? "Saving…" : isEditing ? "Save story" : "Create and write chapter 1"}
         </button>
         <button
           type="button"
           onClick={() => router.back()}
-          className="h-11 px-6 rounded-full border border-neutral-300 dark:border-neutral-700"
+          className="press h-11 px-6 rounded-pill border border-rule-strong text-ink text-ui-lg hover:bg-sand"
         >
           Cancel
         </button>

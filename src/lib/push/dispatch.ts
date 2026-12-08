@@ -5,6 +5,7 @@ import {
   type PushCategory,
   type PushPayload,
   type QueuedPush,
+  addressPush,
   isMuteActive,
   summarisePushes,
   wantsPush,
@@ -197,13 +198,28 @@ async function sendToDevices(
     .eq("platform", "web");
   if (!tokens || tokens.length === 0) return 0;
 
-  const body = JSON.stringify(payload);
+  // A browser signed in to several accounts holds one subscription, stored
+  // once per account. There, each push names the account it's for.
+  const tokenList = tokens.map((t) => t.token);
+  const [{ data: sharedRows }, { data: profile }] = await Promise.all([
+    admin
+      .from("push_tokens")
+      .select("token")
+      .in("token", tokenList)
+      .neq("user_id", userId),
+    admin.from("profiles").select("username").eq("id", userId).maybeSingle(),
+  ]);
+  const shared = new Set((sharedRows ?? []).map((r) => r.token as string));
+  const account = { id: userId, username: (profile?.username as string | null) ?? null };
+  const bodyFor = (token: string) =>
+    JSON.stringify(addressPush(payload, account, shared.has(token)));
+
   const gone: string[] = [];
   let sent = 0;
   await Promise.all(
     tokens.map(async ({ token }) => {
       try {
-        await webpush.sendNotification(JSON.parse(token), body, { TTL: 3600 });
+        await webpush.sendNotification(JSON.parse(token), bodyFor(token), { TTL: 3600 });
         sent++;
       } catch (error) {
         const status = (error as { statusCode?: number }).statusCode;

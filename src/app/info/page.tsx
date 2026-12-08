@@ -12,19 +12,19 @@ export const metadata = {
 export default function InfoPage() {
   return (
     <main
-      className={`relative flex-grow flex flex-col h-full bg-light dark:bg-dark shadow-xl shadow-neutral-900/30`}
+      className={`relative flex-grow flex flex-col h-full bg-paper text-ink`}
     >
       {/* Main Content */}
       <div
         className={`mt-4 flex-grow px-[25px] grid grid-cols-1 items-center max-w-md lg:max-w-xl`}
       >
-        <h1 className={`text-4xl font-serif mb-4`}>What is Ostracon?</h1>
+        <h1 className={`text-4xl font-reading font-semibold mb-4`}>What is Ostracon?</h1>
         <p className={`mb-8`}>
           <strong>Your platform for authentic expression</strong>
         </p>
 
         <section className={`mb-8`}>
-          <h2 className={`mb-4 text-xl font-serif font-bold`}>Our Vision</h2>
+          <h2 className={`mb-4 text-xl font-reading font-semibold`}>Our Vision</h2>
           <p className={`mb-4`}>
             Ostracon is a text-based social platform designed to create a safe
             space for genuine self-expression. In ancient Greece, an "ostracon"
@@ -36,11 +36,11 @@ export default function InfoPage() {
         </section>
 
         <section className={`mb-8`}>
-          <h2 className={`mb-4 text-xl font-serif font-bold`}>
+          <h2 className={`mb-4 text-xl font-reading font-semibold`}>
             What Makes Us Different
           </h2>
 
-          <h3 className={`text-lg font-serif mb-3`}>Text-First Approach</h3>
+          <h3 className={`text-lg font-reading font-medium mb-3`}>Text-First Approach</h3>
           <p className={`mb-4`}>
             In a world of fleeting visual content, Ostracon celebrates the
             written word. We believe thoughtful text creates deeper connections
@@ -48,7 +48,7 @@ export default function InfoPage() {
             stage.
           </p>
 
-          <h3 className={`text-lg font-serif mb-3`}>
+          <h3 className={`text-lg font-reading font-medium mb-3`}>
             Fragment-Based Communication
           </h3>
           <p className={`mb-4`}>
@@ -60,7 +60,7 @@ export default function InfoPage() {
         </section>
 
         <section className={`mb-8`}>
-          <h2 className={`mb-4 text-xl font-serif font-bold`}>
+          <h2 className={`mb-4 text-xl font-reading font-semibold`}>
             Express Yourself Through Fragments
           </h2>
           <p className={`mb-4`}>Share a variety of content such as:</p>
@@ -77,7 +77,7 @@ export default function InfoPage() {
         </section>
 
         <section className={`mb-8`}>
-          <h2 className={`mb-4 text-xl font-serif font-bold`}>
+          <h2 className={`mb-4 text-xl font-reading font-semibold`}>
             A Safe Space for Authentic Expression
           </h2>
           <p className={`mb-4`}>At Ostracon, we prioritize:</p>
@@ -97,7 +97,7 @@ export default function InfoPage() {
         </section>
 
         <section className={`mb-8`}>
-          <h2 className={`mb-4 text-xl font-serif font-bold`}>
+          <h2 className={`mb-4 text-xl font-reading font-semibold`}>
             Building Meaningful Connections
           </h2>
           <p className={`mb-4`}>Ostracon helps you:</p>
@@ -119,7 +119,7 @@ export default function InfoPage() {
         </section>
 
         <section className={`mb-8`}>
-          <h2 className={`mb-4 text-xl font-serif font-bold`}>
+          <h2 className={`mb-4 text-xl font-reading font-semibold`}>
             Our Community Principles
           </h2>
           <ul className={`list-disc ml-6 mb-4`}>
@@ -134,7 +134,7 @@ export default function InfoPage() {
         </section>
 
         <section className={`mb-8`}>
-          <h2 className={`mb-4 text-xl font-serif font-bold`}>
+          <h2 className={`mb-4 text-xl font-reading font-semibold`}>
             Getting Started
           </h2>
           <p className={`mb-4`}>Join Ostracon in three simple steps:</p>
@@ -150,7 +150,7 @@ export default function InfoPage() {
         </section>
 
         <section className={`mb-8`}>
-          <h2 className={`mb-4 text-xl font-serif font-bold`}>
+          <h2 className={`mb-4 text-xl font-reading font-semibold`}>
             Ready to Join?
           </h2>
           <p className={`mb-4`}>
@@ -161,7 +161,7 @@ export default function InfoPage() {
           <div className={`flex gap-4 mt-6`}>
             <Link
               href={`/auth`}
-              className={`bg-primary text-white px-6 py-3 rounded-md font-bold`}
+              className={`press inline-flex h-11 items-center justify-center rounded-pill bg-coral px-6 text-ui-lg font-medium text-on-coral transition-colors duration-200 ease-out hover:bg-coral/90`}
             >
               Give Me Access!
             </Link>
@@ -170,16 +170,16 @@ export default function InfoPage() {
       </div>
 
       <footer
-        className={`px-[25px] flex flex-col justify-center items-start h-[60px]`}
+        className={`px-[25px] py-3 flex flex-col justify-center items-start h-fit`}
       >
-        <p className={`text-xs text-dark/50 dark:text-light/50`}>
+        <p className={`text-ui-xs text-pencil`}>
           Copyright © 2025 Ostracon. All rights reserved.
         </p>
-        <div className={`flex gap-2 text-xs`}>
-          <Link href={`/privacy-policy`} className={`text-primary font-bold`}>
+        <div className={`flex gap-4 text-ui-xs`}>
+          <Link href={`/privacy-policy`} className={`inline-flex min-h-tap items-center font-semibold text-coral-ink underline-offset-2 hover:underline`}>
             Privacy Policy
           </Link>
-          <Link href={`/terms-of-service`} className={`text-primary font-bold`}>
+          <Link href={`/terms-of-service`} className={`inline-flex min-h-tap items-center font-semibold text-coral-ink underline-offset-2 hover:underline`}>
             Terms of Service
           </Link>
         </div>

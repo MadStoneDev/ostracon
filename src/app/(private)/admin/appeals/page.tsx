@@ -1,6 +1,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { IconScale } from "@tabler/icons-react";
 import AppealReviewActions from "@/components/admin/appeal-review-actions";
+import { AdminCard, AdminEmpty, AdminHeader, KindLabel, Meta, Pill } from "@/components/admin/admin-ui";
 
 export default async function AdminAppeals() {
   const supabase = await createClient();
@@ -40,46 +41,40 @@ export default async function AdminAppeals() {
   ].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 
   return (
-    <div className="grid gap-6">
-      <header>
-        <h1 className="text-2xl font-bold">Appeals</h1>
-        <p className="text-sm opacity-60">
-          Users contesting moderation actions. Review with care — this is the backstop.
-        </p>
-      </header>
+    <div className="flex flex-col gap-6">
+      <AdminHeader
+        title="Appeals"
+        description="Users contesting moderation actions. Review with care: this is the backstop."
+      >
+        {rows.length > 0 && <Pill tone="neutral">{rows.length} pending</Pill>}
+      </AdminHeader>
 
       {rows.length === 0 ? (
-        <div className="py-16 text-center rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
-          <IconScale size={32} className="mx-auto opacity-30 mb-3" />
-          <p className="text-sm opacity-60">No pending appeals.</p>
-        </div>
+        <AdminEmpty icon={<IconScale stroke={1.5} />} title="No pending appeals." />
       ) : (
-        <ul className="grid gap-2">
+        <ul className="flex flex-col gap-3">
           {rows.map((row) => (
-            <li
-              key={row.key}
-              className="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800"
-            >
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded bg-primary/10 text-primary">
-                  {row.kind} appeal
-                </span>
-                <span className="text-xs opacity-50 ml-auto">
-                  {row.createdAt
-                    ? new Date(row.createdAt).toLocaleDateString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })
-                    : ""}
-                </span>
-              </div>
-              <p className="mt-2 text-sm">{row.reason}</p>
-              <p className="mt-2 text-xs opacity-50 font-mono">
-                from {row.appealedBy.slice(0, 12)}…
-              </p>
-              <AppealReviewActions appealId={row.id} type={row.kind} />
+            <li key={row.key}>
+              <AdminCard padded>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <KindLabel>{row.kind} appeal</KindLabel>
+                  <span className="ml-auto text-ui-sm tabular-nums text-pencil">
+                    {row.createdAt
+                      ? new Date(row.createdAt).toLocaleDateString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })
+                      : ""}
+                  </span>
+                </div>
+                <p className="text-ui-lg text-ink">{row.reason}</p>
+                <Meta>
+                  <span className="font-mono">from {row.appealedBy.slice(0, 12)}…</span>
+                </Meta>
+                <AppealReviewActions appealId={row.id} type={row.kind} />
+              </AdminCard>
             </li>
           ))}
         </ul>

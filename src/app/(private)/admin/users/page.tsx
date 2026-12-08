@@ -5,6 +5,9 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { requireAdminContext } from "@/utils/admin";
 import UserRowActions from "@/components/admin/user-row-actions";
 import UserSearchBar from "@/components/admin/user-search-bar";
+import { IconUsers } from "@tabler/icons-react";
+import { AdminCard, AdminEmpty, AdminHeader, Pill } from "@/components/admin/admin-ui";
+import { Avatar } from "@/components/ui/avatar";
 
 interface PageProps {
   searchParams: Promise<{ q?: string }>;
@@ -65,77 +68,63 @@ export default async function AdminUsers({ searchParams }: PageProps) {
   }
 
   return (
-    <div className="grid gap-6">
-      <header>
-        <h1 className="text-2xl font-bold">Users</h1>
-        <p className="text-sm opacity-60">Find someone by username or email. Tap a name for their history and actions.</p>
-      </header>
+    <div className="flex flex-col gap-6">
+      <AdminHeader
+        title="Users"
+        description="Find someone by username or email. Tap a name for their history and actions."
+      />
 
       <UserSearchBar initialQuery={query} />
 
       {!users || users.length === 0 ? (
-        <div className="py-12 text-center rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
-          <p className="text-sm opacity-60">
-            {query ? `No users match "${query}".` : "No users yet."}
-          </p>
-        </div>
+        <AdminEmpty
+          icon={<IconUsers stroke={1.5} />}
+          title={query ? `No users match "${query}".` : "No users yet."}
+        />
       ) : (
-        <ul className="grid gap-1">
+        // overflow-visible: the row menu opens below its button.
+        <AdminCard as="ul" className="overflow-visible">
           {users.map((u) => {
             const roleLabel = u.is_admin ? "admin" : u.is_moderator ? "mod" : null;
             const status = u.account_status ?? "active";
             return (
               <li
                 key={u.id}
-                className="flex items-center gap-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 hover:border-primary/30 transition-colors"
+                className="relative flex min-h-16 items-center gap-3 px-4 py-2.5 transition-colors duration-160 ease-out first:rounded-t-card last:rounded-b-card hover:bg-paper/70"
               >
-                <div className="w-9 h-9 rounded-full bg-neutral-200 dark:bg-neutral-800 flex-shrink-0 overflow-hidden">
-                  {u.avatar_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={u.avatar_url} alt="" className="w-full h-full object-cover" />
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
+                <Avatar src={u.avatar_url} name={u.username ?? "?"} size="md" />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    {/* The whole row opens the user; the menu sits above it. */}
                     <Link
                       href={`/admin/users/${u.id}`}
-                      className="text-sm font-semibold hover:underline truncate py-1"
+                      className="min-w-0 truncate text-ui-lg font-medium text-ink underline-offset-2 after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:-outline-offset-2"
                     >
                       @{u.username}
                     </Link>
-                    {roleLabel && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded bg-primary/10 text-primary">
-                        {roleLabel}
-                      </span>
-                    )}
+                    {roleLabel && <Pill tone="accent">{roleLabel}</Pill>}
                     {status !== "active" && (
-                      <span
-                        className={`px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded ${
-                          status === "banned"
-                            ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
-                            : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                        }`}
-                      >
-                        {status}
-                      </span>
+                      <Pill tone={status === "banned" ? "urgent" : "due"}>{status}</Pill>
                     )}
                   </div>
-                  <div className="text-xs opacity-50 truncate">
-                    {emails.get(u.id) ?? <span className="font-mono">{u.id}</span>}
+                  <div className="truncate text-ui-sm text-pencil">
+                    {emails.get(u.id) ?? <span className="font-mono text-ui-xs">{u.id}</span>}
                   </div>
                 </div>
-                <UserRowActions
-                  userId={u.id}
-                  username={u.username}
-                  isSelf={u.id === ctx.userId}
-                  isAdmin={ctx.isAdmin}
-                  currentStatus={status}
-                  currentRole={u.is_admin ? "admin" : u.is_moderator ? "moderator" : "member"}
-                />
+                <div className="relative z-10 shrink-0">
+                  <UserRowActions
+                    userId={u.id}
+                    username={u.username}
+                    isSelf={u.id === ctx.userId}
+                    isAdmin={ctx.isAdmin}
+                    currentStatus={status}
+                    currentRole={u.is_admin ? "admin" : u.is_moderator ? "moderator" : "member"}
+                  />
+                </div>
               </li>
             );
           })}
-        </ul>
+        </AdminCard>
       )}
     </div>
   );

@@ -1,7 +1,10 @@
-import Link from "next/link";
+/* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped Supabase queries */
 import { IconAlertTriangle, IconClock, IconCheck } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
+import { cn } from "@/lib/utils";
 import ResolveAgeWarningActions from "@/components/admin/resolve-age-warning-actions";
+import { AdminCard, AdminEmpty, AdminHeader, AdminLink, Meta, Pill } from "@/components/admin/admin-ui";
+import { FilterChips } from "@/components/ui/filter-chips";
 
 interface PageProps {
   searchParams: Promise<{ status?: string }>;
@@ -33,127 +36,101 @@ export default async function AdminWarnings({ searchParams }: PageProps) {
   const { data: warnings } = await q;
 
   return (
-    <div className="grid gap-6">
-      <header>
-        <h1 className="text-2xl font-bold">Age warnings</h1>
-        <p className="text-sm opacity-60">
-          Accounts flagged as possibly under 21. Unresolved warnings auto-suspend after {GRACE_DAYS} days.
-        </p>
-      </header>
+    <div className="flex flex-col gap-6">
+      <AdminHeader
+        title="Age warnings"
+        description={`Accounts flagged as possibly under 21. Unresolved warnings auto-suspend after ${GRACE_DAYS} days.`}
+      />
 
-      <nav className="flex gap-1 border-b border-neutral-200 dark:border-neutral-800">
-        <TabLink active={status === "open"} href="/admin/warnings?status=open" label="Open" />
-        <TabLink
-          active={status === "resolved"}
-          href="/admin/warnings?status=resolved"
-          label="Resolved"
-        />
-        <TabLink active={status === "all"} href="/admin/warnings?status=all" label="All" />
-      </nav>
+      <FilterChips
+        ariaLabel="Warning status"
+        value={status}
+        items={[
+          { value: "open", label: "Open", href: "/admin/warnings?status=open" },
+          { value: "resolved", label: "Resolved", href: "/admin/warnings?status=resolved" },
+          { value: "all", label: "All", href: "/admin/warnings?status=all" },
+        ]}
+      />
 
       {!warnings || warnings.length === 0 ? (
-        <div className="py-16 text-center rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
-          <IconAlertTriangle size={32} className="mx-auto opacity-30 mb-3" />
-          <p className="text-sm opacity-60">
-            {status === "open" ? "No open warnings. 🎉" : "Nothing to show."}
-          </p>
-        </div>
+        <AdminEmpty
+          icon={<IconAlertTriangle stroke={1.5} />}
+          title={status === "open" ? "No open warnings." : "Nothing to show."}
+        />
       ) : (
-        <ul className="grid gap-2">
+        <ul className="flex flex-col gap-3">
           {warnings.map((w: any) => {
             const age = daysSince(w.issued_at);
             const expiringSoon = !w.resolved_at && age >= GRACE_DAYS - 2;
             const suspended = w.user?.account_status === "suspended";
             return (
-              <li
-                key={w.id}
-                className={`p-4 rounded-xl border transition-colors ${
-                  w.resolved_at
-                    ? "border-neutral-200 dark:border-neutral-800 opacity-70"
-                    : expiringSoon
-                      ? "border-rose-500/60 bg-rose-500/5"
-                      : "border-amber-500/40 bg-amber-500/5"
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 flex-shrink-0">
-                    <IconAlertTriangle size={16} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Link
-                        href={`/profile/${w.user?.username ?? ""}`}
-                        className="text-sm font-semibold hover:underline"
-                      >
-                        @{w.user?.username ?? "deleted-user"}
-                      </Link>
-                      {suspended && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                          suspended
-                        </span>
+              <li key={w.id}>
+                <AdminCard
+                  padded
+                  className={cn(
+                    "relative",
+                    w.resolved_at
+                      ? "border-rule"
+                      : expiringSoon
+                        ? "border-coral-ink/50 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-coral-ink"
+                        : "border-amber-ink/40",
+                  )}
+                >
+                  <div className="flex items-start gap-3">
+                    <span
+                      className={cn(
+                        "flex size-9 shrink-0 items-center justify-center rounded-pill",
+                        w.resolved_at ? "bg-sand text-pencil" : "bg-amber-tint text-amber-ink",
                       )}
-                      {w.resolved_at && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded bg-neutral-200 dark:bg-neutral-800">
-                          {w.resolution}
+                      aria-hidden="true"
+                    >
+                      <IconAlertTriangle size={18} stroke={1.5} />
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <AdminLink
+                          href={`/profile/${w.user?.username ?? ""}`}
+                          className="tap-extend text-ui-lg"
+                        >
+                          @{w.user?.username ?? "deleted-user"}
+                        </AdminLink>
+                        {suspended && <Pill tone="urgent">Suspended</Pill>}
+                        {w.resolved_at && <Pill tone="neutral">{w.resolution}</Pill>}
+                        <span className="ml-auto flex items-center gap-1 text-ui-sm tabular-nums text-pencil">
+                          <IconClock size={14} stroke={1.5} aria-hidden="true" />
+                          {age} day{age === 1 ? "" : "s"} ago
                         </span>
-                      )}
-                      <span className="text-xs opacity-60 ml-auto flex items-center gap-1">
-                        <IconClock size={12} />
-                        {age} day{age === 1 ? "" : "s"} ago
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm">{w.reason}</p>
-                    <p className="mt-1 text-xs opacity-50">
-                      Issued by @{w.issuer?.username ?? "—"}
-                      {expiringSoon && !w.resolved_at && (
-                        <span className="ml-2 text-rose-600 dark:text-rose-400 font-semibold">
-                          · auto-suspends in {Math.max(0, GRACE_DAYS - age)} day
-                          {GRACE_DAYS - age === 1 ? "" : "s"}
-                        </span>
-                      )}
-                    </p>
-                    {w.resolved_at ? (
-                      <div className="mt-2 flex items-center gap-1 text-xs opacity-60">
-                        <IconCheck size={12} />
-                        Resolved{" "}
-                        {new Date(w.resolved_at).toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                        })}
                       </div>
-                    ) : (
-                      <ResolveAgeWarningActions warningId={w.id} />
-                    )}
+                      <p className="text-ui-lg text-ink">{w.reason}</p>
+                      <Meta>
+                        <span>Issued by @{w.issuer?.username ?? "—"}</span>
+                        {expiringSoon && !w.resolved_at && (
+                          <span className="font-semibold text-coral-ink">
+                            Auto-suspends in {Math.max(0, GRACE_DAYS - age)} day
+                            {GRACE_DAYS - age === 1 ? "" : "s"}
+                          </span>
+                        )}
+                      </Meta>
+                    </div>
                   </div>
-                </div>
+                  {w.resolved_at ? (
+                    <div className="flex items-center gap-1 text-ui-sm text-pencil">
+                      <IconCheck size={14} stroke={1.5} aria-hidden="true" />
+                      Resolved{" "}
+                      {new Date(w.resolved_at).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </div>
+                  ) : (
+                    <ResolveAgeWarningActions warningId={w.id} />
+                  )}
+                </AdminCard>
               </li>
             );
           })}
         </ul>
       )}
     </div>
-  );
-}
-
-function TabLink({
-  active,
-  href,
-  label,
-}: {
-  active: boolean;
-  href: string;
-  label: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className={`px-4 py-2 text-sm font-semibold transition-colors border-b-2 -mb-px ${
-        active
-          ? "border-primary text-primary"
-          : "border-transparent text-muted-foreground hover:text-foreground"
-      }`}
-    >
-      {label}
-    </Link>
   );
 }

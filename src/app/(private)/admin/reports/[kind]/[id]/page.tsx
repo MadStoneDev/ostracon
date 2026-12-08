@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped Supabase queries */
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { IconArrowLeft } from "@tabler/icons-react";
+import { IconArrowLeft, IconCheck } from "@tabler/icons-react";
 import { requireAdminContext } from "@/utils/admin";
 import { loadQueueItem } from "@/lib/admin/queue";
 import { isQueueKind } from "@/lib/admin/queue-policy";
@@ -18,6 +18,7 @@ import SlaTimer from "@/components/admin/sla-timer";
 import ModerationActions from "@/components/admin/moderation-actions";
 import UserHistoryPanel from "@/components/admin/user-history-panel";
 import IssueAgeWarningButton from "@/components/admin/issue-age-warning-button";
+import { KindLabel, Pill } from "@/components/admin/admin-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -89,58 +90,51 @@ export default async function QueueItemPage({
     (kind === "auto" && raw.admin_notes && raw.reported_by ? (raw.admin_notes as string) : null);
 
   return (
-    <div className="grid gap-4 min-w-0 pb-40 md:pb-0">
-      <Link
-        href="/admin/reports"
-        className="inline-flex items-center gap-1 text-sm font-semibold text-primary w-fit py-2"
-      >
-        <IconArrowLeft size={16} /> Queue
-      </Link>
-
-      <header className="grid gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-neutral-200/70 dark:bg-neutral-800">
-            {item.label}
-          </span>
-          {item.top && (
-            <span className="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-rose-600 text-white">
-              Top priority
-            </span>
-          )}
+    <div className="flex min-w-0 flex-col gap-5">
+      <header className="flex flex-col gap-2">
+        <Link
+          href="/admin/reports"
+          className="press -ml-2 inline-flex min-h-tap w-fit items-center gap-1 rounded-pill px-2 text-ui font-medium text-coral-ink hover:bg-sheet"
+        >
+          <IconArrowLeft size={16} stroke={1.5} aria-hidden="true" /> Queue
+        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <KindLabel>{item.label}</KindLabel>
+          {item.top && <Pill tone="urgent">Top priority</Pill>}
           {open ? (
             <SlaTimer createdAt={item.createdAt} />
           ) : (
-            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+            <Pill tone="good" icon={<IconCheck stroke={1.5} aria-hidden="true" />}>
               Resolved {when(resolvedAt)}
-            </span>
+            </Pill>
           )}
         </div>
-        <h1 className="text-xl font-bold">{item.title}</h1>
-        {item.reason && <p className="text-sm opacity-80">{item.reason}</p>}
-        <p className="text-xs opacity-60">Opened {when(item.createdAt)}</p>
+        <h1 className="font-reading text-h1 font-medium">{item.title}</h1>
+        {item.reason && <p className="text-ui-lg text-ink">{item.reason}</p>}
+        <p className="text-ui-sm text-pencil">Opened {when(item.createdAt)}</p>
       </header>
 
       {/* The content */}
       {kind === "message" && (
         <Section title="Message">
-          <blockquote className="px-3 py-2 rounded-lg bg-neutral-100 dark:bg-neutral-800 text-sm whitespace-pre-wrap break-words">
+          <blockquote className={`${quote} whitespace-pre-wrap`}>
             {raw.message_type && raw.message_type !== "text" && (
-              <div className="text-xs opacity-60 mb-1">
+              <div className="mb-1 font-sans text-ui-sm text-pencil">
                 {raw.message_type} message
                 {raw.media_url && (
                   <>
                     {" · "}
-                    <a href={raw.media_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                    <a href={raw.media_url} target="_blank" rel="noopener noreferrer" className={link}>
                       open attachment
                     </a>
                   </>
                 )}
               </div>
             )}
-            {raw.message_content || <span className="italic opacity-60">No text</span>}
+            {raw.message_content || <span className="italic text-pencil">No text</span>}
           </blockquote>
           {!raw.message_id && (
-            <p className="text-xs opacity-60">Not stored: the message was blocked or deleted.</p>
+            <p className="text-ui-sm text-pencil">Not stored: the message was blocked or deleted.</p>
           )}
         </Section>
       )}
@@ -150,28 +144,28 @@ export default async function QueueItemPage({
       {isComment && (
         <Section title="Thread">
           {post && (
-            <p className="text-xs opacity-70">
+            <p className="text-ui-sm text-pencil">
               On{" "}
-              <Link href={`/post/${post.id}`} className="text-primary underline">
+              <Link href={`/post/${post.id}`} className={link}>
                 {post.title || "a post"}
               </Link>{" "}
               by @{post.authorUsername ?? "unknown"}
               {post.anonymous && " (posted anonymously)"}
             </p>
           )}
-          <ul className="grid gap-1.5">
+          <ul className="flex flex-col gap-1.5">
             {thread.map((c) => (
               <li
                 key={c.id}
-                className={`px-3 py-2 rounded-lg text-sm break-words ${
-                  c.isTarget ? "bg-rose-500/10 border border-rose-500/40" : "bg-neutral-100 dark:bg-neutral-800/60"
-                }`}
+                className={`${line} ${c.isTarget ? lineTarget : lineOther}`}
+                aria-current={c.isTarget ? "true" : undefined}
               >
-                <div className="text-xs opacity-60 mb-0.5">
+                <div className={lineMeta}>
+                  {c.isTarget && <span className="font-semibold text-coral-ink">Reported · </span>}
                   {c.anonymousLabel ?? `@${c.username ?? "unknown"}`} · {when(c.createdAt)}
                   {c.removed && " · removed"}
                 </div>
-                {c.text || <span className="italic opacity-60">empty</span>}
+                {c.text || <span className="italic text-pencil">empty</span>}
               </li>
             ))}
           </ul>
@@ -180,19 +174,19 @@ export default async function QueueItemPage({
 
       {conversation.length > 0 && (
         <Section title="Conversation (around the message)">
-          <ul className="grid gap-1.5">
+          <ul className="flex flex-col gap-1.5">
             {conversation.map((m) => (
               <li
                 key={m.id}
-                className={`px-3 py-2 rounded-lg text-sm break-words ${
-                  m.isTarget ? "bg-rose-500/10 border border-rose-500/40" : "bg-neutral-100 dark:bg-neutral-800/60"
-                }`}
+                className={`${line} ${m.isTarget ? lineTarget : lineOther}`}
+                aria-current={m.isTarget ? "true" : undefined}
               >
-                <div className="text-xs opacity-60 mb-0.5">
+                <div className={lineMeta}>
+                  {m.isTarget && <span className="font-semibold text-coral-ink">Reported · </span>}
                   @{m.username ?? "deleted user"} · {when(m.createdAt)}
                   {m.deleted && " · deleted"}
                 </div>
-                {m.text ?? <span className="italic opacity-60">{m.type ?? "attachment"}</span>}
+                {m.text ?? <span className="italic text-pencil">{m.type ?? "attachment"}</span>}
               </li>
             ))}
           </ul>
@@ -201,69 +195,69 @@ export default async function QueueItemPage({
 
       {kind === "image" && item.imageUrl && (
         <Section title="Image">
-          <a href={item.imageUrl} target="_blank" rel="noopener noreferrer" className="block w-fit">
+          <a href={item.imageUrl} target="_blank" rel="noopener noreferrer" className="block w-fit rounded-cover">
             {/* Blurred: flagged images can be explicit. Open to view. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={item.imageUrl}
               alt="Flagged image (blurred)"
-              className="w-48 h-48 object-cover rounded-lg blur-xl hover:blur-none active:blur-none transition"
+              className="size-48 rounded-cover object-cover blur-xl transition-[filter] duration-240 ease-out hover:blur-none active:blur-none motion-reduce:transition-none"
             />
           </a>
-          <p className="text-xs opacity-60">Tap and hold to unblur, or open full size.</p>
+          <p className="text-ui-sm text-pencil">Tap and hold to unblur, or open full size.</p>
         </Section>
       )}
 
       {kind === "community" && (
         <Section title="Community">
           {raw.community_name ? (
-            <p className="text-sm">
-              <Link href={`/connect/${raw.community_name}`} className="text-primary font-semibold hover:underline">
+            <p className="text-ui-lg">
+              <Link href={`/connect/${raw.community_name}`} className={link}>
                 /connect/{raw.community_name as string}
               </Link>
-              <span className="opacity-60"> · the subject above is who created it</span>
+              <span className="text-pencil"> · the subject above is who created it</span>
             </p>
           ) : (
-            <p className="text-sm opacity-70">This community has been deleted.</p>
+            <p className="text-ui-lg text-pencil">This community has been deleted.</p>
           )}
         </Section>
       )}
 
       {kind === "dm_blocks" && (
         <Section title="Blocked messages (not sent)">
-          <ul className="grid gap-1.5">
+          <ul className="flex flex-col gap-1.5">
             {((raw.attempts ?? []) as BlockedAttempt[]).slice(0, 20).map((a) => (
-              <li key={a.id} className="px-3 py-2 rounded-lg bg-neutral-100 dark:bg-neutral-800/60 text-sm">
-                <div className="text-xs opacity-60 mb-0.5">
-                  <span className="font-semibold uppercase">{a.category}</span>
+              <li key={a.id} className={`${line} ${lineOther}`}>
+                <div className={lineMeta}>
+                  <span className="font-semibold uppercase text-ink">{a.category}</span>
                   {a.self_harm && " · self-harm language"} · {when(a.created_at)}
                 </div>
                 {a.content === null ? (
-                  <span className="italic opacity-60">Text deleted after 90 days</span>
+                  <span className="italic text-pencil">Text deleted after 90 days</span>
                 ) : (
                   <span className="whitespace-pre-wrap break-words">{a.content}</span>
                 )}
               </li>
             ))}
           </ul>
-          <p className="text-xs opacity-60">Resolve marks them all reviewed; they stay on record.</p>
+          <p className="text-ui-sm text-pencil">Resolve marks them all reviewed; they stay on record.</p>
         </Section>
       )}
 
       {/* Who raised it */}
       <Section title="Reporter">
         {item.reporter ? (
-          <p className="text-sm">
+          <p className="text-ui-lg">
             {item.reporter.id ? (
-              <Link href={`/admin/users/${item.reporter.id}`} className="text-primary font-semibold hover:underline">
+              <Link href={`/admin/users/${item.reporter.id}`} className={link}>
                 @{item.reporter.username ?? item.reporter.id.slice(0, 8)}
               </Link>
             ) : (
-              <span className="opacity-60">deleted user</span>
+              <span className="text-pencil">deleted user</span>
             )}
           </p>
         ) : (
-          <p className="text-sm opacity-70">
+          <p className="text-ui-lg text-pencil">
             Automatic (
             {kind === "image"
               ? "image moderation"
@@ -276,7 +270,7 @@ export default async function QueueItemPage({
           </p>
         )}
         {reporterDetails && (
-          <p className="text-sm px-3 py-2 rounded-lg bg-neutral-100 dark:bg-neutral-800/60 whitespace-pre-wrap break-words">
+          <p className={`${quote} whitespace-pre-wrap`}>
             {reporterDetails}
           </p>
         )}
@@ -310,10 +304,18 @@ export default async function QueueItemPage({
   );
 }
 
+// Shared looks: quoted content in the reading face, context lines, links.
+const quote = "rounded-card border border-rule bg-sheet px-4 py-3 font-reading text-body-sm text-ink break-words";
+const line = "rounded-field px-3 py-2 text-ui-lg break-words";
+const lineOther = "bg-sheet border border-rule";
+const lineTarget = "bg-sheet border-2 border-coral-ink";
+const lineMeta = "mb-0.5 text-ui-xs text-pencil";
+const link = "font-medium text-coral-ink underline-offset-2 hover:underline";
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="grid gap-2">
-      <h2 className="text-xs font-bold uppercase tracking-wide opacity-60">{title}</h2>
+    <section className="flex min-w-0 flex-col gap-2">
+      <h2 className="mx-1 text-label uppercase text-pencil">{title}</h2>
       {children}
     </section>
   );
@@ -322,8 +324,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function PostBlock({ post }: { post: PostContext }) {
   return (
     <Section title="Post">
-      <article className="px-3 py-3 rounded-lg bg-neutral-100 dark:bg-neutral-800/60 grid gap-1">
-        <div className="text-xs opacity-60">
+      <article className="flex flex-col gap-1.5 rounded-card border border-rule bg-sheet p-4">
+        <div className="text-ui-sm text-pencil">
           @{post.authorUsername ?? "unknown"}
           {post.anonymous && " (posted anonymously: only staff see the author)"} · {when(post.createdAt)}
           {post.community ? ` · in ${post.community.name}` : ""}
@@ -332,13 +334,13 @@ function PostBlock({ post }: { post: PostContext }) {
           {post.isDraft && " · draft"}
         </div>
         {post.contentWarning && (
-          <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+          <p className="w-fit rounded-pill bg-amber-tint px-2.5 py-0.5 text-ui-sm font-semibold text-amber-ink">
             Content warning: {post.contentWarning}
           </p>
         )}
-        {post.title && <h3 className="font-semibold">{post.title}</h3>}
-        <p className="text-sm whitespace-pre-wrap break-words line-clamp-[12]">{post.text}</p>
-        <Link href={`/post/${post.id}`} className="text-xs text-primary underline w-fit">
+        {post.title && <h3 className="font-reading text-title font-medium">{post.title}</h3>}
+        <p className="line-clamp-[12] whitespace-pre-wrap break-words font-reading text-body-sm">{post.text}</p>
+        <Link href={`/post/${post.id}`} className={`${link} tap-extend w-fit text-ui`}>
           Open post
         </Link>
       </article>

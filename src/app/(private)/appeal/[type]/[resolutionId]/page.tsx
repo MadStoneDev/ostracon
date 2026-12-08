@@ -79,34 +79,34 @@ export default async function AppealPage({ params }: AppealPageProps) {
     .maybeSingle();
 
   return (
-    <div className="max-w-2xl mx-auto p-4">
-      <h1 className="text-2xl font-bold mb-6">Submit Appeal</h1>
+    <div className="max-w-2xl mx-auto p-4 text-ink">
+      <h1 className="font-reading text-2xl font-semibold mb-6">Submit Appeal</h1>
 
-      <div className="border rounded-lg p-4 mb-6">
-        <h2 className="font-semibold mb-2">Resolution Details</h2>
-        <p className="text-sm text-muted-foreground mb-1">{resolution.context}</p>
-        <p className="text-sm">
+      <div className="border border-rule bg-sheet rounded-card p-4 mb-6">
+        <h2 className="font-semibold text-ui-lg mb-2">Resolution Details</h2>
+        <p className="text-ui text-pencil mb-1">{resolution.context}</p>
+        <p className="text-ui">
           <strong>Decision:</strong> {resolution.resolution}
         </p>
         {resolution.resolvedAt && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-ui text-pencil">
             Resolved: {new Date(resolution.resolvedAt).toLocaleDateString()}
           </p>
         )}
       </div>
 
       {existingAppeal ? (
-        <div className="border rounded-lg p-4">
+        <div className="border border-rule bg-sheet rounded-card p-4">
           <p className="font-semibold">Appeal Already Submitted</p>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="text-ui text-pencil mt-1">
             Status:{" "}
             <span
-              className={`font-medium ${
+              className={`inline-flex rounded-pill px-2 py-0.5 font-medium ${
                 existingAppeal.status === "approved"
-                  ? "text-green-600"
+                  ? "border border-rule-strong text-ink"
                   : existingAppeal.status === "rejected"
-                    ? "text-red-600"
-                    : "text-yellow-600"
+                    ? "bg-destructive/10 text-destructive"
+                    : "bg-amber-tint text-amber-ink"
               }`}
             >
               {existingAppeal.status}

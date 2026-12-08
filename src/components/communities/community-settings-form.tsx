@@ -4,6 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { COMMUNITY_CATEGORIES, COMMUNITY_CATEGORY_LABELS } from "@/lib/community-rules";
 import type { Tables } from "../../../database.types";
+import { IconCheck } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
 
 type Community = Tables<"communities">;
 
@@ -72,34 +75,34 @@ export function CommunitySettingsForm({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
       {error && (
-        <div className="p-3 text-sm text-red-600 bg-red-50 rounded-md border border-red-200">
+        <div className="p-3 text-ui text-destructive bg-destructive/10 rounded-field border border-destructive/30">
           {error}
         </div>
       )}
 
       {success && (
-        <div className="p-3 text-sm text-green-600 bg-green-50 rounded-md border border-green-200">
+        <div className="flex items-center gap-2 p-3 text-ui text-ink bg-sheet rounded-field border border-rule-strong">
+          <IconCheck className="h-4 w-4 shrink-0" stroke={1.5} aria-hidden="true" />
           Community settings updated successfully!
         </div>
       )}
 
-      <div className="border rounded-lg p-4">
-        <h2 className="font-semibold mb-4">Basic Information</h2>
+      <div className="border border-rule bg-sheet rounded-card p-4">
+        <h2 className="text-ui-lg font-semibold text-ink mb-4">Basic Information</h2>
 
         <div className="space-y-4">
           <div>
             <label
               htmlFor="displayName"
-              className="block text-sm font-medium mb-1"
+              className="block text-ui-sm font-medium text-ink mb-1.5"
             >
               Display Name
             </label>
-            <input
+            <Input
               type="text"
               id="displayName"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
               required
               maxLength={50}
               disabled={isSubmitting}
@@ -107,12 +110,12 @@ export function CommunitySettingsForm({
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-1">URL Name</label>
-            <div className="flex items-center gap-2 px-3 py-2 bg-muted rounded-md">
-              <span className="text-sm text-muted-foreground">/connect/</span>
-              <span className="text-sm">{community.name}</span>
+            <label className="block text-ui-sm font-medium text-ink mb-1.5">URL Name</label>
+            <div className="flex items-center gap-2 h-[46px] px-3.5 bg-sand rounded-field">
+              <span className="text-ui text-pencil">/connect/</span>
+              <span className="text-ui text-ink">{community.name}</span>
             </div>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-ui-sm text-pencil mt-1">
               URL names cannot be changed after creation
             </p>
           </div>
@@ -120,33 +123,33 @@ export function CommunitySettingsForm({
           <div>
             <label
               htmlFor="description"
-              className="block text-sm font-medium mb-1"
+              className="block text-ui-sm font-medium text-ink mb-1.5"
             >
               Description
             </label>
-            <textarea
+            <Textarea
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+              className="resize-none min-h-0"
               rows={4}
               maxLength={500}
               disabled={isSubmitting}
             />
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-ui-sm text-pencil mt-1">
               {description.length}/500 characters
             </p>
           </div>
 
           <div>
-            <label htmlFor="category" className="block text-sm font-bold mb-1">
+            <label htmlFor="category" className="block text-ui-sm font-medium text-ink mb-1.5">
               Category
             </label>
             <select
               id="category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-[46px] px-3.5 rounded-field border border-rule-strong bg-sheet text-ui-lg text-ink transition-colors duration-160 ease-out focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 disabled:opacity-50"
               disabled={isSubmitting}
             >
               <option value="">None</option>
@@ -156,7 +159,7 @@ export function CommunitySettingsForm({
                 </option>
               ))}
             </select>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-ui-sm text-pencil mt-1">
               Where it shows on Connect (Venting, Stories or Small wins).
             </p>
           </div>
@@ -164,7 +167,7 @@ export function CommunitySettingsForm({
           <div>
             <label
               htmlFor="joinType"
-              className="block text-sm font-medium mb-1"
+              className="block text-ui-sm font-medium text-ink mb-1.5"
             >
               Join Type
             </label>
@@ -172,7 +175,7 @@ export function CommunitySettingsForm({
               id="joinType"
               value={joinType}
               onChange={(e) => setJoinType(e.target.value)}
-              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-[46px] px-3.5 rounded-field border border-rule-strong bg-sheet text-ui-lg text-ink transition-colors duration-160 ease-out focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 disabled:opacity-50"
               disabled={isSubmitting}
             >
               <option value="open">Open - Anyone can join</option>
@@ -183,7 +186,7 @@ export function CommunitySettingsForm({
                 Paid - Requires payment (Coming Soon)
               </option>
             </select>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-ui-sm text-pencil mt-1">
               {joinType === "open" &&
                 "Members can join freely without approval"}
               {joinType === "approval_required" &&
@@ -194,37 +197,37 @@ export function CommunitySettingsForm({
           </div>
 
           <div>
-            <label htmlFor="postPermission" className="block text-sm font-medium mb-1">
+            <label htmlFor="postPermission" className="block text-ui-sm font-medium text-ink mb-1.5">
               Who can post
             </label>
             <select
               id="postPermission"
               value={postPermission}
               onChange={(e) => setPostPermission(e.target.value)}
-              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-[46px] px-3.5 rounded-field border border-rule-strong bg-sheet text-ui-lg text-ink transition-colors duration-160 ease-out focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 disabled:opacity-50"
               disabled={isSubmitting}
             >
               <option value="members">Any member</option>
               <option value="mods">Moderators and admins only</option>
             </select>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-ui-sm text-pencil mt-1">
               {postPermission === "members" && "Any community member can create posts."}
               {postPermission === "mods" && "Announcement mode — only mods can post; others can still comment and react."}
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3 min-h-tap">
             <input
               type="checkbox"
               id="isNsfw"
               checked={isNsfw}
               onChange={(e) => setIsNsfw(e.target.checked)}
-              className="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary"
+              className="size-5 shrink-0 accent-ink cursor-pointer"
               disabled={isSubmitting}
             />
             <label
               htmlFor="isNsfw"
-              className="text-sm font-medium cursor-pointer"
+              className="text-ui font-medium text-ink cursor-pointer py-2.5"
             >
               Mark as NSFW (Not Safe For Work)
             </label>
@@ -233,13 +236,9 @@ export function CommunitySettingsForm({
       </div>
 
       <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="px-4 py-2 bg-primary text-primary-foreground rounded-md disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary/90 transition-colors"
-        >
+        <Button type="submit" variant="accent" disabled={isSubmitting}>
           {isSubmitting ? "Saving..." : "Save Changes"}
-        </button>
+        </Button>
       </div>
     </form>
   );

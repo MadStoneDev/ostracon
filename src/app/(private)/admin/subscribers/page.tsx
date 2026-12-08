@@ -6,6 +6,9 @@ import {
   subscriberState,
   type SubscriberState,
 } from "@/lib/admin/subscriber-state";
+import { IconChevronRight, IconSparkles } from "@tabler/icons-react";
+import { AdminCard, AdminEmpty, AdminHeader, Pill, type Tone } from "@/components/admin/admin-ui";
+import { FilterChips } from "@/components/ui/filter-chips";
 
 /**
  * Ostracon+ subscribers, read from subscriptions (kept in step by the Stripe
@@ -19,6 +22,15 @@ const TABS: { value: SubscriberState | "cancelled_all"; label: string; states: S
   { value: "cancelled_all", label: "Cancelled", states: ["cancelling", "cancelled"] },
   { value: "failed_payment", label: "Failed payment", states: ["failed_payment"] },
 ];
+
+/** Pill tone per state: failed payments need a look, cancelling is coming up. */
+const STATE_TONE: Record<SubscriberState, Tone> = {
+  active: "good",
+  cancelling: "due",
+  cancelled: "neutral",
+  failed_payment: "urgent",
+  other: "neutral",
+};
 
 function when(iso: string | null | undefined): string {
   if (!iso) return "–";
@@ -76,37 +88,26 @@ export default async function AdminSubscribers({
   const names = new Map((profiles ?? []).map((p) => [p.id as string, p.username as string]));
 
   return (
-    <div className="grid gap-4 min-w-0">
-      <header>
-        <h1 className="text-2xl font-bold">Ostracon+</h1>
-        <p className="text-sm opacity-60">
-          Subscribers from the subscriptions table. Cancelled includes people whose plan ends at
-          the end of the period.
-        </p>
-      </header>
+    <div className="flex min-w-0 flex-col gap-6">
+      <AdminHeader
+        title="Ostracon+"
+        description="Subscribers from the subscriptions table. Cancelled includes people whose plan ends at the end of the period."
+      />
 
-      <nav className="flex gap-2 overflow-x-auto -mx-1 px-1">
-        {TABS.map((t) => (
-          <Link
-            key={t.value}
-            href={`/admin/subscribers?s=${t.value}`}
-            className={`px-4 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap ${
-              t.value === tab.value
-                ? "bg-primary text-light"
-                : "bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700"
-            }`}
-          >
-            {t.label} ({counts[t.value] ?? 0})
-          </Link>
-        ))}
-      </nav>
+      <FilterChips
+        ariaLabel="Subscriber lists"
+        value={tab.value}
+        items={TABS.map((t) => ({
+          value: t.value,
+          label: `${t.label} (${counts[t.value] ?? 0})`,
+          href: `/admin/subscribers?s=${t.value}`,
+        }))}
+      />
 
       {shown.length === 0 ? (
-        <div className="py-12 text-center rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
-          <p className="text-sm opacity-60">Nobody here.</p>
-        </div>
+        <AdminEmpty icon={<IconSparkles stroke={1.5} />} title="Nobody here." />
       ) : (
-        <ul className="grid gap-1.5">
+        <AdminCard as="ul">
           {shown.map((r) => {
             const pkg = Array.isArray(r.subscription_packages)
               ? r.subscription_packages[0]
@@ -115,19 +116,19 @@ export default async function AdminSubscribers({
               <li key={r.profile_id}>
                 <Link
                   href={`/admin/users/${r.profile_id}`}
-                  className="flex items-center gap-3 p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-primary/40"
+                  className="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors duration-160 ease-out hover:bg-paper/70 focus-visible:-outline-offset-2"
                 >
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <div className="truncate text-ui-lg font-medium text-ink">
                       @{names.get(r.profile_id) ?? r.profile_id.slice(0, 8)}
                     </div>
-                    <div className="text-xs opacity-60">
+                    <div className="text-ui-sm text-pencil">
                       {pkg?.display_name ?? "Ostracon+"} · since {when(r.created_at)}
                     </div>
                   </div>
-                  <div className="text-right text-xs">
-                    <div className="font-semibold">{SUBSCRIBER_STATE_LABELS[r.state]}</div>
-                    <div className="opacity-60">
+                  <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+                    <Pill tone={STATE_TONE[r.state]}>{SUBSCRIBER_STATE_LABELS[r.state]}</Pill>
+                    <div className="text-ui-xs tabular-nums text-pencil">
                       {r.state === "cancelled"
                         ? `ended ${when(r.cancelled_at ?? r.current_period_end)}`
                         : r.state === "cancelling"
@@ -137,11 +138,12 @@ export default async function AdminSubscribers({
                             : `renews ${when(r.current_period_end)}`}
                     </div>
                   </div>
+                  <IconChevronRight size={18} stroke={1.5} className="shrink-0 text-pencil" aria-hidden="true" />
                 </Link>
               </li>
             );
           })}
-        </ul>
+        </AdminCard>
       )}
     </div>
   );

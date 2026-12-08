@@ -50,13 +50,13 @@ export default function DraftsFeed({
   if (drafts.length === 0 && !isLoading) {
     return (
       <div className="p-8 text-center">
-        <p className="text-gray-500 mb-4">No drafts found.</p>
+        <p className="text-pencil mb-4">No drafts found.</p>
 
         <Link
           href={"/post/new"}
-          className={`my-6 px-4 py-2 inline-flex gap-2 justify-center items-center rounded-full hover:bg-dark dark:hover:bg-light border border-dark dark:border-light hover:text-light dark:hover:text-dark transition-all duration-300 ease-in-out`}
+          className={`press my-6 h-11 px-5 inline-flex gap-2 justify-center items-center rounded-pill border border-rule-strong text-ink text-ui-lg hover:bg-sand`}
         >
-          <IconSquareRoundedPlus size={24} />
+          <IconSquareRoundedPlus size={24} stroke={1.5} aria-hidden="true" />
           Start a new draft!
         </Link>
       </div>
@@ -73,7 +73,6 @@ export default function DraftsFeed({
         return (
           <article
             key={`draft-${draft.id}`}
-            className={`transition-all duration-300 ease-in-out`}
           >
             <Post
               postId={draft.id}
@@ -106,12 +105,12 @@ export default function DraftsFeed({
             <button
               onClick={loadMore}
               disabled={isLoading}
-              className={`px-4 py-2 text-sm bg-gray-100 dark:bg-gray-800 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors`}
+              className={`press h-11 px-5 text-ui bg-sand text-ink rounded-pill hover:bg-ink/10`}
             >
               {isLoading ? "Loading..." : "Load More Drafts"}
             </button>
           ) : (
-            <p className="text-gray-500 text-sm">No more drafts to show</p>
+            <p className="text-pencil text-ui">No more drafts to show</p>
           )}
         </div>
       )}

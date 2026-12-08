@@ -22,15 +22,15 @@ export default async function ReportCommentPage({
   if (!comment) notFound();
 
   return (
-    <div className={`grid z-0`}>
-      <section className={`pb-4 border-b border-dark/20 dark:border-light/20`}>
-        <h1 className={`text-xl font-bold`}>Report comment</h1>
+    <div className={`grid z-0 text-ink`}>
+      <section className={`pb-4 border-b border-rule`}>
+        <h1 className={`font-reading text-xl font-semibold`}>Report comment</h1>
       </section>
 
       <section
-        className={`pt-4 pb-[70px] border-t border-dark/20 dark:border-light/20 transition-all duration-300 ease-in-out`}
+        className={`pt-4 pb-[70px] border-t border-rule`}
       >
-        <h2 className={`font-bold`}>Why are you reporting this comment?</h2>
+        <h2 className={`text-ui-lg font-semibold`}>Why are you reporting this comment?</h2>
         <FlagForm postId={comment.fragment_id} commentId={comment.id} />
       </section>
     </div>

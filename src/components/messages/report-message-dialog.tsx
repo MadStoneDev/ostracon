@@ -15,6 +15,8 @@ import {
   MESSAGE_REPORT_REASONS,
 } from "@/lib/messages/message-rules";
 import { toast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/input";
 
 type ReportableMessage = {
   id: string;
@@ -86,7 +88,7 @@ export default function ReportMessageDialog({
         </DialogHeader>
 
         {preview && (
-          <blockquote className="px-3 py-2 text-sm border-l-2 border-dark/20 dark:border-light/20 bg-dark/5 dark:bg-light/5 rounded line-clamp-4 break-words">
+          <blockquote className="px-3 py-2 font-reading text-body-sm text-ink border-l-2 border-rule-strong bg-sand rounded-field line-clamp-4 break-words">
             {preview}
           </blockquote>
         )}
@@ -98,31 +100,34 @@ export default function ReportMessageDialog({
             setSelectedOption={setSelected}
           />
 
-          <label className="text-sm font-bold" htmlFor="report-message-details">
+          <label className="text-ui-sm font-medium text-ink" htmlFor="report-message-details">
             Anything else we should know? (optional)
           </label>
-          <textarea
+          <Textarea
             id="report-message-details"
             value={details}
             maxLength={MAX_REPORT_DETAILS_LENGTH}
             onChange={(e) => setDetails(e.target.value)}
-            className="mt-1 py-2 w-full h-[80px] bg-transparent text-sm resize-none border-b border-neutral-300 focus:outline-none"
+            rows={3}
+            className="mt-1.5 min-h-[80px] resize-none"
             placeholder="Start typing here..."
           />
 
           {error && (
-            <div className="mt-2 p-2 text-sm bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded">
+            <div className="mt-2 p-3 text-ui bg-destructive/10 text-destructive border border-destructive/30 rounded-field">
               {error}
             </div>
           )}
 
-          <button
+          <Button
             type="submit"
+            variant="accent"
+            block
+            className="mt-4"
             disabled={selected === null || submitting}
-            className="mt-4 py-2 rounded enabled:bg-primary disabled:bg-neutral-400 text-light font-bold disabled:opacity-50"
           >
             {submitting ? "Reporting..." : "Report message"}
-          </button>
+          </Button>
         </form>
       </DialogContent>
     </Dialog>

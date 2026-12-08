@@ -24,8 +24,8 @@ export function ModerationGuard({
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="flex items-center gap-3">
-          <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-          <span className="text-gray-600 dark:text-gray-400">Loading...</span>
+          <div aria-hidden="true" className="w-6 h-6 border-2 border-coral-ink border-t-transparent rounded-full animate-spin"></div>
+          <span className="text-ui text-pencil">Loading...</span>
         </div>
       </div>
     );

@@ -1,7 +1,7 @@
 // Ostracon Service Worker
 // Provides offline support and caching for the PWA
 
-const CACHE_NAME = "ostracon-v1";
+const CACHE_NAME = "ostracon-v2";
 const OFFLINE_URL = "/offline";
 
 // Assets to pre-cache
@@ -85,7 +85,7 @@ self.addEventListener("push", (event) => {
       icon: "/ostracon-symbol.svg",
       badge: "/ostracon-symbol.svg",
       tag: data.tag || "default",
-      data: { url: data.url || "/notifications" },
+      data: { url: data.url || "/notifications", account: data.account || null },
     }),
   );
 });
@@ -94,7 +94,12 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
-  const url = event.notification.data?.url || "/notifications";
+  const target = event.notification.data?.url || "/notifications";
+  const account = event.notification.data?.account;
+  // Several accounts on this browser: switch to the push's account first.
+  const url = account
+    ? `/switch?to=${encodeURIComponent(account)}&next=${encodeURIComponent(target)}`
+    : target;
 
   event.waitUntil(
     self.clients

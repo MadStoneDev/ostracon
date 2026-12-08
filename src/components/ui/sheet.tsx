@@ -31,7 +31,7 @@ export const SheetContent = React.forwardRef<
   }
 >(({ className, children, title, description, hideTitle, footer, ...props }, ref) => (
   <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ink/30 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out dark:bg-black/60" />
+    <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ink/30 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
     <DialogPrimitive.Content
       ref={ref}
       {...(description ? {} : { "aria-describedby": undefined })}

@@ -33,9 +33,9 @@ export default function RemoveContentButton({
           }
         });
       }}
-      className="flex items-center justify-center gap-1 min-h-[40px] min-w-[40px] px-3 rounded-lg text-xs font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 disabled:opacity-50"
+      className="press flex min-h-tap min-w-tap items-center justify-center gap-1.5 rounded-pill border border-coral-ink/60 bg-sheet px-3.5 text-ui-sm font-semibold text-coral-ink hover:bg-paper disabled:opacity-50"
     >
-      <IconTrash size={14} /> Remove
+      <IconTrash size={16} stroke={1.5} aria-hidden="true" /> Remove
     </button>
   );
 }

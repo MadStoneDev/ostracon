@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { submitFlagAppeal, submitReportAppeal } from "@/actions/appeal-actions";
+import { IconCircleCheck } from "@tabler/icons-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/input";
 
 export default function AppealForm({
   type,
@@ -37,11 +40,12 @@ export default function AppealForm({
 
   if (success) {
     return (
-      <div className="border border-green-200 rounded-lg p-4 bg-green-50 dark:bg-green-900/20">
-        <p className="font-semibold text-green-700 dark:text-green-400">
+      <div role="status" className="border border-rule-strong rounded-card p-4 bg-sheet">
+        <p className="flex items-center gap-2 text-ui-lg font-semibold text-ink">
+          <IconCircleCheck size={20} stroke={1.5} aria-hidden="true" className="shrink-0" />
           Appeal submitted successfully!
         </p>
-        <p className="text-sm text-muted-foreground mt-1">Redirecting...</p>
+        <p className="text-ui text-pencil mt-1">Redirecting...</p>
       </div>
     );
   }
@@ -49,36 +53,36 @@ export default function AppealForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <label htmlFor="reason" className="block text-sm font-medium mb-1">
+        <label htmlFor="reason" className="block text-label uppercase text-pencil mb-2">
           Reason for Appeal
         </label>
-        <textarea
+        <Textarea
           id="reason"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="Explain why you believe this decision should be reconsidered (20-1000 characters)..."
           rows={6}
-          className="w-full px-3 py-2 border rounded-md bg-background text-foreground focus:ring-2 focus:ring-primary focus:border-transparent resize-none"
+          className="resize-none"
           minLength={20}
           maxLength={1000}
           required
         />
-        <p className="text-xs text-muted-foreground mt-1">
+        <p className="text-ui-xs text-pencil mt-1">
           {reason.length}/1000 characters (minimum 20)
         </p>
       </div>
 
       {error && (
-        <p className="text-sm text-red-500">{error}</p>
+        <p role="alert" className="text-ui text-destructive">{error}</p>
       )}
 
-      <button
+      <Button
         type="submit"
+        variant="accent"
         disabled={isSubmitting || reason.trim().length < 20}
-        className="px-4 py-2 bg-primary text-primary-foreground rounded-md disabled:opacity-50"
       >
         {isSubmitting ? "Submitting..." : "Submit Appeal"}
-      </button>
+      </Button>
     </form>
   );
 }

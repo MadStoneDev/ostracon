@@ -3,6 +3,46 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase E.6: admin restyle, push accounts, sign out everywhere, v0.5.0 (2026-12-09)
+
+No migration. The SignIn, Setup, Accounts and System boards still aren't in
+`docs/design/screens/` (nor in `ostracon-design.zip`), so the E.5 screens
+were **not** compared against them. Drop the boards in and ask for that pass.
+
+### Do
+
+- [ ] **Deploy**, then hard-refresh once: the service worker cache name
+      changed (`ostracon-v2`), so the new tap handling installs.
+- [ ] **Pushes with two accounts** (A and B on one browser, push turned on for
+      both in Settings → Notifications on each account):
+  - [ ] Have C reply to A while B is active: the push reads
+        "@a · C replied to you". Tapping it switches to A, then opens the post.
+  - [ ] Sign out of B (avatar → "Sign out of @b"): the next push to A has no
+        "@a ·" prefix.
+  - [ ] Turning push off on one account leaves the other getting pushes.
+- [ ] **Sign out everywhere** (Settings → Security → Sessions): confirm step;
+      afterwards the same account on another browser/phone is signed out on
+      its next request, and gets no more pushes. Other accounts on the browser
+      you used stay signed in.
+- [ ] **Admin on a phone**: the section pills stick under the top bar; the
+      queue shows amber at 12h and coral-ink (urgent) at 20h; on an item the
+      actions bar sits above the bottom nav and every button is a thumb tap.
+      On a 1280px+ screen the admin sections become a rail beside the page.
+- [ ] **Both themes**: walk the admin pages, `/admin/design` (now shows the
+      pill tones and the four timer states) and a few older screens
+      (communities settings, story editor, support, 2FA setup) in day and night.
+- [ ] **Reduce motion** (OS setting): presses fade instead of scaling; pulsing
+      skeletons hold still; spinners turn slowly.
+- [ ] **Tag**: `v0.5.0` is a local tag. Push it when happy:
+      `git push origin main --tags`.
+
+### Decide
+
+- [ ] Filter tabs in the admin (queue, subscribers, age warnings) now use the
+      shared filter chips, which *replace* the history entry instead of adding
+      one (same as Notifications and Search). Say if you want back-button
+      history for them.
+
 ## Phase E.5: Landing, sign-in, multiple accounts, setup and system pages (2026-12-08)
 
 Migration **012_account_devices.sql** (device linking, staff only). The

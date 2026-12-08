@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { buttonVariants } from "@/components/ui/button";
 
 export default function MfaVerifyForm() {
   const router = useRouter();
@@ -74,7 +75,8 @@ export default function MfaVerifyForm() {
           setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
         }
         placeholder="000000"
-        className="w-full px-4 py-3 border-b border-primary bg-transparent text-center font-mono text-2xl tracking-[0.5em] focus:outline-none focus:bg-primary/5 transition-all duration-300"
+        className="h-14 w-full rounded-field border border-rule-strong bg-sheet px-4 text-center font-mono text-2xl tracking-[0.5em] text-ink placeholder:text-pencil/80 transition-colors duration-200 ease-out focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 disabled:opacity-50"
+        aria-label="6-digit code"
         maxLength={6}
         inputMode="numeric"
         autoFocus
@@ -84,7 +86,7 @@ export default function MfaVerifyForm() {
       <button
         type="submit"
         disabled={isLoading || code.length !== 6}
-        className="w-full py-3 bg-dark dark:bg-light text-light dark:text-dark rounded-full font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
+        className={buttonVariants({ variant: "primary", size: "lg", block: true })}
       >
         {isLoading ? "Verifying..." : "Verify"}
       </button>
@@ -95,7 +97,7 @@ export default function MfaVerifyForm() {
           await supabase.auth.signOut();
           router.push("/auth");
         }}
-        className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors"
+        className="inline-flex min-h-tap w-full items-center justify-center rounded-pill text-ui text-pencil transition-colors duration-200 ease-out hover:text-ink"
       >
         Sign out instead
       </button>

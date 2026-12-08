@@ -88,11 +88,28 @@ export default function ModerationActions({
     });
 
 
+  // Thumb-sized (48px), full-width in a two-column grid. Tones: ink for
+  // the main action, calm amber for warn/suspend, coral-ink for removals,
+  // destructive fill for a ban.
   const btn =
-    "flex items-center justify-center gap-2 min-h-[48px] px-3 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50";
+    "press flex min-h-12 items-center justify-center gap-2 rounded-pill px-3 text-ui font-semibold disabled:opacity-50 [&_svg]:size-[18px] [&_svg]:shrink-0";
+  const tone = {
+    main: "bg-ink text-paper hover:bg-ink/90",
+    caution: "bg-amber-tint text-amber-ink hover:bg-amber-tint/80",
+    remove: "border border-coral-ink/60 bg-sheet text-coral-ink hover:bg-paper",
+    ban: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+    quiet: "bg-sand text-ink hover:bg-rule",
+    outline: "border border-rule-strong bg-sheet text-ink hover:bg-sand",
+  };
+  const field =
+    "w-full rounded-field border border-rule-strong bg-sheet px-3 text-ui-lg text-ink focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 disabled:opacity-50";
 
   return (
-    <div className="sticky bottom-[84px] md:bottom-4 z-40 mt-4 p-3 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-dark/95 backdrop-blur shadow-lg">
+    <div
+      role="region"
+      aria-label="Moderation actions"
+      className="sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 mt-4 rounded-card-lg border border-rule bg-sheet/95 p-3 shadow-pop backdrop-blur supports-[backdrop-filter]:bg-sheet/85 lg:bottom-4"
+    >
       <textarea
         ref={noteRef}
         value={note}
@@ -109,12 +126,13 @@ export default function ModerationActions({
         rows={2}
         maxLength={1000}
         disabled={pending}
-        className="w-full px-3 py-2 text-sm rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-transparent focus:border-primary focus:outline-none resize-none"
+        aria-label="Note"
+        className={`${field} min-h-[4.5rem] resize-none py-2.5`}
       />
 
       {choosingRule && subject ? (
         <div className="mt-2 grid gap-2">
-          <label htmlFor="warn-rule" className="text-xs font-semibold opacity-70">
+          <label htmlFor="warn-rule" className="text-ui-sm font-semibold text-ink">
             Warn {who} for breaking…
           </label>
           <select
@@ -122,7 +140,7 @@ export default function ModerationActions({
             value={ruleChoice}
             onChange={(e) => setRuleChoice(e.target.value)}
             disabled={pending}
-            className="w-full min-h-[44px] px-3 rounded-xl text-sm bg-neutral-100 dark:bg-neutral-800 border border-transparent focus:border-primary focus:outline-none"
+            className={`${field} h-11`}
           >
             <option value="">Choose the rule…</option>
             {communityRules && communityRules.rules.length > 0 && (
@@ -142,7 +160,7 @@ export default function ModerationActions({
               ))}
             </optgroup>
           </select>
-          <p className="text-xs opacity-60">
+          <p className="text-ui-xs text-pencil">
             They see the rule and your note (above) in a banner, plus a notification.
           </p>
           <div className="grid grid-cols-2 gap-2">
@@ -160,15 +178,15 @@ export default function ModerationActions({
                 if (!rule) return;
                 run(`Warned ${who}`, () => warnUser(subject.id, rule, note || undefined, item));
               }}
-              className={`${btn} bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25`}
+              className={`${btn} ${tone.caution}`}
             >
-              <IconAlertTriangle size={18} /> Send warning
+              <IconAlertTriangle stroke={1.5} aria-hidden="true" /> Send warning
             </button>
             <button
               type="button"
               disabled={pending}
               onClick={() => setChoosingRule(false)}
-              className={`${btn} bg-neutral-100 dark:bg-neutral-800`}
+              className={`${btn} ${tone.quiet}`}
             >
               Cancel
             </button>
@@ -176,7 +194,7 @@ export default function ModerationActions({
         </div>
       ) : choosingSuspension && subject ? (
         <div className="mt-2 grid gap-2">
-          <label htmlFor="suspend-rule" className="text-xs font-semibold opacity-70">
+          <label htmlFor="suspend-rule" className="text-ui-sm font-semibold text-ink">
             Rule broken (they see it, with your note)
           </label>
           <select
@@ -184,7 +202,7 @@ export default function ModerationActions({
             value={suspendRule}
             onChange={(e) => setSuspendRule(e.target.value)}
             disabled={pending}
-            className="w-full min-h-[44px] px-3 text-sm rounded-xl bg-neutral-100 dark:bg-neutral-800"
+            className={`${field} h-11`}
           >
             <option value="">No specific rule</option>
             {SITE_RULES.map((r) => (
@@ -193,7 +211,7 @@ export default function ModerationActions({
               </option>
             ))}
           </select>
-          <p className="text-xs font-semibold opacity-70">Suspend {who} for…</p>
+          <p className="text-ui-sm font-semibold text-ink">Suspend {who} for…</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {SUSPENSION_OPTIONS.map((o) => (
               <button
@@ -203,7 +221,7 @@ export default function ModerationActions({
                 onClick={() =>
                   run(`Suspended ${who}`, () => suspendUser(subject.id, o.hours, note, item, suspendRule || undefined))
                 }
-                className={`${btn} bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25`}
+                className={`${btn} ${tone.caution}`}
               >
                 {o.label}
               </button>
@@ -212,7 +230,7 @@ export default function ModerationActions({
               type="button"
               disabled={pending}
               onClick={() => setChoosingSuspension(false)}
-              className={`${btn} bg-neutral-100 dark:bg-neutral-800`}
+              className={`${btn} ${tone.quiet}`}
             >
               Cancel
             </button>
@@ -227,9 +245,9 @@ export default function ModerationActions({
               onClick={() =>
                 run("Resolved", () => resolveReport(item.kind, item.id, note || undefined))
               }
-              className={`${btn} bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25`}
+              className={`${btn} ${tone.main}`}
             >
-              <IconCheck size={18} /> Resolve
+              <IconCheck stroke={1.5} aria-hidden="true" /> Resolve
             </button>
           )}
           {content && (
@@ -242,9 +260,9 @@ export default function ModerationActions({
                   removeContent(content, { reason: note, item }),
                 );
               }}
-              className={`${btn} bg-rose-500/15 text-rose-700 dark:text-rose-300 hover:bg-rose-500/25`}
+              className={`${btn} ${tone.remove}`}
             >
-              <IconTrash size={18} /> Remove {content.type}
+              <IconTrash stroke={1.5} aria-hidden="true" /> Remove {content.type}
             </button>
           )}
           {item?.kind === "image" && canRemoveImage && open && (
@@ -261,9 +279,9 @@ export default function ModerationActions({
                 }
                 run("Image removed", () => removeFlaggedImage(item.id, note || undefined));
               }}
-              className={`${btn} bg-rose-500/15 text-rose-700 dark:text-rose-300 hover:bg-rose-500/25`}
+              className={`${btn} ${tone.remove}`}
             >
-              <IconPhotoOff size={18} /> Remove image
+              <IconPhotoOff stroke={1.5} aria-hidden="true" /> Remove image
             </button>
           )}
           {subject && (
@@ -275,9 +293,9 @@ export default function ModerationActions({
                   setChoosingSuspension(false);
                   setChoosingRule(true);
                 }}
-                className={`${btn} bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25`}
+                className={`${btn} ${tone.caution}`}
               >
-                <IconAlertTriangle size={18} /> Warn
+                <IconAlertTriangle stroke={1.5} aria-hidden="true" /> Warn
               </button>
               <button
                 type="button"
@@ -286,9 +304,9 @@ export default function ModerationActions({
                   setChoosingRule(false);
                   setChoosingSuspension(true);
                 }}
-                className={`${btn} bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25`}
+                className={`${btn} ${tone.caution}`}
               >
-                <IconClockPause size={18} /> Suspend…
+                <IconClockPause stroke={1.5} aria-hidden="true" /> Suspend…
               </button>
               {currentStatus !== "banned" && (
                 <button
@@ -298,9 +316,9 @@ export default function ModerationActions({
                     if (!confirm(`Ban ${who}? They can still appeal.`)) return;
                     run(`Banned ${who}`, () => banUser(subject.id, note, item));
                   }}
-                  className={`${btn} bg-rose-600 text-white hover:bg-rose-700`}
+                  className={`${btn} ${tone.ban}`}
                 >
-                  <IconBan size={18} /> Ban
+                  <IconBan stroke={1.5} aria-hidden="true" /> Ban
                 </button>
               )}
               {currentStatus && currentStatus !== "active" && (
@@ -314,9 +332,9 @@ export default function ModerationActions({
                       false,
                     )
                   }
-                  className={`${btn} bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25`}
+                  className={`${btn} ${tone.outline}`}
                 >
-                  <IconUserCheck size={18} /> Reinstate
+                  <IconUserCheck stroke={1.5} aria-hidden="true" /> Reinstate
                 </button>
               )}
             </>

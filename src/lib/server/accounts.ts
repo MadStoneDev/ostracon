@@ -304,12 +304,34 @@ export async function switchToAccount(userId: string): Promise<SwitchResult> {
  * "Sign out of @handle": signs out the active account only (this browser's
  * session), then makes the most recently used kept account active.
  * Returns whether another account took over.
+ *
+ * With `everywhere` ("Sign out everywhere"), every session of the active
+ * account is revoked, on every device, and its push tokens are removed;
+ * other accounts on this browser are not touched.
  */
-export async function signOutActiveAccount(): Promise<{ next: boolean }> {
+export async function signOutActiveAccount(
+  { everywhere = false, pushToken }: { everywhere?: boolean; pushToken?: string | null } = {},
+): Promise<{ next: boolean; ok: boolean }> {
   const store = await cookies();
   const supabase = await createCookieClient();
-  const { error } = await supabase.auth.signOut({ scope: "local" });
-  if (error) console.error("[accounts] sign out:", error.message);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (everywhere) {
+    if (!user) return { next: false, ok: false };
+    const { error } = await supabase.auth.signOut({ scope: "global" });
+    if (error) {
+      console.error("[accounts] sign out everywhere:", error.message);
+      return { next: false, ok: false };
+    }
+    const { error: pushError } = await createAdminClient().from("push_tokens").delete().eq("user_id", user.id);
+    if (pushError) console.error("[accounts] sign out everywhere, push tokens:", pushError.message);
+  } else {
+    if (user) await forgetBrowserPush([user.id], pushToken);
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) console.error("[accounts] sign out:", error.message);
+  }
   clearSessionCookies(store);
 
   let vault = await readVault(store);
@@ -324,26 +346,60 @@ export async function signOutActiveAccount(): Promise<{ next: boolean }> {
     if (setError) continue;
     await writeVault(vault, store);
     await recordDevice(session.user.id, await ensureDeviceId(store));
-    return { next: true };
+    return { next: true, ok: true };
   }
   await writeVault(EMPTY_VAULT, store);
-  return { next: false };
+  return { next: false, ok: true };
 }
 
 /** Signs out of every account on this browser (each session is revoked). */
-export async function signOutAllAccounts(): Promise<void> {
+export async function signOutAllAccounts(pushToken?: string | null): Promise<void> {
   const store = await cookies();
   const vault = await readVault(store);
+  const supabase = await createCookieClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  await forgetBrowserPush([...vault.accounts.map((a) => a.id), ...(user ? [user.id] : [])], pushToken);
   await Promise.all(
     vault.accounts.map(async (entry) => {
       const session = await refreshed(entry.rt);
       if (session) await statelessAuthClient().auth.admin.signOut(session.access_token, "local");
     }),
   );
-  const supabase = await createCookieClient();
   await supabase.auth.signOut({ scope: "local" });
   clearSessionCookies(store);
   await writeVault(EMPTY_VAULT, store);
+}
+
+/**
+ * Stop pushes to accounts leaving this browser: their rows for this browser's
+ * push subscription (`token`, when the browser has one). Never throws.
+ */
+export async function forgetBrowserPush(userIds: string[], token: string | null | undefined): Promise<void> {
+  if (!token || typeof token !== "string" || token.length > 4096 || userIds.length === 0) return;
+  try {
+    const { error } = await createAdminClient()
+      .from("push_tokens")
+      .delete()
+      .in("user_id", userIds)
+      .eq("token", token);
+    if (error) console.error("[accounts] forget push token:", error.message);
+  } catch (error) {
+    console.error("[accounts] forget push token:", error);
+  }
+}
+
+/** Which accounts get pushes through `token`: this one, and any other. */
+export async function pushTokenUse(userId: string, token: string): Promise<{ mine: boolean; shared: boolean }> {
+  if (!token || token.length > 4096) return { mine: false, shared: false };
+  const { data, error } = await createAdminClient().from("push_tokens").select("user_id").eq("token", token);
+  if (error) {
+    console.error("[accounts] push token use:", error.message);
+    return { mine: false, shared: false };
+  }
+  const ids = (data ?? []).map((r) => r.user_id as string);
+  return { mine: ids.includes(userId), shared: ids.some((id) => id !== userId) };
 }
 
 // ---------------------------------------------------------------------------

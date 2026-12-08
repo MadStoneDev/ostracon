@@ -48,33 +48,33 @@ export default function PlanCard({
 
   return (
     <div
-      className={`relative flex flex-col p-6 rounded-xl border-2 transition-all ${
+      className={`relative flex flex-col p-6 rounded-card-lg border-2 bg-sheet text-ink transition-colors duration-200 ease-out ${
         isCurrentPlan
-          ? "border-primary bg-primary/5"
-          : "border-gray-200 dark:border-gray-700 hover:border-primary/50"
+          ? "border-coral-ink"
+          : "border-rule hover:border-rule-strong"
       }`}
     >
       {isCurrentPlan && (
-        <span className="absolute -top-3 left-4 px-3 py-0.5 bg-primary text-white text-xs font-bold rounded-full">
+        <span className="absolute -top-3 left-4 px-3 py-0.5 bg-coral text-on-coral text-ui-xs font-semibold rounded-pill">
           Current Plan
         </span>
       )}
 
-      <h3 className="text-xl font-bold">{displayName}</h3>
+      <h3 className="font-reading text-xl font-semibold">{displayName}</h3>
       {description && (
-        <p className="text-sm text-muted-foreground mt-1">{description}</p>
+        <p className="text-ui text-pencil mt-1">{description}</p>
       )}
 
       <div className="mt-4">
-        <span className="text-3xl font-bold">${priceDisplay}</span>
-        <span className="text-muted-foreground">/month</span>
+        <span className="font-reading text-3xl font-semibold">${priceDisplay}</span>
+        <span className="text-ui text-pencil">/month</span>
       </div>
 
       {featureList.length > 0 && (
         <ul className="mt-4 space-y-2 flex-grow">
           {featureList.map((feature, i) => (
-            <li key={i} className="flex items-center gap-2 text-sm">
-              <IconCheck size={16} className="text-green-500 shrink-0" />
+            <li key={i} className="flex items-center gap-2 text-ui">
+              <IconCheck size={16} stroke={1.5} className="text-ink shrink-0" aria-hidden="true" />
               <span className="capitalize">{feature}</span>
             </li>
           ))}
@@ -84,10 +84,10 @@ export default function PlanCard({
       <button
         onClick={handleClick}
         disabled={isCurrentPlan || isLoading || !stripePriceId}
-        className={`mt-6 w-full py-2.5 px-4 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`press mt-6 inline-flex h-11 w-full items-center justify-center px-4 rounded-pill text-ui-lg font-medium transition-colors duration-200 ease-out disabled:cursor-not-allowed ${
           isCurrentPlan
-            ? "bg-gray-200 dark:bg-gray-700 text-muted-foreground"
-            : "bg-primary text-white hover:bg-primary/90"
+            ? "bg-sand text-ink"
+            : "bg-coral text-on-coral hover:bg-coral/90 disabled:opacity-50"
         }`}
       >
         {isLoading

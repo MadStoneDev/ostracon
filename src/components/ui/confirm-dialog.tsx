@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 type ConfirmDialogProps = {
   open: boolean;
@@ -44,25 +45,17 @@ export default function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <DialogFooter className="flex gap-2 sm:gap-0">
-          <button
-            onClick={() => onOpenChange(false)}
-            disabled={isLoading}
-            className="px-4 py-2 text-sm font-medium rounded-md bg-neutral-200/70 dark:bg-neutral-50/10 hover:bg-neutral-300 dark:hover:bg-neutral-50/20 transition-colors disabled:opacity-50"
-          >
+        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={isLoading}>
             {cancelLabel}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant={variant === "destructive" ? "danger" : "primary"}
             onClick={handleConfirm}
-            disabled={isLoading}
-            className={`px-4 py-2 text-sm font-medium rounded-md transition-colors disabled:opacity-50 ${
-              variant === "destructive"
-                ? "bg-red-600 text-white hover:bg-red-700"
-                : "bg-primary text-primary-foreground hover:bg-primary/90"
-            }`}
+            loading={isLoading}
           >
-            {isLoading ? "..." : confirmLabel}
-          </button>
+            {confirmLabel}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

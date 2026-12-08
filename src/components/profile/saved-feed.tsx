@@ -27,9 +27,9 @@ export default function SavedFeed({
   if (posts.length === 0) {
     return (
       <div className="p-8 text-center">
-        <IconBookmark size={48} className="mx-auto mb-4 opacity-30" />
-        <p className="text-gray-500">No saved posts yet.</p>
-        <p className="text-gray-400 text-sm mt-2">
+        <IconBookmark size={48} stroke={1.5} className="mx-auto mb-4 text-pencil" aria-hidden="true" />
+        <p className="text-pencil">No saved posts yet.</p>
+        <p className="text-pencil text-ui mt-2">
           Bookmark posts to find them here later.
         </p>
       </div>
@@ -38,7 +38,7 @@ export default function SavedFeed({
 
   return (
     <section
-      className="mt-3 pb-[70px] space-y-3 transition-all duration-300 ease-in-out"
+      className="mt-3 pb-[70px] space-y-3"
     >
       {posts.map((post) => {
         const postUser = userProfiles[post.user_id || ""];
@@ -48,7 +48,6 @@ export default function SavedFeed({
         return (
           <article
             key={`saved-post-${post.id}`}
-            className="transition-all duration-300 ease-in-out"
           >
             <Post
               postId={post.id}

@@ -59,16 +59,16 @@ export default function LikedFeed({
   if (posts.length === 0 && !isLoading) {
     return (
       <div className="p-8 text-center">
-        <p className="text-gray-500 mb-4">
+        <p className="text-pencil mb-4">
           {user.username} hasn't reacted to any posts yet.
         </p>
 
         {isViewingOwnProfile && (
           <Link
             href={"/explore"}
-            className={`my-6 px-4 py-2 inline-flex gap-2 justify-center items-center rounded-full hover:bg-dark dark:hover:bg-light border border-dark dark:border-light hover:text-light dark:hover:text-dark transition-all duration-300 ease-in-out`}
+            className={`press my-6 h-11 px-5 inline-flex gap-2 justify-center items-center rounded-pill border border-rule-strong text-ink text-ui-lg hover:bg-sand`}
           >
-            <IconSquareRoundedPlus size={24} />
+            <IconSquareRoundedPlus size={24} stroke={1.5} aria-hidden="true" />
             Find some posts to react to
           </Link>
         )}
@@ -78,7 +78,7 @@ export default function LikedFeed({
 
   return (
     <section
-      className={`mt-3 pb-[70px] space-y-3 transition-all duration-300 ease-in-out`}
+      className={`mt-3 pb-[70px] space-y-3`}
     >
       {posts.map((post) => {
         const postUser = userProfiles[post.user_id || ""];
@@ -88,7 +88,7 @@ export default function LikedFeed({
         return (
           <article
             key={`liked-post-${post.id}`}
-            className={`border-b last-of-type:border-b-0 border-dark/10 dark:border-light/10 transition-all duration-300 ease-in-out`}
+            className={`border-b last-of-type:border-b-0 border-rule`}
           >
             <Post
               postId={post.id}
@@ -119,12 +119,12 @@ export default function LikedFeed({
             <button
               onClick={loadMore}
               disabled={isLoading}
-              className={`px-4 py-2 text-sm bg-gray-100 dark:bg-gray-800 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors`}
+              className={`press h-11 px-5 text-ui bg-sand text-ink rounded-pill hover:bg-ink/10`}
             >
               {isLoading ? "Loading..." : "Load more"}
             </button>
           ) : (
-            <p className="text-gray-500 text-sm">No more posts to show</p>
+            <p className="text-pencil text-ui">No more posts to show</p>
           )}
         </div>
       )}

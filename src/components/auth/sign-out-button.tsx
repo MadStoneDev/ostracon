@@ -5,6 +5,7 @@ import { IconLogout } from "@tabler/icons-react";
 
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { signOutCurrentAccount } from "@/actions/account-actions";
+import { browserPushToken } from "@/lib/push/browser";
 import { AFTER_SWITCH_PATH, loadFresh } from "@/lib/accounts/switching";
 
 /**
@@ -35,7 +36,7 @@ export default function SignOutButton({
       onClick={async () => {
         setBusy(true);
         try {
-          const { next } = await signOutCurrentAccount();
+          const { next } = await signOutCurrentAccount(await browserPushToken());
           loadFresh(next ? AFTER_SWITCH_PATH : "/");
         } catch {
           setBusy(false);

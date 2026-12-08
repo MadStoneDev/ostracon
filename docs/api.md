@@ -995,6 +995,20 @@ the active one included. The native apps should behave like the web app:
 - **PIN lock** is per account: switching to an account with a PIN that is
   locked shows the lock screen. The lock screen shows no account names and no
   switcher.
+- **Sign out everywhere** (Settings → Security) revokes every session of the
+  active account on every device (`POST /auth/v1/logout?scope=global`) and
+  deletes all its push tokens. Other accounts on the device stay signed in;
+  the next one takes over. An app whose refresh then fails treats that
+  account as signed out elsewhere (above).
+- **Pushes on a shared device.** One device token is registered once per
+  signed-in account (`POST /api/push/subscribe` with each account's token).
+  When a token belongs to more than one account, every push sent through it
+  starts its title with the account ("@quietharbour · Nora replied to you"),
+  its tag is prefixed with the user id, and the payload carries
+  `account: "<user id>"`. Tapping it should switch to that account first,
+  then open `url` (the web service worker opens `/switch?to=…&next=…`).
+  Signing an account out of the device should `DELETE /api/push/subscribe`
+  for it, so the other accounts' pushes drop the prefix again.
 
 ### `GET /api/account/unread`
 

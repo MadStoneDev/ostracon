@@ -36,9 +36,9 @@ export default function IssueAgeWarningButton({ userId, reportId }: Props) {
       type="button"
       onClick={issue}
       disabled={pending}
-      className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50 transition-colors"
+      className="press flex min-h-tap w-full items-center justify-center gap-2 rounded-pill bg-amber-tint px-4 text-ui font-semibold text-amber-ink hover:bg-amber-tint/80 disabled:opacity-50 sm:w-fit"
     >
-      <IconAlertTriangle size={12} />
+      <IconAlertTriangle size={18} stroke={1.5} aria-hidden="true" />
       Issue age warning
     </button>
   );

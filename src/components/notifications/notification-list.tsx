@@ -107,7 +107,7 @@ export default function NotificationList({
             type="button"
             onClick={markAll}
             disabled={!anyUnread || marking}
-            className="press tap-extend h-9 rounded-pill px-3 text-ui-sm font-medium text-coral-ink hover:bg-sand disabled:text-pencil disabled:opacity-60"
+            className="press tap-extend h-9 rounded-pill px-3 text-ui-sm font-medium text-coral-ink hover:bg-sheet disabled:text-pencil disabled:opacity-60"
           >
             Mark all read
           </button>

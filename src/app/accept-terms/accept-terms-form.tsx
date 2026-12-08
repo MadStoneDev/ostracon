@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { buttonVariants } from "@/components/ui/button";
 import TermsCheckbox from "@/components/legal/terms-checkbox";
 import { acceptCurrentTerms } from "./actions";
 
@@ -27,14 +28,14 @@ export default function AcceptTermsForm({ next }: { next: string }) {
         disabled={pending}
       />
       {error && (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-500">
+        <p role="alert" className="text-ui text-destructive">
           {error}
         </p>
       )}
       <button
         type="submit"
         disabled={!accepted || pending}
-        className="w-full py-2 px-4 rounded-md text-sm font-medium text-white bg-primary hover:bg-primary-dark focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary disabled:opacity-50"
+        className={buttonVariants({ variant: "accent", block: true })}
       >
         {pending ? "Saving..." : "Accept and continue"}
       </button>

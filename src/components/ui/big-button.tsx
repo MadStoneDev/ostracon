@@ -49,21 +49,17 @@ export default function BigButton({
 }: ButtonProps) {
   const baseClassName = `group cursor-pointer inline-flex ${
     direction === "left" ? "flex-row-reverse" : "flex-row"
-  } items-center h-10 ${
-    active ? "bg-primary text-dark" : "text-light hover:bg-primary/50"
-  } focus:outline-none rounded-full font-serif text-sm font-bold text-dark transition-all duration-300 ease-in-out`;
+  } items-center min-h-tap ${
+    active ? "bg-coral text-on-coral" : "text-ink hover:bg-sand"
+  } press rounded-pill font-sans text-ui font-semibold disabled:pointer-events-none disabled:opacity-50`;
 
   const contents = (
     <>
-      <span className={`px-3 text-dark ${!active && "dark:text-light"}`}>
-        {title}
-      </span>
+      <span className="px-3">{title}</span>
       <div
-        className={`p-2 grid place-content-center w-10 h-10 rounded-full text-dark ${
-          active
-            ? "bg-secondary dark:bg-secondary scale-110"
-            : "group-hover:bg-secondary dark:text-light scale-105"
-        } group-hover:scale-125 text-sm font-bold overflow-hidden transition-all duration-300 ease-in-out`}
+        className={`p-2 grid place-content-center size-11 rounded-full ${
+          active ? "bg-coral-tint text-ink" : "group-hover:bg-coral-tint group-hover:text-ink"
+        } text-ui font-semibold overflow-hidden transition-colors duration-160 ease-out motion-reduce:transition-none`}
       >
         {indicator}
       </div>

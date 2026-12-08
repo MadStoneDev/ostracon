@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { UserHistory } from "@/lib/admin/context";
 import { SUBSCRIBER_STATE_LABELS } from "@/lib/admin/subscriber-state";
+import { Pill } from "@/components/admin/admin-ui";
 
 function when(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -26,52 +27,39 @@ export default function UserHistoryPanel({
   const p = history.profile;
   const status = p.status;
   return (
-    <section className="grid gap-3 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800">
+    <section className="flex flex-col gap-4 rounded-card border border-rule bg-sheet p-4 text-ink">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-full bg-neutral-200 dark:bg-neutral-800 overflow-hidden flex-shrink-0">
+        <div className="size-11 shrink-0 overflow-hidden rounded-full bg-sand">
           {p.avatarUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={p.avatarUrl} alt="" className="w-full h-full object-cover" />
+            <img src={p.avatarUrl} alt="" className="h-full w-full object-cover" />
           )}
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex flex-wrap items-center gap-2">
             {linkToUser ? (
-              <Link href={`/admin/users/${p.id}`} className="font-semibold text-primary hover:underline">
+              <Link
+                href={`/admin/users/${p.id}`}
+                className="tap-extend text-ui-lg font-semibold text-coral-ink underline-offset-2 hover:underline"
+              >
                 @{p.username}
               </Link>
             ) : (
-              <span className="font-semibold">@{p.username}</span>
+              <span className="text-ui-lg font-semibold">@{p.username}</span>
             )}
-            <span
-              className={`px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded ${
-                status === "banned"
-                  ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                  : status === "suspended"
-                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                    : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-              }`}
-            >
-              {status}
-            </span>
-            {(p.isAdmin || p.isModerator) && (
-              <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded bg-primary/10 text-primary">
-                {p.isAdmin ? "admin" : "mod"}
-              </span>
-            )}
+            <Pill tone={status === "banned" ? "urgent" : status === "suspended" ? "due" : "good"}>{status}</Pill>
+            {(p.isAdmin || p.isModerator) && <Pill tone="accent">{p.isAdmin ? "admin" : "mod"}</Pill>}
           </div>
-          <div className="text-xs opacity-60">
+          <div className="text-ui-sm text-pencil">
             Joined {when(p.createdAt)}
             {status === "suspended" &&
               (p.suspendedUntil ? ` · suspended until ${when(p.suspendedUntil)}` : " · suspended until lifted")}
           </div>
-          {showEmail && history.email && (
-            <div className="text-xs opacity-70 break-all">{history.email}</div>
-          )}
+          {showEmail && history.email && <div className="break-all text-ui-sm text-pencil">{history.email}</div>}
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Warnings" value={history.warnings.length} warn={history.warnings.length > 0} />
         <Stat
           label="Reports against"
@@ -80,23 +68,23 @@ export default function UserHistoryPanel({
           warn={history.reportsAgainst.open > 0}
         />
         <Stat label="Reports made" value={history.reportsBy.total} hint={history.reportsBy.open ? `${history.reportsBy.open} open` : undefined} />
-        <div className="p-2 rounded-lg bg-neutral-100 dark:bg-neutral-800/60">
-          <dt className="text-[10px] uppercase tracking-wide opacity-60">Ostracon+</dt>
-          <dd className="text-sm font-semibold">
+        <div className="flex flex-col gap-0.5 rounded-field bg-paper p-3">
+          <dt className="text-label uppercase text-pencil">Ostracon+</dt>
+          <dd className="text-ui-lg font-semibold">
             {history.subscription ? SUBSCRIBER_STATE_LABELS[history.subscription.state] : "None"}
           </dd>
         </div>
       </dl>
 
       {history.warnings.length > 0 && (
-        <div>
-          <h3 className="text-xs font-bold uppercase tracking-wide opacity-60 mb-1">Warnings</h3>
-          <ul className="grid gap-1 text-sm">
+        <div className="flex flex-col gap-1.5">
+          <h3 className="text-label uppercase text-pencil">Warnings</h3>
+          <ul className="flex flex-col gap-1.5 text-ui">
             {history.warnings.map((w) => (
-              <li key={w.id} className="px-3 py-2 rounded-lg bg-amber-500/10">
+              <li key={w.id} className="flex flex-col gap-0.5 rounded-field bg-amber-tint px-3 py-2 text-ink">
                 <div>{w.rule ? `Rule: ${w.rule}` : w.reason}</div>
-                {w.note && <div className="text-xs opacity-80 whitespace-pre-wrap">Note: {w.note}</div>}
-                <div className="text-xs opacity-60">
+                {w.note && <div className="whitespace-pre-wrap text-ui-sm">Note: {w.note}</div>}
+                <div className="text-ui-xs text-amber-ink">
                   {when(w.createdAt)}
                   {w.issuedBy ? ` · @${w.issuedBy}` : ""}
                   {w.acknowledged ? " · seen" : " · not seen yet"}
@@ -108,14 +96,14 @@ export default function UserHistoryPanel({
       )}
 
       {history.recentActions.length > 0 && (
-        <div>
-          <h3 className="text-xs font-bold uppercase tracking-wide opacity-60 mb-1">Staff actions</h3>
-          <ul className="grid gap-1 text-xs">
+        <div className="flex flex-col gap-1.5">
+          <h3 className="text-label uppercase text-pencil">Staff actions</h3>
+          <ul className="flex flex-col divide-y divide-sand text-ui-sm">
             {history.recentActions.map((a, i) => (
-              <li key={i} className="flex gap-2 flex-wrap">
-                <span className="font-mono">{a.action}</span>
-                {a.reason && <span className="opacity-80">“{a.reason}”</span>}
-                <span className="opacity-50 ml-auto">
+              <li key={i} className="flex flex-wrap gap-x-2 gap-y-0.5 py-1.5">
+                <span className="font-mono text-ui-xs text-ink">{a.action}</span>
+                {a.reason && <span className="text-ink">“{a.reason}”</span>}
+                <span className="ml-auto text-pencil">
                   {when(a.createdAt)}
                   {a.actor ? ` · @${a.actor}` : " · system"}
                 </span>
@@ -140,10 +128,10 @@ function Stat({
   warn?: boolean;
 }) {
   return (
-    <div className={`p-2 rounded-lg ${warn ? "bg-amber-500/10" : "bg-neutral-100 dark:bg-neutral-800/60"}`}>
-      <dt className="text-[10px] uppercase tracking-wide opacity-60">{label}</dt>
-      <dd className="text-lg font-bold tabular-nums">{value}</dd>
-      {hint && <dd className="text-[10px] opacity-70">{hint}</dd>}
+    <div className={`flex flex-col gap-0.5 rounded-field p-3 ${warn ? "bg-amber-tint" : "bg-paper"}`}>
+      <dt className={`text-label uppercase ${warn ? "text-amber-ink" : "text-pencil"}`}>{label}</dt>
+      <dd className="font-reading text-h2 font-medium tabular-nums">{value}</dd>
+      {hint && <dd className={`text-ui-xs ${warn ? "text-amber-ink" : "text-pencil"}`}>{hint}</dd>}
     </div>
   );
 }

@@ -81,7 +81,7 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
         Go to Settings, then your account section. You can download a copy of
         your data, or delete your account and everything in it. Deleting
         can&apos;t be undone. Our{" "}
-        <Link href="/privacy-policy" className="text-primary font-bold">
+        <Link href="/privacy-policy" className="font-semibold text-coral-ink underline-offset-2 hover:underline">
           Privacy Policy
         </Link>{" "}
         explains what we keep and why.
@@ -119,33 +119,35 @@ export default async function SupportPage({
   }
 
   return (
-    <main className="flex-grow flex flex-col h-full bg-light dark:bg-dark shadow-xl shadow-neutral-900/30">
+    <main className="flex-grow flex flex-col h-full bg-paper text-ink">
       <section className="flex-grow px-[25px] py-10 max-w-xl">
-        <h1 className="font-serif text-5xl font-black">Support</h1>
-        <h2 className="font-serif text-xl">
+        <h1 className="font-reading text-5xl font-semibold">Support</h1>
+        <h2 className="font-reading text-xl text-pencil">
           Answers, help when you need it, and a way to reach us.
         </h2>
 
         {/* Crisis resources first: someone looking for help shouldn't scroll. */}
         <section
           aria-labelledby="crisis"
-          className="mt-8 p-4 rounded-xl border border-sky-500/30 bg-sky-500/5"
+          className="mt-8 p-4 rounded-card border border-rule bg-sheet"
         >
           <div className="flex items-start gap-3">
             <IconHeartHandshake
               size={24}
-              className="flex-shrink-0 text-sky-600 dark:text-sky-400"
+              stroke={1.5}
+              aria-hidden="true"
+              className="flex-shrink-0 text-coral-ink"
             />
             <div>
-              <h3 id="crisis" className="font-bold">
+              <h3 id="crisis" className="font-reading text-lg font-semibold">
                 Need to talk to someone now?
               </h3>
-              <p className="mt-1 text-sm opacity-80">
+              <p className="mt-1 text-ui text-pencil">
                 If you&apos;re struggling or worried about someone, these
                 services are free, confidential and available any time. Our
                 team can&apos;t provide crisis support.
               </p>
-              <ul className="mt-3 grid gap-2 text-sm">
+              <ul className="mt-3 grid gap-2 text-ui">
                 {CRISIS_RESOURCES.links.map((link) => (
                   <li key={link.href}>
                     <a
@@ -156,11 +158,11 @@ export default async function SupportPage({
                           ? "noopener noreferrer"
                           : undefined
                       }
-                      className="font-semibold text-sky-700 dark:text-sky-300 hover:underline"
+                      className="inline-flex min-h-tap items-center font-semibold text-coral-ink underline-offset-2 hover:underline"
                     >
                       {link.label}
                     </a>
-                    <span className="block text-xs opacity-70">
+                    <span className="block text-ui-xs text-pencil">
                       {link.detail}
                     </span>
                   </li>
@@ -171,39 +173,39 @@ export default async function SupportPage({
         </section>
 
         <section aria-labelledby="faq" className="mt-10">
-          <h3 id="faq" className="font-serif text-2xl font-bold">
+          <h3 id="faq" className="font-reading text-2xl font-semibold">
             Common questions
           </h3>
           <div className="mt-4 grid gap-2">
             {FAQS.map((item) => (
               <details
                 key={item.q}
-                className="group rounded-lg border border-neutral-200 dark:border-neutral-800 px-4 py-3"
+                className="group rounded-card border border-rule bg-sheet px-4"
               >
-                <summary className="cursor-pointer font-semibold list-none flex justify-between gap-3">
+                <summary className="cursor-pointer min-h-tap py-3 text-ui-lg font-semibold list-none flex items-center justify-between gap-3 rounded-card">
                   {item.q}
                   <span
                     aria-hidden
-                    className="opacity-50 transition-transform group-open:rotate-45"
+                    className="text-pencil transition-transform duration-200 ease-out motion-reduce:transition-none group-open:rotate-45"
                   >
                     +
                   </span>
                 </summary>
-                <p className="mt-2 text-sm opacity-80">{item.a}</p>
+                <p className="pb-3 text-ui text-pencil">{item.a}</p>
               </details>
             ))}
           </div>
         </section>
 
         <section aria-labelledby="contact" className="mt-10" id="contact-form">
-          <h3 id="contact" className="font-serif text-2xl font-bold">
+          <h3 id="contact" className="font-reading text-2xl font-semibold">
             Contact us
           </h3>
-          <p className="mt-1 text-sm opacity-80">
+          <p className="mt-1 text-ui text-pencil">
             Send us a message and we&apos;ll reply by email, or write to{" "}
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
-              className="text-primary font-bold"
+              className="font-semibold text-coral-ink underline-offset-2 hover:underline"
             >
               {SUPPORT_EMAIL}
             </a>
@@ -214,15 +216,15 @@ export default async function SupportPage({
       </section>
 
       <footer className="px-[25px] pb-4 flex flex-col justify-center items-start h-fit">
-        <div className="flex gap-3 text-xs">
-          <Link href="/terms-of-service" className="text-primary font-bold">
+        <div className="flex gap-4 text-ui-xs">
+          <Link href="/terms-of-service" className="inline-flex min-h-tap items-center font-semibold text-coral-ink underline-offset-2 hover:underline">
             Terms of Service
           </Link>
-          <Link href="/privacy-policy" className="text-primary font-bold">
+          <Link href="/privacy-policy" className="inline-flex min-h-tap items-center font-semibold text-coral-ink underline-offset-2 hover:underline">
             Privacy Policy
           </Link>
         </div>
-        <p className="mt-2 text-xs text-dark/50 dark:text-light/50">
+        <p className="mt-2 text-ui-xs text-pencil">
           Copyright © 2026 Ostracon. All rights reserved.
         </p>
       </footer>

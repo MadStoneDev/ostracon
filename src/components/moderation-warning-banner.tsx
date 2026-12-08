@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { acknowledgeMyWarning } from "@/actions/warning-actions";
+import { Button } from "@/components/ui/button";
 
 /**
  * A warning from the moderators: which rule was broken (a site rule or a
@@ -28,35 +29,37 @@ export default function ModerationWarningBanner({
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <div role="alert" className="sticky top-0 z-30 bg-amber-500 text-white text-sm shadow-md">
-      <div className="max-w-4xl mx-auto px-4 py-2.5 flex items-start gap-3">
-        <IconAlertTriangle size={18} className="flex-shrink-0 mt-0.5" aria-hidden />
+    <div role="alert" className="sticky top-0 z-30 border-b border-rule bg-amber-tint text-amber-ink text-ui">
+      <div className="max-w-4xl mx-auto px-4 py-3 flex items-start gap-3">
+        <IconAlertTriangle size={18} stroke={1.5} className="flex-shrink-0 mt-0.5" aria-hidden="true" />
         <div className="flex-1 min-w-0">
           <div className="font-semibold">You&apos;ve received a warning from the moderators</div>
-          <p className="text-xs mt-0.5">
-            <span className="opacity-90">Rule broken: </span>
+          <p className="text-ui-sm mt-0.5">
+            <span>Rule broken: </span>
             <span className="font-semibold">{rule}</span>
-            <span className="opacity-90">
+            <span>
               {communityName ? ` (rules of ${communityName})` : " (Ostracon rules)"}
             </span>
           </p>
           {note && (
-            <p className="text-xs mt-1 whitespace-pre-wrap break-words">
-              <span className="opacity-90">Moderator&apos;s note: </span>
+            <p className="text-ui-sm mt-1 whitespace-pre-wrap break-words">
+              <span>Moderator&apos;s note: </span>
               {note}
             </p>
           )}
-          <p className="text-[10px] opacity-80 mt-1">
+          <p className="text-ui-xs mt-1">
             Issued {new Date(issuedAt).toLocaleDateString()}. Repeated warnings can lead to a
             suspension.{" "}
-            <Link href="/terms-of-service" className="underline hover:no-underline">
+            <Link href="/terms-of-service" className="font-semibold underline underline-offset-2 hover:no-underline">
               Read the rules
             </Link>
           </p>
-          {error && <p className="text-xs mt-1 font-semibold">{error}</p>}
+          {error && <p className="text-ui-sm mt-1 font-semibold text-destructive">{error}</p>}
         </div>
-        <button
+        <Button
           type="button"
+          variant="primary"
+          size="sm"
           disabled={pending}
           onClick={() =>
             start(async () => {
@@ -68,10 +71,10 @@ export default function ModerationWarningBanner({
               router.refresh();
             })
           }
-          className="shrink-0 px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-xs font-bold disabled:opacity-60"
+          className="shrink-0"
         >
           {pending ? "Saving…" : "I understand"}
-        </button>
+        </Button>
       </div>
     </div>
   );
