@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ostracon write screen on phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F1D1B}a:hover{color:#B4473A}
+textarea::placeholder{color:#8C847B}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FDFCFA; color: #1F1D1B; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+<header style="padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #EFE9E1">
+<a href="Feed.dc.html" aria-label="Close" style="width: 44px; height: 44px; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: #1F1D1B"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"></path></svg></a>
+<div style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: #EFE9E1">
+<sc-for list="{{modes}}" as="m" hint-placeholder-count="3">
+<button type="button" aria-pressed="{{m.on}}" onClick="{{m.pick}}" style="{{m.style}}">{{m.label}}</button>
+</sc-for>
+</div>
+<button type="button" aria-label="{{postAria}}" style="{{postStyle}}">Post</button>
+</header>
+
+<main style="flex: 1; overflow-y: auto; padding: 22px 22px 12px; display: flex; flex-direction: column; gap: 14px">
+<sc-if value="{{isStory}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #B4473A">The Lighthouse Keeper · Chapter 5</span>
+<input type="text" aria-label="Chapter title" placeholder="Chapter title" style="border: 0; padding: 0; background: transparent; font: 500 26px Newsreader, Georgia, serif; color: #1F1D1B; outline: none">
+</div>
+</sc-if>
+<button type="button" aria-label="Choose which account to post as" style="display: flex; align-items: center; gap: 10px; align-self: flex-start; min-height: 44px; padding: 4px 12px 4px 4px; border: 1px solid #E4DED6; border-radius: 999px; background: #F6F3EE; cursor: pointer; font: 14px Geist, sans-serif; color: #1F1D1B">
+<sc-if value="{{anon}}" hint-placeholder-val="{{ false }}"><span style="width: 34px; height: 34px; border-radius: 999px; background: #1F1D1B; color: #F6F3EE; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18M5 11l1.5 -6h11l1.5 6M7 17a3 3 0 1 0 0 -.01M17 17a3 3 0 1 0 0 -.01M10 17h4"></path></svg></span></sc-if>
+<sc-if value="{{named}}" hint-placeholder-val="{{ true }}"><span style="width: 34px; height: 34px; border-radius: 999px; background: #F7C9B8; display: flex; align-items: center; justify-content: center; font: 600 15px Newsreader, Georgia, serif">S</span></sc-if>
+<span style="display: flex; flex-direction: column; text-align: left; line-height: 1.2"><span style="font-weight: 600">{{whoName}}</span><span style="font-size: 12px; color: #5E5852">{{whoSub}}</span></span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5E5852" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"></path></svg>
+</button>
+<label style="display: flex; flex-direction: column; flex: 1">
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Your post</span>
+<textarea onInput="{{type}}" placeholder="{{placeholder}}" style="flex: 1; min-height: 280px; border: 0; padding: 0; resize: none; background: transparent; font: 20px/1.6 Newsreader, Georgia, serif; color: #1F1D1B; outline: none">{{text}}</textarea>
+</label>
+<span style="font-size: 12px; color: #8C847B; align-self: flex-end">{{wordCount}}</span>
+</main>
+
+<section aria-label="Post options" style="padding: 12px 16px 22px; border-top: 1px solid #EFE9E1; background: #F6F3EE; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{options}}" as="o" hint-placeholder-count="4">
+<button type="button" role="switch" aria-checked="{{o.on}}" onClick="{{o.flip}}" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; text-align: left; font: 15px Geist, sans-serif; color: #1F1D1B">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">{{o.label}}</span><span style="font-size: 12px; color: #5E5852">{{o.hint}}</span></span>
+<span style="{{o.track}}"><span style="{{o.knob}}"></span></span>
+</button>
+</sc-for>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { mode: 'vent', text: '', anon: true, comments: true, cw: false, nsfw: false }; }
+  renderVals() {
+    const s = this.state;
+    const modes = [['vent', 'Vent'], ['thread', 'Thread'], ['story', 'Story']].map(([k, label]) => ({ label, on: s.mode === k ? 'true' : 'false',
+      pick: () => this.setState({ mode: k }),
+      style: 'height:36px;padding:0 13px;border:0;border-radius:999px;cursor:pointer;font:500 13px Geist,sans-serif;transition:background 180ms ease-out;' + (s.mode === k ? 'background:#1F1D1B;color:#F6F3EE' : 'background:transparent;color:#1F1D1B') }));
+    const opt = (key, label, hint) => ({ label, hint, on: s[key] ? 'true' : 'false',
+      flip: () => this.setState({ [key]: !s[key] }),
+      track: 'flex:none;width:46px;height:28px;border-radius:999px;padding:3px;box-sizing:border-box;display:flex;transition:background 180ms ease-out;' + (s[key] ? 'background:#F29A8D;justify-content:flex-end' : 'background:#D6CEC4;justify-content:flex-start'),
+      knob: 'width:22px;height:22px;border-radius:999px;background:#FDFCFA;box-shadow:0 1px 3px rgba(31,29,27,0.25)' });
+    const options = [
+      opt('anon', 'Post anonymously', 'Your name is hidden from everyone'),
+      opt('comments', 'Allow comments', s.comments ? 'People can reply' : 'Reactions only'),
+      opt('cw', 'Content warning', s.cw ? 'Readers tap to open it' : 'Add one for heavy topics'),
+      opt('nsfw', 'NSFW', 'Hidden unless readers opt in on the web')
+    ];
+    const words = s.text.trim() ? s.text.trim().split(/\s+/).length : 0;
+    const ready = words > 0;
+    return {
+      modes, options, text: s.text, isStory: s.mode === 'story',
+      anon: s.anon && s.mode === 'vent', named: !(s.anon && s.mode === 'vent'),
+      whoName: (s.anon && s.mode === 'vent') ? 'Anonymous' : 'Sal Marin',
+      whoSub: (s.anon && s.mode === 'vent') ? 'from @saltandsignal · only you and staff know' : '@saltandsignal · tap to switch account',
+      placeholder: s.mode === 'vent' ? 'What do you need to put down?' : s.mode === 'thread' ? 'Start the thread. Add the next part after posting.' : 'Begin the chapter…',
+      wordCount: words + (words === 1 ? ' word' : ' words'),
+      postAria: (s.anon && s.mode === 'vent') ? 'Post anonymously' : 'Post as @saltandsignal',
+      type: (e) => this.setState({ text: e.target.value }),
+      postStyle: 'height:40px;padding:0 18px;border:0;border-radius:999px;font:500 14px Geist,sans-serif;transition:background 180ms ease-out,opacity 180ms ease-out;' + (ready ? 'background:#F29A8D;color:#1F1D1B;cursor:pointer' : 'background:#EFE9E1;color:#5E5852;cursor:default')
+    };
+  }
+}
+</script>
+</body>
+</html>

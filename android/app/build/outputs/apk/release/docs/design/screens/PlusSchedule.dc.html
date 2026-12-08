@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ostracon+ schedule a post</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F1D1B}a:hover{color:#B4473A}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FDFCFA; color: #1F1D1B; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; position: relative">
+
+<header style="padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #EFE9E1">
+<a href="Feed.dc.html" aria-label="Close" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1F1D1B"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"></path></svg></a>
+<span style="font-size: 15px; font-weight: 500">Story · Chapter 5</span>
+<div style="display: flex; border-radius: 999px; overflow: hidden; background: #F29A8D">
+<button type="button" style="height: 40px; padding: 0 14px; border: 0; background: transparent; color: #1F1D1B; font: 500 14px Geist, sans-serif; cursor: pointer">{{postLabel}}</button>
+<button type="button" aria-label="Schedule options" onClick="{{toggle}}" style="width: 36px; height: 40px; border: 0; border-left: 1px solid rgba(31,29,27,0.15); background: transparent; color: #1F1D1B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"></path></svg></button>
+</div>
+</header>
+
+<main style="flex: 1; padding: 22px; display: flex; flex-direction: column; gap: 12px; opacity: 0.55">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #B4473A">The Lighthouse Keeper · Chapter 5</span>
+<p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 26px; font-weight: 500">The Night the Lamp Came Back</p>
+<p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 19px; line-height: 1.6">Nobody climbed the stairs. That was the first thing Mara told the harbourmaster, and the only thing he wrote down.</p>
+</main>
+
+<sc-if value="{{open}}" hint-placeholder-val="{{ true }}">
+<section aria-label="Schedule" style="position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 20px 28px; background: #F6F3EE; border-radius: 24px 24px 0 0; box-shadow: 0 -18px 40px -20px rgba(31,29,27,0.35); display: flex; flex-direction: column; gap: 16px">
+<span aria-hidden="true" style="align-self: center; width: 40px; height: 4px; border-radius: 999px; background: #D6CEC4"></span>
+<div style="display: flex; align-items: center; justify-content: space-between">
+<h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 24px; font-weight: 500">Schedule</h2>
+<span style="display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; background: #F29A8D; font-size: 11px; font-weight: 600">Ostracon+</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; color: #5E5852">When</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{slots}}" as="s" hint-placeholder-count="4">
+<button type="button" aria-pressed="{{s.on}}" onClick="{{s.pick}}" style="{{s.style}}"><span style="font-weight: 500">{{s.label}}</span><span style="font-size: 12px; color: #5E5852">{{s.sub}}</span></button>
+</sc-for>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5E5852">Date<input type="text" value="{{date}}" style="height: 46px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D6CEC4; border-radius: 12px; background: #FDFCFA; font: 15px Geist, sans-serif; color: #1F1D1B"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5E5852">Time<input type="text" value="{{time}}" style="height: 46px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D6CEC4; border-radius: 12px; background: #FDFCFA; font: 15px Geist, sans-serif; color: #1F1D1B"></label>
+</div>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #5E5852">Followers of this story get a notification when it goes live. You can edit or cancel it from Scheduled.</p>
+<button type="button" onClick="{{toggle}}" style="height: 50px; border: 0; border-radius: 999px; background: #1F1D1B; color: #F6F3EE; font: 500 15px Geist, sans-serif; cursor: pointer">Schedule for {{summary}}</button>
+<div style="display: flex; flex-direction: column; gap: 8px; padding-top: 4px; border-top: 1px solid #E4DED6">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5E5852; padding-top: 10px">Scheduled · 2</span>
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span>Ch. 6 · The Harbourmaster</span><span style="color: #5E5852">Fri 8:00 pm</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span>Vent · "Sunday thoughts"</span><span style="color: #5E5852">Sun 9:30 am</span></div>
+</div>
+</section>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: true, slot: 'fri' }; }
+  renderVals() {
+    const S = [
+      ['tonight', 'Tonight', '8:00 pm', 'Tue 8 Dec', '8:00 pm'],
+      ['morning', 'Tomorrow morning', '7:30 am', 'Wed 9 Dec', '7:30 am'],
+      ['fri', 'Friday evening', '8:00 pm', 'Fri 11 Dec', '8:00 pm'],
+      ['custom', 'Pick a time', 'Date & time', 'Sat 12 Dec', '6:15 pm']
+    ];
+    const cur = S.find((x) => x[0] === this.state.slot);
+    const slots = S.map(([k, label, sub]) => ({ label, sub, on: this.state.slot === k ? 'true' : 'false',
+      pick: () => this.setState({ slot: k }),
+      style: 'display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:56px;padding:10px 12px;border-radius:14px;cursor:pointer;text-align:left;font:14px Geist,sans-serif;color:#1F1D1B;transition:background 180ms ease-out;' +
+        (this.state.slot === k ? 'background:#FCE3DE;border:1px solid #F29A8D' : 'background:#FDFCFA;border:1px solid #E4DED6') }));
+    return { slots, open: this.state.open, date: cur[3], time: cur[4], summary: cur[3] + ', ' + cur[4],
+      postLabel: this.state.open ? 'Schedule' : 'Post now',
+      toggle: () => this.setState({ open: !this.state.open }) };
+  }
+}
+</script>
+</body>
+</html>
