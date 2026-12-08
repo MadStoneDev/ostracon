@@ -8,3 +8,6 @@ export async function completeSignIn(session) {
   fake.cookieUser = session.user;
   return { ok: true, userId: session.user.id };
 }
+export async function recordDevice(userId, deviceId) {
+  (fake.devices ??= []).push({ userId, deviceId });
+}

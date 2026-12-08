@@ -1,4 +1,4 @@
-import { createClient } from "@/utils/supabase/server";
+import { apiCaller, callerUser } from "@/lib/server/api";
 import { communityRateLimiter } from "@/utils/rate-limit";
 import { NextResponse } from "next/server";
 
@@ -7,15 +7,9 @@ export async function POST(
   { params }: { params: Promise<{ name: string; userId: string }> },
 ) {
   const { name, userId } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-  }
+  const caller = await apiCaller(request);
+  if ("response" in caller) return caller.response;
+  const { supabase, user } = callerUser(caller.ctx);
 
   const { success: rateLimitOk } = await communityRateLimiter.limit(user.id);
   if (!rateLimitOk) {

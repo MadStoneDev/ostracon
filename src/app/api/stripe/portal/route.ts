@@ -1,18 +1,12 @@
+import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
 import { getStripe } from "@/lib/stripe";
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
-    const supabase = await createClient();
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-    }
+    const caller = await apiCaller(request);
+    if ("response" in caller) return caller.response;
+    const { supabase, user } = callerUser(caller.ctx);
 
     // Stripe customer id lives in the owner-only profile_private table
     const { data: profile } = await supabase

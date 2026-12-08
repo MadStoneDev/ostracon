@@ -34,7 +34,9 @@ export type ApiAccessCode =
   | "banned"
   | "deactivated"
   | "setup_required"
-  | "age_restricted";
+  | "age_restricted"
+  | "mfa_required"
+  | "terms_required";
 
 export type ApiAccessDenial = {
   status: 403;
@@ -42,6 +44,10 @@ export type ApiAccessDenial = {
   error: string;
   /** For a timed suspension: when it ends. */
   suspendedUntil?: string;
+  /** terms_required: the versions to accept, and the route that accepts them. */
+  termsVersion?: string;
+  privacyVersion?: string;
+  acceptAt?: string;
 };
 
 /** Whole years between a YYYY-MM-DD date of birth and `now`, or null. */
@@ -98,6 +104,70 @@ export function apiAccessDenial(
   }
 
   return null;
+}
+
+/**
+ * The `aal` claim of a Supabase access token ("aal1", "aal2"), or null. The
+ * token must already have been checked (getUser); this only reads it.
+ */
+export function tokenAal(accessToken: string | null | undefined): string | null {
+  if (typeof accessToken !== "string") return null;
+  const parts = accessToken.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4))) as { aal?: unknown };
+    return typeof payload.aal === "string" ? payload.aal : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the account has a verified second factor (Supabase `user.factors`). */
+export function hasVerifiedFactor(factors: unknown): boolean {
+  return Array.isArray(factors) && factors.some((f) => (f as { status?: unknown } | null)?.status === "verified");
+}
+
+/**
+ * Two-factor: an account with a verified factor must use an aal2 session,
+ * as the web's proxy sends aal1 sessions to /auth/mfa-verify. null: carry on.
+ */
+export function assuranceDenial(
+  aal: string | null,
+  mfaEnrolled: boolean,
+  options: { allowLowAssurance?: boolean } = {},
+): ApiAccessDenial | null {
+  if (!mfaEnrolled || aal === "aal2" || options.allowLowAssurance) return null;
+  return {
+    status: 403,
+    code: "mfa_required",
+    error: "Two-factor authentication is on for this account. Enter your authenticator code to continue.",
+  };
+}
+
+/** Where the native apps accept the current Terms (docs/api.md). */
+export const TERMS_ACCEPT_PATH = "/api/account/terms";
+
+/**
+ * The current Terms of Service and Privacy Policy must be accepted, as the
+ * web's proxy sends people to /accept-terms. `accepted` null means the check
+ * itself failed: let it through (logged by the caller), like the proxy, so a
+ * database problem can't lock everyone out. null: carry on.
+ */
+export function termsDenial(
+  accepted: boolean | null,
+  versions: { terms: string; privacy: string },
+  options: { allowTermsPending?: boolean } = {},
+): ApiAccessDenial | null {
+  if (accepted !== false || options.allowTermsPending) return null;
+  return {
+    status: 403,
+    code: "terms_required",
+    error: "Please accept the updated Terms of Service and Privacy Policy to continue.",
+    termsVersion: versions.terms,
+    privacyVersion: versions.privacy,
+    acceptAt: TERMS_ACCEPT_PATH,
+  };
 }
 
 /**

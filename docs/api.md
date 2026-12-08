@@ -33,11 +33,15 @@ which also stops other sites posting forms with the cookie.
 
 ### Account rules (all clients)
 
-The routes added for the native apps (sign-in, profile, people, search,
+Every signed-in route takes the session cookie or a Bearer token and goes
+through one of two gates, which apply the same rules to both, the rules the
+web's proxy applies to pages. `apiAuth()` (`src/lib/server/api-auth.ts`: the
+routes added for the native apps, such as sign-in, profile, people, search,
 conversations, uploads, push, communities' join, account export and
-deletion) go through one gate, `apiAuth()` in `src/lib/server/api-auth.ts`,
-which applies the same rules to the cookie and to a Bearer token, the rules
-the web's proxy applies to pages:
+deletion) applies all of them. `apiCaller()` (`src/lib/server/api.ts`: posts,
+comments, messages, reactions, stories, feeds, reports, communities, PIN,
+Stripe) applies two-factor and the Terms, and the write services check the
+account's status themselves. Both share `src/lib/server/caller-gate.ts`.
 
 | `code` (with `403`) | When |
 | --- | --- |
@@ -46,23 +50,72 @@ the web's proxy applies to pages:
 | `deactivated` | Deactivated. |
 | `setup_required` | No profile yet (username and date of birth): call `POST /api/profile/setup`. |
 | `age_restricted` | Under 21. |
+| `mfa_required` | The account has two-factor turned on and the session is `aal1`. Verify a TOTP code with supabase-js (`mfa.challenge` and `mfa.verify`), then retry with the new `aal2` access token. |
+| `terms_required` | The current Terms of Service and Privacy Policy aren't accepted. Also sends `termsVersion`, `privacyVersion` and `acceptAt: "/api/account/terms"`: show the documents and `POST` there. |
 
 ```json
 { "error": "Your account is suspended.", "code": "suspended", "suspendedUntil": "2026-12-20T00:00:00Z" }
 ```
 
-Exceptions: `POST /api/profile/setup` works before setup; export, deletion
-and removing a push token (`DELETE /api/push/subscribe`) stay open to
-restricted accounts, so people can always take their data, leave, and sign
-out.
+```json
+{ "error": "Please accept the updated Terms of Service and Privacy Policy to continue.", "code": "terms_required", "termsVersion": "2026-12-08", "privacyVersion": "2026-12-08", "acceptAt": "/api/account/terms" }
+```
+
+Exceptions: `POST /api/profile/setup` works before setup (and records the
+Terms itself, so it isn't asked for them); export, deletion and removing a
+push token (`DELETE /api/push/subscribe`) stay open to restricted accounts
+and before the Terms are accepted, so people can always take their data,
+leave, and sign out. `/api/account/terms` is open before the Terms are
+accepted (that's what it's for), and so are the web's PIN lock checks
+(`/api/pin/check-lock`, `check-pin`, `unlock`: `/locked` comes before the
+Terms on the web). Two-factor applies everywhere except removing a push
+token and `POST /api/account/device` (sent straight after sign-in). Routes
+that take no user (sign-in, the Stripe webhook, cron jobs with
+`CRON_SECRET`) don't use the gates.
+
+### `GET /api/account/terms` and `POST /api/account/terms`
+
+`GET`: the current versions and whether the caller accepted them.
+
+```json
+{ "termsVersion": "2026-12-08", "privacyVersion": "2026-12-08", "termsUrl": "/terms-of-service", "privacyUrl": "/privacy-policy", "accepted": false }
+```
+
+`POST { "termsVersion": "2026-12-08", "privacyVersion": "2026-12-08" }`
+accepts them (the web's `/accept-terms`; `accept_terms()` stamps the time).
+The versions must be the current ones, so the app can't accept a document it
+didn't show: anything else is `409` with the current versions. `200`: the
+same body as `GET`, `accepted: true`. Write rate limit.
 
 **Rate limits** are kept in Valkey and **fail closed**: over the limit is
 `429` (with `Retry-After` in seconds); Valkey unreachable is `503` ("try
 again in a moment"), never let through. Limits are per account unless noted.
 
 **Which client.** The native apps send `X-Ostracon-Client: ios` or `android`
-(or `client: "app"` in the body or query, where noted). The server uses it
-to leave NSFW out of search and to pick the app's sign-in protection.
+(or `client: "app"` in the body or query, where noted). The web never sends
+a Bearer token, so any Bearer request counts as an app request too. The
+server uses it for NSFW in the apps (below) and to pick the app's sign-in
+protection.
+
+### NSFW in the apps (`APP_NSFW`)
+
+Set on the web server:
+
+| `APP_NSFW` | The apps show |
+| --- | --- |
+| `follow_web` (default, also when unset) | NSFW only to 21+ accounts that opted in on the website, as the web does. The apps never offer the switch. |
+| `off` | No NSFW posts, stories or communities in any app request (feeds, posts by id, profiles, stories, communities, search, notifications), whatever the account's setting. Authors still see their own. |
+
+Anything else counts as `off`. The web is never affected. The API filters
+app requests itself; because the apps also read straight from Supabase,
+`off` holds in row-level security too (migration 015): the server records
+each app's auth session (`app_sessions`, by the access token's
+`session_id`, which survives refreshes) on its first Bearer request, on
+`POST /api/account/device` and on app sign-in, and mirrors `APP_NSFW` into
+the database (`app_settings`) on those and every minute from the
+push-flush cron. `viewer_shows_nsfw()` is then false for app sessions, NSFW
+communities are hidden from them, and so are notifications about NSFW
+posts.
 
 ## Responses
 
@@ -76,7 +129,7 @@ Success is a JSON object (below). Errors are:
 | --- | --- |
 | 400 | Invalid input (missing content, too long, unknown reason...) |
 | 401 | No valid session or token |
-| 403 | Not allowed: not your post, comments closed, account suspended or banned, blocked, not in the conversation |
+| 403 | Not allowed: not your post, comments closed, account suspended or banned, blocked, not in the conversation, two-factor or Terms needed (`code`), an Ostracon+ perk (`plus_required`) |
 | 404 | Post, comment, message, conversation or user not found (or not visible to you) |
 | 409 | Conflict: already reported, username taken, profile already set up, communities still owned |
 | 415 | Body isn't `application/json` |
@@ -144,6 +197,16 @@ hour per email** and **20 requests an hour per IP** (sending and checking),
 on top of the shared **5 a minute per email** (sending and checking, web and
 app).
 
+**App Review sign-in.** Apple's and Google's reviewers can't read the
+review account's inbox. With `REVIEW_ACCOUNT_EMAIL` and
+`REVIEW_ACCOUNT_CODE` (6 digits) set, that one address signs in with that
+code: asking for a code sends no email (`200 { "sent": true }`), and
+checking the review code returns a session as above. Only that email;
+**10 attempts an hour** in all (plus the limits above); every successful use
+is written to the audit log (`auth.review_sign_in`, with the client and IP).
+With either variable unset it is off entirely, and the address signs in
+like any other. Unset them after review.
+
 > **TODO (later):** verify App Attest (iOS) and Play Integrity (Android)
 > tokens on app requests (e.g. an `X-App-Attest` / `X-Play-Integrity`
 > header), and relax the per-IP limit for verified installs. Until then the
@@ -172,7 +235,7 @@ Create a post.
 | `seriesTitle` | string | A quick thread's name (the Write screen's Thread mode): posts with the same name form the thread. |
 | `seriesPosition` | number | Part number in the thread. |
 | `storyId` | uuid | A chapter of your story (Story mode). Same as `POST /api/stories/:id/chapters`; see Stories. |
-| `scheduledFor` | ISO time | Publish later. |
+| `scheduledFor` | ISO time | Publish later: an Ostracon+ perk (see Ostracon+). A time in the past publishes now. |
 
 `201`:
 
@@ -189,6 +252,9 @@ keep their values. Removed posts can't be edited. Turning `isAnonymous` off puts
 name back on the post; turning it on hides it.
 
 `200`: `{ "id": "uuid", "showCrisisResources": false }`
+
+A post scheduled while supporting keeps its time when edited after support
+lapses; moving it to a new future time needs Ostracon+.
 
 ### `DELETE /api/posts/:id`
 
@@ -427,7 +493,7 @@ Add a chapter to your story; it goes at the end.
 | `content` | string | Required, as for posts. |
 | `title` | string | The chapter title, up to 300 characters. |
 | `isDraft` | boolean | Default `false`. Drafts are seen only by you. |
-| `scheduledFor` | ISO time | Publish later (`published_at`). Followers get the push when it goes live. |
+| `scheduledFor` | ISO time | Publish later (`published_at`): an Ostracon+ perk. Followers get the push when it goes live. |
 | `commentsOpen`, `reactionsOpen`, `visibility`, `tagIds`, `customTags` | | As for posts. |
 
 NSFW, content warning, community and anonymity aren't accepted: they come from
@@ -689,6 +755,15 @@ emoji, which read as the nearest reaction (see
 `src/lib/messages/message-reactions.ts`). Only accepted members of the
 conversation can react (`can_react_to_message()`).
 
+**Realtime.** `message_reactions` is in the `supabase_realtime` publication
+(migration 013). Subscribe to `postgres_changes` on it: `INSERT` and
+`UPDATE` reach only accepted members of the message's conversation (the
+table's read policy). A removed reaction arrives as a `DELETE` carrying only
+the primary key (`message_id`, `user_id`): Postgres can't check a policy
+against a deleted row, so Realtime sends it to every signed-in subscriber of
+the table. Ignore `DELETE`s for messages you haven't loaded. Signed-out
+(`anon`) sockets get nothing.
+
 ## Reports
 
 ### `POST /api/reports`
@@ -914,12 +989,82 @@ account rules; 30 a minute.
 app re-registers every account at launch). `400` for a bad platform or a
 token that doesn't match it.
 
+### Delivery (web and native)
+
+Every push goes through the same checks and batching: the user's push
+settings per category, muted conversations, muted and blocked senders, and
+at most one push a minute (the rest go out together as one summary from the
+push-flush cron). Push text never includes message or post text (it shows
+on lock screens): "New message", "Nora replied to your post", "New chapter".
+
+- **Web**: web push (VAPID) to `platform = 'web'` subscriptions.
+- **iOS and Android**: Expo's push service
+  (`https://exp.host/--/api/v2/push/send`, 100 messages a request, with
+  `EXPO_ACCESS_TOKEN` when set). Each message:
+
+  ```json
+  {
+    "to": "ExponentPushToken[…]",
+    "title": "@sal · New message",
+    "body": "New message",
+    "data": { "url": "/messages/<id>", "userId": "<recipient id>", "category": "message" },
+    "sound": "default",
+    "channelId": "messages",
+    "threadId": "conv:<id>",
+    "priority": "high"
+  }
+  ```
+
+  `data.userId` is the account it's for: switch to it on tap (and ignore
+  pushes for accounts no longer signed in). `category` is the push's
+  category, or `summary` for a batch of different kinds. `channelId`:
+  `messages` (message, message_request), `activity` (reply, reaction,
+  follow, priority_report, and mixed batches), `stories` (chapter).
+  **One device, several accounts**: when the same token is registered for
+  more than one account, the title starts with `@handle · ` (a bare
+  "Ostracon" summary becomes `@handle`).
+- **Receipts**: ticket ids are kept (`push_tickets`, migration 016); the
+  push-flush cron fetches their receipts after 15 minutes. A
+  `DeviceNotRegistered` ticket or receipt deletes that token row;
+  `MessageTooBig`, `MessageRateExceeded`, `InvalidCredentials` and other
+  errors are logged. Tickets without a receipt after a day are dropped.
+
 ### `DELETE /api/push/subscribe`
 
 Body `{ "token": "…" }`: removes the caller's row for that token, and only
 the caller's (other accounts on the device keep theirs). Call it before
 signing an account out. Open to suspended, banned and not-yet-set-up
 accounts. `200`: `{ "success": true }`.
+
+## Ostracon+
+
+### `GET /api/me/entitlements`
+
+The caller's supporter status and perks. Session cookie or Bearer; account
+rules; 60 a minute.
+
+```json
+{ "plus": true, "features": ["schedule"] }
+```
+
+`plus` is true while a subscription is active (or past due while Stripe
+retries) and its paid period hasn't ended. Perks (`features`): `schedule`,
+scheduling posts and chapters for later. Use it to hide what the account
+can't use; the server enforces each perk anyway: `scheduledFor` in the
+future from a non-supporter (web or API) is `403`:
+
+```json
+{ "error": "Scheduling posts is an Ostracon+ perk.", "code": "plus_required" }
+```
+
+### Supporter badges (anyone)
+
+Who is a supporter is public (the badge on profiles); nothing else about
+subscriptions is. Call the database functions (migration 014) with any key:
+
+- `rpc("supporter_ids", { p_ids: ["uuid", …] })`: the ids among them (up to
+  200) that are supporters now.
+- `rpc("is_supporter", { p_id: "uuid" })`: `true` or `false`.
 
 ## Your account: export and deletion
 
@@ -1043,21 +1188,27 @@ What the web side has done from the app's list
 | # | Item | Status |
 | --- | --- | --- |
 | 1 | `POST /api/auth/otp` (request and check a code; code in the email; app limits instead of Turnstile) | Done (F.9). App Attest / Play Integrity is a later TODO (see Sign-in). |
-| 2 | Bearer on `/api/upload`, `/api/push/subscribe`, `/api/communities/:name/join`, `/api/account/delete`, `/api/account/export` | Done (F.9) |
+| 2 | Bearer on `/api/upload`, `/api/push/subscribe`, `/api/communities/:name/join`, `/api/account/delete`, `/api/account/export` | Done (F.9); every other signed-in route takes Bearer too since F.10 |
 | 3 | `POST /api/profile/setup`, `PATCH /api/profile` (display names, reserved usernames on the server) | Done (F.9) |
 | 4 | PIN lock per device in the app | Decision, no change |
 | 5 | Device linking (`POST /api/account/device`) | Already took Bearer |
-| 6 | Ostracon+ entitlements | Not yet |
+| 6 | Ostracon+ entitlements | Done (F.10): `GET /api/me/entitlements`; scheduling refused with `plus_required` for non-supporters, web and API. Story covers stay free (decision). |
 | 7 | `PUT`/`DELETE /api/users/:id/follow`, `/block`, `/mute` (push and rate limits) | Done (F.9) |
-| 8 | `GET /api/search` | Done (F.9) |
-| 9 | Supporter flag readable by others | Not yet |
+| 8 | `GET /api/search` | Done (F.9); NSFW follows `APP_NSFW` since F.10 |
+| 9 | Supporter flag readable by others | Done (F.10): `supporter_ids()` / `is_supporter()` (migration 014) |
 | 10 | `POST /api/conversations` (rate limit, request rules, group-invite pushes) | Done (F.9) |
-| 11 | `message_reactions` in Realtime | Not yet |
-| 12 | Native pushes through Expo | Not yet (tokens are stored; nothing is sent to `ios`/`android` yet) |
+| 11 | `message_reactions` in Realtime | Done (F.10): migration 013, members only (removals: see Message reactions) |
+| 12 | Native pushes through Expo | Done (F.10): `data.userId`, `channelId`, `@handle ·` on shared devices, receipts in the push-flush cron, dead tokens deleted |
 | 13 | Push routes take Bearer; `platform` only `web`, `ios` or `android` | Done (F.9) |
-| 14 | NSFW in the apps | Search only: no NSFW for app requests. Feeds and post reads not yet. |
+| 14 | NSFW in the apps | Decided and done (F.10): `APP_NSFW` (`follow_web` default, or `off`), enforced in the API and in row-level security (migration 015) |
 | 15 | Account delete and export with Bearer, emailed export link | Done (F.9) |
-| 16 | A sign-in App Review can use | Not yet |
+| 16 | A sign-in App Review can use | Done (F.10): `REVIEW_ACCOUNT_EMAIL` + `REVIEW_ACCOUNT_CODE` |
+
+Other F.10 changes: two-factor (`mfa_required`) and the current Terms
+(`terms_required`, accepted with `/api/account/terms`) are checked on every
+signed-in route; the web's routes that only read the cookie (communities,
+PIN, Stripe, username check, image check) now go through the same gate and
+take Bearer too. Pushes no longer quote post titles. React 19.
 
 Other F.9 changes: every route above goes through one gate for the cookie
 and Bearer (`apiAuth()`, see Authentication), and rate limits answer `503`

@@ -1,19 +1,14 @@
-﻿import { NextResponse } from "next/server";
+﻿import { apiCaller, callerUser } from "@/lib/server/api";
+import { NextResponse } from "next/server";
 
-import { createClient } from "@/utils/supabase/server";
 import { pinRateLimiter } from "@/utils/rate-limit";
 import { removeUserPin, setPinEnabled } from "@/utils/redis/pin-lock";
 
-export async function POST() {
-  const supabase = await createClient();
+export async function POST(request: Request) {
   try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const caller = await apiCaller(request);
+    if ("response" in caller) return caller.response;
+    const { user } = callerUser(caller.ctx);
 
     const { success: rateLimitOk } = await pinRateLimiter.limit(user.id);
     if (!rateLimitOk) {

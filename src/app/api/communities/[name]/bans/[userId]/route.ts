@@ -1,15 +1,14 @@
-import { createClient } from "@/utils/supabase/server";
 import { NextResponse } from "next/server";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { apiCaller, callerUser } from "@/lib/server/api";
 import { communityRateLimiter } from "@/utils/rate-limit";
 import { isAnonymousAuthor } from "@/lib/anonymous";
 
 async function resolveCommunityAndRequester(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: SupabaseClient,
+  user: User,
   name: string,
 ) {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
-
   const { data: community } = await supabase
     .from("communities")
     .select("id, created_by")
@@ -39,8 +38,10 @@ export async function POST(
   { params }: { params: Promise<{ name: string; userId: string }> },
 ) {
   const { name, userId } = await params;
-  const supabase = await createClient();
-  const resolved = await resolveCommunityAndRequester(supabase, name);
+  const caller = await apiCaller(request);
+  if ("response" in caller) return caller.response;
+  const { supabase, user: requester } = callerUser(caller.ctx);
+  const resolved = await resolveCommunityAndRequester(supabase, requester, name);
   if ("error" in resolved) return resolved.error;
   const { user, community } = resolved;
 
@@ -99,12 +100,14 @@ export async function POST(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ name: string; userId: string }> },
 ) {
   const { name, userId } = await params;
-  const supabase = await createClient();
-  const resolved = await resolveCommunityAndRequester(supabase, name);
+  const caller = await apiCaller(request);
+  if ("response" in caller) return caller.response;
+  const { supabase, user: requester } = callerUser(caller.ctx);
+  const resolved = await resolveCommunityAndRequester(supabase, requester, name);
   if ("error" in resolved) return resolved.error;
   const { community } = resolved;
 

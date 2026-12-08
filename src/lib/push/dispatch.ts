@@ -10,10 +10,12 @@ import {
   summarisePushes,
   wantsPush,
 } from "@/lib/push/push-policy";
+import { sendExpoPushes } from "@/lib/push/expo";
+import type { NativeCategory } from "@/lib/push/expo-policy";
 
 /**
- * Web push delivery (native comes in Phase G). Server only: uses the service
- * role. Nothing here throws; failures are logged and never affect the action
+ * Push delivery: web push, and native pushes (iOS, Android) through Expo
+ * (src/lib/push/expo.ts). Server only: uses the service role. Nothing here throws; failures are logged and never affect the action
  * that caused the push.
  *
  * Flow: queuePushes() drops anything the recipient doesn't want (their
@@ -157,7 +159,17 @@ async function deliverIfDue(
   priority: boolean,
 ): Promise<boolean> {
   try {
-    if (!configureVapid()) return false;
+    // Nothing to send with (no VAPID keys and no app installs): leave the
+    // pushes queued rather than take them.
+    const webReady = configureVapid();
+    if (!webReady) {
+      const { count } = await admin
+        .from("push_tokens")
+        .select("token", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .in("platform", ["ios", "android"]);
+      if (!count) return false;
+    }
     const { data: claimed, error: claimError } = await admin.rpc("claim_push_slot", {
       p_user_id: userId,
       p_priority: priority,
@@ -177,9 +189,14 @@ async function deliverIfDue(
       console.error("[push] take failed:", takeError);
       return false;
     }
-    const payload = summarisePushes((taken ?? []) as QueuedPush[]);
+    const items = (taken ?? []) as QueuedPush[];
+    const payload = summarisePushes(items);
     if (!payload) return false;
-    return (await sendToDevices(admin, userId, payload)) > 0;
+    const [web, native] = await Promise.all([
+      webReady ? sendToDevices(admin, userId, payload) : Promise.resolve(0),
+      sendToNativeDevices(admin, userId, payload, items),
+    ]);
+    return web + native > 0;
   } catch (error) {
     console.error("[push] deliver failed:", error);
     return false;
@@ -239,6 +256,28 @@ async function sendToDevices(
       .in("token", gone);
   }
   return sent;
+}
+
+/** The same payload to the user's iOS and Android devices, through Expo. */
+async function sendToNativeDevices(
+  admin: Admin,
+  userId: string,
+  payload: PushPayload,
+  items: QueuedPush[],
+): Promise<number> {
+  const { data: tokens } = await admin
+    .from("push_tokens")
+    .select("token")
+    .eq("user_id", userId)
+    .in("platform", ["ios", "android"]);
+  if (!tokens || tokens.length === 0) return 0;
+  return sendExpoPushes(
+    admin,
+    userId,
+    payload,
+    tokens.map((t) => t.token as string),
+    items.map((i) => i.category as NativeCategory),
+  );
 }
 
 /**

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 
 import PostForm from "@/components/feed/post/post-form";
+import { isSupporter } from "@/lib/server/entitlements";
 
 async function fetchUser() {
   const supabase = await createClient();
@@ -22,5 +23,7 @@ async function fetchUser() {
 export default async function NewPostPage() {
   const currentUser = await fetchUser();
 
-  return <PostForm currentUser={currentUser} isEditing={false} />;
+  const canSchedule = await isSupporter(currentUser.id);
+
+  return <PostForm currentUser={currentUser} isEditing={false} canSchedule={canSchedule} />;
 }

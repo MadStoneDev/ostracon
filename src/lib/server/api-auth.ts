@@ -3,15 +3,29 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
 import type { RateLimiter, RateLimitResult } from "@/utils/rate-limit";
 import { requestWriteContext } from "@/lib/server/write-auth";
-import { apiAccessDenial, type ApiAccessOptions, type ApiAccessProfile } from "@/lib/api-access";
+import {
+  apiAccessDenial,
+  type ApiAccessDenial,
+  type ApiAccessOptions,
+  type ApiAccessProfile,
+} from "@/lib/api-access";
 import { jsonError } from "@/lib/server/api";
+import { recordAppSession } from "@/lib/server/app-sessions";
+import {
+  acceptedCurrentTerms,
+  callerAssuranceDenial,
+  callerTermsDenial,
+  type CallerGateOptions,
+} from "@/lib/server/caller-gate";
 
 /**
  * The one gate for JSON routes the web and the native apps share. It takes
  * the web's session cookie or `Authorization: Bearer <Supabase access
  * token>`, and applies the same rules either way (src/lib/api-access.ts):
  * 21 and over, a set-up profile, suspended, banned and deactivated accounts
- * refused, and a Valkey rate limit that fails closed. Server only.
+ * refused, an aal2 session when two-factor is on, the current Terms accepted
+ * (src/lib/server/caller-gate.ts), and a Valkey rate limit that fails
+ * closed. Server only.
  */
 
 export type ApiUser = {
@@ -25,7 +39,7 @@ export type ApiUser = {
   dateOfBirth: string | null;
 };
 
-export type ApiAuthOptions = ApiAccessOptions & {
+export type ApiAuthOptions = ApiAccessOptions & CallerGateOptions & {
   /** Checked after the account rules, keyed by user id (plus `key`, if given). */
   rateLimit?: RateLimiter;
   rateLimitKey?: string;
@@ -43,14 +57,23 @@ export function rateLimitResponse(result: RateLimitResult, limiter?: RateLimiter
   return response;
 }
 
+export function denialResponse(denial: ApiAccessDenial): NextResponse {
+  const { status, error, ...extra } = denial;
+  return jsonError(error, status, extra);
+}
+
 export async function apiAuth(request: Request, options: ApiAuthOptions = {}): Promise<ApiAuthResult> {
   const ctx = await requestWriteContext(request);
   if (!ctx) return { response: jsonError("Not authenticated", 401) };
 
+  const assurance = callerAssuranceDenial(ctx, options);
+  if (assurance) return { response: denialResponse(assurance) };
+
   const admin = createAdminClient();
-  const [profileRes, privateRes] = await Promise.all([
+  const [profileRes, privateRes, termsAccepted] = await Promise.all([
     admin.from("profiles").select("*").eq("id", ctx.userId).maybeSingle(),
     admin.from("profile_private").select("date_of_birth").eq("user_id", ctx.userId).maybeSingle(),
+    acceptedCurrentTerms(ctx.userId),
   ]);
   if (profileRes.error || privateRes.error) {
     console.error("[api-auth] account lookup failed:", profileRes.error ?? privateRes.error);
@@ -68,17 +91,23 @@ export async function apiAuth(request: Request, options: ApiAuthOptions = {}): P
     : null;
   const dateOfBirth = ((privateRes.data as { date_of_birth?: string | null } | null)?.date_of_birth) ?? null;
 
-  const denial = apiAccessDenial(profile, dateOfBirth, options);
-  if (denial) {
-    const { status, error, ...extra } = denial;
-    return { response: jsonError(error, status, extra) };
-  }
+  const denial =
+    apiAccessDenial(profile, dateOfBirth, options) ??
+    callerTermsDenial(termsAccepted, Boolean(profile?.username && dateOfBirth), {
+      ...options,
+      // Data rights, sign-out and profile setup (which accepts them) stay open.
+      allowTermsPending: options.allowTermsPending || options.allowRestricted || options.allowIncomplete,
+    });
+  if (denial) return { response: denialResponse(denial) };
 
   if (options.rateLimit) {
     const key = options.rateLimitKey ? `${options.rateLimitKey}:${ctx.userId}` : ctx.userId;
     const result = await options.rateLimit.limit(key);
     if (!result.success) return { response: rateLimitResponse(result, options.rateLimit) };
   }
+
+  // Bearer means a native app: note its session for APP_NSFW (once per session).
+  if (ctx.via === "bearer") await recordAppSession(ctx.accessToken, ctx.userId, request);
 
   return {
     user: {

@@ -1,5 +1,5 @@
+import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
 import { moderateImage } from "@/utils/sightengine";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { logImageModeration } from "@/utils/image-moderation-log";
@@ -13,15 +13,9 @@ import { isOwnProfileImageUpload } from "@/lib/messages/message-rules";
  */
 export async function POST(request: Request) {
   try {
-    const supabase = await createClient();
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-    }
+    const caller = await apiCaller(request);
+    if ("response" in caller) return caller.response;
+    const { user } = callerUser(caller.ctx);
 
     const { success: allowed } = await writeRateLimiter.limit(user.id);
     if (!allowed) {

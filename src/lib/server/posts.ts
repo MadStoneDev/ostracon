@@ -12,6 +12,8 @@ import { anonymousConflict, normaliseContentWarning } from "@/lib/post-rules";
 import { postTypeFor, wordCount } from "@/lib/story-rules";
 import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@/lib/tags/blocked-tags";
 import { postOwner } from "@/lib/server/post-owner";
+import { isSupporter } from "@/lib/server/entitlements";
+import { PLUS_REQUIRED_MESSAGE, schedulesPost } from "@/lib/entitlements";
 
 /**
  * Post writes. Shared by the server actions (src/actions/fragment-actions.ts)
@@ -92,6 +94,21 @@ function resolvePublishedAt(isDraft: boolean, scheduledFor?: string | null, fall
     if (!isNaN(d.getTime())) return d.toISOString();
   }
   return fallback ?? new Date().toISOString();
+}
+
+/**
+ * Scheduling a post (or chapter) for later is an Ostracon+ perk
+ * (src/lib/entitlements.ts): refused with 403 `plus_required` otherwise,
+ * for the web's actions and the API alike. null: carry on.
+ */
+async function scheduleRefusal(
+  ctx: WriteContext,
+  scheduledFor: string | null | undefined,
+  alreadyScheduledFor: string | null = null,
+): Promise<(WriteFailure & { code: string }) | null> {
+  if (!schedulesPost(scheduledFor, alreadyScheduledFor)) return null;
+  if (await isSupporter(ctx.userId)) return null;
+  return { ...failure(PLUS_REQUIRED_MESSAGE, 403), code: "plus_required" };
 }
 
 /** Live now (not a draft, not scheduled for later)? */
@@ -322,6 +339,9 @@ export async function createPost(
   const blocked = await checkCanWrite(ctx.userId);
   if (blocked) return blocked;
 
+  const plusRefusal = await scheduleRefusal(ctx, input.isDraft ? null : input.scheduledFor);
+  if (plusRefusal) return plusRefusal;
+
   const prepared = prepare(input);
   if (!prepared.ok) return prepared.failure;
   const { content, title } = prepared;
@@ -443,6 +463,13 @@ export async function updatePost(
   if (existing.deletedAt) {
     return failure("This post was removed and can't be edited", 403);
   }
+
+  const plusRefusal = await scheduleRefusal(
+    ctx,
+    input.isDraft ? null : input.scheduledFor,
+    existing.publishedAt,
+  );
+  if (plusRefusal) return plusRefusal;
 
   // A chapter stays in its story (which decides NSFW, the warning and the
   // community); storyId in the input is ignored on updates.

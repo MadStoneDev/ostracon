@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { appHidesNsfw } from "@/lib/server/app-sessions";
 import { apiCaller, jsonError, readJsonBody, respond } from "@/lib/server/api";
 import { deleteStory, getStoryView, updateStory } from "@/lib/server/stories";
 import { storyFieldsFrom, storyViewJson } from "../_shared";
@@ -19,6 +20,10 @@ export async function GET(request: Request, { params }: Params) {
   if ("response" in caller) return caller.response;
   const view = await getStoryView(caller.ctx.supabase, caller.ctx.userId, id);
   if (!view) return jsonError("Story not found", 404);
+  // APP_NSFW=off: an NSFW story isn't there for the apps (but its author).
+  if (view.story.is_nsfw && view.story.user_id !== caller.ctx.userId && appHidesNsfw(request, caller.ctx)) {
+    return jsonError("Story not found", 404);
+  }
   return NextResponse.json(storyViewJson(view), {
     headers: { "Cache-Control": "private, no-store" },
   });

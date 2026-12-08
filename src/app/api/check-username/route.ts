@@ -1,6 +1,6 @@
+import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextRequest, NextResponse } from "next/server";
 
-import { createClient } from "@/utils/supabase/server";
 import { isReservedUsername } from "@/utils/validation";
 import { likeExactly, usernameFormatProblem } from "@/lib/usernames";
 
@@ -23,13 +23,9 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: "Sign in first" }, { status: 401, headers: noStore });
-    }
+    const caller = await apiCaller(request);
+    if ("response" in caller) return caller.response;
+    const { supabase, user } = callerUser(caller.ctx);
 
     const { data, error } = await supabase
       .from("profiles")

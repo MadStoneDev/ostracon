@@ -45,10 +45,16 @@ export async function POST(request: Request) {
 /**
  * DELETE /api/push/subscribe: remove the caller's row for this token (the
  * app calls it before signing an account out). Other accounts on the same
- * device keep theirs. Open to restricted accounts too, so signing out works.
+ * device keep theirs. Open to restricted accounts, before the Terms are
+ * accepted and to aal1 sessions, so signing out always works.
  */
 export async function DELETE(request: Request) {
-  const auth = await apiAuth(request, { rateLimit: pushRateLimiter, allowRestricted: true, allowIncomplete: true });
+  const auth = await apiAuth(request, {
+    rateLimit: pushRateLimiter,
+    allowRestricted: true,
+    allowIncomplete: true,
+    allowLowAssurance: true,
+  });
   if ("response" in auth) return auth.response;
   const { userId, supabase } = auth.user;
 

@@ -1,19 +1,13 @@
+import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextResponse } from "next/server";
 
-import { createClient } from "@/utils/supabase/server";
 import { getPinLockState } from "@/utils/redis/pin-lock";
 
-export async function GET() {
-  const supabase = await createClient();
-
+export async function GET(request: Request) {
   try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const caller = await apiCaller(request, { allowTermsPending: true });
+    if ("response" in caller) return caller.response;
+    const { user } = callerUser(caller.ctx);
 
     const lockState = await getPinLockState(user);
 

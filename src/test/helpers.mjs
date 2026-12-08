@@ -1,6 +1,7 @@
 // Route test helpers. Import "./register.mjs" before this file, and load
 // routes with `await import(...)` so the hooks apply.
 import fake, { resetFake } from "./fakes/state.mjs";
+import { PRIVACY_VERSION, TERMS_VERSION } from "../lib/legal.ts";
 
 export { fake };
 
@@ -37,11 +38,39 @@ export function seed() {
     suspended_until,
   }));
   fake.db.profile_private = people.map(([id, , , , dob]) => ({ user_id: id, date_of_birth: dob, settings: {}, show_nsfw: false }));
+  // Everyone set up has accepted the current Terms (clear a row to test terms_required).
+  fake.db.terms_acceptances = people.map(([id]) => ({
+    user_id: id,
+    terms_version: TERMS_VERSION,
+    privacy_version: PRIVACY_VERSION,
+    accepted_at: new Date().toISOString(),
+  }));
   for (const [id, name] of [...people, [NEW, "new"]]) {
     fake.users[id] = { id, email: `${name}@example.com` };
     fake.tokens[`tok-${name}`] = fake.users[id];
   }
   return fake;
+}
+
+/** A Supabase-shaped access token carrying `aal`, for two-factor tests. */
+export function jwtWith(claims) {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  return `${b64({ alg: "HS256", typ: "JWT" })}.${b64(claims)}.sig`;
+}
+
+/**
+ * Turns on two-factor for a user and gives them Bearer tokens
+ * `tok-<name>-aal1` and `tok-<name>-aal2` (JWT-shaped, as Supabase's are),
+ * plus `fake.cookieToken` for the cookie session.
+ */
+export function withTwoFactor(userId) {
+  const user = fake.users[userId];
+  user.factors = [{ id: "f1", factor_type: "totp", status: "verified" }];
+  const aal1 = jwtWith({ sub: userId, aal: "aal1" });
+  const aal2 = jwtWith({ sub: userId, aal: "aal2" });
+  fake.tokens[aal1] = user;
+  fake.tokens[aal2] = user;
+  return { aal1, aal2 };
 }
 
 /** Signs the browser in as this user (the session cookie). */
@@ -58,9 +87,10 @@ export function exhaust(prefix, key, limit) {
  * A request. `as`: "bearer:<name>", "cookie" (send no Authorization header;
  * set the cookie user with cookieAs) or nothing.
  */
-export function req(method, path, { as, body, headers = {}, raw } = {}) {
+export function req(method, path, { as, body, headers = {}, raw, token } = {}) {
   const h = new Headers(headers);
   if (as?.startsWith("bearer:")) h.set("authorization", `Bearer tok-${as.slice(7)}`);
+  if (token) h.set("authorization", `Bearer ${token}`);
   let payload;
   if (raw !== undefined) payload = raw;
   else if (body !== undefined) {

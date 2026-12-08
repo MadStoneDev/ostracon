@@ -67,3 +67,52 @@ test("app requests are told apart by header or marker", () => {
   assert.equal(isAppRequest("web", "web"), false);
   assert.equal(isAppRequest(undefined), false);
 });
+
+// --- F.10: two-factor and the current Terms ---------------------------------
+import { assuranceDenial, hasVerifiedFactor, termsDenial, tokenAal, TERMS_ACCEPT_PATH } from "./api-access.ts";
+
+const jwt = (claims) =>
+  `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
+
+test("tokenAal reads the aal claim, and nothing from junk", () => {
+  assert.equal(tokenAal(jwt({ aal: "aal2" })), "aal2");
+  assert.equal(tokenAal(jwt({ aal: "aal1", sub: "x" })), "aal1");
+  assert.equal(tokenAal(jwt({ sub: "x" })), null);
+  assert.equal(tokenAal("tok-alice"), null);
+  assert.equal(tokenAal("a.!!!.c"), null);
+  assert.equal(tokenAal(null), null);
+});
+
+test("only verified factors count as two-factor being on", () => {
+  assert.equal(hasVerifiedFactor([{ status: "verified" }]), true);
+  assert.equal(hasVerifiedFactor([{ status: "unverified" }]), false);
+  assert.equal(hasVerifiedFactor([]), false);
+  assert.equal(hasVerifiedFactor(undefined), false);
+});
+
+test("two-factor on: an aal1 session is refused with mfa_required; aal2 carries on", () => {
+  assert.equal(assuranceDenial("aal1", false), null);
+  assert.equal(assuranceDenial(null, false), null);
+  assert.equal(assuranceDenial("aal2", true), null);
+  const denied = assuranceDenial("aal1", true);
+  assert.equal(denied?.status, 403);
+  assert.equal(denied?.code, "mfa_required");
+  assert.equal(assuranceDenial(null, true)?.code, "mfa_required");
+  assert.equal(assuranceDenial("aal1", true, { allowLowAssurance: true }), null);
+});
+
+test("terms: not accepted is terms_required with the versions and where to accept", () => {
+  const versions = { terms: "2026-12-08", privacy: "2026-12-08" };
+  assert.equal(termsDenial(true, versions), null);
+  assert.equal(termsDenial(null, versions), null, "a failed lookup lets it through, like the proxy");
+  assert.equal(termsDenial(false, versions, { allowTermsPending: true }), null);
+  assert.deepEqual(termsDenial(false, versions), {
+    status: 403,
+    code: "terms_required",
+    error: "Please accept the updated Terms of Service and Privacy Policy to continue.",
+    termsVersion: "2026-12-08",
+    privacyVersion: "2026-12-08",
+    acceptAt: TERMS_ACCEPT_PATH,
+  });
+  assert.equal(TERMS_ACCEPT_PATH, "/api/account/terms");
+});

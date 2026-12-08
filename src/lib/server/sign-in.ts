@@ -102,6 +102,37 @@ export async function verifySignInCode(email: string, code: string): Promise<Ses
   return data.session;
 }
 
+/**
+ * The App Review sign-in (src/lib/review-sign-in.ts): a session for the
+ * review account without an email. The route checks the code and limits
+ * first. Every use is written to moderation_audit_log.
+ */
+export async function reviewSignIn(
+  email: string,
+  details: { client: "web" | "app"; ip: string | null },
+): Promise<Session | null> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  const otp = data?.properties?.email_otp;
+  if (error || !otp) {
+    console.error("[review-sign-in] the review account couldn't be signed in:", error?.message ?? "no code");
+    return null;
+  }
+  const session = await verifySignInCode(email, otp);
+  if (!session) return null;
+  const { error: auditError } = await admin.from("moderation_audit_log").insert({
+    actor_id: session.user.id,
+    action: "auth.review_sign_in",
+    target_type: "user",
+    target_id: session.user.id,
+    reason: "App Review sign-in (REVIEW_ACCOUNT_EMAIL)",
+    metadata: { client: details.client, ip: details.ip },
+  });
+  if (auditError) console.error("[review-sign-in] audit log failed:", auditError.message);
+  console.warn(`[review-sign-in] used (${details.client})`);
+  return session;
+}
+
 /** Whether the account has a username yet (otherwise it goes to profile setup). */
 export async function hasProfile(userId: string): Promise<boolean> {
   const { data } = await createAdminClient()

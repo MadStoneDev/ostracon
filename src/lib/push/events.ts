@@ -156,7 +156,8 @@ export async function pushReply(
         userId: authorId,
         category: "reply",
         title: `${commenter} replied to your post`,
-        body: post.title ? clip(post.title, 80) : "",
+        // No post or message text in pushes: lock screens show them.
+        body: "",
         url: `/post/${fragmentId}`,
         tag: `post:${fragmentId}`,
         actorId: commenterId,
@@ -245,7 +246,7 @@ export async function pushReaction(reactorId: string, fragmentId: string, reacti
         userId: authorId,
         category: "reaction",
         title: clip(reactionNotificationText(reactor?.username ?? "Someone", reactionKey), 120),
-        body: post.title ? clip(post.title, 80) : "",
+        body: "",
         url: `/post/${fragmentId}`,
         tag: `post:${fragmentId}`,
         actorId: reactorId,
@@ -314,14 +315,13 @@ export async function pushNewChapter(fragmentId: string) {
     }
 
     // Story followers, or the thread's (series_follows).
-    let storyTitle: string | null = null;
     let followers: { user_id: string }[] | null;
     if (post.story_id) {
-      const [{ data: story }, { data }] = await Promise.all([
-        admin.from("stories").select("title").eq("id", post.story_id).maybeSingle(),
-        admin.from("story_follows").select("user_id").eq("story_id", post.story_id).limit(10000),
-      ]);
-      storyTitle = (story?.title as string | undefined) ?? null;
+      const { data } = await admin
+        .from("story_follows")
+        .select("user_id")
+        .eq("story_id", post.story_id)
+        .limit(10000);
       followers = data;
     } else {
       ({ data: followers } = await admin
@@ -370,19 +370,13 @@ export async function pushNewChapter(fragmentId: string) {
 
     const author = await usernameOf(post.user_id);
     const isStory = !!post.story_id;
-    const name = isStory
-      ? clip(storyTitle || "a story you follow", 60)
-      : clip(post.series_title || "a thread you follow", 60);
+    // Not the story's, thread's or chapter's title: no post text in pushes.
     await queuePushes(
       recipients.map((userId) => ({
         userId,
         category: "chapter" as const,
-        title: isStory ? `New chapter: ${name}` : `New in thread: ${name}`,
-        body: post.title
-          ? `${author} posted "${clip(post.title, 70)}"`
-          : isStory
-            ? `${author} posted a new chapter`
-            : `${author} added to the thread`,
+        title: isStory ? "New chapter" : "New in a thread you follow",
+        body: isStory ? `${author} posted a new chapter` : `${author} added to the thread`,
         url: isStory ? `/story/${post.story_id}/${post.id}` : `/post/${post.id}`,
         tag: isStory ? `story:${post.story_id}` : `series:${post.user_id}:${post.series_slug}`,
         actorId: post.user_id,

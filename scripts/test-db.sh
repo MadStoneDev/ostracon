@@ -82,4 +82,20 @@ run migrations/012_account_devices.sql
 echo "== re-running 012 (must be a no-op)"
 run migrations/012_account_devices.sql
 run tests/012_account_devices.test.sql
+run migrations/013_realtime_reactions.sql
+echo "== re-running 013 (must be a no-op)"
+run migrations/013_realtime_reactions.sql
+run tests/013_realtime_reactions.test.sql
+run migrations/014_supporter_flag.sql
+echo "== re-running 014 (must be a no-op)"
+run migrations/014_supporter_flag.sql
+run tests/014_supporter_flag.test.sql
+run migrations/015_app_nsfw.sql
+echo "== re-running 015 (must be a no-op)"
+run migrations/015_app_nsfw.sql
+run tests/015_app_nsfw.test.sql
+run migrations/016_expo_push_tickets.sql
+echo "== re-running 016 (must be a no-op)"
+run migrations/016_expo_push_tickets.sql
+run tests/016_expo_push_tickets.test.sql
 echo "All database tests passed."

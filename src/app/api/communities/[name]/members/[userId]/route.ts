@@ -1,4 +1,4 @@
-﻿import { createClient } from "@/utils/supabase/server";
+﻿import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextResponse } from "next/server";
 
 export async function PATCH(
@@ -7,14 +7,9 @@ export async function PATCH(
 ) {
   try {
     const { name, userId } = await params;
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const caller = await apiCaller(request);
+    if ("response" in caller) return caller.response;
+    const { supabase, user } = callerUser(caller.ctx);
 
     // Fetch community
     const { data: community, error: fetchError } = await supabase
@@ -116,14 +111,9 @@ export async function DELETE(
 ) {
   try {
     const { name, userId } = await params;
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const caller = await apiCaller(request);
+    if ("response" in caller) return caller.response;
+    const { supabase, user } = callerUser(caller.ctx);
 
     // Fetch community
     const { data: community, error: fetchError } = await supabase

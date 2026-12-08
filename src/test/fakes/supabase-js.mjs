@@ -194,6 +194,11 @@ function makeClient({ role, token, cookie }) {
         const user = cookie ? fake.cookieUser : fake.tokens[jwt ?? token] ?? null;
         return { data: { user }, error: user ? null : { message: "invalid token" } };
       },
+      async getSession() {
+        const user = cookie ? fake.cookieUser : fake.tokens[token] ?? null;
+        if (!user) return { data: { session: null }, error: null };
+        return { data: { session: { access_token: cookie ? fake.cookieToken ?? "cookie-token" : token, user } }, error: null };
+      },
       async signOut() { fake.signOuts++; return { error: null }; },
       async verifyOtp({ email, token: code }) {
         const user = Object.values(fake.users).find((u) => u.email === email);

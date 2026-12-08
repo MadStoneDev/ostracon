@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 
 import PostForm from "@/components/feed/post/post-form";
+import { isSupporter } from "@/lib/server/entitlements";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -95,6 +96,7 @@ export default async function EditPostPage({ params }: PageProps) {
       postId={postId}
       post={post}
       isEditing={true}
+      canSchedule={await isSupporter(currentUser.id)}
     />
   );
 }

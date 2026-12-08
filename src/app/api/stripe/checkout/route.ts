@@ -1,19 +1,13 @@
+import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { getStripe, getOrCreateStripeCustomer } from "@/lib/stripe";
 
 export async function POST(request: Request) {
   try {
-    const supabase = await createClient();
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-    }
+    const caller = await apiCaller(request);
+    if ("response" in caller) return caller.response;
+    const { supabase, user } = callerUser(caller.ctx);
 
     const { priceId } = await request.json();
 

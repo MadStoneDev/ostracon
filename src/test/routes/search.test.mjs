@@ -41,15 +41,36 @@ test("Bearer: explicit tags are never returned, whatever the opt-in", async () =
   assert.equal(res.headers.get("cache-control"), "private, no-store");
 });
 
-test("cookie: web opt-in shows NSFW communities; the apps never get them", async () => {
+test("APP_NSFW unset (follow_web): the apps follow the web opt-in", async () => {
+  delete process.env.APP_NSFW;
   cookieAs(ALICE);
   let body = await json(await search("q=night&tab=communities"));
   assert.deepEqual(body.communities.map((c) => c.name), ["night", "nightlife"]);
 
   body = await json(await search("q=night&tab=communities", { as: "bearer:alice", headers: { "x-ostracon-client": "ios" } }));
-  assert.deepEqual(body.communities.map((c) => c.name), ["night"]);
-  body = await json(await search("q=night&tab=communities&client=app", { as: "bearer:alice" }));
-  assert.deepEqual(body.communities.map((c) => c.name), ["night"]);
+  assert.deepEqual(body.communities.map((c) => c.name), ["night", "nightlife"]);
+  // Explicit tags stay out of this route whatever the setting.
+  body = await json(await search("q=night&tab=tags", { as: "bearer:alice" }));
+  assert.ok(!tagNames(body).some((t) => /kink|explicit/i.test(t)));
+});
+
+test("APP_NSFW=off: no NSFW in the apps whatever the opt-in; the web is unaffected", async () => {
+  process.env.APP_NSFW = "off";
+  try {
+    cookieAs(ALICE);
+    let body = await json(await search("q=night&tab=communities"));
+    assert.deepEqual(body.communities.map((c) => c.name), ["night", "nightlife"]);
+
+    body = await json(await search("q=night&tab=communities", { as: "bearer:alice", headers: { "x-ostracon-client": "ios" } }));
+    assert.deepEqual(body.communities.map((c) => c.name), ["night"]);
+    body = await json(await search("q=night&tab=communities", { as: "bearer:alice" }));
+    assert.deepEqual(body.communities.map((c) => c.name), ["night"], "a Bearer token is the app");
+    cookieAs(ALICE);
+    body = await json(await search("q=night&tab=communities&client=app"));
+    assert.deepEqual(body.communities.map((c) => c.name), ["night"], "client=app is the app");
+  } finally {
+    delete process.env.APP_NSFW;
+  }
 });
 
 test("another user's data: NSFW stays hidden for accounts that haven't opted in", async () => {

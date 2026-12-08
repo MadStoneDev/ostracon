@@ -1,4 +1,4 @@
-﻿import { createClient } from "@/utils/supabase/server";
+﻿import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextResponse } from "next/server";
 import {
   isValidCommunityName,
@@ -9,14 +9,9 @@ import { isCommunityCategory } from "@/lib/community-rules";
 
 export async function POST(request: Request) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const caller = await apiCaller(request);
+    if ("response" in caller) return caller.response;
+    const { supabase, user } = callerUser(caller.ctx);
 
     const body = await request.json();
     const { name, displayName, description, category } = body;

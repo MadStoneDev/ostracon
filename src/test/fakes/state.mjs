@@ -10,6 +10,8 @@ export function resetFake() {
     users: {},
     /** The browser's signed-in user, or null. */
     cookieUser: null,
+    /** The cookie session's access token (for its aal claim). */
+    cookieToken: null,
     otps: {},
     rpc: {},
     rpcCalls: [],

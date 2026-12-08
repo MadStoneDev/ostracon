@@ -1,10 +1,18 @@
 import { NextResponse } from "next/server";
-import { appOtpEmailLimiter, appOtpIpLimiter, authRateLimiter, type RateLimiter } from "@/utils/rate-limit";
+import {
+  appOtpEmailLimiter,
+  appOtpIpLimiter,
+  authRateLimiter,
+  reviewSignInLimiter,
+  type RateLimiter,
+} from "@/utils/rate-limit";
 import { clientIpFrom, verifyTurnstile } from "@/utils/turnstile";
 import { jsonError, readJsonBody, str } from "@/lib/server/api";
 import { rateLimitResponse } from "@/lib/server/api-auth";
 import { isAppRequest } from "@/lib/api-access";
-import { cleanEmail, hasProfile, sendSignInCode, verifySignInCode } from "@/lib/server/sign-in";
+import { cleanEmail, hasProfile, reviewSignIn, sendSignInCode, verifySignInCode } from "@/lib/server/sign-in";
+import { isReviewEmail, reviewSignInConfig, sameCode } from "@/lib/review-sign-in";
+import { recordAppSession } from "@/lib/server/app-sessions";
 import { completeSignIn } from "@/lib/server/accounts";
 import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
 
@@ -17,6 +25,10 @@ import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
  * per-IP and per-email limits instead. A checked code gives the app a
  * Supabase session; on the web it signs the browser in (cookies), as the
  * sign-in page's server actions do.
+ *
+ * App Review: with REVIEW_ACCOUNT_EMAIL and REVIEW_ACCOUNT_CODE set, that one
+ * address signs in with that code (no email is sent to it), rate limited
+ * and written to the audit log each time (src/lib/review-sign-in.ts).
  */
 export async function POST(request: Request) {
   const parsed = await readJsonBody(request);
@@ -29,6 +41,8 @@ export async function POST(request: Request) {
 
   const ip = clientIpFrom(request.headers);
   const code = str(body.code)?.trim();
+  const review = reviewSignInConfig();
+  const forReview = isReviewEmail(review, email);
 
   try {
     if (code !== undefined) {
@@ -36,16 +50,22 @@ export async function POST(request: Request) {
       const limited = await firstRefusal([
         ...(forApp ? [[appOtpIpLimiter, ip ?? "unknown"] as const] : []),
         [authRateLimiter, email] as const,
+        ...(forReview ? [[reviewSignInLimiter, "all"] as const] : []),
       ]);
       if (limited) return limited;
 
-      const session = await verifySignInCode(email, code);
+      const session =
+        forReview && review && sameCode(code, review.code)
+          ? await reviewSignIn(email, { client: forApp ? "app" : "web", ip })
+          : await verifySignInCode(email, code);
       if (!session) {
         return jsonError("That code didn't work. Check it, or send a new one.", 400, { code: "invalid_code" });
       }
       const needsSetup = !(await hasProfile(session.user.id));
 
       if (forApp) {
+        // The apps' sessions, for APP_NSFW in row-level security (migration 015).
+        await recordAppSession(session.access_token, session.user.id, request, true);
         return NextResponse.json(
           {
             session: {
@@ -88,6 +108,9 @@ export async function POST(request: Request) {
         : [[authRateLimiter, email]],
     );
     if (limited) return limited;
+
+    // The review account signs in with its fixed code: nothing to send.
+    if (forReview) return NextResponse.json({ sent: true });
 
     const sent = await sendSignInCode(email, { forApp });
     if (!sent.ok) return jsonError(sent.error, 502);

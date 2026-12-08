@@ -88,5 +88,7 @@ export const appOtpIpLimiter = new RateLimiter("ratelimit:otp-app-ip", 20, 60 * 
 export const searchRateLimiter = new RateLimiter("ratelimit:search", 60, 60_000);
 /** Account export and deletion: a few an hour. */
 export const accountDataRateLimiter = new RateLimiter("ratelimit:account-data", 5, 60 * 60_000);
+/** The App Review sign-in (REVIEW_ACCOUNT_*): attempts with its email, all callers together. */
+export const reviewSignInLimiter = new RateLimiter("ratelimit:review-sign-in", 10, 60 * 60_000);
 /** Push token registration (the app re-registers every account at launch). */
 export const pushRateLimiter = new RateLimiter("ratelimit:push", 30, 60_000);

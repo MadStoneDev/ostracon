@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { apiCaller, jsonError, readJsonBody, respond } from "@/lib/server/api";
 import { createStory, listUserStories } from "@/lib/server/stories";
 import { storyFieldsFrom, storyListJson } from "./_shared";
+import { appHidesNsfw } from "@/lib/server/app-sessions";
 
 /**
  * GET /api/stories?userId=: a user's stories you can see (default: yours).
@@ -16,7 +17,11 @@ export async function GET(request: Request) {
   if ("response" in caller) return caller.response;
   const userId = new URL(request.url).searchParams.get("userId") ?? caller.ctx.userId;
   if (!UUID_RE.test(userId)) return jsonError("userId must be a user id", 400);
-  const stories = await listUserStories(caller.ctx.supabase, userId);
+  let stories = await listUserStories(caller.ctx.supabase, userId);
+  // APP_NSFW=off: no NSFW stories in the apps but the author's own.
+  if (appHidesNsfw(request, caller.ctx) && userId !== caller.ctx.userId) {
+    stories = stories.filter((s) => !s.is_nsfw);
+  }
   return NextResponse.json(
     { stories: stories.map(storyListJson) },
     { headers: { "Cache-Control": "private, no-store" } },

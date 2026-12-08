@@ -1,7 +1,8 @@
-import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient as createSupabaseClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { createClient as createCookieClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { writeBlockReason } from "@/lib/write-policy";
+import { hasVerifiedFactor, tokenAal } from "@/lib/api-access";
 
 /**
  * Who is writing. Every post, comment and message write goes through the
@@ -18,6 +19,14 @@ export type WriteContext = {
   /** How the caller signed the request. */
   via?: "bearer" | "cookie";
   email?: string | null;
+  /** The session's assurance level ("aal1", "aal2"), from the access token. */
+  aal?: string | null;
+  /** The account has a verified second factor, so it needs an aal2 session. */
+  mfaEnrolled?: boolean;
+  /** The auth user, as getUser() returned it (app_metadata, factors). */
+  user?: User;
+  /** Bearer only: the (checked) access token, e.g. to record an app session. */
+  accessToken?: string;
 };
 
 export type WriteFailure = {
@@ -38,11 +47,19 @@ export async function cookieWriteContext(): Promise<WriteContext | null> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
+  // getUser() has just checked this session's access token with the auth
+  // server; the token is only read here for its aal claim.
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
   return {
     userId: user.id,
     supabase: supabase as unknown as SupabaseClient,
     via: "cookie",
     email: user.email ?? null,
+    aal: tokenAal(session?.access_token),
+    mfaEnrolled: hasVerifiedFactor(user.factors),
+    user,
   };
 }
 
@@ -68,7 +85,16 @@ export async function requestWriteContext(request: Request): Promise<WriteContex
     data: { user },
   } = await supabase.auth.getUser(token);
   if (!user) return null;
-  return { userId: user.id, supabase, via: "bearer", email: user.email ?? null };
+  return {
+    userId: user.id,
+    supabase,
+    via: "bearer",
+    email: user.email ?? null,
+    aal: tokenAal(token),
+    mfaEnrolled: hasVerifiedFactor(user.factors),
+    user,
+    accessToken: token,
+  };
 }
 
 /**

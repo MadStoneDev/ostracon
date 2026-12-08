@@ -77,6 +77,8 @@ interface PostFormProps {
   postId?: string;
   post?: FragmentWithUser;
   isEditing?: boolean;
+  /** Ostracon+: scheduling for later (the server refuses it otherwise). */
+  canSchedule?: boolean;
 }
 
 export default function PostForm({
@@ -84,6 +86,7 @@ export default function PostForm({
   postId,
   post,
   isEditing = false,
+  canSchedule = false,
 }: PostFormProps): React.ReactElement {
   // Supabase
   const supabase = createClient();
@@ -664,7 +667,10 @@ export default function PostForm({
                 }}
               />
             )}
-            <SchedulePicker scheduledFor={scheduledFor} onChange={setScheduledFor} />
+            {/* A post scheduled while supporting keeps its picker when edited. */}
+            {(canSchedule || scheduledFor) && (
+              <SchedulePicker scheduledFor={scheduledFor} onChange={setScheduledFor} />
+            )}
           </section>
 
           <TagSelector

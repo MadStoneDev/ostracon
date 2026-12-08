@@ -30,6 +30,7 @@ export async function loadFeed(
   tab: FeedTab,
   rawCursor: string | null,
   limit = FEED_PAGE_SIZE,
+  options: { hideNsfw?: boolean } = {},
 ): Promise<FeedPage | { error: string }> {
   const cursor = decodeCursor(rawCursor, tab);
   // One extra row says whether there's another page.
@@ -74,7 +75,11 @@ export async function loadFeed(
         : encodeCursor({ t: "discover", asOf: asOf!, score: Number(last.score), id: last.id })
       : null;
 
-  const posts = await hydrate(supabase, userId, page.map((r) => r.id), tab);
+  let posts = await hydrate(supabase, userId, page.map((r) => r.id), tab);
+  // APP_NSFW=off for an app request: others' NSFW posts are left out (the
+  // cursor still comes from the full page, so paging is unchanged). Row-level
+  // security does the same for app sessions (migration 015).
+  if (options.hideNsfw) posts = posts.filter((p) => !p.isNsfw || p.isOwn);
   return { tab, posts, nextCursor };
 }
 
