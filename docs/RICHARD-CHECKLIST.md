@@ -312,6 +312,8 @@ Builds:
       phones, run through F.1–F.7 above.
 - [ ] `eas build --profile preview --platform all`: the same with no mocks.
       Production behaviour: anything waiting on a web change says so.
+      **Preview and production builds can't sign in until web change #1
+      ships** (the Supabase-email fallback is development-only).
 - [ ] Icon on the home screen (iOS, Android themed icons on, dark mode) and
       the splash (day and night) look right. The Android notification icon
       is a white silhouette in the status bar.
@@ -331,5 +333,5 @@ Store listings (text in `docs/STORE.md`):
       are logged) before submitting.
 - [ ] Review notes and a review account (web change #16).
 - [ ] Before submitting for review, the web changes the app relies on in
-      production: #1 (or Supabase OTP email templates), #2, #10, #12, #13,
-      #15, #16, and the NSFW decision (#14).
+      production: #1, #2, #10, #12, #13, #15, #16, and the NSFW decision
+      (#14).
