@@ -19,7 +19,7 @@ The source of truth for the redesign. The live canvas is "Ostracon — Redesign"
 | sheet | #FDFCFA | cards, inputs, nav bar |
 | sand | #EFE9E1 | chips, segmented controls, active nav pill |
 | rule | #E4DED6 | borders, dividers |
-| rule-strong | #D6CEC4 | input and secondary-button borders, switch track off |
+| rule-strong | #968B80 | input and secondary-button borders, switch track off (3:1 against paper) |
 | ink | #1F1D1B | text, primary button |
 | pencil | #5E5852 | secondary text (passes 4.5:1 on paper) |
 | coral | #F29A8D | accent fill (always with ink text on it) |
@@ -103,17 +103,30 @@ The set follows the post type automatically; authors never pick it.
 | Community page | Community.dc.html | Designed |
 | Someone's profile | Profile.dc.html | Designed |
 | Followers and following | Followers.dc.html | Designed |
-| Post detail and comments, Story contents, chapter reader | — | Being designed |
+| Post and comments (reply box shows who you're replying as) | PostDetail.dc.html | Designed |
+| Story contents page | StoryContents.dc.html | Designed |
+| Chapter reader (text size, night) | Reader.dc.html | Designed |
+| Desktop: left rail, feed column, side column, account switcher | Desktop.dc.html | Designed |
 | Messages inbox, conversation, requests | — | Being designed |
 | Notifications, search, settings, Ostracon+ subscribe | — | Being designed |
-| Sign-in, profile setup, desktop layouts, system pages | — | Being designed |
+| Sign-in, profile setup, system pages | — | Being designed |
 | Admin dashboard | — | Being designed |
 
 Screens not designed yet follow this system. New board files will be added to `screens/` as they're finished.
 
+## Who am I posting as (multiple accounts)
+- Up to 5 signed-in accounts on web and in the apps, switched from the avatar menu (bottom of the desktop rail; avatar in the phone TopBar).
+- The current account's avatar and username always show:
+  - in the composer, as a chip above the text ("Sal Marin · @saltandsignal · tap to switch account", or "Anonymous · only you and staff know")
+  - on the comment and DM reply boxes ("Reply as @handle")
+  - in the rail or nav
+- The Post button's accessible name is "Post as @handle" or "Post anonymously".
+- Unread counts for the other accounts show in the switcher.
+- Staff can see which accounts share a device (admin only).
+
 ## Layout
 - **Phone:** a bottom nav with Home, Communities, Write (raised coral circle), Notifications and Messages. Search sits in the top bar.
-- **Desktop:** a centred reading column of about 640px, with navigation in a left rail. Desktop boards are coming.
+- **Desktop** (see Desktop.dc.html): a 260px left rail (logo, Home, Communities, Search, Notifications, Messages, Profile, a coral Write button, and the account button at the bottom); a 640px feed column; a 300px side column (your communities, help lines).
 
 ## Assets
 The images in `assets/` are placeholders for illustration, except the logo. Real covers, avatars and banners come from users. In the screen files, `/_blob/<id>` refers to these:
