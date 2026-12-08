@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import BottomNav from "@/components/ui/bottom-nav";
 import AgeWarningBanner from "@/components/age-warning-banner";
 import { createClient } from "@/utils/supabase/server";
-import { isRestrictedStatus } from "@/lib/account-access";
+import { isCurrentlyRestricted } from "@/lib/account-access";
 import RestrictedAccountBar from "@/components/restricted-account-bar";
 
 export default async function PrivateLayout({
@@ -23,6 +23,11 @@ export default async function PrivateLayout({
     .select("*")
     .eq("id", user!.id)
     .single();
+
+  const restricted = isCurrentlyRestricted(
+    profile?.account_status,
+    profile?.suspended_until ?? null,
+  );
 
   const { data: ageWarning } = await supabase
     .from("age_verification_warnings")
@@ -43,10 +48,10 @@ export default async function PrivateLayout({
       )}
       {/* Suspended and banned users only reach /appeal (src/proxy.ts): no
           app navigation, just appeals, support and sign out. */}
-      {isRestrictedStatus(profile?.account_status) && <RestrictedAccountBar />}
+      {restricted && <RestrictedAccountBar />}
       <main className={`flex-grow flex flex-col p-6`}>{children}</main>
 
-      {user && !isRestrictedStatus(profile?.account_status) ? (
+      {user && !restricted ? (
         <BottomNav user={user} profile={profile} />
       ) : null}
     </div>

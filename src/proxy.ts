@@ -13,6 +13,7 @@ export async function proxy(request: NextRequest) {
   const protectedRoutes = [
     "/admin",
     "/appeal",
+    "/comment",
     "/connect",
     "/explore",
     "/locked",
@@ -85,9 +86,11 @@ export async function proxy(request: NextRequest) {
       { data: privateProfile },
       { data: termsAccepted, error: termsError },
     ] = await Promise.all([
+        // "*" rather than a column list so the app keeps working if it is
+        // deployed before migration 006 (suspended_until).
         supabase
           .from("profiles")
-          .select("id, username, account_status")
+          .select("*")
           .eq("id", user.id)
           .maybeSingle(),
         // Date of birth is private (owner-only table), not on profiles
@@ -144,6 +147,7 @@ export async function proxy(request: NextRequest) {
     const statusRedirect = restrictedAccountRedirect(
       profile.account_status,
       path,
+      (profile as { suspended_until?: string | null }).suspended_until ?? null,
     );
     if (statusRedirect) {
       return NextResponse.redirect(new URL(statusRedirect, request.url));
@@ -161,11 +165,38 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    return await updateSession(request);
+    const response = await updateSession(request);
+
+    // Daily active users (admin stats): record today once per browser per
+    // day. A failure (e.g. migration 006 not run) is logged and ignored.
+    const today = activityDay();
+    if (request.cookies.get(ACTIVITY_COOKIE)?.value !== today) {
+      const { error: activityError } = await supabase.rpc("touch_activity");
+      if (activityError) {
+        console.error("[proxy] activity record failed:", activityError.message);
+      } else {
+        response.cookies.set(ACTIVITY_COOKIE, today, {
+          maxAge: 60 * 60 * 36,
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+        });
+      }
+    }
+
+    return response;
   } catch (error) {
     console.error("Proxy error:", error);
     return NextResponse.redirect(new URL("/error", request.url));
   }
+}
+
+const ACTIVITY_COOKIE = "ost_active_day";
+
+/** Today in Brisbane, as the database counts days (touch_activity). */
+function activityDay(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Brisbane" });
 }
 
 function redirectToUnavailable(request: NextRequest) {

@@ -39,3 +39,20 @@ test("deactivated accounts are unchanged (no appeal route)", () => {
   assert.equal(isRestrictedStatus("deactivated"), false);
   assert.equal(isRestrictedStatus("banned"), true);
 });
+
+test("a timed suspension that has ended no longer redirects", () => {
+  const now = new Date("2026-12-08T12:00:00Z");
+  assert.equal(
+    restrictedAccountRedirect("suspended", "/explore", "2026-12-08T11:00:00Z", now),
+    null,
+  );
+  assert.equal(
+    restrictedAccountRedirect("suspended", "/explore", "2026-12-09T11:00:00Z", now),
+    "/error?reason=suspended",
+  );
+  // Bans have no end time.
+  assert.equal(
+    restrictedAccountRedirect("banned", "/explore", "2026-12-08T11:00:00Z", now),
+    "/error?reason=banned",
+  );
+});

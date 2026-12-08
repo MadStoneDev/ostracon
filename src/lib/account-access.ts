@@ -17,6 +17,20 @@ export function isRestrictedStatus(status: string | null | undefined): boolean {
   return status === "suspended" || status === "banned";
 }
 
+/** Restricted now: as isRestrictedStatus, but an ended timed suspension isn't. */
+export function isCurrentlyRestricted(
+  status: string | null | undefined,
+  suspendedUntil?: string | null,
+  now: Date = new Date(),
+): boolean {
+  if (!isRestrictedStatus(status)) return false;
+  if (status === "suspended" && suspendedUntil) {
+    const end = new Date(suspendedUntil);
+    if (!Number.isNaN(end.getTime()) && end <= now) return false;
+  }
+  return true;
+}
+
 function matchesPrefix(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
@@ -27,9 +41,14 @@ function matchesPrefix(path: string, prefix: string): boolean {
 export function restrictedAccountRedirect(
   status: string | null | undefined,
   path: string,
+  /** A timed suspension's end (profiles.suspended_until, migration 006). */
+  suspendedUntil?: string | null,
+  now: Date = new Date(),
 ): string | null {
   if (status === "deactivated") return "/error?reason=deactivated";
-  if (!isRestrictedStatus(status)) return null;
+  // A timed suspension that has ended no longer restricts (the
+  // lift-suspensions cron sets the account back to active soon after).
+  if (!isCurrentlyRestricted(status, suspendedUntil, now)) return null;
   if (RESTRICTED_ACCOUNT_PATHS.some((prefix) => matchesPrefix(path, prefix))) {
     return null;
   }

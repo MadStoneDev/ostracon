@@ -45,6 +45,7 @@ export default async function CommunityModeration({ params }: PageProps) {
       .from("fragment_flags")
       .select("id, fragment_id, reporter_id, reason, details, created_at")
       .eq("community_id", community.id)
+      .eq("status", "pending")
       .order("created_at", { ascending: false })
       .limit(50),
   ]);

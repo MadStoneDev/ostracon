@@ -24,8 +24,11 @@ export default function UserSearchBar({ initialQuery }: { initialQuery: string }
         type="search"
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Search by username or bio…"
-        className="w-full pl-9 pr-9 py-2.5 text-sm rounded-full bg-neutral-100 dark:bg-neutral-900 border border-transparent focus:border-primary focus:outline-none transition-all"
+        placeholder="Username or email…"
+        inputMode="search"
+        autoCapitalize="none"
+        autoCorrect="off"
+        className="w-full pl-9 pr-9 py-3 text-base md:text-sm rounded-full bg-neutral-100 dark:bg-neutral-900 border border-transparent focus:border-primary focus:outline-none transition-all"
       />
       {q && (
         <button

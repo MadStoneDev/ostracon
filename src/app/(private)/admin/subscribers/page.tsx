@@ -1,0 +1,148 @@
+import Link from "next/link";
+import { requireAdminContext } from "@/utils/admin";
+import { createAdminClient } from "@/utils/supabase/admin";
+import {
+  SUBSCRIBER_STATE_LABELS,
+  subscriberState,
+  type SubscriberState,
+} from "@/lib/admin/subscriber-state";
+
+/**
+ * Ostracon+ subscribers, read from subscriptions (kept in step by the Stripe
+ * webhook). No Stripe calls. Each person's latest subscription decides
+ * their list.
+ */
+export const dynamic = "force-dynamic";
+
+const TABS: { value: SubscriberState | "cancelled_all"; label: string; states: SubscriberState[] }[] = [
+  { value: "active", label: "Active", states: ["active", "cancelling"] },
+  { value: "cancelled_all", label: "Cancelled", states: ["cancelling", "cancelled"] },
+  { value: "failed_payment", label: "Failed payment", states: ["failed_payment"] },
+];
+
+function when(iso: string | null | undefined): string {
+  if (!iso) return "–";
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+type Row = {
+  profile_id: string;
+  status: string | null;
+  cancel_at: string | null;
+  cancelled_at: string | null;
+  current_period_end: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  subscription_packages: { display_name: string } | { display_name: string }[] | null;
+};
+
+export default async function AdminSubscribers({
+  searchParams,
+}: {
+  searchParams: Promise<{ s?: string }>;
+}) {
+  await requireAdminContext();
+  const { s = "active" } = await searchParams;
+  const tab = TABS.find((t) => t.value === s) ?? TABS[0];
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("subscriptions")
+    .select(
+      "profile_id, status, cancel_at, cancelled_at, current_period_end, created_at, updated_at, subscription_packages(display_name)",
+    )
+    .order("created_at", { ascending: false })
+    .limit(2000);
+  if (error) console.error("[admin] subscriptions:", error);
+
+  // Latest subscription per person.
+  const latest = new Map<string, Row>();
+  for (const row of (data ?? []) as Row[]) {
+    if (!latest.has(row.profile_id)) latest.set(row.profile_id, row);
+  }
+  const rows = [...latest.values()].map((r) => ({ ...r, state: subscriberState(r) }));
+
+  const counts = {
+    active: rows.filter((r) => r.state === "active" || r.state === "cancelling").length,
+    cancelled_all: rows.filter((r) => r.state === "cancelling" || r.state === "cancelled").length,
+    failed_payment: rows.filter((r) => r.state === "failed_payment").length,
+  } as Record<string, number>;
+
+  const shown = rows.filter((r) => tab.states.includes(r.state));
+  const ids = shown.map((r) => r.profile_id);
+  const { data: profiles } = ids.length
+    ? await admin.from("profiles").select("id, username").in("id", ids)
+    : { data: [] as { id: string; username: string }[] };
+  const names = new Map((profiles ?? []).map((p) => [p.id as string, p.username as string]));
+
+  return (
+    <div className="grid gap-4 min-w-0">
+      <header>
+        <h1 className="text-2xl font-bold">Ostracon+</h1>
+        <p className="text-sm opacity-60">
+          Subscribers from the subscriptions table. Cancelled includes people whose plan ends at
+          the end of the period.
+        </p>
+      </header>
+
+      <nav className="flex gap-2 overflow-x-auto -mx-1 px-1">
+        {TABS.map((t) => (
+          <Link
+            key={t.value}
+            href={`/admin/subscribers?s=${t.value}`}
+            className={`px-4 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap ${
+              t.value === tab.value
+                ? "bg-primary text-light"
+                : "bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700"
+            }`}
+          >
+            {t.label} ({counts[t.value] ?? 0})
+          </Link>
+        ))}
+      </nav>
+
+      {shown.length === 0 ? (
+        <div className="py-12 text-center rounded-xl bg-neutral-50 dark:bg-neutral-900/50">
+          <p className="text-sm opacity-60">Nobody here.</p>
+        </div>
+      ) : (
+        <ul className="grid gap-1.5">
+          {shown.map((r) => {
+            const pkg = Array.isArray(r.subscription_packages)
+              ? r.subscription_packages[0]
+              : r.subscription_packages;
+            return (
+              <li key={r.profile_id}>
+                <Link
+                  href={`/admin/users/${r.profile_id}`}
+                  className="flex items-center gap-3 p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-primary/40"
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold">
+                      @{names.get(r.profile_id) ?? r.profile_id.slice(0, 8)}
+                    </div>
+                    <div className="text-xs opacity-60">
+                      {pkg?.display_name ?? "Ostracon+"} · since {when(r.created_at)}
+                    </div>
+                  </div>
+                  <div className="text-right text-xs">
+                    <div className="font-semibold">{SUBSCRIBER_STATE_LABELS[r.state]}</div>
+                    <div className="opacity-60">
+                      {r.state === "cancelled"
+                        ? `ended ${when(r.cancelled_at ?? r.current_period_end)}`
+                        : r.state === "cancelling"
+                          ? `ends ${when(r.cancel_at ?? r.current_period_end)}`
+                          : r.state === "failed_payment"
+                            ? `since ${when(r.updated_at)}`
+                            : `renews ${when(r.current_period_end)}`}
+                    </div>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

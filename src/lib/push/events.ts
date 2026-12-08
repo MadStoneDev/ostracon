@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/utils/supabase/admin";
 import { queuePushes, type PushEvent } from "@/lib/push/dispatch";
 import { clip } from "@/lib/push/push-policy";
+import { emailStaffPriorityAlert } from "@/lib/admin/alerts";
 
 /**
  * The pushes the app sends. Each looks up what it needs with the service role
@@ -276,19 +277,22 @@ export async function pushStaffPriorityReport(report: {
       .select("id")
       .or("is_admin.eq.true,is_moderator.eq.true")
       .eq("account_status", "active");
-    if (!staff?.length) return;
-    await queuePushes(
-      staff.map((s) => ({
-        userId: s.id as string,
-        category: "priority_report" as const,
-        title: report.title,
-        body: report.body ?? "Open /admin/reports",
-        url: "/admin/reports",
-        tag: "priority",
-        dedupeKey: report.dedupeKey,
-      })),
-    );
+    if (staff?.length) {
+      await queuePushes(
+        staff.map((s) => ({
+          userId: s.id as string,
+          category: "priority_report" as const,
+          title: report.title,
+          body: report.body ?? "Open /admin/reports",
+          url: "/admin/reports",
+          tag: "priority",
+          dedupeKey: report.dedupeKey,
+        })),
+      );
+    }
   } catch (error) {
     console.error("[push] staff priority:", error);
   }
+  // Every top-priority item is also emailed to support (once per key).
+  await emailStaffPriorityAlert(report);
 }

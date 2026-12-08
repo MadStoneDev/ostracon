@@ -3,6 +3,106 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase C.4 (prompt 4): admin dashboard and write lockdown (2026-12-08)
+
+### Do
+
+- [ ] **Deploy the app first, then run the migration straight after.** The
+      new app writes through the server (service role), so it works on the
+      old database: members are unaffected, but the admin queue, stats and
+      staff actions don't work until 006 is in (and the proxy logs
+      `[proxy] activity record failed`). Then, in Supabase Studio's SQL
+      editor, paste and run `supabase/migrations/006_admin_lockdown.sql`
+      (after 005). One transaction, safe to run twice. **Don't run 006
+      before deploying**: the old app writes posts, comments, messages and
+      reports directly, which 006 refuses.
+- [ ] **Coolify Scheduled Tasks** (new):
+
+      | Task | Schedule | Command |
+      | --- | --- | --- |
+      | Lift ended suspensions | `*/15 * * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/lift-suspensions` |
+      | Moderation summary email | `0 8 * * *` (8am) | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/moderation-summary` |
+
+      Coolify runs these in the container's timezone; set the hour to suit.
+      They return `{"lifted":N}` and `{"overdue":N,"sent":true|false}`.
+- [ ] **Resend** must be working for the alert emails (`RESEND_API_KEY`,
+      verified `RESEND_FROM_EMAIL`). Without it they're logged as
+      `[alerts] RESEND_API_KEY not set` and only the push goes out.
+- [ ] **Regenerate `database.types.ts`** for 006. Your uncommitted
+      `database.types.ts` / `supatypes` changes and `docs/design/` were left
+      out of my commit again.
+- [ ] **Test on a phone** (one staff account, two members):
+  - [ ] As a member: post, edit, comment, edit a comment, send a DM, delete
+        a DM. All work as before. Comment on a post with comments closed:
+        refused.
+  - [ ] Report a post (flag form and the quick flag icon), a comment (flag
+        icon on a comment: this page didn't exist before), a user, a DM and
+        a profile photo. Each shows up in `/admin/reports`.
+  - [ ] Report something as "I'm worried about this person": top of the
+        queue with a red border, a staff push, **and an email to
+        support@ostracon.app** (once, however many reports).
+  - [ ] Queue timers: grey under 12h, amber from 12h, red from 20h. In SQL
+        you can age a test report: `update fragment_flags set created_at =
+        now() - interval '21 hours' where id = '...';`.
+  - [ ] Open an item: content, thread or conversation around it, reporter,
+        the user's history. Try each action: Resolve, Remove post/comment/
+        message, Warn (needs a reason), Suspend → 24 hours, Ban, Remove
+        image. Each takes you back to the queue and appears in
+        `/admin/audit`.
+  - [ ] Suspend a test account for 24 hours: `/error` says when it ends. In
+        SQL set `suspended_until` to the past: they get straight back in,
+        and the cron sets them active.
+  - [ ] `/admin/users`: search by part of a username and by part of an
+        email; open someone: warnings, reports against and made, Ostracon+,
+        recent posts (Remove on each), actions.
+  - [ ] `/admin/subscribers`: Active / Cancelled / Failed payment.
+  - [ ] `/admin`: headline stats for today, 7 days, 30 days. Daily active
+        users start counting from the deploy.
+  - [ ] Moderation summary: run the cron command by hand with an item older
+        than 20 hours: one email lists it; a second run the same day sends
+        nothing.
+- [ ] **Native apps:** use the JSON routes in `docs/api.md` with the user's
+      access token; direct inserts will be refused.
+
+### Decide
+
+- [ ] **Warnings tell the user very little**: they get a "A moderator took
+      action on your content" notification, not the reason. Say if you want
+      the reason shown (e.g. a banner like the age warning).
+- [ ] **Actions resolve the item.** Warn, suspend, ban and remove all close
+      the item they were taken from (with the action as the note). Removing
+      a post, comment or message also closes every other open report on it.
+- [ ] **Moderators can't act on staff**; admins can act on anyone except
+      themselves.
+- [ ] **Daily active users** are counted per Brisbane day, at most once a
+      day per browser (a cookie). "7 days" shows the average per day, with
+      the number of different people in brackets.
+- [ ] **Median time to resolve** covers report rows (posts, comments, DMs,
+      users, images, keyword flags); repeat blocked-DM senders aren't in it.
+- [ ] **Owners can still delete their own posts and comments directly**
+      (only insert and update were locked). Say if you want deletes through
+      the server too.
+
+### Fixed along the way (FYI)
+
+- The "Report comment" flag icon linked to `/comment/[id]/report`, which
+  didn't exist. It does now (same reasons as posts; stored in
+  `posts_moderation` with the comment id).
+- The quick report icon (`report-button.tsx`) wrote straight to
+  `posts_moderation`, `profiles_moderation` and `images_moderation` from the
+  browser; profile reports there never reached `/admin/reports`. It now goes
+  through the server, and profile reports become user reports.
+- Comments could be posted on drafts, hidden posts and posts with comments
+  closed (the insert policy only checked the author). Edited comments were
+  never checked for harmful text. Both fixed.
+- Resolving a post or user report deleted it, so there was no history or
+  time-to-resolve. Reports now keep a status (`fragment_flags` and
+  `user_reports` gained `status`, `resolved_at`, `resolved_by`,
+  `admin_notes`).
+- New posts with no community sent `community_id: ""`; they now send null.
+- Removed the unused `moderation-dashboard.tsx` and `moderation-api.ts`
+  (both wrote moderation tables from the browser).
+
 ## Phase C.4: crisis care, push and follow-ups (2026-12-08)
 
 ### Do

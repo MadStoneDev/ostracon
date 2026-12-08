@@ -1,5 +1,6 @@
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
+import { createAdminClient } from "@/utils/supabase/admin";
 
 export type AdminContext = {
   userId: string;
@@ -45,15 +46,16 @@ export type AuditEntry = {
 
 /**
  * Record a privileged action. Callers must have already verified the actor
- * is a mod/admin (usually via requireAdminContext). Failures log and swallow
- * so an audit hiccup never blocks the underlying moderation action.
+ * is a mod/admin (usually via requireAdminContext). Written with the service
+ * role: users (staff included) can't write the audit log directly since
+ * migration 006. Failures log and swallow so an audit hiccup never blocks the
+ * underlying moderation action.
  */
 export async function logAdminAction(
   actorId: string,
   entry: AuditEntry,
 ): Promise<void> {
-  const supabase = await createClient();
-  const { error } = await supabase.from("moderation_audit_log").insert({
+  const { error } = await createAdminClient().from("moderation_audit_log").insert({
     actor_id: actorId,
     action: entry.action,
     target_type: entry.targetType ?? null,

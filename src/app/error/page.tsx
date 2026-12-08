@@ -1,5 +1,21 @@
 import Link from "next/link";
 import SignOutButton from "@/components/auth/sign-out-button";
+import { createClient } from "@/utils/supabase/server";
+
+/** A timed suspension's end, for the signed-in user (migration 006). */
+async function suspensionEnd(): Promise<string | null> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+    const { data } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+    return (data as { suspended_until?: string | null } | null)?.suspended_until ?? null;
+  } catch {
+    return null;
+  }
+}
 
 type Reason = "suspended" | "banned" | "deactivated";
 
@@ -36,6 +52,7 @@ export default async function ErrorPage({
   }
 
   const canAppeal = reason === "suspended" || reason === "banned";
+  const until = reason === "suspended" ? await suspensionEnd() : null;
 
   return (
     <main
@@ -44,6 +61,19 @@ export default async function ErrorPage({
     >
       <h1 className="text-2xl font-bold">{message.heading}</h1>
       <p className="mt-3 opacity-80">{message.body}</p>
+      {until && (
+        <p className="mt-2 font-semibold">
+          It ends on{" "}
+          {new Date(until).toLocaleString("en-AU", {
+            timeZone: "Australia/Brisbane",
+            day: "numeric",
+            month: "long",
+            hour: "numeric",
+            minute: "2-digit",
+          })}{" "}
+          (Brisbane time).
+        </p>
+      )}
 
       <div className="mt-6 flex flex-wrap gap-3">
         {canAppeal && (

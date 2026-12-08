@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { createClient } from "@/utils/supabase/client";
 import CommentItem from "./comment-item";
 import { useRouter } from "next/navigation";
+import { addComment } from "@/utils/supabase/comment-actions";
 
 interface Comment {
   id: string;
@@ -120,23 +121,14 @@ export default function PostComments({
       formData.append("postId", postId);
       formData.append("content", newComment);
 
-      // Call the server action (imported from actions file)
-      // For now, we'll continue to use the client API since we don't have the server action defined
-      const { data, error } = await supabase
-        .from("fragment_comments")
-        .insert({
-          fragment_id: postId,
-          user_id: currentUser.id,
-          content: newComment.trim(),
-        })
-        .select();
-
-      if (error) throw error;
+      // Through the server (direct inserts are refused since migration 006).
+      const result = await addComment(formData);
+      if (!result.success) throw new Error(result.error);
 
       // Optimistically add the comment to the UI
       // The real-time subscription will eventually update this
       const optimisticComment: Comment = {
-        id: data?.[0]?.id || `temp-${Date.now()}`,
+        id: `temp-${Date.now()}`,
         fragment_id: postId,
         user_id: currentUser.id,
         content: newComment,

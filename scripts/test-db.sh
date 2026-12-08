@@ -50,4 +50,8 @@ run migrations/005_crisis_push.sql
 echo "== re-running 005 (must be a no-op)"
 run migrations/005_crisis_push.sql
 run tests/005_crisis_push.test.sql
+run migrations/006_admin_lockdown.sql
+echo "== re-running 006 (must be a no-op)"
+run migrations/006_admin_lockdown.sql
+run tests/006_admin_lockdown.test.sql
 echo "All database tests passed."

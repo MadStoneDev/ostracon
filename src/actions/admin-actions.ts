@@ -2,23 +2,83 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
-import { requireAdminContext, logAdminAction } from "@/utils/admin";
+import { requireAdminContext, logAdminAction, type AdminContext } from "@/utils/admin";
 import { revalidatePath } from "next/cache";
 import { deleteFromR2 } from "@/lib/r2";
 import { parseR2PublicUrl } from "@/lib/r2-url";
+import { isQueueKind, isSuspensionHours, type QueueKind } from "@/lib/admin/queue-policy";
+
+/**
+ * Staff actions. Every write here uses the service role (users, staff
+ * included, can't write moderation tables or other people's content since
+ * migration 006) after requireAdminContext() has checked the caller, and
+ * every action writes moderation_audit_log.
+ */
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ActionResult = { success: boolean; error?: string };
 
-export type ReportKind =
-  | "auto"
-  | "post"
-  | "user"
-  | "message"
-  | "image"
-  | "dm_blocks";
+export type ReportKind = QueueKind;
+
+/** The queue item an action was taken from (resolved along with it). */
+export type QueueRef = { kind: QueueKind; id: string };
+
+function revalidateAdmin() {
+  revalidatePath("/admin");
+  revalidatePath("/admin/reports");
+}
+
+/**
+ * Close one queue item. Reports are kept (status 'resolved'; images
+ * 'approved', meaning the image stays up), so history and time-to-resolve
+ * survive. Repeat blocked-DM senders: every unreviewed block is marked
+ * reviewed. Returns an error message, or null.
+ */
+async function closeItem(
+  ctx: AdminContext,
+  ref: QueueRef,
+  note: string | null,
+): Promise<string | null> {
+  if (!isQueueKind(ref.kind) || typeof ref.id !== "string" || !UUID_RE.test(ref.id)) {
+    return "Report not found";
+  }
+
+  if (ref.kind === "dm_blocks") {
+    // review_blocked_dms (migration 004) checks the caller is staff and
+    // records them as the reviewer, so it runs as the caller.
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("review_blocked_dms", { p_sender_id: ref.id });
+    if (error) return error.message;
+    if (!data) return "Already reviewed";
+    return null;
+  }
+
+  const now = new Date().toISOString();
+  const table = {
+    auto: "posts_moderation",
+    post: "fragment_flags",
+    user: "user_reports",
+    profile: "profiles_moderation",
+    message: "message_reports",
+    image: "images_moderation",
+  }[ref.kind];
+  const { data, error } = await createAdminClient()
+    .from(table)
+    .update({
+      status: ref.kind === "image" ? "approved" : "resolved",
+      resolved_at: now,
+      resolved_by: ctx.userId,
+      admin_notes: note,
+    })
+    .eq("id", ref.id)
+    .eq("status", "pending")
+    .select("id");
+  if (error) return error.message;
+  if (!data || data.length === 0) return "Already resolved, or not found";
+  return null;
+}
 
 export async function resolveReport(
   kind: ReportKind,
@@ -26,87 +86,243 @@ export async function resolveReport(
   note?: string,
 ): Promise<ActionResult> {
   const ctx = await requireAdminContext();
-  const supabase = await createClient();
-
-  if (kind === "dm_blocks") {
-    // id is the sender: marks all their unreviewed blocked DMs reviewed.
-    // The log rows are kept.
-    if (!UUID_RE.test(id)) return { success: false, error: "Report not found" };
-    const { data, error } = await supabase.rpc("review_blocked_dms", {
-      p_sender_id: id,
-    });
-    if (error) return { success: false, error: error.message };
-    if (!data) return { success: false, error: "Report not found" };
-    await logAdminAction(ctx.userId, {
-      action: "report.resolve.dm_blocks",
-      targetType: "user",
-      targetId: id,
-      reason: note,
-      metadata: { blocks_reviewed: data },
-    });
-    revalidatePath("/admin/reports");
-    revalidatePath("/admin");
-    return { success: true };
-  } else if (kind === "message") {
-    // Kept (not deleted) so the reported message stays on record.
-    const { data, error } = await supabase
-      .from("message_reports")
-      .update({
-        status: "resolved",
-        resolved_at: new Date().toISOString(),
-        resolved_by: ctx.userId,
-        admin_notes: note || null,
-      })
-      .eq("id", id)
-      .select("id");
-    if (error) return { success: false, error: error.message };
-    if (!data || data.length === 0) {
-      return { success: false, error: "Report not found" };
-    }
-  } else if (kind === "image") {
-    // Marked reviewed (status 'approved': the image stays up). Kept, not
-    // deleted, so the flag stays on record.
-    const { data, error } = await supabase
-      .from("images_moderation")
-      .update({
-        status: "approved",
-        resolved_at: new Date().toISOString(),
-        resolved_by: ctx.userId,
-        admin_notes: note || null,
-      })
-      .eq("id", id)
-      .select("id");
-    if (error) return { success: false, error: error.message };
-    if (!data || data.length === 0) {
-      return { success: false, error: "Report not found" };
-    }
-  } else if (kind === "auto") {
-    const { error } = await supabase
-      .from("posts_moderation")
-      .update({
-        status: "resolved",
-        resolved_at: new Date().toISOString(),
-        resolved_by: ctx.userId,
-        admin_notes: note || null,
-      })
-      .eq("id", id);
-    if (error) return { success: false, error: error.message };
-  } else if (kind === "post") {
-    const { error } = await supabase.from("fragment_flags").delete().eq("id", id);
-    if (error) return { success: false, error: error.message };
-  } else {
-    const { error } = await supabase.from("user_reports").delete().eq("id", id);
-    if (error) return { success: false, error: error.message };
-  }
+  const trimmed = note?.trim().slice(0, 1000) || null;
+  const error = await closeItem(ctx, { kind, id }, trimmed);
+  if (error) return { success: false, error };
 
   await logAdminAction(ctx.userId, {
     action: `report.resolve.${kind}`,
-    targetType: "report",
+    targetType: kind === "dm_blocks" ? "user" : "report",
     targetId: id,
-    reason: note,
+    reason: trimmed,
   });
 
-  revalidatePath("/admin/reports");
+  revalidateAdmin();
+  return { success: true };
+}
+
+/** Resolve the item an action came from; failures are reported, not fatal. */
+async function closeFromAction(ctx: AdminContext, item: QueueRef | undefined, note: string | null) {
+  if (!item) return;
+  const error = await closeItem(ctx, item, note);
+  if (error && !error.startsWith("Already")) {
+    console.error("[admin] closing item after action failed:", error);
+  }
+}
+
+/** A short notification for the user ("A moderator took action..."). */
+async function notifyModerationAction(userId: string | null | undefined) {
+  if (!userId) return;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("create_notification", {
+    p_user_id: userId,
+    p_type: "moderation_action",
+  });
+  if (error) console.error("[admin] moderation notification failed:", error);
+}
+
+/**
+ * Moderators may act on members only; admins may act on anyone but
+ * themselves. Returns an error message, or null.
+ */
+async function checkTarget(ctx: AdminContext, userId: string): Promise<string | null> {
+  if (typeof userId !== "string" || !UUID_RE.test(userId)) return "User not found";
+  if (userId === ctx.userId) return "You can't do that to your own account";
+  const { data: target } = await createAdminClient()
+    .from("profiles")
+    .select("is_admin, is_moderator")
+    .eq("id", userId)
+    .maybeSingle();
+  if (!target) return "User not found";
+  if ((target.is_admin || target.is_moderator) && !ctx.isAdmin) {
+    return "Only admins can act on staff accounts";
+  }
+  return null;
+}
+
+/**
+ * Remove a post, comment or message (soft delete: kept for the record,
+ * hidden everywhere). Every open report on the same content is resolved, and
+ * the author is notified.
+ */
+export async function removeContent(
+  target: { type: "post" | "comment" | "message"; id: string },
+  options: { reason?: string; item?: QueueRef } = {},
+): Promise<ActionResult> {
+  const ctx = await requireAdminContext();
+  if (!target || typeof target.id !== "string" || !UUID_RE.test(target.id)) {
+    return { success: false, error: "Not found" };
+  }
+  const reason = options.reason?.trim().slice(0, 1000) || null;
+  const admin = createAdminClient();
+  const now = new Date().toISOString();
+  const resolved = { status: "resolved", resolved_at: now, resolved_by: ctx.userId, admin_notes: reason };
+
+  let authorId: string | null = null;
+  let closed = 0;
+
+  if (target.type === "post") {
+    const { data, error } = await admin
+      .from("fragments")
+      .update({ deleted_at: now })
+      .eq("id", target.id)
+      .select("user_id");
+    if (error) return { success: false, error: error.message };
+    if (!data?.length) return { success: false, error: "Post not found" };
+    authorId = data[0].user_id;
+    const [a, b] = await Promise.all([
+      admin.from("posts_moderation").update(resolved).eq("post_id", target.id).is("comment_id", null).eq("status", "pending").select("id"),
+      admin.from("fragment_flags").update(resolved).eq("fragment_id", target.id).eq("status", "pending").select("id"),
+    ]);
+    closed = (a.data?.length ?? 0) + (b.data?.length ?? 0);
+  } else if (target.type === "comment") {
+    const { data, error } = await admin
+      .from("fragment_comments")
+      .update({ deleted_at: now })
+      .eq("id", target.id)
+      .select("user_id, fragment_id");
+    if (error) return { success: false, error: error.message };
+    if (!data?.length) return { success: false, error: "Comment not found" };
+    authorId = data[0].user_id;
+    const { data: c } = await admin
+      .from("posts_moderation")
+      .update(resolved)
+      .eq("comment_id", target.id)
+      .eq("status", "pending")
+      .select("id");
+    closed = c?.length ?? 0;
+    revalidatePath(`/post/${data[0].fragment_id}`);
+  } else if (target.type === "message") {
+    const { data, error } = await admin
+      .from("messages")
+      .update({ is_deleted: true })
+      .eq("id", target.id)
+      .select("sender_id");
+    if (error) return { success: false, error: error.message };
+    if (!data?.length) return { success: false, error: "Message not found" };
+    authorId = data[0].sender_id;
+    const { data: m } = await admin
+      .from("message_reports")
+      .update(resolved)
+      .eq("message_id", target.id)
+      .eq("status", "pending")
+      .select("id");
+    closed = m?.length ?? 0;
+  } else {
+    return { success: false, error: "Not found" };
+  }
+
+  await closeFromAction(ctx, options.item, reason);
+  await notifyModerationAction(authorId);
+  await logAdminAction(ctx.userId, {
+    action: `${target.type}.remove`,
+    targetType: target.type,
+    targetId: target.id,
+    reason,
+    metadata: { author_id: authorId, reports_resolved: closed, item: options.item ?? null },
+  });
+
+  revalidateAdmin();
+  return { success: true };
+}
+
+/** Warn a user: a user_warnings row, a notification and an audit entry. */
+export async function warnUser(
+  userId: string,
+  reason: string,
+  item?: QueueRef,
+): Promise<ActionResult> {
+  const ctx = await requireAdminContext();
+  const blocked = await checkTarget(ctx, userId);
+  if (blocked) return { success: false, error: blocked };
+  const text = (reason ?? "").trim().slice(0, 1000);
+  if (text.length < 3) return { success: false, error: "Say what the warning is for" };
+
+  const { error } = await createAdminClient().from("user_warnings").insert({
+    user_id: userId,
+    issued_by: ctx.userId,
+    reason: text,
+    source_kind: item?.kind ?? null,
+    source_id: item?.id ?? null,
+  });
+  if (error) return { success: false, error: error.message };
+
+  await closeFromAction(ctx, item, `Warned: ${text}`);
+  await notifyModerationAction(userId);
+  await logAdminAction(ctx.userId, {
+    action: "user.warn",
+    targetType: "user",
+    targetId: userId,
+    reason: text,
+    metadata: { item: item ?? null },
+  });
+
+  revalidateAdmin();
+  revalidatePath(`/admin/users/${userId}`);
+  return { success: true };
+}
+
+/**
+ * Suspend for a set time (hours from SUSPENSION_OPTIONS) or until lifted
+ * (null). /api/cron/lift-suspensions ends timed ones.
+ */
+export async function suspendUser(
+  userId: string,
+  hours: number | null,
+  reason: string,
+  item?: QueueRef,
+): Promise<ActionResult> {
+  const ctx = await requireAdminContext();
+  const blocked = await checkTarget(ctx, userId);
+  if (blocked) return { success: false, error: blocked };
+  if (!isSuspensionHours(hours)) return { success: false, error: "Choose how long" };
+  const text = (reason ?? "").trim().slice(0, 1000) || null;
+  const until = hours === null ? null : new Date(Date.now() + hours * 3600_000).toISOString();
+
+  // set_account_status() updates the profile and writes the audit row in one
+  // transaction (service role only).
+  const { error } = await createAdminClient().rpc("set_account_status", {
+    p_actor_id: ctx.userId,
+    p_target_id: userId,
+    p_status: "suspended",
+    p_reason: text,
+    p_action: "user.suspended",
+    p_metadata: { hours, item: item ?? null },
+    p_until: until,
+  });
+  if (error) return { success: false, error: error.message };
+
+  await closeFromAction(ctx, item, `Suspended${hours ? ` for ${hours}h` : ""}${text ? `: ${text}` : ""}`);
+  revalidateAdmin();
+  revalidatePath("/admin/users");
+  revalidatePath(`/admin/users/${userId}`);
+  return { success: true };
+}
+
+export async function banUser(
+  userId: string,
+  reason: string,
+  item?: QueueRef,
+): Promise<ActionResult> {
+  const ctx = await requireAdminContext();
+  const blocked = await checkTarget(ctx, userId);
+  if (blocked) return { success: false, error: blocked };
+  const text = (reason ?? "").trim().slice(0, 1000) || null;
+
+  const { error } = await createAdminClient().rpc("set_account_status", {
+    p_actor_id: ctx.userId,
+    p_target_id: userId,
+    p_status: "banned",
+    p_reason: text,
+    p_action: "user.banned",
+    p_metadata: { item: item ?? null },
+  });
+  if (error) return { success: false, error: error.message };
+
+  await closeFromAction(ctx, item, `Banned${text ? `: ${text}` : ""}`);
+  revalidateAdmin();
+  revalidatePath("/admin/users");
+  revalidatePath(`/admin/users/${userId}`);
   return { success: true };
 }
 
@@ -182,25 +398,7 @@ export async function deletePostAsAdmin(
   postId: string,
   reason: string,
 ): Promise<ActionResult> {
-  const ctx = await requireAdminContext();
-  const supabase = await createClient();
-
-  const { error } = await supabase
-    .from("fragments")
-    .update({ deleted_at: new Date().toISOString() })
-    .eq("id", postId);
-
-  if (error) return { success: false, error: error.message };
-
-  await logAdminAction(ctx.userId, {
-    action: "post.delete",
-    targetType: "post",
-    targetId: postId,
-    reason,
-  });
-
-  revalidatePath("/admin/reports");
-  return { success: true };
+  return removeContent({ type: "post", id: postId }, { reason });
 }
 
 export async function setUserRole(
@@ -239,6 +437,8 @@ export async function setAccountStatus(
   reason?: string,
 ): Promise<ActionResult> {
   const ctx = await requireAdminContext();
+  const blocked = await checkTarget(ctx, targetUserId);
+  if (blocked) return { success: false, error: blocked };
 
   // account_status is protected in the database (service role / site admin
   // only). Staff permission is checked above, so write with the service role
@@ -256,6 +456,7 @@ export async function setAccountStatus(
   if (error) return { success: false, error: error.message };
 
   revalidatePath("/admin/users");
+  revalidatePath(`/admin/users/${targetUserId}`);
   return { success: true };
 }
 
@@ -297,21 +498,19 @@ export async function resolveCommunityReport(
     return { success: false, error: "Not a community mod" };
   }
 
-  if (kind === "auto") {
-    const { error } = await supabase
-      .from("posts_moderation")
-      .update({
-        status: "resolved",
-        resolved_at: new Date().toISOString(),
-        resolved_by: user.id,
-        admin_notes: note || null,
-      })
-      .eq("id", reportId);
-    if (error) return { success: false, error: error.message };
-  } else {
-    const { error } = await supabase.from("fragment_flags").delete().eq("id", reportId);
-    if (error) return { success: false, error: error.message };
-  }
+  // Checked above; written with the service role (users can't write report
+  // tables since migration 006). Kept with a status rather than deleted.
+  const { error } = await createAdminClient()
+    .from(table)
+    .update({
+      status: "resolved",
+      resolved_at: new Date().toISOString(),
+      resolved_by: user.id,
+      admin_notes: note || null,
+    })
+    .eq("id", reportId)
+    .eq("community_id", row.community_id);
+  if (error) return { success: false, error: error.message };
 
   await logAdminAction(user.id, {
     action: `community_report.resolve.${kind}`,

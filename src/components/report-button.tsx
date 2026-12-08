@@ -4,7 +4,7 @@ import { useState } from "react";
 import { User } from "@supabase/supabase-js";
 import { IconFlag, IconSkull, IconX } from "@tabler/icons-react";
 import { toast } from "@/hooks/use-toast";
-import { moderationAPI } from "@/utils/moderation-api";
+import { reportFromButton } from "@/actions/report-actions";
 
 type ReportType = "image" | "post" | "profile";
 
@@ -70,37 +70,16 @@ export default function ReportButton({
     try {
       const reason = selectedReason === "Other" ? customReason : selectedReason;
 
-      let result;
-      switch (type) {
-        case "image":
-          result = await moderationAPI.reportImage(
-            targetId,
-            null, // uploader unknown here ("" isn't a valid uuid)
-            currentUser.id,
-            reason,
-          );
-          break;
-        case "post":
-          result = await moderationAPI.reportPost(
-            targetId,
-            currentUser.id,
-            reason,
-          );
-          break;
-        case "profile":
-          result = await moderationAPI.reportProfile(
-            targetId,
-            currentUser.id,
-            reason,
-          );
-          break;
+      // Through the server: users can't write report tables directly.
+      const result = await reportFromButton(type, targetId, reason);
+      if (!result.success) {
+        toast({ title: result.error || "Failed to submit report.", variant: "destructive" });
+        return;
       }
 
-      if (!result.error) {
-        setIsReported(true);
-        setShowModal(false);
-        setTimeout(() => setIsReported(false), 3000); // Reset after 3 seconds
-      }
+      setIsReported(true);
+      setShowModal(false);
+      setTimeout(() => setIsReported(false), 3000); // Reset after 3 seconds
     } catch (error) {
       console.error("Error reporting content:", error);
       toast({ title: "Failed to submit report. Please try again.", variant: "destructive" });

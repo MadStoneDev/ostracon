@@ -3,11 +3,18 @@
 import RadioGroup from "@/components/ui/radio-group";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { flagFragment } from "@/actions/report-actions";
+import { flagComment, flagFragment } from "@/actions/report-actions";
 import { POST_FLAG_REASONS, countWords, minDetailWords } from "@/lib/reports";
 import CrisisResources from "@/components/crisis/crisis-resources";
 
-export default function FlagForm({ postId }: { postId: string }) {
+export default function FlagForm({
+  postId,
+  commentId,
+}: {
+  postId: string;
+  /** Report this comment (on postId) instead of the post. */
+  commentId?: string;
+}) {
   // States
   const router = useRouter();
   const [moreInfoLength, setMoreInfoLength] = useState(0);
@@ -40,7 +47,9 @@ export default function FlagForm({ postId }: { postId: string }) {
     setError(null);
 
     const reason = POST_FLAG_REASONS[selectedOption].value;
-    const result = await flagFragment(postId, reason, moreInfo);
+    const result = commentId
+      ? await flagComment(commentId, reason, moreInfo)
+      : await flagFragment(postId, reason, moreInfo);
 
     if (result.success) {
       setSuccess(true);
@@ -52,7 +61,7 @@ export default function FlagForm({ postId }: { postId: string }) {
         }, 1500);
       }
     } else {
-      setError(result.error || "Failed to flag post");
+      setError(result.error || (commentId ? "Failed to report comment" : "Failed to flag post"));
     }
 
     setIsSubmitting(false);
@@ -120,7 +129,7 @@ export default function FlagForm({ postId }: { postId: string }) {
           isSubmitting
         }
       >
-        {isSubmitting ? "Submitting..." : "Flag Post"}
+        {isSubmitting ? "Submitting..." : commentId ? "Report Comment" : "Flag Post"}
       </button>
     </form>
   );
