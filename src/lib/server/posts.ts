@@ -8,6 +8,9 @@ import { sanitizePostHtml } from "@/utils/sanitize-html";
 import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
 import { pushNewChapter } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
+import { anonymousConflict, normaliseContentWarning } from "@/lib/post-rules";
+import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@/lib/tags/blocked-tags";
+import { postOwner } from "@/lib/server/post-owner";
 
 /**
  * Post writes. Shared by the server actions (src/actions/fragment-actions.ts)
@@ -38,9 +41,17 @@ export type PostInput = {
   seriesPosition?: number | null;
   scheduledFor?: string | null;
   visibility?: PostVisibility;
+  /** Shown as "Anonymous" everywhere; the author still manages it. */
+  isAnonymous?: boolean;
+  /** Optional, up to 60 characters: the post stays collapsed behind it. */
+  contentWarning?: string | null;
+  /** New tags by name (created if they don't exist; explicit terms refused). */
+  customTags?: string[];
   /** Updates only: the post's current published_at (kept when re-saving). */
   publishedAt?: string | null;
 };
+
+export const MAX_TAGS_PER_POST = 20;
 
 export type PostSuccess<T> = {
   success: true;
@@ -82,7 +93,13 @@ function isLive(isDraft: boolean, publishedAt: string | null): boolean {
 
 /** Sanitise and validate the parts every save shares. */
 function prepare(input: PostInput):
-  | { ok: true; content: string; title: string; visibility?: PostVisibility }
+  | {
+      ok: true;
+      content: string;
+      title: string;
+      visibility?: PostVisibility;
+      contentWarning: string | null;
+    }
   | { ok: false; failure: WriteFailure } {
   if (!input || typeof input !== "object") {
     return { ok: false, failure: failure("Post content is required", 400) };
@@ -105,7 +122,109 @@ function prepare(input: PostInput):
   if (input.visibility !== undefined && !VISIBILITIES.includes(input.visibility)) {
     return { ok: false, failure: failure("Unknown visibility", 400) };
   }
-  return { ok: true, content, title, visibility: input.visibility };
+  const cw = normaliseContentWarning(input.contentWarning);
+  if (!cw.ok) return { ok: false, failure: failure(cw.error, 400) };
+  const conflict = anonymousConflict({
+    isAnonymous: !!input.isAnonymous,
+    visibility: input.visibility,
+    seriesTitle: input.seriesTitle,
+  });
+  if (conflict) return { ok: false, failure: failure(conflict, 400) };
+  return {
+    ok: true,
+    content,
+    title,
+    visibility: input.visibility,
+    contentWarning: cw.value,
+  };
+}
+
+/** Short stable slug for tags with no a-z/0-9 (e.g. non-Latin scripts). */
+function fallbackSlug(tag: string): string {
+  let h = 0x811c9dc5;
+  for (const ch of tag.toLowerCase()) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `t-${h.toString(16)}`;
+}
+
+/**
+ * The tag ids to link: chosen ids (explicit ones refused) plus custom tags,
+ * created with the service role if new. Refuses blocked terms with a clear
+ * message (src/lib/tags/blocked-tags.ts).
+ */
+async function resolveTags(
+  input: PostInput,
+): Promise<{ ok: true; ids: string[] } | { ok: false; failure: WriteFailure }> {
+  const admin = createAdminClient();
+  const chosen = Array.isArray(input.tagIds)
+    ? [...new Set(input.tagIds.filter((t) => typeof t === "string" && UUID_RE.test(t)))]
+    : [];
+  const custom = Array.isArray(input.customTags) ? input.customTags : [];
+  if (chosen.length + custom.length > MAX_TAGS_PER_POST) {
+    return { ok: false, failure: failure(`Up to ${MAX_TAGS_PER_POST} tags per post`, 400) };
+  }
+
+  const ids: string[] = [];
+  if (chosen.length > 0) {
+    const { data: tags } = await admin.from("tags").select("id, tag").in("id", chosen);
+    for (const t of tags ?? []) {
+      if (isBlockedTag(t.tag as string)) {
+        return { ok: false, failure: failure(blockedTagMessage(t.tag as string), 400) };
+      }
+      ids.push(t.id as string);
+    }
+  }
+
+  for (const raw of custom) {
+    const checked = checkCustomTag(raw);
+    if (!checked.ok) return { ok: false, failure: failure(checked.error, 400) };
+    if (moderateText(checked.tag).flagged) {
+      return { ok: false, failure: failure(`"${checked.tag}" can't be used as a tag`, 400) };
+    }
+    const slug = slugify(checked.tag) || fallbackSlug(checked.tag);
+    // Same slug, or the same name in another case ("Late Night" = "late night").
+    const { data: bySlug } = await admin
+      .from("tags")
+      .select("id, tag")
+      .eq("slug", slug)
+      .maybeSingle();
+    const existing =
+      bySlug ??
+      (
+        await admin
+          .from("tags")
+          .select("id, tag")
+          .ilike("tag", checked.tag.replace(/[\\%_]/g, (c) => `\\${c}`))
+          .limit(1)
+          .maybeSingle()
+      ).data;
+    if (existing) {
+      if (isBlockedTag(existing.tag as string)) {
+        return { ok: false, failure: failure(blockedTagMessage(existing.tag as string), 400) };
+      }
+      ids.push(existing.id as string);
+      continue;
+    }
+    const { data: created, error } = await admin
+      .from("tags")
+      .upsert({ tag: checked.tag, slug }, { onConflict: "slug", ignoreDuplicates: true })
+      .select("id")
+      .maybeSingle();
+    let id = created?.id as string | undefined;
+    if (!id) {
+      // Someone created it at the same moment.
+      const { data: again } = await admin.from("tags").select("id").eq("slug", slug).maybeSingle();
+      id = again?.id as string | undefined;
+    }
+    if (error && !id) {
+      console.error("[posts] custom tag failed:", error);
+      return { ok: false, failure: failure("Couldn't add that tag", 500) };
+    }
+    if (id) ids.push(id);
+  }
+  return { ok: true, ids: [...new Set(ids)] };
 }
 
 /** Harmful text (not self-harm) goes to the queue as a keyword flag. */
@@ -133,6 +252,9 @@ export async function createPost(
   const prepared = prepare(input);
   if (!prepared.ok) return prepared.failure;
   const { content, title } = prepared;
+
+  const tags = await resolveTags(input);
+  if (!tags.ok) return tags.failure;
 
   const communityId = input.communityId || "";
   if (communityId && !UUID_RE.test(communityId)) {
@@ -194,6 +316,8 @@ export async function createPost(
       community_id: communityId || null,
       published_at: publishedAt,
       visibility: prepared.visibility ?? "public",
+      is_anonymous: !!input.isAnonymous,
+      content_warning: prepared.contentWarning,
       ...series,
     })
     .select("id")
@@ -212,14 +336,12 @@ export async function createPost(
     await queueKeywordFlag(fragment.id, textMod.reasons.join(", "), textMod.riskLevel);
   }
 
-  const tagIds = Array.isArray(input.tagIds)
-    ? input.tagIds.filter((t) => typeof t === "string" && UUID_RE.test(t)).slice(0, 20)
-    : [];
-  if (tagIds.length > 0) {
-    // As the user: the policy checks they own the post.
-    await ctx.supabase
+  if (tags.ids.length > 0) {
+    // Service role: an anonymous post isn't the user's by user_id.
+    const { error: tagError } = await createAdminClient()
       .from("fragments_tags")
-      .insert(tagIds.map((tagId) => ({ fragment_id: fragment.id, tag_id: tagId })));
+      .insert(tags.ids.map((tagId) => ({ fragment_id: fragment.id, tag_id: tagId })));
+    if (tagError) console.error("[posts] tags failed:", tagError);
   }
 
   // A new chapter of a story: push its followers. Scheduled chapters are
@@ -247,15 +369,11 @@ export async function updatePost(
   const blocked = await checkCanWrite(ctx.userId);
   if (blocked) return blocked;
 
-  const { data: existing } = await ctx.supabase
-    .from("fragments")
-    .select("user_id, deleted_at, published_at")
-    .eq("id", postId)
-    .maybeSingle();
-  if (!existing || existing.user_id !== ctx.userId) {
+  const existing = await postOwner(postId);
+  if (!existing || existing.ownerId !== ctx.userId) {
     return failure("You can only edit your own posts", 403);
   }
-  if (existing.deleted_at) {
+  if (existing.deletedAt) {
     return failure("This post was removed and can't be edited", 403);
   }
 
@@ -270,7 +388,7 @@ export async function updatePost(
   const publishedAt = resolvePublishedAt(
     isDraft,
     input.scheduledFor,
-    input.publishedAt ?? existing.published_at ?? null,
+    input.publishedAt ?? existing.publishedAt ?? null,
   );
   const series = resolveSeries(input.seriesTitle, input.seriesPosition);
 
@@ -287,10 +405,12 @@ export async function updatePost(
       published_at: publishedAt,
       ...series,
       ...(prepared.visibility !== undefined ? { visibility: prepared.visibility } : {}),
+      // The database moves the author in or out of fragment_authors.
+      is_anonymous: !!input.isAnonymous,
+      content_warning: prepared.contentWarning,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", postId)
-    .eq("user_id", ctx.userId);
+    .eq("id", postId);
 
   if (error) {
     console.error("Error updating fragment:", error);
@@ -323,16 +443,12 @@ export async function deletePost(
   if (typeof postId !== "string" || !UUID_RE.test(postId)) {
     return failure("Post not found", 404);
   }
-  const { data: existing } = await ctx.supabase
-    .from("fragments")
-    .select("user_id")
-    .eq("id", postId)
-    .maybeSingle();
-  if (!existing || existing.user_id !== ctx.userId) {
+  const existing = await postOwner(postId);
+  if (!existing || existing.ownerId !== ctx.userId) {
     return failure("You can only delete your own posts", 403);
   }
 
-  const { error } = await ctx.supabase.from("fragments").delete().eq("id", postId);
+  const { error } = await createAdminClient().from("fragments").delete().eq("id", postId);
   if (error) {
     console.error("Error deleting fragment:", error);
     return failure("Failed to delete post", 500);

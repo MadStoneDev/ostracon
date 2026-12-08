@@ -1,5 +1,7 @@
 import { apiCaller, bool, readJsonBody, respond, str } from "@/lib/server/api";
 import { deletePost, updatePost, type PostInput } from "@/lib/server/posts";
+import { postOwner } from "@/lib/server/post-owner";
+import { createAdminClient } from "@/utils/supabase/admin";
 
 /**
  * PATCH /api/posts/:id: edit your post (fields left out keep their value).
@@ -17,16 +19,21 @@ export async function PATCH(request: Request, { params }: Params) {
   if ("response" in parsed) return parsed.response;
   const b = parsed.body;
 
-  // Start from the post as it is (read as the user: their own posts only).
-  const { data: post } = await caller.ctx.supabase
+  // Start from the post as it is. Ownership by the real author (an
+  // anonymous post's user_id is the placeholder).
+  const owner = await postOwner(id);
+  if (!owner || owner.ownerId !== caller.ctx.userId) {
+    return respond({ success: false, error: "You can only edit your own posts", status: 403 });
+  }
+  const { data: post } = await createAdminClient()
     .from("fragments")
     .select(
-      "user_id, title, content, comments_open, reactions_open, is_nsfw, is_draft, community_id, published_at, series_title, series_position, visibility",
+      "title, content, comments_open, reactions_open, is_nsfw, is_draft, community_id, published_at, series_title, series_position, visibility, is_anonymous, content_warning",
     )
     .eq("id", id)
     .maybeSingle();
-  if (!post || post.user_id !== caller.ctx.userId) {
-    return respond({ success: false, error: "You can only edit your own posts", status: 403 });
+  if (!post) {
+    return respond({ success: false, error: "Post not found", status: 404 });
   }
 
   const input: PostInput = {
@@ -44,6 +51,9 @@ export async function PATCH(request: Request, { params }: Params) {
         : post.series_position,
     scheduledFor: str(b.scheduledFor) ?? null,
     visibility: (str(b.visibility) ?? post.visibility) as PostInput["visibility"],
+    isAnonymous: bool(b.isAnonymous) ?? post.is_anonymous ?? false,
+    contentWarning:
+      "contentWarning" in b ? (b.contentWarning as string | null) : post.content_warning,
     publishedAt: post.published_at,
   };
 

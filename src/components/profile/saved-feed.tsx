@@ -61,6 +61,8 @@ export default function SavedFeed({
               reactionsAllowed={post.reactions_open ?? true}
               timestamp={post.published_at || post.created_at!}
               authorId={post.user_id || ""}
+
+              contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
               initialLikeCount={post.likeCount || 0}
               initialCommentCount={post.commentCount || 0}
               initialUserLiked={post.userLiked || false}

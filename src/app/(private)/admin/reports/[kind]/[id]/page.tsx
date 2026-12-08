@@ -156,6 +156,7 @@ export default async function QueueItemPage({
                 {post.title || "a post"}
               </Link>{" "}
               by @{post.authorUsername ?? "unknown"}
+              {post.anonymous && " (posted anonymously)"}
             </p>
           )}
           <ul className="grid gap-1.5">
@@ -280,6 +281,11 @@ export default async function QueueItemPage({
         item={{ kind, id }}
         open={open}
         subject={item.subject.id ? { id: item.subject.id, username: item.subject.username } : null}
+        communityRules={
+          post?.community && post.community.rules.length > 0
+            ? { name: post.community.name, rules: post.community.rules, id: post.community.id }
+            : null
+        }
         content={removable}
         canRemoveImage={canRemoveImage}
         currentStatus={history?.profile.status}
@@ -303,11 +309,18 @@ function PostBlock({ post }: { post: PostContext }) {
     <Section title="Post">
       <article className="px-3 py-3 rounded-lg bg-neutral-100 dark:bg-neutral-800/60 grid gap-1">
         <div className="text-xs opacity-60">
-          @{post.authorUsername ?? "unknown"} · {when(post.createdAt)}
+          @{post.authorUsername ?? "unknown"}
+          {post.anonymous && " (posted anonymously: only staff see the author)"} · {when(post.createdAt)}
+          {post.community ? ` · in ${post.community.name}` : ""}
           {post.visibility && post.visibility !== "public" ? ` · ${post.visibility}` : ""}
           {post.removed && " · removed"}
           {post.isDraft && " · draft"}
         </div>
+        {post.contentWarning && (
+          <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+            Content warning: {post.contentWarning}
+          </p>
+        )}
         {post.title && <h3 className="font-semibold">{post.title}</h3>}
         <p className="text-sm whitespace-pre-wrap break-words line-clamp-[12]">{post.text}</p>
         <Link href={`/post/${post.id}`} className="text-xs text-primary underline w-fit">

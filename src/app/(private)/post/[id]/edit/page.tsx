@@ -43,9 +43,15 @@ async function getPostById(postId: string) {
     return null;
   }
 
-  // Check if the current user is the owner of this post
+  // Check if the current user is the owner of this post (an anonymous
+  // post's author is in fragment_authors, which only they can read).
   if (post.user_id !== user.id) {
-    redirect(`/post/${postId}`); // Redirect to view page if not the owner
+    const { data: mine } = await supabase
+      .from("fragment_authors")
+      .select("fragment_id")
+      .eq("fragment_id", postId)
+      .maybeSingle();
+    if (!mine) redirect(`/post/${postId}`); // Redirect to view page if not the owner
   }
 
   return post;

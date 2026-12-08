@@ -3,6 +3,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { cookieWriteContext } from "@/lib/server/write-auth";
+import { LIKE_REACTION_TYPE_ID, reactionTypeId } from "@/lib/reactions";
 import {
   createPost,
   deletePost,
@@ -34,6 +35,8 @@ type PostFormData = {
   seriesPosition?: number | null;
   scheduledFor?: string | null;
   visibility?: PostVisibility;
+  isAnonymous?: boolean;
+  contentWarning?: string | null;
 };
 
 /**
@@ -42,7 +45,7 @@ type PostFormData = {
  * limits, then a service-role write. These actions only find the caller.
  */
 export async function createFragment(
-  data: PostFormData & { tagIds: string[] },
+  data: PostFormData & { tagIds: string[]; customTags?: string[] },
 ): Promise<SavePostResult<{ id: string }>> {
   const ctx = await cookieWriteContext();
   if (!ctx) return { success: false, error: "Not authenticated" };
@@ -93,17 +96,31 @@ export async function toggleFragmentReaction(
     return { success: false, error: "Too many requests. Please slow down." };
   }
 
+  // fragment_reactions.type is the reaction type's id (src/lib/reactions.ts).
+  const typeId = reactionTypeId(type);
+  if (!typeId) return { success: false, error: "Unknown reaction" };
+
+  // As the user: RLS decides whether they can see the post at all.
+  const { data: fragment } = await supabase
+    .from("fragments")
+    .select("user_id, reactions_open, is_draft")
+    .eq("id", fragmentId)
+    .maybeSingle();
+  if (!fragment || fragment.is_draft) {
+    return { success: false, error: "Post not found" };
+  }
+
   // Check if reaction exists
   const { data: existing } = await supabase
     .from("fragment_reactions")
     .select("id")
     .eq("fragment_id", fragmentId)
     .eq("user_id", user.id)
-    .eq("type", type)
+    .eq("type", typeId)
     .maybeSingle();
 
   if (existing) {
-    // Remove reaction
+    // Remove reaction (allowed even after reactions are turned off)
     const { error } = await supabase
       .from("fragment_reactions")
       .delete()
@@ -116,11 +133,15 @@ export async function toggleFragmentReaction(
 
     return { success: true, data: { liked: false } };
   } else {
+    if (fragment.reactions_open === false) {
+      return { success: false, error: "Reactions are turned off on this post" };
+    }
+
     // Add reaction
     const { error } = await supabase.from("fragment_reactions").insert({
       fragment_id: fragmentId,
       user_id: user.id,
-      type,
+      type: typeId,
     });
 
     if (error) {
@@ -128,21 +149,14 @@ export async function toggleFragmentReaction(
       return { success: false, error: "Failed to add reaction" };
     }
 
-    // Create notification for post owner (skip if self-like)
-    if (type === "like") {
-      const { data: fragment } = await supabase
-        .from("fragments")
-        .select("user_id")
-        .eq("id", fragmentId)
-        .single();
-
-      if (fragment && fragment.user_id !== user.id) {
-        await supabase.rpc("create_notification", {
-          p_user_id: fragment.user_id,
-          p_type: "reaction",
-          p_fragment_id: fragmentId,
-        });
-      }
+    // Notify the post's author (skip if self-like). For an anonymous post
+    // user_id is the placeholder and the database finds the real author.
+    if (typeId === LIKE_REACTION_TYPE_ID && fragment.user_id !== user.id) {
+      await supabase.rpc("create_notification", {
+        p_user_id: fragment.user_id,
+        p_type: "reaction",
+        p_fragment_id: fragmentId,
+      });
     }
 
     return { success: true, data: { liked: true } };

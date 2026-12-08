@@ -173,6 +173,7 @@ export function getUsernameError(username: string): string | null {
  */
 const RESERVED_NAMES = [
   "admin",
+  "anonymous",
   "api",
   "app",
   "auth",

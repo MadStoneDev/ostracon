@@ -11,12 +11,12 @@ import type { UserSettings } from "@/types/settings.types";
 type FragmentRow = Database["public"]["Tables"]["fragments"]["Row"];
 type CommunityRow = Database["public"]["Tables"]["communities"]["Row"];
 type EnhancedFragment = FragmentRow & {
-  users?: {
+  profiles?: {
     username: string;
     avatar_url?: string;
     id?: string;
-  };
-  groups?: Pick<CommunityRow, "name" | "id"> | null;
+  } | null;
+  communities?: Pick<CommunityRow, "name" | "id"> | null;
   likeCount: number;
   commentCount: number;
   userLiked: boolean;
@@ -64,8 +64,8 @@ export default function PostScreen({
       <div className="post-content">
         <Post
           postId={postId}
-          avatar_url={post.users?.avatar_url || ""}
-          username={post.users?.username || ""}
+          avatar_url={post.profiles?.avatar_url || ""}
+          username={post.profiles?.username || ""}
           title={post.title || ""}
           content={post.content || ""}
           nsfw={post.is_nsfw || false}
@@ -74,10 +74,12 @@ export default function PostScreen({
           blur={shouldBlur}
           timestamp={post.published_at || ""}
           groupId={post.community_id}
-          groupName={post.groups?.name || ""}
+          groupName={post.communities?.name || ""}
           truncate={false}
           isExpanded={true}
           authorId={post.user_id || ""}
+
+          contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
           // Pass interaction data from enhanced post
           initialLikeCount={post.likeCount}
           initialCommentCount={post.commentCount || comments?.length || 0}
@@ -86,17 +88,17 @@ export default function PostScreen({
         />
       </div>
 
-      {/* Comments Section - Only show if comments are allowed */}
-      {post.comments_open !== false && (
-        <div className={`comments-container`}>
-          <div className="h-[1px] bg-dark/20 dark:bg-light/20 mt-2 mb-4"></div>
-          <PostComments
-            postId={postId}
-            initialComments={comments}
-            currentUser={currentUser}
-          />
-        </div>
-      )}
+      {/* Comments: always listed; when comments are off nobody can add new
+          ones (the server refuses too), but existing ones stay visible. */}
+      <div className={`comments-container`}>
+        <div className="h-[1px] bg-dark/20 dark:bg-light/20 mt-2 mb-4"></div>
+        <PostComments
+          postId={postId}
+          initialComments={comments}
+          currentUser={currentUser}
+          commentsOpen={post.comments_open !== false}
+        />
+      </div>
 
       {authenticated && <BottomNav />}
     </>

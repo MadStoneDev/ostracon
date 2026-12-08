@@ -22,7 +22,7 @@ class SupabaseSettings implements SettingsAPI {
       // table. No row yet means default settings.
       const { data: privateData, error: settingsError } = await supabase
         .from("profile_private")
-        .select("settings, date_of_birth")
+        .select("settings, date_of_birth, show_nsfw")
         .eq("user_id", user.id)
         .maybeSingle();
 
@@ -32,10 +32,13 @@ class SupabaseSettings implements SettingsAPI {
       }
 
       // Merge with default settings and return
+      // allow_sensitive_content mirrors the server-only NSFW opt-in
+      // (profile_private.show_nsfw); it's changed with setNsfwOptIn.
       return {
         ...defaultSettings,
         ...(privateData?.settings || {}),
         date_of_birth: privateData?.date_of_birth || null,
+        allow_sensitive_content: !!privateData?.show_nsfw,
       };
     } catch (error) {
       console.error("Error in getUserSettings:", error);
@@ -44,8 +47,10 @@ class SupabaseSettings implements SettingsAPI {
   }
 
   async updateUserSettings(settings: Partial<UserSettings>): Promise<void> {
-    // This will now separately handle date_of_birth
-    const { date_of_birth, ...otherSettings } = settings;
+    // date_of_birth is written separately; allow_sensitive_content isn't a
+    // stored setting any more (the NSFW opt-in is server-only).
+    const { date_of_birth, allow_sensitive_content: _nsfw, ...otherSettings } = settings;
+    void _nsfw;
 
     try {
       const supabase = createClient();

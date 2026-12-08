@@ -1,6 +1,6 @@
 import { createClient } from "@/utils/supabase/server";
 import SearchResults from "@/components/search/search-results";
-import { fetchUserSettings } from "@/utils/supabase/fetch-supabase";
+import { ANONYMOUS_USER_ID } from "@/lib/anonymous";
 
 type SearchTab = "posts" | "users" | "communities" | "tags";
 
@@ -26,17 +26,14 @@ export default async function SearchPage({
 
     switch (activeTab) {
       case "posts": {
-        const settingsRow = await fetchUserSettings();
-        const settings = (settingsRow?.settings ?? null) as {
-          allow_sensitive_content?: boolean;
-        } | null;
-        const allowSensitive = Boolean(settings?.allow_sensitive_content);
+        // NSFW posts are hidden by the database unless the viewer opted in
+        // (profile_private.show_nsfw, migration 007).
         const { data: { user } } = await supabase.auth.getUser();
 
-        let postQuery = supabase
+        const postQuery = supabase
           .from("fragments")
           .select(
-            "id, user_id, title, content, is_nsfw, comments_open, reactions_open, published_at, created_at, profiles!fragments_user_id_fkey(username, avatar_url)",
+            "id, user_id, title, content, is_nsfw, comments_open, reactions_open, published_at, created_at, visibility, content_warning, profiles!fragments_user_id_fkey(username, avatar_url)",
           )
           .eq("is_draft", false)
           .not("published_at", "is", null)
@@ -44,14 +41,6 @@ export default async function SearchPage({
           .or(`content.ilike.${query},title.ilike.${query}`)
           .order("published_at", { ascending: false })
           .limit(20);
-
-        if (!allowSensitive && user) {
-          postQuery = postQuery.or(
-            `is_nsfw.eq.false,is_nsfw.is.null,user_id.eq.${user.id}`,
-          );
-        } else if (!allowSensitive) {
-          postQuery = postQuery.or(`is_nsfw.eq.false,is_nsfw.is.null`);
-        }
 
         const { data } = await postQuery;
         const [{ getSocialFilter }, { getVisibilityContext, canViewByVisibility }] = await Promise.all([
@@ -79,6 +68,7 @@ export default async function SearchPage({
           .from("profiles")
           .select("id, username, avatar_url")
           .ilike("username", query)
+          .neq("id", ANONYMOUS_USER_ID)
           .limit(20);
         users = data || [];
         break;

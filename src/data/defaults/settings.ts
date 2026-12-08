@@ -5,8 +5,8 @@ export const CURRENT_SETTINGS_VERSION = 1;
 export const defaultSettings: UserSettings = {
   // Privacy
   date_of_birth: "",
-  allow_sensitive_content: false,
   blur_sensitive_content: true,
+  expand_content_warnings: false,
 
   content_tag_blocklist: [],
   content_tag_mutelist: [],

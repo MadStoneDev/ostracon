@@ -2,6 +2,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { queuePushes, type PushEvent } from "@/lib/push/dispatch";
 import { clip } from "@/lib/push/push-policy";
 import { emailStaffPriorityAlert } from "@/lib/admin/alerts";
+import { isAnonymousAuthor } from "@/lib/anonymous";
 
 /**
  * The pushes the app sends. Each looks up what it needs with the service role
@@ -138,9 +139,20 @@ export async function pushReply(
       usernameOf(commenterId),
     ]);
     if (!post) return;
+    // Anonymous post: the real author (the placeholder has no devices).
+    let authorId = post.user_id as string;
+    if (isAnonymousAuthor(authorId)) {
+      const { data: author } = await admin
+        .from("fragment_authors")
+        .select("user_id")
+        .eq("fragment_id", fragmentId)
+        .maybeSingle();
+      if (!author || author.user_id === commenterId) return;
+      authorId = author.user_id as string;
+    }
     await queuePushes([
       {
-        userId: post.user_id,
+        userId: authorId,
         category: "reply",
         title: `${commenter} replied to your post`,
         body: post.title ? clip(post.title, 80) : "",

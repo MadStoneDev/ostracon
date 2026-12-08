@@ -1,36 +1,65 @@
 ﻿"use client";
 
 import { useState } from "react";
-import { IconTrash, IconX } from "@tabler/icons-react";
+import { IconPlus, IconTrash } from "@tabler/icons-react";
 import type { Database } from "../../../database.types";
+import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@/lib/tags/blocked-tags";
 
 type Tag = Database["public"]["Tables"]["tags"]["Row"];
 
+/**
+ * Pick tags from the list, or (when onCustomTagsChange is given) add your
+ * own. Custom tags are checked against src/lib/tags/blocked-tags.ts as you
+ * type; the server checks again.
+ */
 const TagSelector = ({
   availableTags,
   selectedTags,
   onTagAdd,
   onTagRemove,
+  customTags = [],
+  onCustomTagsChange,
   maxTags = 5, // Optional max tags
 }: {
   availableTags: Tag[];
   selectedTags: Tag[];
   onTagAdd: (tag: Tag) => void;
   onTagRemove: (tagId: string) => void;
+  customTags?: string[];
+  onCustomTagsChange?: (tags: string[]) => void;
   maxTags?: number;
 }) => {
   const [inputValue, setInputValue] = useState("");
   const [suggestedTags, setSuggestedTags] = useState<Tag[]>([]);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [tagError, setTagError] = useState<string | null>(null);
+
+  const total = selectedTags.length + customTags.length;
+  const canCreate = !!onCustomTagsChange;
+
+  const typed = inputValue.trim().replace(/^#+/, "").trim();
+  const exactMatch = availableTags.find((t) => t.tag.toLowerCase() === typed.toLowerCase());
+  const alreadyCustom = customTags.some((t) => t.toLowerCase() === typed.toLowerCase());
+  const offerCreate = canCreate && typed.length >= 2 && !exactMatch && !alreadyCustom;
+  const createCheck = offerCreate ? checkCustomTag(typed) : null;
+
+  const reset = () => {
+    setInputValue("");
+    setSuggestedTags([]);
+    setHighlightedIndex(0);
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setInputValue(value);
+    setTagError(null);
 
-    if (value.length >= 1) {
+    if (value.trim().length >= 1) {
+      const needle = value.trim().replace(/^#+/, "").toLowerCase();
       const suggestions = availableTags.filter(
         (tag) =>
-          tag.tag.toLowerCase().includes(value.toLowerCase()) &&
+          tag.tag.toLowerCase().includes(needle) &&
+          !isBlockedTag(tag.tag) &&
           !selectedTags.some((selectedTag) => selectedTag.id === tag.id),
       );
       setSuggestedTags(suggestions);
@@ -41,8 +70,20 @@ const TagSelector = ({
     }
   };
 
+  const addCustom = () => {
+    if (!onCustomTagsChange) return;
+    const checked = checkCustomTag(typed);
+    if (!checked.ok) {
+      setTagError(checked.error);
+      return;
+    }
+    onCustomTagsChange([...customTags, checked.tag]);
+    setTagError(null);
+    reset();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (selectedTags.length >= maxTags) {
+    if (total >= maxTags) {
       e.preventDefault();
       return;
     }
@@ -63,86 +104,128 @@ const TagSelector = ({
       case "Enter":
       case ",":
         e.preventDefault();
-        if (suggestedTags.length > 0) {
-          const selectedTag = suggestedTags[highlightedIndex];
-          onTagAdd(selectedTag);
-          setInputValue("");
-          setSuggestedTags([]);
-          setHighlightedIndex(0);
+        if (exactMatch && !selectedTags.some((t) => t.id === exactMatch.id)) {
+          if (isBlockedTag(exactMatch.tag)) {
+            setTagError(blockedTagMessage(exactMatch.tag));
+            return;
+          }
+          onTagAdd(exactMatch);
+          reset();
+        } else if (suggestedTags.length > 0 && !offerCreate) {
+          onTagAdd(suggestedTags[highlightedIndex]);
+          reset();
+        } else if (offerCreate) {
+          addCustom();
+        } else if (suggestedTags.length > 0) {
+          onTagAdd(suggestedTags[highlightedIndex]);
+          reset();
         }
         break;
     }
   };
 
-  return (
-    <div className="flex flex-wrap gap-2 items-center text-sm">
-      {selectedTags.map((tag) => (
-        <div
-          key={tag.id}
-          className="group flex-grow lg:flex-none flex justify-between items-center px-2 py-1 rounded-full transition-all duration-200 ease-in-out"
-          style={{
-            backgroundColor: (tag.colour || "#000") + "20",
-            color: tag.colour || "#000",
-          }}
-          title={tag.tag} // Show full tag name on hover
+  const chip = (key: string, label: string, colour: string | null, onRemove: () => void) => (
+    <div
+      key={key}
+      className="group flex-grow lg:flex-none flex justify-between items-center px-2 py-1 rounded-full transition-all duration-200 ease-in-out"
+      style={{
+        backgroundColor: (colour || "#000") + "20",
+        color: colour || undefined,
+      }}
+      title={label} // Show full tag name on hover
+    >
+      {label}
+      <div
+        className={`ml-2 lg:ml-0 group-hover:ml-2 flex items-center justify-center lg:max-w-0 group-hover:max-w-96 overflow-hidden transition-all duration-200 ease-in-out`}
+      >
+        |
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove tag ${label}`}
+          className="ml-2 hover:scale-125 rounded-full transition-all duration-200 ease-in-out"
         >
-          {tag.tag}
-          <div
-            className={`ml-2 lg:ml-0 group-hover:ml-2 flex items-center justify-center lg:max-w-0 group-hover:max-w-96 overflow-hidden transition-all duration-200 ease-in-out`}
-          >
-            |
-            <button
-              onClick={() => onTagRemove(tag.id)}
-              className="ml-2 hover:scale-125 rounded-full transition-all duration-200 ease-in-out"
-            >
-              <IconTrash size={16} />
-            </button>
+          <IconTrash size={16} />
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="grid gap-1">
+      <div className="flex flex-wrap gap-2 items-center text-sm">
+        {selectedTags.map((tag) =>
+          chip(tag.id, tag.tag, tag.colour, () => onTagRemove(tag.id)),
+        )}
+        {customTags.map((tag) =>
+          chip(`custom-${tag}`, tag, null, () =>
+            onCustomTagsChange?.(customTags.filter((t) => t !== tag)),
+          ),
+        )}
+
+        {total < maxTags && (
+          <div className="flex-grow relative">
+            <input
+              value={inputValue}
+              onChange={handleInputChange}
+              onKeyDown={handleKeyDown}
+              placeholder={`${canCreate ? "Add or create tags" : "Add tags"} (${total}/${maxTags})`}
+              aria-label="Tags"
+              aria-invalid={!!tagError || (createCheck ? !createCheck.ok : false)}
+              className="w-full border focus:border-primary outline-none rounded px-2 py-1 transition-all duration-300 ease-in-out"
+            />
+
+            {(suggestedTags.length > 0 || offerCreate) && (
+              <ul className="absolute z-10 w-max max-w-[80vw] bg-white dark:bg-neutral-900 border rounded shadow-lg">
+                {suggestedTags.map((tag, index) => (
+                  <li
+                    key={tag.id}
+                    onClick={() => {
+                      onTagAdd(tag);
+                      reset();
+                    }}
+                    className={`px-2 py-1 cursor-pointer flex items-center justify-between ${
+                      index === highlightedIndex && !offerCreate
+                        ? "bg-primary/10 font-semibold"
+                        : "hover:bg-gray-100 dark:hover:bg-neutral-800"
+                    }`}
+                  >
+                    <span>{tag.tag}</span>
+                    {index === highlightedIndex && !offerCreate && (
+                      <span className="min text-xs text-gray-500 ml-2">
+                        (Press Enter ↵)
+                      </span>
+                    )}
+                  </li>
+                ))}
+                {offerCreate && createCheck && (
+                  <li
+                    onClick={addCustom}
+                    className={`px-2 py-1 flex items-center gap-1 ${
+                      createCheck.ok
+                        ? "cursor-pointer bg-primary/10 font-semibold"
+                        : "cursor-not-allowed text-red-600 dark:text-red-400"
+                    }`}
+                  >
+                    {createCheck.ok ? (
+                      <>
+                        <IconPlus size={14} /> Create &ldquo;{typed}&rdquo;
+                        <span className="text-xs text-gray-500 ml-2">(Press Enter ↵)</span>
+                      </>
+                    ) : (
+                      <span className="whitespace-normal max-w-xs">{createCheck.error}</span>
+                    )}
+                  </li>
+                )}
+              </ul>
+            )}
           </div>
-        </div>
-      ))}
-
-      {selectedTags.length < maxTags && (
-        <div className="flex-grow relative">
-          <input
-            value={inputValue}
-            onChange={handleInputChange}
-            onKeyDown={handleKeyDown}
-            placeholder={`Add tags (${selectedTags.length}/${maxTags})`}
-            className="w-full border focus:border-primary outline-none rounded px-2 py-1 transition-all duration-300 ease-in-out"
-          />
-
-          {suggestedTags.length > 0 && (
-            <ul className="absolute z-10 bg-white border rounded shadow-lg">
-              {suggestedTags.length > 0 && (
-                <ul className="absolute z-10 w-max bg-white border rounded shadow-lg">
-                  {suggestedTags.map((tag, index) => (
-                    <li
-                      key={tag.id}
-                      onClick={() => {
-                        onTagAdd(tag);
-                        setInputValue("");
-                        setSuggestedTags([]);
-                        setHighlightedIndex(0);
-                      }}
-                      className={`px-2 py-1 cursor-pointer flex items-center justify-between ${
-                        index === highlightedIndex
-                          ? "bg-primary/10 font-semibold"
-                          : "hover:bg-gray-100"
-                      }`}
-                    >
-                      <span>{tag.tag}</span>
-                      {index === highlightedIndex && (
-                        <span className="min text-xs text-gray-500 ml-2">
-                          (Press Enter ↵)
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </ul>
-          )}
-        </div>
+        )}
+      </div>
+      {tagError && (
+        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+          {tagError}
+        </p>
       )}
     </div>
   );

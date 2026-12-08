@@ -88,6 +88,8 @@ export default function DraftsFeed({
               blur={false}
               timestamp={draft.published_at || draft.created_at!}
               authorId={draft.user_id || ""}
+
+              contentWarning={(draft as { content_warning?: string | null }).content_warning ?? null}
               // Pass pre-fetched data to avoid loading delay
               initialLikeCount={draft.likeCount || 0}
               initialCommentCount={draft.commentCount || 0}

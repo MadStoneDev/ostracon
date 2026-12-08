@@ -3,6 +3,7 @@ import SingleUser from "@/components/feed/single-user";
 import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
 import { IconArrowLeft } from "@tabler/icons-react";
+import { LIKE_REACTION_TYPE_ID } from "@/lib/reactions";
 
 // Define interface for the params
 interface PageParams {
@@ -16,7 +17,7 @@ async function getLikedBy(postId: string) {
     .from("fragment_reactions")
     .select("user_id")
     .eq("fragment_id", postId)
-    .eq("type", "like");
+    .eq("type", LIKE_REACTION_TYPE_ID);
 
   if (error) {
     console.error("Error fetching liked by:", error);

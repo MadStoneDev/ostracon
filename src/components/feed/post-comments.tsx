@@ -29,10 +29,13 @@ export default function PostComments({
   postId,
   initialComments = [],
   currentUser = null,
+  commentsOpen = true,
 }: {
   postId: string;
   initialComments?: Comment[];
   currentUser?: any;
+  /** Off: no new comments; the existing ones still show. */
+  commentsOpen?: boolean;
 }) {
   const supabase = createClient();
   const router = useRouter();
@@ -152,10 +155,19 @@ export default function PostComments({
     <div className="space-y-6">
       <h3 className="text-lg font-bold mb-4">Comments ({comments.length})</h3>
 
+      {!commentsOpen && (
+        <p className="text-sm text-dark/60 dark:text-light/60 -mt-2">
+          The author turned comments off for this post.
+          {comments.length > 0 ? " Earlier comments are still shown." : ""}
+        </p>
+      )}
+
       {comments.length === 0 ? (
-        <div className="text-center text-dark/50 dark:text-light/50 my-8 p-4">
-          No comments yet. Be the first to comment!
-        </div>
+        commentsOpen ? (
+          <div className="text-center text-dark/50 dark:text-light/50 my-8 p-4">
+            No comments yet. Be the first to comment!
+          </div>
+        ) : null
       ) : (
         comments.map((comment) => (
           <CommentItem

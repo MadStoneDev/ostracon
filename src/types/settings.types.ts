@@ -1,8 +1,15 @@
 ﻿export interface UserSettings {
   // Privacy
   date_of_birth: string;
-  allow_sensitive_content: boolean;
+  /**
+   * Old client-side NSFW switch. Since migration 007 the opt-in is
+   * profile_private.show_nsfw, changed only through web settings
+   * (setNsfwOptIn); this key is no longer read.
+   */
+  allow_sensitive_content?: boolean;
   blur_sensitive_content: boolean;
+  /** Show posts with a content warning already open. */
+  expand_content_warnings: boolean;
 
   // Content tag filters (tag slugs)
   // Posts with any blocked tag are hidden entirely.

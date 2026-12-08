@@ -43,6 +43,16 @@ export async function createRepost(
   if (fragment.user_id === user.id) {
     return { success: false, error: "You cannot repost your own post" };
   }
+  // Your own anonymous post (only you can read your fragment_authors rows):
+  // reposting it would show your name on it.
+  const { data: ownAnonymous } = await supabase
+    .from("fragment_authors")
+    .select("fragment_id")
+    .eq("fragment_id", fragmentId)
+    .maybeSingle();
+  if (ownAnonymous) {
+    return { success: false, error: "You cannot repost your own post" };
+  }
 
   const { data: repost, error } = await supabase
     .from("reposts")

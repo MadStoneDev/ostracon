@@ -26,6 +26,7 @@ import {
   IconUsers,
   IconAt,
 } from "@tabler/icons-react";
+import { ANONYMOUS_LABEL, isAnonymousAuthor } from "@/lib/anonymous";
 
 type NotificationRow = {
   id: string;
@@ -245,7 +246,11 @@ export default function NotificationList({
 
       {/* Notification items */}
       {notifications.map((notification) => {
-        const actorName = notification.actor?.username || "Someone";
+        // A mention from an anonymous post comes from the placeholder.
+        const fromAnonymous = isAnonymousAuthor(notification.actor_id);
+        const actorName = fromAnonymous
+          ? ANONYMOUS_LABEL
+          : notification.actor?.username || "Someone";
         const link = getNotificationLink(notification);
         const isUnread = !notification.read;
 
@@ -264,7 +269,7 @@ export default function NotificationList({
             </div>
 
             {/* Actor avatar */}
-            {notification.actor && (
+            {notification.actor && !fromAnonymous && (
               <div className="shrink-0">
                 <UserAvatar
                   username={notification.actor.username}

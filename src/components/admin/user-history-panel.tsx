@@ -94,10 +94,12 @@ export default function UserHistoryPanel({
           <ul className="grid gap-1 text-sm">
             {history.warnings.map((w) => (
               <li key={w.id} className="px-3 py-2 rounded-lg bg-amber-500/10">
-                <div>{w.reason}</div>
+                <div>{w.rule ? `Rule: ${w.rule}` : w.reason}</div>
+                {w.note && <div className="text-xs opacity-80 whitespace-pre-wrap">Note: {w.note}</div>}
                 <div className="text-xs opacity-60">
                   {when(w.createdAt)}
                   {w.issuedBy ? ` · @${w.issuedBy}` : ""}
+                  {w.acknowledged ? " · seen" : " · not seen yet"}
                 </div>
               </li>
             ))}

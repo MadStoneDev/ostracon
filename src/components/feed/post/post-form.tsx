@@ -13,8 +13,10 @@ const PostEditor = dynamic(() => import("@/components/feed/post-editor"), {
 });
 
 import {
+  IconAlertTriangle,
   IconHeart,
   IconHeartFilled,
+  IconMask,
   IconMessage,
   IconMessageFilled,
   IconSend,
@@ -30,11 +32,18 @@ import TagSelector from "@/components/ui/tag-selector";
 import SeriesPicker from "@/components/feed/post/series-picker";
 import SchedulePicker from "@/components/feed/post/schedule-picker";
 import VisibilityPicker, { type Visibility } from "@/components/feed/post/visibility-picker";
+import {
+  ANONYMOUS_VISIBILITIES,
+  MAX_CONTENT_WARNING_LENGTH,
+  anonymousConflict,
+  normaliseContentWarning,
+} from "@/lib/post-rules";
 
 type PostSettings = {
   allowReactions: boolean;
   allowComments: boolean;
   postNSFW: boolean;
+  anonymous: boolean;
 };
 
 type SettingKey = keyof PostSettings;
@@ -44,6 +53,8 @@ type CommunityRow = Database["public"]["Tables"]["communities"]["Row"];
 type Tag = Database["public"]["Tables"]["tags"]["Row"];
 type Community = Database["public"]["Tables"]["communities"]["Row"];
 type FragmentWithUser = FragmentRow & {
+  is_anonymous?: boolean | null;
+  content_warning?: string | null;
   users?: {
     username: string;
     avatar_url?: string;
@@ -87,6 +98,9 @@ export default function PostForm({
     post?.comments_open ?? true,
   );
   const [postNSFW, setPostNSFW] = useState(post?.is_nsfw || false);
+  const [anonymous, setAnonymous] = useState(!!post?.is_anonymous);
+  const [contentWarning, setContentWarning] = useState(post?.content_warning || "");
+  const [customTags, setCustomTags] = useState<string[]>([]);
 
   const [selectedCommunity, setSelectedCommunity] = useState<
     Community | null | "public" | "draft"
@@ -129,18 +143,22 @@ export default function PostForm({
         }
         break;
       case "allowComments":
+        // Per post; new posts always start with comments on.
         setAllowComments(!allowComments);
-        if (!isEditing) {
-          const fromLocalStorage = JSON.parse(
-            localStorage.getItem("defaultPostSettings") || "{}",
-          ) as Partial<PostSettings>;
-          fromLocalStorage.allowComments = !allowComments;
-          localStorage.setItem(
-            "defaultPostSettings",
-            JSON.stringify(fromLocalStorage),
-          );
+        break;
+      case "anonymous": {
+        // Not remembered between posts: anonymous is a choice each time.
+        const next = !anonymous;
+        setAnonymous(next);
+        if (next) {
+          if (!(ANONYMOUS_VISIBILITIES as readonly string[]).includes(visibility)) {
+            setVisibility("public");
+          }
+          setSeriesTitle("");
+          setSeriesPosition(null);
         }
         break;
+      }
       case "postNSFW":
         setPostNSFW(!postNSFW);
         if (!isEditing) {
@@ -174,6 +192,17 @@ export default function PostForm({
       return;
     }
 
+    const cw = normaliseContentWarning(contentWarning);
+    if (!cw.ok) {
+      setError(cw.error);
+      return;
+    }
+    const conflict = anonymousConflict({ isAnonymous: anonymous, visibility, seriesTitle });
+    if (conflict) {
+      setError(conflict);
+      return;
+    }
+
     setIsSubmitting(true);
     setError(null);
 
@@ -200,6 +229,8 @@ export default function PostForm({
           seriesPosition,
           scheduledFor,
           visibility,
+          isAnonymous: anonymous,
+          contentWarning: cw.value,
         });
 
         if (!result.success) {
@@ -238,10 +269,13 @@ export default function PostForm({
           isDraft: selectedCommunity === "draft",
           communityId,
           tagIds: selectedTags.map((tag) => tag.id),
+          customTags,
           seriesTitle,
           seriesPosition,
           scheduledFor,
           visibility,
+          isAnonymous: anonymous,
+          contentWarning: cw.value,
         });
 
         if (!result.success) {
@@ -320,7 +354,7 @@ export default function PostForm({
         const fromLocalStorage = JSON.parse(checkLocalStorage);
 
         setAllowReactions(fromLocalStorage["allowReactions"] ?? true);
-        setAllowComments(fromLocalStorage["allowComments"] ?? true);
+        // Comments start on for every new post.
         setPostNSFW(fromLocalStorage["postNSFW"] ?? false);
       } else {
         localStorage.setItem(
@@ -510,19 +544,45 @@ export default function PostForm({
 
         {/* Series + Schedule + Visibility toolbar */}
         <section className="flex flex-wrap items-center gap-2">
-          <VisibilityPicker value={visibility} onChange={setVisibility} />
-          <SeriesPicker
-            seriesTitle={seriesTitle}
-            seriesPosition={seriesPosition}
-            onChange={(title, pos) => {
-              setSeriesTitle(title);
-              setSeriesPosition(pos);
-            }}
+          <VisibilityPicker
+            value={visibility}
+            onChange={setVisibility}
+            only={anonymous ? ANONYMOUS_VISIBILITIES : undefined}
           />
+          {!anonymous && (
+            <SeriesPicker
+              seriesTitle={seriesTitle}
+              seriesPosition={seriesPosition}
+              onChange={(title, pos) => {
+                setSeriesTitle(title);
+                setSeriesPosition(pos);
+              }}
+            />
+          )}
           <SchedulePicker
             scheduledFor={scheduledFor}
             onChange={setScheduledFor}
           />
+        </section>
+
+        {/* Content warning */}
+        <section className="flex items-center gap-2 text-sm">
+          <IconAlertTriangle size={18} className="shrink-0 opacity-60" aria-hidden />
+          <label htmlFor="content-warning" className="sr-only">
+            Content warning (optional)
+          </label>
+          <input
+            id="content-warning"
+            type="text"
+            value={contentWarning}
+            onChange={(e) => setContentWarning(e.target.value)}
+            maxLength={MAX_CONTENT_WARNING_LENGTH}
+            placeholder="Content warning (optional), e.g. grief, self-harm"
+            className="flex-grow py-2 px-4 h-8 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-900 focus:outline-none focus:border-primary"
+          />
+          <span className="shrink-0 text-xs tabular-nums opacity-50">
+            {[...contentWarning].length}/{MAX_CONTENT_WARNING_LENGTH}
+          </span>
         </section>
 
         {/* Post Editor */}
@@ -538,6 +598,7 @@ export default function PostForm({
         allowReactions={allowReactions}
         allowComments={allowComments}
         postNSFW={postNSFW}
+        anonymous={anonymous}
         onToggle={handleDefaultSettings}
       />
 
@@ -545,6 +606,8 @@ export default function PostForm({
       <TagSelector
         availableTags={availableTags}
         selectedTags={selectedTags}
+        customTags={isEditing ? undefined : customTags}
+        onCustomTagsChange={isEditing ? undefined : setCustomTags}
         onTagAdd={(tag) => {
           // Create a new array to avoid mutating state directly
           const tagsArray = [...selectedTags];
@@ -612,7 +675,18 @@ export default function PostForm({
       {/*  Footer*/}
       <footer className={`py-4 flex flex-col text-xs`}>
         {!allowReactions && <p>Reactions have been disabled for this post.</p>}
-        {!allowComments && <p>Comments have been disabled for this post.</p>}
+        {!allowComments && (
+          <p>Comments are off for this post. Existing comments stay visible.</p>
+        )}
+        {anonymous && (
+          <p>
+            Posting anonymously: everyone else sees &ldquo;Anonymous&rdquo;. You can still edit
+            or delete it, and Ostracon staff can see it&apos;s yours if it&apos;s reported.
+          </p>
+        )}
+        {contentWarning.trim() && (
+          <p>Readers will see the content warning and tap to open the post.</p>
+        )}
         {postNSFW && (
           <p>
             Thank you for keeping our community safe by marking this post as
@@ -628,11 +702,13 @@ function PostSettings({
   allowReactions,
   allowComments,
   postNSFW,
+  anonymous,
   onToggle,
 }: {
   allowReactions?: boolean;
   allowComments?: boolean;
   postNSFW?: boolean;
+  anonymous?: boolean;
   onToggle: (setting: SettingKey) => void;
 }) {
   return (
@@ -642,6 +718,9 @@ function PostSettings({
       <button
         className={`relative flex-grow flex justify-center items-center h-full`}
         onClick={() => onToggle("allowReactions")}
+        aria-pressed={!!allowReactions}
+        aria-label="Reactions"
+        title={allowReactions ? "Reactions on" : "Reactions off"}
       >
         <div
           className={`${
@@ -661,6 +740,9 @@ function PostSettings({
       <button
         className={`relative flex-grow flex justify-center items-center h-full`}
         onClick={() => onToggle("allowComments")}
+        aria-pressed={!!allowComments}
+        aria-label="Comments"
+        title={allowComments ? "Comments on" : "Comments off"}
       >
         <div
           className={`${
@@ -684,8 +766,25 @@ function PostSettings({
             : "opacity-50"
         } transition-all duration-300 ease-in-out`}
         onClick={() => onToggle("postNSFW")}
+        aria-pressed={!!postNSFW}
+        aria-label="NSFW"
+        title={postNSFW ? "Marked NSFW" : "Not NSFW"}
       >
         <Drama size={24} strokeWidth={2} />
+      </button>
+
+      <button
+        className={`flex-grow flex justify-center items-center gap-1 h-full ${
+          anonymous
+            ? "opacity-100 bg-neutral-200 text-neutral-800 rounded-full p-2"
+            : "opacity-50"
+        } transition-all duration-300 ease-in-out`}
+        onClick={() => onToggle("anonymous")}
+        aria-pressed={!!anonymous}
+        aria-label="Post anonymously"
+        title={anonymous ? "Posting anonymously" : "Post anonymously"}
+      >
+        <IconMask size={24} strokeWidth={2} />
       </button>
     </aside>
   );

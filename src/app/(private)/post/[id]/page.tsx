@@ -14,6 +14,29 @@ import { fetchPostComments } from "@/utils/supabase/comment-actions";
 import { isAgeVerifiedAdult, NSFW_MIN_AGE } from "@/utils/age";
 import { getVisibilityContext, canViewByVisibility } from "@/utils/visibility";
 import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Hidden only because it's NSFW and the viewer hasn't opted in? (The
+ * database hides those; this says so instead of "not found".)
+ */
+async function isHiddenNsfw(postId: string): Promise<boolean> {
+  if (!UUID_RE.test(postId)) return false;
+  const { data } = await createAdminClient()
+    .from("fragments")
+    .select("is_nsfw, is_draft, deleted_at, published_at, visibility")
+    .eq("id", postId)
+    .maybeSingle();
+  return (
+    !!data?.is_nsfw &&
+    !data.is_draft &&
+    !data.deleted_at &&
+    (!data.published_at || new Date(data.published_at) <= new Date()) &&
+    (data.visibility === "public" || data.visibility === "ghost")
+  );
+}
 
 export async function generateMetadata({
   params,
@@ -44,6 +67,10 @@ export default async function PostPage({
 
   // Fetch post data with interaction metrics
   const post = await fetchSinglePostWithInteractions(postId, currentUserId);
+
+  if (!post && (await isHiddenNsfw(postId))) {
+    return <NsfwNotice />;
+  }
 
   if (!post) {
     return (
@@ -86,42 +113,23 @@ export default async function PostPage({
     }
   }
 
-  // Age gate: NSFW posts require viewer >= 21 by DOB AND opt-in.
-  // Author can always view their own posts.
-  const isOwn = currentUser?.id === post.user_id;
+  // Age gate: NSFW posts need the viewer's opt-in (Settings, web only) and a
+  // date of birth. The database already hides them otherwise; this is the
+  // friendly version. Authors always see their own (anonymous ones too).
+  let isOwn = currentUser?.id === post.user_id;
+  if (!isOwn && currentUser) {
+    const supabase = await createClient();
+    const { data: mine } = await supabase
+      .from("fragment_authors")
+      .select("fragment_id")
+      .eq("fragment_id", postId)
+      .maybeSingle();
+    isOwn = !!mine;
+  }
   if (post.is_nsfw && !isOwn) {
-    const s = (userSettings as { settings?: { date_of_birth?: string; allow_sensitive_content?: boolean } } | null)?.settings ?? null;
-    const dob = s?.date_of_birth;
-    const optedIn = s?.allow_sensitive_content;
-    if (!isAgeVerifiedAdult(dob) || !optedIn) {
-      return (
-        <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center">
-          <div className="max-w-md grid gap-4">
-            <div className="mx-auto w-12 h-12 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 grid place-content-center text-xl font-bold">
-              {NSFW_MIN_AGE}+
-            </div>
-            <h1 className="text-2xl font-bold">This post is age-restricted</h1>
-            <p className="text-sm opacity-70">
-              The author marked this post as adult content. To view it, confirm
-              your date of birth and enable sensitive content in your settings.
-            </p>
-            <div className="flex justify-center gap-2 mt-2">
-              <Link
-                href="/settings"
-                className="px-4 py-2 rounded-lg bg-primary text-light text-sm font-semibold hover:opacity-90"
-              >
-                Open settings
-              </Link>
-              <Link
-                href="/explore"
-                className="px-4 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 text-sm font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              >
-                Back to explore
-              </Link>
-            </div>
-          </div>
-        </div>
-      );
+    const s = (userSettings as { settings?: { date_of_birth?: string; show_nsfw?: boolean } } | null)?.settings ?? null;
+    if (!isAgeVerifiedAdult(s?.date_of_birth) || !s?.show_nsfw) {
+      return <NsfwNotice />;
     }
   }
 
@@ -140,5 +148,36 @@ export default async function PostPage({
         currentUser={currentUser}
       />
     </>
+  );
+}
+
+function NsfwNotice() {
+  return (
+    <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center">
+      <div className="max-w-md grid gap-4">
+        <div className="mx-auto w-12 h-12 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 grid place-content-center text-xl font-bold">
+          {NSFW_MIN_AGE}+
+        </div>
+        <h1 className="text-2xl font-bold">This post is marked NSFW</h1>
+        <p className="text-sm opacity-70">
+          NSFW posts are hidden until you choose to see them. You can turn them
+          on in Settings on the Ostracon website.
+        </p>
+        <div className="flex justify-center gap-2 mt-2">
+          <Link
+            href="/settings"
+            className="px-4 py-2 rounded-lg bg-primary text-light text-sm font-semibold hover:opacity-90"
+          >
+            Open settings
+          </Link>
+          <Link
+            href="/explore"
+            className="px-4 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 text-sm font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          >
+            Back to explore
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 }

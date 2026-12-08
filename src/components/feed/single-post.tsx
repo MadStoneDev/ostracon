@@ -19,7 +19,11 @@ import { PostHeader } from "@/components/feed/post/post-header";
 import { PostTags } from "@/components/feed/post/post-tags";
 import { PostContent } from "@/components/feed/post/post-content";
 import { PostActions } from "@/components/feed/post/post-actions";
+import { ContentWarningGate } from "@/components/feed/post/content-warning-gate";
+import { useReaderPrefs } from "@/hooks/use-reader-prefs";
+import { isAnonymousAuthor } from "@/lib/anonymous";
 import { User } from "@supabase/supabase-js";
+import { LIKE_REACTION_TYPE_ID } from "@/lib/reactions";
 
 type PostState = {
   liked: boolean;
@@ -45,6 +49,8 @@ type PostProps = {
   isExpanded?: boolean;
   referenceOnly?: boolean;
   authorId?: string;
+  /** Optional content warning: the post stays collapsed until opened. */
+  contentWarning?: string | null;
   onDelete?: (postId: string) => void;
   // Pre-fetched data props
   initialLikeCount?: number;
@@ -70,6 +76,7 @@ export default function Post({
   isExpanded = false,
   referenceOnly = false,
   authorId = "",
+  contentWarning = null,
   onDelete,
   // Default values for pre-fetched data
   initialLikeCount = 0,
@@ -95,6 +102,9 @@ export default function Post({
   const [isSaved, setIsSaved] = useState(false);
   const [hasReposted, setHasReposted] = useState(false);
   const [repostCount, setRepostCount] = useState(0);
+  const anonymous = isAnonymousAuthor(authorId);
+  const readerPrefs = useReaderPrefs();
+  const [cwOpen, setCwOpen] = useState(false);
 
   // Initialize state with pre-fetched data
   const [baseState, setBaseState] = useState<PostState>({
@@ -153,7 +163,15 @@ export default function Post({
 
       if (!userData?.user) return;
 
-      if (authorId) {
+      if (anonymous) {
+        // Anonymous: only the author can read their fragment_authors row.
+        const { data: mine } = await supabase
+          .from("fragment_authors")
+          .select("fragment_id")
+          .eq("fragment_id", postId)
+          .maybeSingle();
+        setIsCurrentUserPost(!!mine);
+      } else if (authorId) {
         setIsCurrentUserPost(userData.user.id === authorId);
       } else {
         const { data: userProfile } = await supabase
@@ -177,7 +195,7 @@ export default function Post({
     };
 
     checkIfCurrentUserPost();
-  }, [supabase, username, authorId, postId]);
+  }, [supabase, username, authorId, postId, anonymous]);
 
   // Only fetch post data if not provided through props
   useEffect(() => {
@@ -206,7 +224,7 @@ export default function Post({
                 .from("fragment_reactions")
                 .select("*", { count: "exact", head: true })
                 .eq("fragment_id", postId)
-                .eq("type", "like")
+                .eq("type", LIKE_REACTION_TYPE_ID)
             : Promise.resolve(null),
 
           // Only fetch comments if not provided
@@ -249,7 +267,7 @@ export default function Post({
                   .select("id")
                   .eq("fragment_id", postId)
                   .eq("user_id", userId)
-                  .eq("type", "like")
+                  .eq("type", LIKE_REACTION_TYPE_ID)
                   .maybeSingle()
               : Promise.resolve(null),
 
@@ -405,7 +423,7 @@ export default function Post({
   }, [isSaved, postId]);
 
   const handleRepost = useCallback(async () => {
-    if (!currentUser || authorId === currentUser.id) return;
+    if (!currentUser || authorId === currentUser.id || isCurrentUserPost) return;
 
     const wasReposted = hasReposted;
     setHasReposted(!hasReposted);
@@ -424,7 +442,7 @@ export default function Post({
       setHasReposted(wasReposted);
       setRepostCount((c) => (wasReposted ? c + 1 : c - 1));
     }
-  }, [hasReposted, postId, currentUser, authorId]);
+  }, [hasReposted, postId, currentUser, authorId, isCurrentUserPost]);
 
   const handleCommentAdded = useCallback(() => {
     if (isPending) return;
@@ -500,26 +518,42 @@ export default function Post({
         postId={postId}
         referenceOnly={referenceOnly}
         setShowDeleteConfirm={setShowDeleteConfirm}
+        anonymous={anonymous}
       />
 
-      <PostTags
-        nsfw={nsfw}
-        blurred={blurred}
-        setBlurred={setBlurred}
-        groupId={groupId}
-        groupName={groupName}
-      />
+      {contentWarning &&
+      !cwOpen &&
+      !isCurrentUserPost &&
+      !(readerPrefs.loaded && readerPrefs.expandContentWarnings) ? (
+        <ContentWarningGate warning={contentWarning} onOpen={() => setCwOpen(true)} />
+      ) : (
+        <>
+          {contentWarning && (
+            <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
+              Content warning: {contentWarning}
+            </p>
+          )}
 
-      <PostContent
-        nsfw={nsfw}
-        blurred={blurred}
-        isExpanded={isExpanded}
-        router={router}
-        postId={postId}
-        title={title}
-        content={content}
-        truncate={truncate}
-      />
+          <PostTags
+            nsfw={nsfw}
+            blurred={blurred}
+            setBlurred={setBlurred}
+            groupId={groupId}
+            groupName={groupName}
+          />
+
+          <PostContent
+            nsfw={nsfw}
+            blurred={blurred}
+            isExpanded={isExpanded}
+            router={router}
+            postId={postId}
+            title={title}
+            content={content}
+            truncate={truncate}
+          />
+        </>
+      )}
 
       {!referenceOnly && (
         <>
@@ -538,7 +572,11 @@ export default function Post({
             onToggleSave={currentUser ? handleToggleSave : undefined}
             repostCount={repostCount}
             userReposted={hasReposted}
-            onRepost={currentUser && authorId !== currentUser.id ? handleRepost : undefined}
+            onRepost={
+              currentUser && authorId !== currentUser.id && !isCurrentUserPost
+                ? handleRepost
+                : undefined
+            }
           />
 
           {commentsAllowed && (

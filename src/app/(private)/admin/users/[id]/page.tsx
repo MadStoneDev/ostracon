@@ -86,6 +86,7 @@ export default async function AdminUserPage({
                 <Link href={`/post/${post.id}`} className="flex-1 min-w-0 text-sm">
                   <div className="text-xs opacity-60">
                     {when(post.createdAt)}
+                    {post.anonymous && " · posted anonymously"}
                     {post.removed && " · removed"}
                   </div>
                   {post.title && <div className="font-semibold truncate">{post.title}</div>}

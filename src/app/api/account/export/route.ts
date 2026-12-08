@@ -39,7 +39,19 @@ export async function GET() {
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase.from("profile_private").select("*").eq("user_id", user.id).maybeSingle(),
-    supabase.from("fragments").select("*").eq("user_id", user.id),
+    // Their posts, anonymous ones included (fragment_authors is readable by
+    // the author only).
+    supabase
+      .from("fragment_authors")
+      .select("fragment_id")
+      .eq("user_id", user.id)
+      .then(async ({ data: anon }) => {
+        const ids = (anon ?? []).map((r) => r.fragment_id as string);
+        return supabase
+          .from("fragments")
+          .select("*")
+          .or(ids.length ? `user_id.eq.${user.id},id.in.(${ids.join(",")})` : `user_id.eq.${user.id}`);
+      }),
     supabase.from("fragment_comments").select("*").eq("user_id", user.id),
     supabase.from("fragment_reactions").select("*").eq("user_id", user.id),
     supabase.from("reposts").select("*").eq("user_id", user.id).then(

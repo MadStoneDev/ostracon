@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import BottomNav from "@/components/ui/bottom-nav";
 import AgeWarningBanner from "@/components/age-warning-banner";
+import ModerationWarningBanner from "@/components/moderation-warning-banner";
 import { createClient } from "@/utils/supabase/server";
 import { isCurrentlyRestricted } from "@/lib/account-access";
 import RestrictedAccountBar from "@/components/restricted-account-bar";
@@ -36,6 +37,19 @@ export default async function PrivateLayout({
     .is("resolved_at", null)
     .maybeSingle();
 
+  // The latest warning they haven't acknowledged: the rule and the note.
+  const { data: warning } = await supabase
+    .from("user_warnings")
+    .select("id, reason, rule, note, created_at, communities:community_id (display_name, name)")
+    .eq("user_id", user!.id)
+    .is("acknowledged_at", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const warningCommunity = (
+    Array.isArray(warning?.communities) ? warning?.communities[0] : warning?.communities
+  ) as { display_name?: string | null; name?: string | null } | null | undefined;
+
   return (
     <div
       className={`flex-grow flex flex-col bg-white dark:bg-dark overflow-y-auto`}
@@ -44,6 +58,15 @@ export default async function PrivateLayout({
         <AgeWarningBanner
           reason={ageWarning.reason}
           issuedAt={ageWarning.issued_at}
+        />
+      )}
+      {warning && (
+        <ModerationWarningBanner
+          id={warning.id}
+          rule={warning.rule ?? warning.reason}
+          communityName={warningCommunity?.display_name || warningCommunity?.name || null}
+          note={warning.note ?? null}
+          issuedAt={warning.created_at}
         />
       )}
       {/* Suspended and banned users only reach /appeal (src/proxy.ts): no

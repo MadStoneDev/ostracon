@@ -20,7 +20,9 @@ import {
   suspendUser,
   warnUser,
   type QueueRef,
+  type WarningRule,
 } from "@/actions/admin-actions";
+import { SITE_RULES } from "@/lib/site-rules";
 import { SUSPENSION_OPTIONS } from "@/lib/admin/queue-policy";
 import { toast } from "@/hooks/use-toast";
 
@@ -38,6 +40,7 @@ export default function ModerationActions({
   canRemoveImage,
   currentStatus,
   backHref,
+  communityRules,
 }: {
   item?: QueueRef;
   open?: boolean;
@@ -47,11 +50,16 @@ export default function ModerationActions({
   currentStatus?: string;
   /** Where to go after resolving an item. */
   backHref?: string;
+  /** The post's community and its rules, offered when warning. */
+  communityRules?: { id: string; name: string; rules: string[] } | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [note, setNote] = useState("");
   const [choosingSuspension, setChoosingSuspension] = useState(false);
+  const [choosingRule, setChoosingRule] = useState(false);
+  // "site:<id>" or "community:<index>"
+  const [ruleChoice, setRuleChoice] = useState("");
   const noteRef = useRef<HTMLTextAreaElement>(null);
 
   const who = subject?.username ? `@${subject.username}` : "this user";
@@ -70,16 +78,12 @@ export default function ModerationActions({
       toast({ title: label });
       setNote("");
       setChoosingSuspension(false);
+      setChoosingRule(false);
+      setRuleChoice("");
       if (leave && backHref) router.push(backHref);
       else router.refresh();
     });
 
-  const needNote = (what: string) => {
-    if (note.trim().length >= 3) return false;
-    toast({ title: `Add a reason for the ${what} first`, variant: "destructive" });
-    noteRef.current?.focus();
-    return true;
-  };
 
   const btn =
     "flex items-center justify-center gap-2 min-h-[48px] px-3 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50";
@@ -91,7 +95,11 @@ export default function ModerationActions({
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder={
-          subject ? `Reason or note (shown in the audit log; needed to warn)` : "Optional note…"
+          choosingRule
+            ? "Note for the user (optional; they see it with the rule)"
+            : subject
+              ? "Reason or note (shown in the audit log)"
+              : "Optional note…"
         }
         rows={2}
         maxLength={1000}
@@ -99,7 +107,69 @@ export default function ModerationActions({
         className="w-full px-3 py-2 text-sm rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-transparent focus:border-primary focus:outline-none resize-none"
       />
 
-      {choosingSuspension && subject ? (
+      {choosingRule && subject ? (
+        <div className="mt-2 grid gap-2">
+          <label htmlFor="warn-rule" className="text-xs font-semibold opacity-70">
+            Warn {who} for breaking…
+          </label>
+          <select
+            id="warn-rule"
+            value={ruleChoice}
+            onChange={(e) => setRuleChoice(e.target.value)}
+            disabled={pending}
+            className="w-full min-h-[44px] px-3 rounded-xl text-sm bg-neutral-100 dark:bg-neutral-800 border border-transparent focus:border-primary focus:outline-none"
+          >
+            <option value="">Choose the rule…</option>
+            {communityRules && communityRules.rules.length > 0 && (
+              <optgroup label={`${communityRules.name} rules`}>
+                {communityRules.rules.map((r, i) => (
+                  <option key={`c-${i}`} value={`community:${i}`}>
+                    {r}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Ostracon rules">
+              {SITE_RULES.map((r) => (
+                <option key={r.id} value={`site:${r.id}`}>
+                  {r.title}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          <p className="text-xs opacity-60">
+            They see the rule and your note (above) in a banner, plus a notification.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={pending || !ruleChoice}
+              onClick={() => {
+                let rule: WarningRule | null = null;
+                if (ruleChoice.startsWith("site:")) {
+                  rule = { source: "site", ruleId: ruleChoice.slice(5) };
+                } else if (ruleChoice.startsWith("community:") && communityRules) {
+                  const r = communityRules.rules[Number(ruleChoice.slice(10))];
+                  if (r) rule = { source: "community", communityId: communityRules.id, rule: r };
+                }
+                if (!rule) return;
+                run(`Warned ${who}`, () => warnUser(subject.id, rule, note || undefined, item));
+              }}
+              className={`${btn} bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25`}
+            >
+              <IconAlertTriangle size={18} /> Send warning
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setChoosingRule(false)}
+              className={`${btn} bg-neutral-100 dark:bg-neutral-800`}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : choosingSuspension && subject ? (
         <div className="mt-2 grid gap-2">
           <p className="text-xs font-semibold opacity-70">Suspend {who} for…</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -180,8 +250,8 @@ export default function ModerationActions({
                 type="button"
                 disabled={pending}
                 onClick={() => {
-                  if (needNote("warning")) return;
-                  run(`Warned ${who}`, () => warnUser(subject.id, note, item));
+                  setChoosingSuspension(false);
+                  setChoosingRule(true);
                 }}
                 className={`${btn} bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25`}
               >
@@ -190,7 +260,10 @@ export default function ModerationActions({
               <button
                 type="button"
                 disabled={pending}
-                onClick={() => setChoosingSuspension(true)}
+                onClick={() => {
+                  setChoosingRule(false);
+                  setChoosingSuspension(true);
+                }}
                 className={`${btn} bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25`}
               >
                 <IconClockPause size={18} /> Suspend…

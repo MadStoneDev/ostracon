@@ -1,4 +1,6 @@
-﻿import ProfileContent from "@/components/ui/profile-content";
+﻿import { notFound } from "next/navigation";
+import ProfileContent from "@/components/ui/profile-content";
+import { isAnonymousAuthor } from "@/lib/anonymous";
 
 import {
   fetchCurrentUser,
@@ -34,6 +36,8 @@ export default async function Profile({
 }) {
   const username = (await params).username;
   const profileData = await fetchProfileByUsername(username);
+  // The Anonymous placeholder isn't a person: no profile page.
+  if (!profileData || isAnonymousAuthor(profileData.id)) notFound();
 
   // Get current user first, as we need their ID for interaction data
   const currentUser = await fetchCurrentUser();

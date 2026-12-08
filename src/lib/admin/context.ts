@@ -1,5 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped Supabase queries */
 import { createAdminClient } from "@/utils/supabase/admin";
+import { isAnonymousAuthor } from "@/lib/anonymous";
+import { communityRuleTitles } from "@/lib/site-rules";
+import { anonymousAuthors } from "@/lib/server/post-owner";
 import { htmlToPlainText } from "@/lib/content-safety";
 import { subscriberState, type SubscriberState } from "@/lib/admin/subscriber-state";
 
@@ -21,6 +24,10 @@ export type PostContext = {
   removed: boolean;
   isDraft: boolean;
   visibility: string | null;
+  /** Published anonymously (authorId is the real author: staff only). */
+  anonymous: boolean;
+  contentWarning: string | null;
+  community: { id: string; name: string; rules: string[] } | null;
 };
 
 export type ThreadComment = {
@@ -57,21 +64,35 @@ export async function loadPostContext(postId: string): Promise<PostContext | nul
   const admin = createAdminClient();
   const { data: post } = await admin
     .from("fragments")
-    .select("id, user_id, title, content, created_at, deleted_at, is_draft, visibility")
+    .select(
+      "id, user_id, title, content, created_at, deleted_at, is_draft, visibility, is_anonymous, content_warning, community_id, communities:community_id (id, name, rules)",
+    )
     .eq("id", postId)
     .maybeSingle();
   if (!post) return null;
-  const map = await names(admin, [post.user_id]);
+  // Anonymous: the real author, from fragment_authors (staff see it here only).
+  const real = isAnonymousAuthor(post.user_id)
+    ? (await anonymousAuthors([post.id])).get(post.id)
+    : undefined;
+  const authorId = real ?? post.user_id;
+  const map = await names(admin, [authorId]);
+  const c = (Array.isArray(post.communities) ? post.communities[0] : post.communities) as
+    | { id: string; name: string; rules: unknown }
+    | null
+    | undefined;
   return {
     id: post.id,
     title: post.title || null,
     text: htmlToPlainText(post.content),
-    authorId: post.user_id,
-    authorUsername: map.get(post.user_id) ?? null,
+    authorId,
+    authorUsername: map.get(authorId) ?? null,
     createdAt: post.created_at,
     removed: !!post.deleted_at,
     isDraft: !!post.is_draft,
     visibility: post.visibility ?? null,
+    anonymous: !!real,
+    contentWarning: post.content_warning ?? null,
+    community: c ? { id: c.id, name: c.name, rules: communityRuleTitles(c.rules) } : null,
   };
 }
 
@@ -170,7 +191,15 @@ export type UserHistory = {
     isModerator: boolean;
   };
   email: string | null;
-  warnings: { id: string; reason: string; createdAt: string; issuedBy: string | null }[];
+  warnings: {
+    id: string;
+    reason: string;
+    rule: string | null;
+    note: string | null;
+    createdAt: string;
+    issuedBy: string | null;
+    acknowledged: boolean;
+  }[];
   /** Reports about this user (all kinds), open and closed. */
   reportsAgainst: { open: number; total: number };
   /** Reports this user has made. */
@@ -182,7 +211,14 @@ export type UserHistory = {
     packageName: string | null;
     periodEnd: string | null;
   } | null;
-  recentPosts: { id: string; title: string | null; snippet: string; createdAt: string | null; removed: boolean }[];
+  recentPosts: {
+    id: string;
+    title: string | null;
+    snippet: string;
+    createdAt: string | null;
+    removed: boolean;
+    anonymous: boolean;
+  }[];
 };
 
 async function countPair(
@@ -210,6 +246,16 @@ export async function loadUserHistory(userId: string): Promise<UserHistory | nul
 
   const pending = (q: any) => q.eq("status", "pending");
 
+  // Their anonymous posts count as theirs here (staff only).
+  const { data: anonRows } = await admin
+    .from("fragment_authors")
+    .select("fragment_id")
+    .eq("user_id", userId)
+    .limit(1000);
+  const anonIds = new Set((anonRows ?? []).map((r) => r.fragment_id as string));
+  const ownPosts =
+    anonIds.size > 0 ? `user_id.eq.${userId},id.in.(${[...anonIds].join(",")})` : `user_id.eq.${userId}`;
+
   const [
     authUser,
     { data: warnings },
@@ -228,7 +274,7 @@ export async function loadUserHistory(userId: string): Promise<UserHistory | nul
     admin.auth.admin.getUserById(userId).catch(() => ({ data: { user: null } })),
     admin
       .from("user_warnings")
-      .select("id, reason, created_at, issued_by")
+      .select("id, reason, rule, note, created_at, issued_by, acknowledged_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(20),
@@ -254,12 +300,12 @@ export async function loadUserHistory(userId: string): Promise<UserHistory | nul
     admin
       .from("fragments")
       .select("id, title, content, created_at, deleted_at")
-      .eq("user_id", userId)
+      .or(ownPosts)
       .eq("is_draft", false)
       .order("created_at", { ascending: false })
       .limit(10),
     // Reports on their posts (flags and posts_moderation) count against them.
-    admin.from("fragments").select("id").eq("user_id", userId).limit(1000),
+    admin.from("fragments").select("id").or(ownPosts).limit(2000),
   ]);
 
   const postIds = (authoredPosts ?? []).map((p) => p.id as string);
@@ -306,8 +352,11 @@ export async function loadUserHistory(userId: string): Promise<UserHistory | nul
     warnings: (warnings ?? []).map((w) => ({
       id: w.id,
       reason: w.reason,
+      rule: w.rule ?? null,
+      note: w.note ?? null,
       createdAt: w.created_at,
       issuedBy: w.issued_by ? (actorNames.get(w.issued_by) ?? null) : null,
+      acknowledged: !!w.acknowledged_at,
     })),
     reportsAgainst: sum([againstUser, againstProfile, againstMessages, againstImages, againstPosts]),
     reportsBy: sum([byFlags, byUser, byMessages]),
@@ -331,6 +380,7 @@ export async function loadUserHistory(userId: string): Promise<UserHistory | nul
       snippet: htmlToPlainText(post.content).slice(0, 160),
       createdAt: post.created_at,
       removed: !!post.deleted_at,
+      anonymous: anonIds.has(post.id as string),
     })),
   };
 }

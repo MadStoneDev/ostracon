@@ -25,18 +25,18 @@ export default async function TrendingPage() {
 
   const settingsRow = await fetchUserSettings();
   const settings = (settingsRow?.settings ?? null) as {
-    allow_sensitive_content?: boolean;
     content_tag_blocklist?: string[];
     content_tag_mutelist?: string[];
   } | null;
-  const allowSensitive = Boolean(settings?.allow_sensitive_content);
+  // NSFW posts are hidden by the database unless the viewer opted in
+  // (profile_private.show_nsfw, migration 007).
 
-  let trendingQuery = supabase
+  const trendingQuery = supabase
     .from("fragments")
     .select(
       `
       id, user_id, title, content, is_nsfw, comments_open, reactions_open,
-      published_at, community_id,
+      published_at, community_id, visibility, content_warning,
       profiles:user_id (username, avatar_url),
       communities:community_id (name)
     `,
@@ -47,12 +47,6 @@ export default async function TrendingPage() {
     .lte("published_at", new Date().toISOString())
     .order("published_at", { ascending: false })
     .limit(100);
-
-  if (!allowSensitive) {
-    trendingQuery = trendingQuery.or(
-      `is_nsfw.eq.false,is_nsfw.is.null,user_id.eq.${user.id}`,
-    );
-  }
 
   const { data: postsRaw } = await trendingQuery;
 
@@ -172,6 +166,8 @@ export default async function TrendingPage() {
                 groupId={post.community_id}
                 groupName={community?.name || ""}
                 authorId={post.user_id || ""}
+
+                contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
                 initialLikeCount={post.likeCount}
                 initialCommentCount={post.commentCount}
               />

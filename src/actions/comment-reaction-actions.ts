@@ -2,6 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
+import { LIKE_REACTION_TYPE_ID, reactionTypeId } from "@/lib/reactions";
 
 type ActionResult<T = null> = {
   success: boolean;
@@ -29,13 +30,17 @@ export async function toggleCommentReaction(
     return { success: false, error: "Too many requests. Please slow down." };
   }
 
+  // comment_reactions.type is the reaction type's id (src/lib/reactions.ts).
+  const typeId = reactionTypeId(type);
+  if (!typeId) return { success: false, error: "Unknown reaction" };
+
   // Check if reaction exists
   const { data: existing } = await supabase
     .from("comment_reactions")
     .select("id")
     .eq("comment_id", commentId)
     .eq("user_id", user.id)
-    .eq("type", type)
+    .eq("type", typeId)
     .maybeSingle();
 
   if (existing) {
@@ -56,7 +61,7 @@ export async function toggleCommentReaction(
     const { error } = await supabase.from("comment_reactions").insert({
       comment_id: commentId,
       user_id: user.id,
-      type,
+      type: typeId,
     });
 
     if (error) {
@@ -65,7 +70,7 @@ export async function toggleCommentReaction(
     }
 
     // Create notification for comment owner (skip self-like)
-    if (type === "like") {
+    if (typeId === LIKE_REACTION_TYPE_ID) {
       const { data: comment } = await supabase
         .from("fragment_comments")
         .select("user_id, fragment_id")

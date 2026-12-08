@@ -1,6 +1,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { NextResponse } from "next/server";
 import { communityRateLimiter } from "@/utils/rate-limit";
+import { isAnonymousAuthor } from "@/lib/anonymous";
 
 async function resolveCommunityAndRequester(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -52,6 +53,15 @@ export async function POST(
     reason?: string;
     expires_at?: string | null;
   };
+
+  // The Anonymous placeholder isn't a member (report anonymous posts to
+  // Ostracon staff, who can see the author).
+  if (isAnonymousAuthor(userId)) {
+    return NextResponse.json(
+      { error: "Anonymous posts can't be banned here; remove the post or report it" },
+      { status: 400 },
+    );
+  }
 
   // Prevent banning the owner
   if (community.created_by === userId) {

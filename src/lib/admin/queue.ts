@@ -3,6 +3,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { MESSAGE_REPORT_REASONS } from "@/lib/messages/message-rules";
 import { postFlagReasonLabel } from "@/lib/reports";
 import { htmlToPlainText } from "@/lib/content-safety";
+import { anonymousAuthors } from "@/lib/server/post-owner";
 import {
   clipText,
   compareQueueItems,
@@ -34,6 +35,8 @@ export type QueueItem = {
   snippet: string | null;
   /** The user the item is about (author, sender, reported user). */
   subject: PersonRef;
+  /** The post was published anonymously (subject is the real author). */
+  anonymousPost?: boolean;
   /** null: raised automatically. */
   reporter: PersonRef | null;
   /** What "Remove content" acts on, if anything. */
@@ -89,7 +92,7 @@ async function buildItems(admin: Admin, rows: Rows): Promise<QueueItem[]> {
     postIds.length
       ? admin
           .from("fragments")
-          .select("id, user_id, title, content")
+          .select("id, user_id, title, content, is_anonymous")
           .in("id", [...new Set(postIds)])
       : Promise.resolve({ data: [] as Record<string, any>[] }),
     commentIds.length
@@ -99,6 +102,12 @@ async function buildItems(admin: Admin, rows: Rows): Promise<QueueItem[]> {
           .in("id", [...new Set(commentIds)])
       : Promise.resolve({ data: [] as Record<string, any>[] }),
   ]);
+  // Anonymous posts: staff see the real author (fragment_authors).
+  const realAuthors = await anonymousAuthors((posts ?? []).map((p) => p.id as string));
+  for (const p of posts ?? []) {
+    const real = realAuthors.get(p.id as string);
+    if (real) p.user_id = real;
+  }
   const postMap = new Map((posts ?? []).map((p) => [p.id as string, p]));
   const commentMap = new Map((comments ?? []).map((c) => [c.id as string, c]));
 
@@ -151,6 +160,7 @@ async function buildItems(admin: Admin, rows: Rows): Promise<QueueItem[]> {
           : htmlToPlainText(`${post?.title ?? ""} ${post?.content ?? ""}`),
       ),
       subject: person(names, authorId),
+      anonymousPost: !isComment && realAuthors.has(r.post_id),
       reporter: automatic ? null : person(names, r.reported_by),
       content: isComment
         ? { type: "comment", id: r.comment_id }
@@ -181,6 +191,7 @@ async function buildItems(admin: Admin, rows: Rows): Promise<QueueItem[]> {
       reason: postFlagReasonLabel(r.reason),
       snippet: clipText(r.details) ?? clipText(htmlToPlainText(`${post?.title ?? ""} ${post?.content ?? ""}`)),
       subject: person(names, post?.user_id ?? null),
+      anonymousPost: realAuthors.has(r.fragment_id),
       reporter: person(names, r.reporter_id),
       content: { type: "post", id: r.fragment_id },
       postId: r.fragment_id,

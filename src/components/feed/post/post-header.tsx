@@ -6,12 +6,14 @@ import { muteUser } from "@/actions/mute-actions";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 
 import { formatTimestamp } from "@/lib/fragments";
+import { ANONYMOUS_LABEL } from "@/lib/anonymous";
 import UserAvatar from "@/components/ui/user-avatar";
 import ReportButton from "@/components/report-button";
 import {
   IconBan,
   IconClock,
   IconDotsVertical,
+  IconMask,
   IconPencil,
   IconTrash,
   IconVolume3,
@@ -29,6 +31,8 @@ type PostHeaderProps = {
   postId: string;
   referenceOnly?: boolean;
   setShowDeleteConfirm?: (value: boolean) => void;
+  /** Posted anonymously: no name, no profile link, no user actions. */
+  anonymous?: boolean;
 };
 
 type PostOptionsProps = {
@@ -39,6 +43,7 @@ type PostOptionsProps = {
   showOptions: boolean;
   setShowOptions: (value: boolean) => void;
   setShowDeleteConfirm?: (value: boolean) => void;
+  anonymous?: boolean;
 };
 
 const PostOptions = React.memo(
@@ -50,6 +55,7 @@ const PostOptions = React.memo(
     showOptions,
     setShowOptions,
     setShowDeleteConfirm,
+    anonymous,
   }: PostOptionsProps) => (
     <div className="shrink-0 flex flex-row-reverse items-center justify-end border-l border-dark dark:border-light/30 text-dark dark:text-light transition-all duration-300 ease-in-out">
       <button
@@ -100,28 +106,33 @@ const PostOptions = React.memo(
                 className="grid place-content-center w-6 opacity-50 hover:opacity-100 transition-all duration-300 ease-in-out"
               />
 
-              {/* Report User Button */}
-              <ReportButton
-                type="profile"
-                targetId={userId}
-                currentUser={currentUser}
-                className="grid place-content-center w-6 opacity-50 hover:opacity-100 transition-all duration-300 ease-in-out"
-              />
+              {/* User actions: not for anonymous posts (report the post instead) */}
+              {!anonymous && (
+                <>
+                  {/* Report User Button */}
+                  <ReportButton
+                    type="profile"
+                    targetId={userId}
+                    currentUser={currentUser}
+                    className="grid place-content-center w-6 opacity-50 hover:opacity-100 transition-all duration-300 ease-in-out"
+                  />
 
-              {/* Block User Button */}
-              <BlockUserButton userId={userId} />
+                  {/* Block User Button */}
+                  <BlockUserButton userId={userId} />
 
-              {/* Mute User Button */}
-              <button
-                onClick={async () => {
-                  await muteUser(userId);
-                }}
-                className="grid place-content-center w-6 opacity-50 hover:opacity-100 transition-all duration-300 ease-in-out"
-                title="Mute User"
-                aria-label="Mute user"
-              >
-                <IconVolume3 size={20} />
-              </button>
+                  {/* Mute User Button */}
+                  <button
+                    onClick={async () => {
+                      await muteUser(userId);
+                    }}
+                    className="grid place-content-center w-6 opacity-50 hover:opacity-100 transition-all duration-300 ease-in-out"
+                    title="Mute User"
+                    aria-label="Mute user"
+                  >
+                    <IconVolume3 size={20} />
+                  </button>
+                </>
+              )}
             </>
           )
         )}
@@ -169,19 +180,40 @@ export const PostHeader = React.memo(
     currentUser,
     referenceOnly,
     setShowDeleteConfirm,
+    anonymous,
   }: PostHeaderProps) => (
     <section className="flex justify-between items-center gap-2 text-dark dark:text-light transition-all duration-300 ease-in-out">
-      <UserAvatar avatar_url={avatar_url} username={username} />
-
-      <div className="flex-grow inline-flex items-center">
-        <Link
-          href={`/profile/${username}`}
-          className="hover:opacity-65 transition-all duration-300 ease-in-out"
+      {anonymous ? (
+        <div
+          className="h-10 w-10 shrink-0 grid place-content-center rounded-full bg-neutral-300 dark:bg-neutral-700 text-dark/70 dark:text-light/70"
+          aria-hidden
         >
-          <h3 className="max-w-[150px] xs:max-w-[250px] sm:max-w-full font-sans font-bold truncate">
-            @{username || ""}
-          </h3>
-        </Link>
+          <IconMask size={22} />
+        </div>
+      ) : (
+        <UserAvatar avatar_url={avatar_url} username={username} />
+      )}
+
+      <div className="flex-grow inline-flex items-center gap-2 min-w-0">
+        {anonymous ? (
+          <>
+            <h3 className="font-sans font-bold truncate">{ANONYMOUS_LABEL}</h3>
+            {isCurrentUserPost && (
+              <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-neutral-200 dark:bg-neutral-800 opacity-80">
+                Yours · only you see this
+              </span>
+            )}
+          </>
+        ) : (
+          <Link
+            href={`/profile/${username}`}
+            className="hover:opacity-65 transition-all duration-300 ease-in-out"
+          >
+            <h3 className="max-w-[150px] xs:max-w-[250px] sm:max-w-full font-sans font-bold truncate">
+              @{username || ""}
+            </h3>
+          </Link>
+        )}
       </div>
 
       <div
@@ -203,6 +235,7 @@ export const PostHeader = React.memo(
           showOptions={showOptions}
           setShowOptions={setShowOptions}
           setShowDeleteConfirm={setShowDeleteConfirm}
+          anonymous={anonymous}
         />
       )}
     </section>

@@ -10,16 +10,17 @@ import Link from "next/link";
 import { IconSquareRoundedPlus } from "@tabler/icons-react";
 import PullToRefresh from "react-simple-pull-to-refresh";
 import NextLink from "next/link";
+import { LIKE_REACTION_TYPE_ID } from "@/lib/reactions";
 
 // Define types using the Database type
 type FragmentRow = Database["public"]["Tables"]["fragments"]["Row"];
 type CommunityRow = Database["public"]["Tables"]["communities"]["Row"];
 type FragmentWithUser = FragmentRow & {
-  users?: {
+  profiles?: {
     username: string;
     avatar_url?: string;
-  };
-  groups?: Pick<CommunityRow, "name"> | null;
+  } | null;
+  communities?: Pick<CommunityRow, "name"> | null;
 };
 
 // Define EnhancedFragment with interaction data
@@ -33,7 +34,6 @@ type EnhancedFragment = FragmentWithUser & {
 // Define UserSettings type
 interface UserSettings {
   blur_sensitive_content: boolean;
-  allow_sensitive_content: boolean;
   // Add other settings as needed
   [key: string]: any;
 }
@@ -124,7 +124,6 @@ export default function ExploreFeed() {
         setSettings({
           ...userSettingsData,
           blur_sensitive_content: userSettingsData.blur_sensitive_content,
-          allow_sensitive_content: userSettingsData.allow_sensitive_content,
         });
       }
 
@@ -179,10 +178,8 @@ export default function ExploreFeed() {
         .order("published_at", { ascending: false })
         .range(pageNum * PAGE_SIZE, (pageNum + 1) * PAGE_SIZE - 1);
 
-      // Filter NSFW content at the query level when user hasn't opted in
-      if (!settings.allow_sensitive_content) {
-        postsQuery = postsQuery.or(`is_nsfw.eq.false,is_nsfw.is.null,user_id.eq.${userId}`);
-      }
+      // NSFW posts are hidden by the database unless the viewer opted in
+      // (profile_private.show_nsfw, migration 007).
 
       // Only add filters if we have valid IDs to filter by
       if (relevantUserIds.length > 0 || membershipCommunityIds.length > 0) {
@@ -256,7 +253,7 @@ export default function ExploreFeed() {
         supabase
           .from("fragment_reactions")
           .select("fragment_id, user_id")
-          .eq("type", "like")
+          .eq("type", LIKE_REACTION_TYPE_ID)
           .in("fragment_id", postIds),
 
         // Fetch comment counts
@@ -498,8 +495,8 @@ export default function ExploreFeed() {
             const card = (
               <Post
                 postId={post.id}
-                avatar_url={post.users?.avatar_url || ""}
-                username={post.users?.username || ""}
+                avatar_url={post.profiles?.avatar_url || ""}
+                username={post.profiles?.username || ""}
                 title={post.title || ""}
                 content={post.content || ""}
                 nsfw={post.is_nsfw || false}
@@ -508,8 +505,10 @@ export default function ExploreFeed() {
                 blur={settings.blur_sensitive_content}
                 timestamp={post.published_at || ""}
                 groupId={post.community_id}
-                groupName={post.groups?.name || ""}
+                groupName={post.communities?.name || ""}
                 authorId={post.user_id || ""}
+
+                contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
                 onDelete={handleDeletePost}
                 initialLikeCount={post.likeCount}
                 initialCommentCount={post.commentCount}

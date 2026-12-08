@@ -27,6 +27,11 @@ export async function POST(request: Request) {
     seriesPosition: typeof b.seriesPosition === "number" ? b.seriesPosition : null,
     scheduledFor: str(b.scheduledFor) ?? null,
     visibility: str(b.visibility) as PostInput["visibility"],
+    isAnonymous: bool(b.isAnonymous) ?? false,
+    contentWarning: "contentWarning" in b ? (b.contentWarning as string | null) : null,
+    customTags: Array.isArray(b.customTags)
+      ? b.customTags.filter((t): t is string => typeof t === "string")
+      : [],
   };
 
   const result = await createPost(caller.ctx, input);

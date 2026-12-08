@@ -7,6 +7,9 @@ import { revalidatePath } from "next/cache";
 import { deleteFromR2 } from "@/lib/r2";
 import { parseR2PublicUrl } from "@/lib/r2-url";
 import { isQueueKind, isSuspensionHours, type QueueKind } from "@/lib/admin/queue-policy";
+import { isAnonymousAuthor } from "@/lib/anonymous";
+import { anonymousAuthors } from "@/lib/server/post-owner";
+import { communityRuleTitles, siteRuleTitle } from "@/lib/site-rules";
 
 /**
  * Staff actions. Every write here uses the service role (users, staff
@@ -128,6 +131,7 @@ async function notifyModerationAction(userId: string | null | undefined) {
 async function checkTarget(ctx: AdminContext, userId: string): Promise<string | null> {
   if (typeof userId !== "string" || !UUID_RE.test(userId)) return "User not found";
   if (userId === ctx.userId) return "You can't do that to your own account";
+  if (isAnonymousAuthor(userId)) return "That's the Anonymous placeholder, not a person";
   const { data: target } = await createAdminClient()
     .from("profiles")
     .select("is_admin, is_moderator")
@@ -170,6 +174,10 @@ export async function removeContent(
     if (error) return { success: false, error: error.message };
     if (!data?.length) return { success: false, error: "Post not found" };
     authorId = data[0].user_id;
+    // Anonymous post: tell the real author.
+    if (isAnonymousAuthor(authorId)) {
+      authorId = (await anonymousAuthors([target.id])).get(target.id) ?? null;
+    }
     const [a, b] = await Promise.all([
       admin.from("posts_moderation").update(resolved).eq("post_id", target.id).is("comment_id", null).eq("status", "pending").select("id"),
       admin.from("fragment_flags").update(resolved).eq("fragment_id", target.id).eq("status", "pending").select("id"),
@@ -226,35 +234,66 @@ export async function removeContent(
   return { success: true };
 }
 
-/** Warn a user: a user_warnings row, a notification and an audit entry. */
+/** The rule a warning is for: a site rule (by id) or one of a community's. */
+export type WarningRule =
+  | { source: "site"; ruleId: string }
+  | { source: "community"; communityId: string; rule: string };
+
+/**
+ * Warn a user: a user_warnings row with the rule they broke and an optional
+ * note (both shown to them), a notification and an audit entry.
+ */
 export async function warnUser(
   userId: string,
-  reason: string,
+  rule: WarningRule,
+  note?: string,
   item?: QueueRef,
 ): Promise<ActionResult> {
   const ctx = await requireAdminContext();
   const blocked = await checkTarget(ctx, userId);
   if (blocked) return { success: false, error: blocked };
-  const text = (reason ?? "").trim().slice(0, 1000);
-  if (text.length < 3) return { success: false, error: "Say what the warning is for" };
+
+  let ruleText: string | null = null;
+  let communityId: string | null = null;
+  if (rule?.source === "site") {
+    ruleText = siteRuleTitle(rule.ruleId);
+  } else if (rule?.source === "community" && UUID_RE.test(rule.communityId ?? "")) {
+    const { data: community } = await createAdminClient()
+      .from("communities")
+      .select("id, rules")
+      .eq("id", rule.communityId)
+      .maybeSingle();
+    const wanted = (rule.rule ?? "").trim();
+    if (community && communityRuleTitles(community.rules).includes(wanted)) {
+      ruleText = wanted;
+      communityId = community.id as string;
+    }
+  }
+  if (!ruleText) return { success: false, error: "Pick the rule that was broken" };
+  const noteText = (note ?? "").trim().slice(0, 1000) || null;
 
   const { error } = await createAdminClient().from("user_warnings").insert({
     user_id: userId,
     issued_by: ctx.userId,
-    reason: text,
+    reason: ruleText,
+    rule: ruleText,
+    rule_source: rule.source,
+    community_id: communityId,
+    note: noteText,
     source_kind: item?.kind ?? null,
     source_id: item?.id ?? null,
   });
   if (error) return { success: false, error: error.message };
 
-  await closeFromAction(ctx, item, `Warned: ${text}`);
+  const summary = `${ruleText}${noteText ? ` (${noteText})` : ""}`;
+  await closeFromAction(ctx, item, `Warned: ${summary}`);
   await notifyModerationAction(userId);
   await logAdminAction(ctx.userId, {
     action: "user.warn",
     targetType: "user",
     targetId: userId,
-    reason: text,
-    metadata: { item: item ?? null },
+    reason: summary,
+    metadata: { item: item ?? null, rule: ruleText, rule_source: rule.source, community_id: communityId },
   });
 
   revalidateAdmin();

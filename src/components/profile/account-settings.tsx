@@ -3,6 +3,8 @@
 import { useEffect, useState, useRef } from "react";
 
 import { settingsService } from "@/lib/settings";
+import { setNsfwOptIn } from "@/actions/content-settings-actions";
+import { resetReaderPrefs } from "@/hooks/use-reader-prefs";
 
 import Switch from "@/components/ui/switch";
 import { YearDatePicker } from "@/components/ui/year-date-picker";
@@ -57,6 +59,25 @@ export default function AccountSettings({
   const [confirmPin, setConfirmPin] = useState(["", "", "", ""]);
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinSuccess, setPinSuccess] = useState<string | null>(null);
+  const [nsfwSaving, setNsfwSaving] = useState(false);
+  const [nsfwError, setNsfwError] = useState<string | null>(null);
+
+  // Saved straight away through the server (not with "Save changes"): the
+  // database only takes this setting from the server.
+  const toggleNsfw = async (checked: boolean) => {
+    setNsfwSaving(true);
+    setNsfwError(null);
+    const res = await setNsfwOptIn(checked);
+    setNsfwSaving(false);
+    if (!res.success) {
+      setNsfwError(res.error || "Couldn't save that");
+      return;
+    }
+    setSettings((prev) => (prev ? { ...prev, allow_sensitive_content: checked } : prev));
+    setOriginalSettings((prev) =>
+      prev ? { ...prev, allow_sensitive_content: checked } : prev,
+    );
+  };
 
   // Create refs for each input field
   const pinInputRefs = [
@@ -79,25 +100,8 @@ export default function AccountSettings({
         setLoading(true);
         const userSettings = await settingsService.getUserSettings();
 
-        // Check if sensitive content settings need to be adjusted
-        if (
-          !userSettings.date_of_birth &&
-          userSettings.allow_sensitive_content
-        ) {
-          const correctedSettings = {
-            ...userSettings,
-            allow_sensitive_content: false,
-            blur_sensitive_content: false,
-          };
-
-          // Save the corrected settings
-          await settingsService.updateUserSettings(correctedSettings);
-          setSettings(correctedSettings);
-          setOriginalSettings(correctedSettings);
-        } else {
-          setSettings(userSettings);
-          setOriginalSettings(userSettings);
-        }
+        setSettings(userSettings);
+        setOriginalSettings(userSettings);
 
         // Check if user has a PIN set
         const pinStatus = await fetch("/api/pin/check-pin");
@@ -135,6 +139,7 @@ export default function AccountSettings({
       await settingsService.updateUserSettings(settings);
       setOriginalSettings(settings);
       setHasChanges(false);
+      resetReaderPrefs();
     } catch (err) {
       setError("Failed to save settings");
     }
@@ -544,32 +549,39 @@ export default function AccountSettings({
           />
         </article>
 
-        <article className="flex justify-between items-center mb-4">
+        <article className="flex justify-between items-center mb-4 gap-4">
           <div>
             <span
               className={`block ${!settings.date_of_birth && "opacity-30"}`}
             >
-              Show Sensitive Content
+              Show NSFW posts
+            </span>
+            <span className="block text-xs opacity-60">
+              Off: NSFW posts are hidden everywhere, in the apps too. Only
+              changeable here on the web.
             </span>
             <span className="text-sm text-amber-600">
               {!settings.date_of_birth &&
                 "Set your date of birth to enable this setting"}
             </span>
+            {nsfwError && (
+              <span role="alert" className="block text-sm text-red-600">
+                {nsfwError}
+              </span>
+            )}
           </div>
           <Switch
-            checked={settings.allow_sensitive_content}
-            onChange={(checked) =>
-              updateSetting("allow_sensitive_content", checked)
-            }
-            disabled={!settings.date_of_birth}
+            checked={!!settings.allow_sensitive_content}
+            onChange={(checked) => toggleNsfw(checked)}
+            disabled={!settings.date_of_birth || nsfwSaving}
           />
         </article>
 
-        <article className="flex justify-between items-center">
+        <article className="flex justify-between items-center mb-4">
           <span
             className={`${!settings.allow_sensitive_content && "opacity-30"}`}
           >
-            Blur Sensitive Content
+            Blur NSFW posts until tapped
           </span>
           <Switch
             checked={settings.blur_sensitive_content}
@@ -577,6 +589,21 @@ export default function AccountSettings({
               updateSetting("blur_sensitive_content", checked)
             }
             disabled={!settings.allow_sensitive_content}
+          />
+        </article>
+
+        <article className="flex justify-between items-center gap-4">
+          <div>
+            <span className="block">Always show posts with a content warning open</span>
+            <span className="block text-xs opacity-60">
+              Off: posts with a content warning stay collapsed until you tap them.
+            </span>
+          </div>
+          <Switch
+            checked={!!settings.expand_content_warnings}
+            onChange={(checked) =>
+              updateSetting("expand_content_warnings", checked)
+            }
           />
         </article>
       </section>

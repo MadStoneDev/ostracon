@@ -11,6 +11,7 @@ import {
 } from "@/lib/reports";
 import { pushStaffPriorityReport } from "@/lib/push/events";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
+import { isAnonymousAuthor } from "@/lib/anonymous";
 
 /**
  * User reports. Users can't write to report tables (migration 006), so every
@@ -168,6 +169,9 @@ export async function reportUserAccount(
   details?: string | null,
 ): Promise<ReportResult> {
   if (ctx.userId === reportedUserId) return failure("You cannot report yourself", 400);
+  if (isAnonymousAuthor(reportedUserId)) {
+    return failure("Anonymous posts can't be reported as a user; report the post instead", 400);
+  }
   const slow = await limited(ctx.userId);
   if (slow) return slow;
   if (typeof reportedUserId !== "string" || !UUID_RE.test(reportedUserId)) {

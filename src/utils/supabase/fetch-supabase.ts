@@ -2,6 +2,8 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { Database } from "../../../database.types";
+import { LIKE_REACTION_TYPE_ID } from "@/lib/reactions";
+import { myAnonymousPostIds } from "@/lib/server/post-owner";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type Fragment = Database["public"]["Tables"]["fragments"]["Row"];
@@ -35,9 +37,12 @@ export async function fetchUserSettings() {
   // Settings and date of birth live in the owner-only profile_private table.
   // Date of birth is merged into settings so the NSFW age gate (post page) can
   // read settings.date_of_birth. No row yet means default settings.
+  // The NSFW opt-in is profile_private.show_nsfw (server-only since
+  // migration 007); it's also given as allow_sensitive_content for older
+  // readers of these settings.
   const { data: privateProfile } = await supabase
     .from("profile_private")
-    .select("settings, date_of_birth")
+    .select("settings, date_of_birth, show_nsfw")
     .eq("user_id", userId)
     .maybeSingle();
 
@@ -45,6 +50,8 @@ export async function fetchUserSettings() {
     settings: {
       ...((privateProfile?.settings as Record<string, unknown> | null) ?? {}),
       date_of_birth: privateProfile?.date_of_birth ?? null,
+      show_nsfw: !!privateProfile?.show_nsfw,
+      allow_sensitive_content: !!privateProfile?.show_nsfw,
     },
   };
 }
@@ -83,7 +90,7 @@ async function fetchInteractionData(postIds: string[], currentUserId?: string) {
   const { data: allLikes } = await supabase
     .from("fragment_reactions")
     .select("fragment_id, user_id")
-    .eq("type", "like")
+    .eq("type", LIKE_REACTION_TYPE_ID)
     .in("fragment_id", postIds);
 
   // 2. Fetch all comments for these posts
@@ -158,11 +165,20 @@ export async function fetchPostedFeedWithInteractions(
   const supabase = await createClient();
   const offset = page * pageSize;
 
+  // Your own profile also lists your anonymous posts (only you can see
+  // they're yours: fragment_authors is readable by the author alone). They
+  // never appear on your profile for anyone else.
+  let ownerFilter = `user_id.eq.${userId}`;
+  if (currentUserId && currentUserId === userId) {
+    const anonIds = await myAnonymousPostIds(supabase, userId);
+    if (anonIds.length > 0) ownerFilter += `,id.in.(${anonIds.join(",")})`;
+  }
+
   // Fetch the basic posts first
   const { data: posts } = await supabase
     .from("fragments")
     .select()
-    .eq("user_id", userId)
+    .or(ownerFilter)
     .eq("is_draft", false)
     .not("published_at", "is", null)
     .lte("published_at", new Date().toISOString())
@@ -206,7 +222,7 @@ export async function fetchLikedFeedWithInteractions(
     .from("fragment_reactions")
     .select("fragment_id")
     .eq("user_id", userId)
-    .eq("type", "like")
+    .eq("type", LIKE_REACTION_TYPE_ID)
     .range(offset, offset + pageSize - 1);
 
   if (!reactions || reactions.length === 0) return [];

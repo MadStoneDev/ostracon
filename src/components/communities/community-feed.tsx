@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Post from "@/components/feed/single-post";
 import { createClient } from "@/utils/supabase/client";
+import { LIKE_REACTION_TYPE_ID } from "@/lib/reactions";
 
 const PAGE_SIZE = 25;
 
@@ -52,7 +53,7 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
         supabase
           .from("fragment_reactions")
           .select("fragment_id, user_id")
-          .eq("type", "like")
+          .eq("type", LIKE_REACTION_TYPE_ID)
           .in("fragment_id", postIds),
         supabase
           .from("fragment_comments")
@@ -184,6 +185,8 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
             groupId={post.community_id}
             groupName={post.communities?.name || ""}
             authorId={post.user_id || ""}
+
+            contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
             onDelete={handleDeletePost}
             initialLikeCount={post.likeCount}
             initialCommentCount={post.commentCount}

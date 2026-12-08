@@ -15,6 +15,8 @@ export type Visibility = "public" | "followers" | "mutuals" | "ghost";
 interface Props {
   value: Visibility;
   onChange: (v: Visibility) => void;
+  /** Options that can't be picked right now (e.g. for anonymous posts). */
+  only?: readonly Visibility[];
 }
 
 const OPTIONS: Array<{
@@ -49,7 +51,7 @@ const OPTIONS: Array<{
   },
 ];
 
-export default function VisibilityPicker({ value, onChange }: Props) {
+export default function VisibilityPicker({ value, onChange, only }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const current = OPTIONS.find((o) => o.value === value) ?? OPTIONS[0];
@@ -81,7 +83,7 @@ export default function VisibilityPicker({ value, onChange }: Props) {
       {open && (
         <div className="absolute z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] right-0 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-xl p-2">
           <div className="grid gap-1">
-            {OPTIONS.map((opt) => {
+            {OPTIONS.filter((opt) => !only || only.includes(opt.value)).map((opt) => {
               const active = opt.value === value;
               return (
                 <button

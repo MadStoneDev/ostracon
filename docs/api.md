@@ -69,7 +69,10 @@ Create a post.
 | `reactionsOpen` | boolean | Default `true`. |
 | `visibility` | string | `public` (default), `followers`, `mutuals` or `ghost`. |
 | `communityId` | uuid | Post in a community (you must be a member and not banned). |
-| `tagIds` | uuid[] | Up to 20. |
+| `tagIds` | uuid[] | Existing tags. Up to 20 tags in all (with `customTags`). |
+| `customTags` | string[] | New tags by name: 2–30 characters, letters, numbers, spaces, `-` and `_`. Blocked terms (`src/lib/tags/blocked-tags.ts`) are refused with `400` and a message naming the tag. |
+| `isAnonymous` | boolean | Default `false`. Shown as "Anonymous" to everyone else. Only with `public` or `ghost` visibility and no series, else `400`. |
+| `contentWarning` | string | Optional, up to 60 characters (trimmed; empty means none). Readers see the post collapsed behind it. |
 | `seriesTitle` | string | Part of a story. |
 | `seriesPosition` | number | Chapter number. |
 | `scheduledFor` | ISO time | Publish later. |
@@ -82,14 +85,42 @@ Create a post.
 
 ### `PATCH /api/posts/:id`
 
-Edit your own post. Send only the fields to change (same fields as above,
-except `tagIds`); the rest keep their values. Removed posts can't be edited.
+Edit your own post (anonymous ones included). Send only the fields to change
+(same fields as above, except `tagIds` and `customTags`); the rest keep their
+values. Removed posts can't be edited. Turning `isAnonymous` off puts your
+name back on the post; turning it on hides it.
 
 `200`: `{ "id": "uuid", "showCrisisResources": false }`
 
 ### `DELETE /api/posts/:id`
 
 Delete your own post. `200`: `{ "deleted": true }`
+
+### Post rules (all clients)
+
+- **Anonymous.** A published anonymous post's `fragments.user_id` is the
+  Anonymous placeholder, `00000000-0000-4000-a000-00000000a404` (a profile with
+  username "Anonymous"). The real author is in `fragment_authors`, which only
+  that author can read, so apps should treat a post as "mine" when
+  `user_id` is the user or a `fragment_authors` row comes back for it. Show
+  "Anonymous" with no profile link, and don't offer follow, block, message or
+  "report user" for the placeholder (`POST /api/reports` with `type: "user"`
+  refuses it). Anonymous posts never appear on the author's public profile;
+  staff see the author in /admin only. Notifications about the post (likes,
+  comments) still reach the author; mentions from it arrive with
+  `actor_id` = the placeholder.
+- **Comments off** (`commentsOpen: false`): new comments are refused, existing
+  ones stay visible, reactions still work.
+- **Reactions off** (`reactionsOpen: false`): new likes are refused; removing
+  an existing like still works.
+- **Content warning** (`fragments.content_warning`): show the post collapsed
+  ("Content warning: … · Tap to read") unless the reader has
+  `profile_private.settings.expand_content_warnings = true`, or it's their own.
+- **NSFW.** `fragments.is_nsfw` is set by the author or by the keyword check.
+  Row-level security hides NSFW posts from anyone whose
+  `profile_private.show_nsfw` is false (the default); authors and staff always
+  see their own. `show_nsfw` can only be changed on the website (Settings);
+  apps read it but can't write it.
 
 ## Comments
 
@@ -173,6 +204,18 @@ Delete (hide) a message you sent. `200`: `{ "deleted": true }`
 
 `worried` and `self_harm` reports go to the top of the staff queue and alert
 staff straight away; the app should show the reporter the crisis panel.
+
+## Warnings
+
+When staff warn a user, a `user_warnings` row records the rule that was broken
+(`rule`, with `rule_source` `site` or `community` and `community_id`) and the
+moderator's optional `note`. Users read their own warnings directly; show the
+latest one with `acknowledged_at` null until they dismiss it.
+
+### `POST /api/warnings/:id/acknowledge`
+
+Mark one of your warnings as seen. `200`: `{ "acknowledged": true }`;
+`404` if it isn't yours.
 
 ## Not covered here
 
