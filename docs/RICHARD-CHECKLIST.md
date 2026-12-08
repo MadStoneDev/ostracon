@@ -120,3 +120,26 @@ decisions. Grouped by step; tick them off as you go.
 - [ ] **Schedule for everyone?** DESIGN.md makes scheduled posts Ostracon+.
       The app shows it to all until the server says who has it (web change
       #6). Also see STORE.md on selling Ostracon+ in the apps.
+
+## F.3 Stories
+
+- [ ] Open a story from a chapter's "Story · Ch. N" line (or a profile's
+      Stories in F.4). The contents page shows the cover (or a title card),
+      author, status, chapter count, reads, followers, the CW, the blurb and
+      the chapters with "N min read".
+- [ ] "Start reading" on a story you haven't opened; read half a chapter,
+      go back: it says "Continue reading · Chapter N", the chapter is
+      highlighted "Where you left off", and tapping it reopens at the same
+      place. Finish a chapter (scroll to the end): it gets a tick, and
+      Continue moves to the next.
+- [ ] Reader: the thin coral bar at the top fills as you scroll. "Aa" steps
+      Small → Medium → Large and is remembered. The moon/sun switches night
+      and day. Reactions (the Story set) and "Comments (N)" at the end; "Next:
+      Chapter N" goes on; on the last chapter it says it's the latest.
+- [ ] Background the app mid-chapter, then check the website's story page:
+      the same place is saved (progress is shared with the web).
+- [ ] Follow story / Following: the follower count changes. Your own story
+      shows "Add a chapter" instead (opens Write in Story mode on it), and
+      your drafts and scheduled chapters appear as "Draft · …" /
+      "Scheduled · …".
+- [ ] An NSFW story only appears if Show NSFW is on (website).
