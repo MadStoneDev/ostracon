@@ -8,7 +8,7 @@ import { CommunityPendingRequests } from "@/components/communities/community-pen
 import { CommunityBannedUsers } from "@/components/communities/community-banned-users";
 
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { IconArrowLeft } from "@tabler/icons-react";
 
 interface CommunitySettingsPageProps {
   params: Promise<{
@@ -141,7 +141,7 @@ export default async function CommunitySettingsPage({
           href={`/connect/${name}`}
           className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-fit"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <IconArrowLeft className="h-4 w-4" />
           Back to {community.display_name}
         </Link>
         <Link

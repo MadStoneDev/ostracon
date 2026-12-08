@@ -52,7 +52,7 @@ export function ReactionIcon({
   return (
     <Component
       size={size}
-      strokeWidth={active && !filled ? 2.5 : 2}
+      strokeWidth={1.5}
       className={className}
       aria-hidden="true"
     />

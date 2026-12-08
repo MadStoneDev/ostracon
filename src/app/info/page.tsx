@@ -1,5 +1,4 @@
 ﻿import React from "react";
-import BottomNav from "@/components/ui/bottom-nav";
 import Link from "next/link";
 
 export default function InfoPage() {

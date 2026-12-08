@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "@/hooks/use-toast";
-import { UserX, UserCheck } from "lucide-react";
+import { IconUserX, IconUserCheck } from "@tabler/icons-react";
 
 interface BannedUser {
   user_id: string;
@@ -84,7 +84,7 @@ export function CommunityBannedUsers({
                   />
                 ) : (
                   <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
-                    <UserX className="h-5 w-5 text-red-600" />
+                    <IconUserX className="h-5 w-5 text-red-600" />
                   </div>
                 )}
 
@@ -106,7 +106,7 @@ export function CommunityBannedUsers({
                 disabled={isLoading}
                 className="flex items-center gap-1 px-3 py-1 text-sm border border-green-600 text-green-600 hover:bg-green-50 rounded disabled:opacity-50"
               >
-                <UserCheck className="h-4 w-4" />
+                <IconUserCheck className="h-4 w-4" />
                 Unban
               </button>
             </div>

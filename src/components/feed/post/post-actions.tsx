@@ -12,8 +12,8 @@ import {
   IconUsersGroup,
 } from "@tabler/icons-react";
 
-import { REACTION_SETS, totalReactions, type ReactionSummary } from "@/lib/reactions";
-import { ReactionIcon } from "@/components/feed/post/reaction-icon";
+import { totalReactions, type ReactionSummary } from "@/lib/reactions";
+import { ReactionBar } from "@/components/ui/reaction-bar";
 
 type PostState = {
   reactions: ReactionSummary;
@@ -72,7 +72,7 @@ export const PostActions = React.memo(
         )}
         <div className="flex gap-3">
           <ReactionBar
-            reactions={optimisticState.reactions}
+            summary={optimisticState.reactions}
             allowed={!!reactionsAllowed}
             busy={isPending || isLoading}
             onReact={handleReact}
@@ -88,11 +88,11 @@ export const PostActions = React.memo(
               aria-label="Comment"
               title="Comment"
             >
-              <IconMessagePlus size={24} strokeWidth={2} />
+              <IconMessagePlus size={24} strokeWidth={1.5} />
             </button>
           ) : (
             <div className="opacity-50 cursor-not-allowed">
-              <IconMessageOff size={24} strokeWidth={2} />
+              <IconMessageOff size={24} strokeWidth={1.5} />
             </div>
           )}
 
@@ -106,7 +106,7 @@ export const PostActions = React.memo(
               aria-label={userReposted ? "Undo repost" : "Repost"}
               title={userReposted ? "Undo repost" : "Repost"}
             >
-              <IconRepeat size={24} strokeWidth={2} />
+              <IconRepeat size={24} strokeWidth={1.5} />
             </button>
           )}
         </div>
@@ -131,7 +131,7 @@ export const PostActions = React.memo(
             aria-label="Who reacted"
             title="Who reacted"
           >
-            <IconUsersGroup size={20} strokeWidth={2.5} />
+            <IconUsersGroup size={20} strokeWidth={1.5} />
             <span className="font-sans text-sm font-bold">
               {isLoading ? "..." : totalReactions(optimisticState.reactions)}
             </span>
@@ -142,9 +142,9 @@ export const PostActions = React.memo(
             className="flex items-center gap-1 opacity-30 hover:opacity-100 transition-all duration-300 ease-in-out"
           >
             {optimisticState.hasCommented ? (
-              <IconMessageFilled size={20} strokeWidth={2.5} />
+              <IconMessageFilled size={20} strokeWidth={1.5} />
             ) : (
-              <IconMessage size={20} strokeWidth={2.5} />
+              <IconMessage size={20} strokeWidth={1.5} />
             )}
             <span className="font-sans text-sm font-bold">
               {isLoading ? "..." : optimisticState.commentCount}
@@ -153,7 +153,7 @@ export const PostActions = React.memo(
 
           {repostCount > 0 && (
             <div className="flex items-center gap-1 opacity-30">
-              <IconRepeat size={20} strokeWidth={2.5} />
+              <IconRepeat size={20} strokeWidth={1.5} />
               <span className="font-sans text-sm font-bold">{repostCount}</span>
             </div>
           )}
@@ -167,9 +167,9 @@ export const PostActions = React.memo(
             title={isSaved ? "Unsave" : "Save"}
           >
             {isSaved ? (
-              <IconBookmarkFilled size={20} strokeWidth={2.5} />
+              <IconBookmarkFilled size={20} strokeWidth={1.5} />
             ) : (
-              <IconBookmark size={20} strokeWidth={2.5} />
+              <IconBookmark size={20} strokeWidth={1.5} />
             )}
           </button>
         )}
@@ -180,55 +180,3 @@ export const PostActions = React.memo(
 
 PostActions.displayName = "PostActions";
 
-/**
- * The post's reaction set: four Tabler icons with a count each. The viewer's
- * reaction is highlighted; with reactions off, counts show but can't be
- * tapped (removing your own still works).
- */
-function ReactionBar({
-  reactions,
-  allowed,
-  busy,
-  onReact,
-}: {
-  reactions: ReactionSummary;
-  allowed: boolean;
-  busy: boolean;
-  onReact: (key: string) => Promise<void>;
-}) {
-  const set = REACTION_SETS[reactions.set];
-  return (
-    <div
-      role="group"
-      aria-label={`${set.name} reactions`}
-      className={`flex items-center gap-2 ${busy ? "opacity-70" : ""}`}
-    >
-      {set.reactions.map((r) => {
-        const mine = reactions.viewerReaction === r.key;
-        const count = reactions.counts[r.key] ?? 0;
-        const canTap = !busy && (allowed || mine);
-        return (
-          <button
-            key={r.key}
-            type="button"
-            onClick={() => canTap && onReact(r.key)}
-            disabled={!canTap}
-            aria-pressed={mine}
-            aria-label={`${r.label}${count ? ` (${count})` : ""}${mine ? ", your reaction" : ""}`}
-            title={mine ? `${r.label} (tap to remove)` : r.label}
-            className={`flex items-center gap-0.5 rounded-full px-1.5 py-0.5 transition-all duration-300 ease-in-out ${
-              mine
-                ? "bg-primary/15 text-primary"
-                : allowed
-                  ? "hover:bg-dark/5 dark:hover:bg-light/10"
-                  : "opacity-50 cursor-not-allowed"
-            }`}
-          >
-            <ReactionIcon icon={r.icon} active={mine} size={20} />
-            <span className="font-sans text-xs font-bold tabular-nums">{count}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}

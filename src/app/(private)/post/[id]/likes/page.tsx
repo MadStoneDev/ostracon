@@ -4,7 +4,7 @@ import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { REACTION_SETS, reactionByKey, reactionSetFor } from "@/lib/reactions";
-import { ReactionIcon } from "@/components/feed/post/reaction-icon";
+import { ReactionIcon } from "@/components/ui/reaction-icon";
 
 // Define interface for the params
 interface PageParams {

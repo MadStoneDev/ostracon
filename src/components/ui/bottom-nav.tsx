@@ -1,86 +1,49 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
-import React, { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
-
+import React, { useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import {
   IconBell,
-  IconHeartHandshake,
+  IconBellFilled,
   IconHome,
-  IconInfoCircle,
-  IconLogout,
+  IconHomeFilled,
   IconMail,
-  IconMenu,
-  IconPlug,
-  IconSearch,
-  IconSend,
-  IconSquareRoundedArrowRightFilled,
-  IconSquareRoundedPlusFilled,
-  IconX,
+  IconMailFilled,
+  IconPencil,
+  IconUsers,
+  type Icon,
 } from "@tabler/icons-react";
-import UserAvatar from "@/components/ui/user-avatar";
-import NeedHelpNow from "@/components/crisis/need-help-now";
-import { createClient } from "@/utils/supabase/client";
 
 import { User } from "@supabase/supabase-js";
-import { Tables } from "../../../database.types";
+import { cn } from "@/lib/utils";
+import { createClient } from "@/utils/supabase/client";
 
-type Profile = Tables<"profiles">;
+type Item = {
+  href: string;
+  label: string;
+  icon: Icon;
+  activeIcon: Icon;
+  match: (pathname: string) => boolean;
+  badge?: number;
+};
 
-export default function BottomNav({
-  user = null,
-  profile = null,
-}: {
-  user?: User | null;
-  profile?: Profile | null;
-}) {
-  // Hooks
+/**
+ * The phone bottom nav (DESIGN.md "Layout"): Home, Communities, Write (a
+ * raised coral circle), Notifications and Messages. The current section gets
+ * a sand pill. Unread counts stay live over Supabase realtime. Search lives
+ * in the top bar; profile, settings and sign-out in the account menu.
+ */
+export default function BottomNav({ user = null }: { user?: User | null }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
-  // States
-  const [showMenu, setShowMenu] = useState(false);
-  const [showOverlay, setShowOverlay] = useState(false);
-  const [overlayActive, setOverlayActive] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [unreadMessages, setUnreadMessages] = useState(0);
 
-  const isCommunityPage = pathname.startsWith("/connect");
-  const communityName = isCommunityPage ? pathname.split("/")[2] : "";
-
-  const newPostLink = isCommunityPage
-    ? `/post/new?community=${communityName}`
-    : "/post/new";
-
-  const newMessageLink = "/messages/new";
-
-  // Functions
-  const closeMenu = () => {
-    setShowMenu(false);
-    setShowOverlay(false);
-
-    setTimeout(() => {
-      setOverlayActive(false);
-      1;
-    }, 300);
-  };
-
-  const openMenu = () => {
-    setOverlayActive(true);
-
-    setTimeout(() => {
-      setShowOverlay(true);
-      setShowMenu(true);
-    }, 10);
-  };
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.refresh();
-    router.push("/");
-  };
+  // Writing from a community page posts to that community.
+  const communityName = pathname.startsWith("/connect/") ? pathname.split("/")[2] : "";
+  const writeHref = communityName ? `/post/new?community=${communityName}` : "/post/new";
 
   // Fetch unread counts and subscribe to realtime updates
   useEffect(() => {
@@ -104,7 +67,12 @@ export default function BottomNav({
       let unread = 0;
       if (msgResult.data) {
         for (const p of msgResult.data) {
-          const conv = p.conversations as any;
+          // Typed as an array; a to-one join returns the row itself.
+          const raw: unknown = p.conversations;
+          const conv = (Array.isArray(raw) ? raw[0] : raw) as
+            | { last_message_at: string | null }
+            | null
+            | undefined;
           if (conv?.last_message_at && (!p.last_read_at || new Date(conv.last_message_at) > new Date(p.last_read_at))) {
             unread++;
           }
@@ -149,175 +117,82 @@ export default function BottomNav({
     };
   }, [user, supabase]);
 
-  // Effects
-  useEffect(() => {
-    if (showMenu) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "auto";
-    }
-  }, [showMenu]);
+  const left: Item[] = [
+    { href: "/explore", label: "Home", icon: IconHome, activeIcon: IconHomeFilled, match: (p) => p.startsWith("/explore") },
+    { href: "/connect", label: "Communities", icon: IconUsers, activeIcon: IconUsers, match: (p) => p.startsWith("/connect") },
+  ];
+  const right: Item[] = [
+    {
+      href: "/notifications",
+      label: "Notifications",
+      icon: IconBell,
+      activeIcon: IconBellFilled,
+      match: (p) => p.startsWith("/notifications"),
+      badge: unreadNotifications,
+    },
+    {
+      href: "/messages",
+      label: "Messages",
+      icon: IconMail,
+      activeIcon: IconMailFilled,
+      match: (p) => p.startsWith("/messages"),
+      badge: unreadMessages,
+    },
+  ];
+
+  const writing = pathname.startsWith("/post/new");
 
   return (
-    <>
-      <nav
-        className={`my-2 mx-2 sm:mx-4 fixed bottom-0 left-0 md:left-1/2 md:-translate-x-1/2 right-0 md:right-auto px-2 flex items-center justify-between bg-dark dark:bg-light text-light dark:text-dark rounded-full z-50 transition-all duration-300 ease-in-out`}
-        style={{
-          minHeight: "60px",
-        }}
-      >
-        <Link
-          href={`/explore`}
-          className={`flex items-center justify-center ${
-            pathname.includes("/explore") ? "bg-primary rounded-full" : ""
-          } w-12 h-12 rounded-full transition-all duration-300 ease-in-out`}
-        >
-          <IconHome size={24} strokeWidth={2} />
-        </Link>
-
-        <Link
-          href={`/search`}
-          className={`flex items-center justify-center ${
-            pathname.includes("/search") ? "bg-primary rounded-full" : ""
-          } w-12 h-12 rounded-full transition-all duration-300 ease-in-out`}
-        >
-          <IconSearch size={24} strokeWidth={2} />
-        </Link>
-
-        <Link
-          href={`/connect`}
-          className={`flex items-center justify-center ${
-            pathname.includes("/connect") ? "bg-primary rounded-full" : ""
-          } w-12 h-12 rounded-full transition-all duration-300 ease-in-out`}
-        >
-          <IconPlug size={24} strokeWidth={2} />
-        </Link>
-
-        {/* Main Button */}
-        {pathname === "/messages" ? (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-sheet pb-[env(safe-area-inset-bottom)]"
+    >
+      <ul className="mx-auto flex h-[76px] max-w-column items-center justify-around px-4 pb-2 pt-2">
+        {left.map((item) => (
+          <NavItem key={item.href} item={item} active={item.match(pathname)} />
+        ))}
+        <li>
           <Link
-            href={newMessageLink}
-            className={`flex items-center justify-center rounded-full transition-all duration-300 ease-in-out`}
+            href={writeHref}
+            aria-label="Write"
+            aria-current={writing ? "page" : undefined}
+            className="press grid size-14 place-items-center rounded-full bg-coral text-on-coral shadow-write hover:bg-coral/90"
           >
-            <IconSquareRoundedPlusFilled size={56} />
+            <IconPencil size={24} aria-hidden="true" />
           </Link>
-        ) : (
-          <Link
-            href={newPostLink}
-            className={`flex items-center justify-center rounded-full transition-all duration-300 ease-in-out`}
-          >
-            <IconSquareRoundedPlusFilled size={56} />
-          </Link>
+        </li>
+        {right.map((item) => (
+          <NavItem key={item.href} item={item} active={item.match(pathname)} />
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function NavItem({ item, active }: { item: Item; active: boolean }) {
+  const Glyph = active ? item.activeIcon : item.icon;
+  const count = item.badge ?? 0;
+  return (
+    <li>
+      <Link
+        href={item.href}
+        aria-current={active ? "page" : undefined}
+        aria-label={count > 0 ? `${item.label} (${count} unread)` : item.label}
+        className={cn(
+          "press relative grid size-12 place-items-center rounded-full",
+          active ? "bg-sand text-ink" : "text-pencil hover:text-ink",
         )}
-
-        <Link
-          href={`/notifications`}
-          className={`relative flex items-center justify-center ${
-            pathname.includes("/notifications") ? "bg-primary rounded-full" : ""
-          } w-12 h-12 rounded-full transition-all duration-300 ease-in-out`}
-          aria-label={`Notifications${unreadNotifications > 0 ? ` (${unreadNotifications} unread)` : ""}`}
-        >
-          <IconBell size={24} strokeWidth={2} />
-          {unreadNotifications > 0 && (
-            <span className="absolute top-1 right-1 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold px-1">
-              {unreadNotifications > 99 ? "99+" : unreadNotifications}
-            </span>
-          )}
-        </Link>
-
-        <Link
-          href={`/messages`}
-          className={`relative flex items-center justify-center ${
-            pathname.includes("/messages") ? "bg-primary rounded-full" : ""
-          } w-12 h-12 rounded-full transition-all duration-300 ease-in-out`}
-          aria-label={`Messages${unreadMessages > 0 ? ` (${unreadMessages} unread)` : ""}`}
-        >
-          <IconMail size={24} strokeWidth={2} />
-          {unreadMessages > 0 && (
-            <span className="absolute top-1 right-1 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold px-1">
-              {unreadMessages > 99 ? "99+" : unreadMessages}
-            </span>
-          )}
-        </Link>
-
-        <button
-          className={`flex items-center justify-center w-12 h-12 rounded-full transition-all duration-300 ease-in-out`}
-          onClick={() => {
-            showMenu ? closeMenu() : openMenu();
-          }}
-        >
-          {showMenu ? (
-            <IconX size={24} strokeWidth={2} />
-          ) : (
-            <IconMenu size={24} strokeWidth={2} />
-          )}
-        </button>
-      </nav>
-
-      <section
-        className={`fixed top-0 bottom-0 px-[25px] py-[100px] ${
-          showMenu ? "right-0" : "-right-full"
-        } w-[250px] flex flex-col gap-5 bg-primary z-40 transition-all duration-300 ease-in-out`}
       >
-        {profile && (
-          <Link
-            href={`/profile`}
-            onClick={() => setShowMenu(false)}
-            className={`flex items-center gap-5`}
+        <Glyph size={22} aria-hidden="true" />
+        {count > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-pill bg-coral px-1 text-[10px] font-semibold leading-none text-on-coral ring-2 ring-sheet"
           >
-            <div className={`h-12 w-12 grid place-content-center`}>
-              <UserAvatar
-                avatar_url={profile.avatar_url || ""}
-                username={profile.username || ""}
-                avatarSize={`h-8 w-8`}
-                letterColour={`text-light dark:text-dark`}
-              />
-            </div>
-            <span>Profile</span>
-          </Link>
+            {count > 99 ? "99+" : count}
+          </span>
         )}
-
-        <Link href={`/search`} className={`flex items-center gap-5`}>
-          <div className={`grid place-content-center w-12 h-12`}>
-            <IconSearch size={24} strokeWidth={2} />
-          </div>
-          <span>Search</span>
-        </Link>
-
-        <Link href={`/support`} className={`flex items-center gap-5`}>
-          <div className={`grid place-content-center w-12 h-12`}>
-            <IconInfoCircle size={24} strokeWidth={2} />
-          </div>
-          <span>Help</span>
-        </Link>
-
-        <NeedHelpNow
-          className={`flex items-center gap-5 text-left`}
-          onOpen={() => closeMenu()}
-        >
-          <div className={`grid place-content-center w-12 h-12`}>
-            <IconHeartHandshake size={24} strokeWidth={2} />
-          </div>
-          <span>Need help now?</span>
-        </NeedHelpNow>
-
-        <button className={`flex items-center gap-5`} onClick={handleLogout}>
-          <div className={`grid place-content-center w-12 h-12`}>
-            <IconLogout size={24} strokeWidth={2} />
-          </div>
-          <span>Logout</span>
-        </button>
-      </section>
-
-      {/* Overlay */}
-      {overlayActive && (
-        <div
-          className={`fixed top-0 bottom-0 left-0 right-0 bg-dark/50 dark:bg-light-50 ${
-            showMenu ? "opacity-100" : "pointer-events-none opacity-0"
-          } z-20 transition-all duration-300 ease-in-out`}
-          onClick={() => closeMenu()}
-        ></div>
-      )}
-    </>
+      </Link>
+    </li>
   );
 }

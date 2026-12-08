@@ -1,4 +1,3 @@
-﻿import BottomNav from "@/components/ui/bottom-nav";
 import React from "react";
 import Link from "next/link";
 import { MIN_AGE } from "@/utils/age";

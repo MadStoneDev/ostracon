@@ -1,5 +1,4 @@
 ﻿import React from "react";
-import BottomNav from "@/components/ui/bottom-nav";
 import Link from "next/link";
 import { PRIVACY_LAST_UPDATED, SUPPORT_EMAIL } from "@/lib/legal";
 

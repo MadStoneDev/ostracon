@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "@/hooks/use-toast";
-import { Check, X } from "lucide-react";
+import { IconCheck, IconX } from "@tabler/icons-react";
 
 interface PendingRequest {
   user_id: string;
@@ -125,7 +125,7 @@ export function CommunityPendingRequests({
                   className="p-2 bg-green-600 text-white hover:bg-green-700 rounded disabled:opacity-50"
                   title="Approve"
                 >
-                  <Check className="h-4 w-4" />
+                  <IconCheck className="h-4 w-4" />
                 </button>
                 <button
                   onClick={() =>
@@ -139,7 +139,7 @@ export function CommunityPendingRequests({
                   className="p-2 bg-red-600 text-white hover:bg-red-700 rounded disabled:opacity-50"
                   title="Reject"
                 >
-                  <X className="h-4 w-4" />
+                  <IconX className="h-4 w-4" />
                 </button>
               </div>
             </div>

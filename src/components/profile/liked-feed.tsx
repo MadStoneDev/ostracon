@@ -69,7 +69,7 @@ export default function LikedFeed({
             className={`my-6 px-4 py-2 inline-flex gap-2 justify-center items-center rounded-full hover:bg-dark dark:hover:bg-light border border-dark dark:border-light hover:text-light dark:hover:text-dark transition-all duration-300 ease-in-out`}
           >
             <IconSquareRoundedPlus size={24} />
-            Explore and like some posts!
+            Find some posts to react to
           </Link>
         )}
       </div>

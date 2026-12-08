@@ -1,5 +1,4 @@
 ﻿import React from "react";
-import BottomNav from "@/components/ui/bottom-nav";
 import OstraconAction from "@/components/ui/ostracon-action";
 
 export default function PrivateLayout({

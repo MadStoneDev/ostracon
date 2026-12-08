@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2, Plus } from "lucide-react";
+import { IconTrash, IconPlus } from "@tabler/icons-react";
 
 interface Rule {
   title: string;
@@ -100,7 +100,7 @@ export function CommunityRulesEditor({
               className="absolute top-2 right-2 p-1 text-red-500 hover:bg-red-50 rounded"
               disabled={isSubmitting}
             >
-              <Trash2 className="h-4 w-4" />
+              <IconTrash className="h-4 w-4" />
             </button>
 
             <div className="space-y-3 pr-8">
@@ -146,7 +146,7 @@ export function CommunityRulesEditor({
         className="flex items-center gap-2 px-4 py-2 border border-dashed rounded-md hover:bg-muted transition-colors"
         disabled={isSubmitting}
       >
-        <Plus className="h-4 w-4" />
+        <IconPlus className="h-4 w-4" />
         Add Rule
       </button>
 

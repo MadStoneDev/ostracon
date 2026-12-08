@@ -1,7 +1,7 @@
 /**
  * Post reactions (Phase D.4, migration 010) and the comment like.
  * Import-free for `node --test`; the Tabler icons for each `icon` name live in
- * src/components/feed/post/reaction-icon.tsx.
+ * src/components/ui/reaction-icon.tsx.
  *
  * Every post shows one fixed set of four reactions, chosen from the post
  * (authors never pick):

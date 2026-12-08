@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import type { Tables } from "../../../database.types";
-import { Shield, ShieldAlert, Crown, UserX, Search, Ban } from "lucide-react";
+import { IconShield, IconShieldExclamation, IconCrown, IconUserX, IconSearch, IconBan } from "@tabler/icons-react";
 import { toast } from "@/hooks/use-toast";
 
 type Profile = Tables<"profiles">;
@@ -193,7 +193,7 @@ export function CommunityMemberManagement({
     if (isCreator) {
       return (
         <span className="flex items-center gap-1 px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded-full">
-          <Crown className="h-3 w-3" />
+          <IconCrown className="h-3 w-3" />
           Creator
         </span>
       );
@@ -203,14 +203,14 @@ export function CommunityMemberManagement({
       case "admin":
         return (
           <span className="flex items-center gap-1 px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded-full">
-            <ShieldAlert className="h-3 w-3" />
+            <IconShieldExclamation className="h-3 w-3" />
             Admin
           </span>
         );
       case "moderator":
         return (
           <span className="flex items-center gap-1 px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
-            <Shield className="h-3 w-3" />
+            <IconShield className="h-3 w-3" />
             Moderator
           </span>
         );
@@ -245,7 +245,7 @@ export function CommunityMemberManagement({
     <div className="space-y-4">
       {/* Search Bar */}
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <IconSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <input
           type="text"
           placeholder="Search members..."
@@ -327,7 +327,7 @@ export function CommunityMemberManagement({
                     className="p-1 text-red-700 hover:bg-red-50 rounded disabled:opacity-50"
                     title="Ban from community"
                   >
-                    <Ban className="h-4 w-4" />
+                    <IconBan className="h-4 w-4" />
                   </button>
 
                   {/* Remove Member Button */}
@@ -339,7 +339,7 @@ export function CommunityMemberManagement({
                     className="p-1 text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
                     title="Remove member"
                   >
-                    <UserX className="h-4 w-4" />
+                    <IconUserX className="h-4 w-4" />
                   </button>
                 </div>
               )}

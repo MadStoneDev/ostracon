@@ -1,7 +1,7 @@
 ﻿import React from "react";
 import Link from "next/link";
 import { IconUsers } from "@tabler/icons-react";
-import { Drama } from "lucide-react";
+import { IconMasksTheater } from "@tabler/icons-react";
 
 type PostTagsProps = {
   nsfw: boolean;
@@ -21,7 +21,7 @@ export const PostTags = React.memo(
             onClick={() => setBlurred(!blurred)}
           >
             <span className={`flex items-center text-xs text-center`}>
-              <Drama /> NSFW
+              <IconMasksTheater /> NSFW
             </span>
           </button>
         )}

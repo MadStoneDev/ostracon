@@ -220,7 +220,7 @@ export const PostHeader = React.memo(
         className="shrink-0 flex gap-1 items-center text-dark dark:text-light opacity-30"
         title={formatTimestamp(timestamp).tooltip}
       >
-        <IconClock size={18} strokeWidth={2.5} />
+        <IconClock size={18} strokeWidth={1.5} />
         <span className="font-sans text-sm font-bold">
           {formatTimestamp(timestamp).label}
         </span>

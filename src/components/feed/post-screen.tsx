@@ -1,6 +1,5 @@
 ﻿"use client";
 
-import BottomNav from "@/components/ui/bottom-nav";
 import Post from "@/components/feed/single-post";
 import PostComments from "@/components/feed/post-comments";
 
@@ -41,7 +40,6 @@ export default function PostScreen({
   postId,
   post,
   settings,
-  authenticated,
   comments,
   currentUser,
   viewerIsAnonymousAuthor = false,
@@ -106,7 +104,6 @@ export default function PostScreen({
         />
       </div>
 
-      {authenticated && <BottomNav />}
     </>
   );
 }

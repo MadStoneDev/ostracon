@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { createClient } from "@/utils/supabase/server";
 import ConversationsList from "@/components/messages/conversations-list";
+import { IconMessage, IconPlus } from "@tabler/icons-react";
 
 /** A row from get_my_group_requests(): a group invite, without messages. */
 type GroupRequestRow = {
@@ -56,38 +57,13 @@ export default async function Messages() {
             href="/messages/new"
             className="p-2 bg-primary text-white rounded-full"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
+            <IconPlus size={24} strokeWidth={1.5} aria-hidden="true" />
           </a>
         </div>
 
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="32"
-              height="32"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="text-primary"
-            >
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
+            <IconMessage size={32} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
           </div>
           <h2 className="text-xl font-semibold mb-2">No Messages Yet</h2>
           <p className="text-dark/60 dark:text-light/60 mb-6">
@@ -97,20 +73,7 @@ export default async function Messages() {
             href="/messages/new"
             className="px-4 py-2 bg-primary text-white rounded-full flex items-center"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="mr-2"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
+            <IconPlus size={20} strokeWidth={1.5} className="mr-2" aria-hidden="true" />
             Start a Conversation
           </a>
         </div>
@@ -155,38 +118,13 @@ export default async function Messages() {
             href="/messages/new"
             className="p-2 bg-primary text-white rounded-full"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
+            <IconPlus size={24} strokeWidth={1.5} aria-hidden="true" />
           </a>
         </div>
 
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="32"
-              height="32"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="text-primary"
-            >
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
+            <IconMessage size={32} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
           </div>
           <h2 className="text-xl font-semibold mb-2">No Messages Yet</h2>
           <p className="text-dark/60 dark:text-light/60 mb-6">
@@ -197,20 +135,7 @@ export default async function Messages() {
             href="/messages/new"
             className="px-4 py-2 bg-primary text-white rounded-full flex items-center"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="mr-2"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
+            <IconPlus size={20} strokeWidth={1.5} className="mr-2" aria-hidden="true" />
             Start a Conversation
           </a>
         </div>
@@ -253,38 +178,13 @@ export default async function Messages() {
             href="/messages/new"
             className="p-2 bg-primary text-white rounded-full"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
+            <IconPlus size={24} strokeWidth={1.5} aria-hidden="true" />
           </a>
         </div>
 
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="32"
-              height="32"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="text-primary"
-            >
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
+            <IconMessage size={32} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
           </div>
           <h2 className="text-xl font-semibold mb-2">Something went wrong</h2>
           <p className="text-dark/60 dark:text-light/60 mb-6">
@@ -295,20 +195,7 @@ export default async function Messages() {
             href="/messages/new"
             className="px-4 py-2 bg-primary text-white rounded-full flex items-center"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="mr-2"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
+            <IconPlus size={20} strokeWidth={1.5} className="mr-2" aria-hidden="true" />
             Start a New Conversation
           </a>
         </div>
@@ -442,19 +329,7 @@ export default async function Messages() {
           href="/messages/new"
           className="p-2 bg-primary text-white rounded-full"
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
+          <IconPlus size={24} strokeWidth={1.5} aria-hidden="true" />
         </a>
       </div>
 

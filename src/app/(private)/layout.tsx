@@ -1,5 +1,4 @@
 ﻿import React from "react";
-import { redirect } from "next/navigation";
 
 import BottomNav from "@/components/ui/bottom-nav";
 import AgeWarningBanner from "@/components/age-warning-banner";
@@ -51,9 +50,7 @@ export default async function PrivateLayout({
   ) as { display_name?: string | null; name?: string | null } | null | undefined;
 
   return (
-    <div
-      className={`flex-grow flex flex-col bg-white dark:bg-dark overflow-y-auto`}
-    >
+    <div className="flex flex-grow flex-col bg-paper">
       {ageWarning && (
         <AgeWarningBanner
           reason={ageWarning.reason}
@@ -72,10 +69,17 @@ export default async function PrivateLayout({
       {/* Suspended and banned users only reach /appeal (src/proxy.ts): no
           app navigation, just appeals, support and sign out. */}
       {restricted && <RestrictedAccountBar />}
-      <main className={`flex-grow flex flex-col p-6`}>{children}</main>
+      {/* pb clears the fixed bottom nav (76px plus the safe area). */}
+      <main
+        className={`flex flex-grow flex-col px-gutter pt-2 md:px-6 ${
+          user && !restricted ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "pb-8"
+        }`}
+      >
+        {children}
+      </main>
 
       {user && !restricted ? (
-        <BottomNav user={user} profile={profile} />
+        <BottomNav user={user} />
       ) : null}
     </div>
   );

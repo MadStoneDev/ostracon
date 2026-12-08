@@ -19,7 +19,7 @@ export default function OstraconAction() {
         right: "15px",
       }}
     >
-      <IconBallpen size={30} strokeWidth={2} />
+      <IconBallpen size={30} strokeWidth={1.5} />
     </Link>
   );
 }

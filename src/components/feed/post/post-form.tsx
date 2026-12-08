@@ -22,7 +22,7 @@ import {
   IconSend,
   IconX,
 } from "@tabler/icons-react";
-import { Drama } from "lucide-react";
+import { IconMasksTheater } from "@tabler/icons-react";
 
 import CommunitySelector from "@/components/ui/community-selector";
 
@@ -525,7 +525,7 @@ export default function PostForm({
               onClick={() => router.back()}
               className={`flex flex-col items-end text-dark dark:text-light hover:text-primary dark:hover:text-primary disabled:pointer-events-none disabled:opacity-50 transition-all duration-300 ease-in-out`}
             >
-              <IconX size={24} strokeWidth={2} />
+              <IconX size={24} strokeWidth={1.5} />
             </button>
           )}
 
@@ -600,7 +600,7 @@ export default function PostForm({
                 {isEditing ? "Updating..." : scheduledFor ? "Scheduling..." : "Posting..."}
               </span>
             ) : (
-              <IconSend size={24} strokeWidth={2} />
+              <IconSend size={24} strokeWidth={1.5} />
             )}
           </button>
         </section>
@@ -852,9 +852,9 @@ function PostSettings({
           } transition-all duration-300 ease-in-out`}
         >
           {allowReactions ? (
-            <IconHeartFilled size={24} strokeWidth={2} />
+            <IconHeartFilled size={24} strokeWidth={1.5} />
           ) : (
-            <IconHeart size={24} strokeWidth={2} />
+            <IconHeart size={24} strokeWidth={1.5} />
           )}
         </div>
       </button>
@@ -874,9 +874,9 @@ function PostSettings({
           } transition-all duration-300 ease-in-out`}
         >
           {allowComments ? (
-            <IconMessageFilled size={24} strokeWidth={2} />
+            <IconMessageFilled size={24} strokeWidth={1.5} />
           ) : (
-            <IconMessage size={24} strokeWidth={2} />
+            <IconMessage size={24} strokeWidth={1.5} />
           )}
         </div>
       </button>
@@ -893,7 +893,7 @@ function PostSettings({
         aria-label="NSFW"
         title={postNSFW ? "Marked NSFW" : "Not NSFW"}
       >
-        <Drama size={24} strokeWidth={2} />
+        <IconMasksTheater size={24} strokeWidth={1.5} />
       </button>
       )}
 
@@ -909,7 +909,7 @@ function PostSettings({
         aria-label="Post anonymously"
         title={anonymous ? "Posting anonymously" : "Post anonymously"}
       >
-        <IconMask size={24} strokeWidth={2} />
+        <IconMask size={24} strokeWidth={1.5} />
       </button>
       )}
     </aside>

@@ -180,7 +180,7 @@ export default function SinglePostReply({
           className={`absolute top-5 right-5`}
           onClick={() => setStartReply(false)}
         >
-          <IconX size={18} strokeWidth={2} />
+          <IconX size={18} strokeWidth={1.5} />
         </button>
 
         {/* Reply Header */}
@@ -218,7 +218,7 @@ export default function SinglePostReply({
           {loading ? (
             <IconLoader
               size={24}
-              strokeWidth={2}
+              strokeWidth={1.5}
               className={`my-4 text-primary animate-[spin_2s_linear_infinite]`}
             />
           ) : (
@@ -229,7 +229,7 @@ export default function SinglePostReply({
               onClick={submitComment}
               disabled={!replyContent.trim()}
             >
-              <IconSend size={24} strokeWidth={2} />
+              <IconSend size={24} strokeWidth={1.5} />
             </button>
           )}
         </article>

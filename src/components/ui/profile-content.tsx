@@ -112,7 +112,7 @@ export default function ProfileContent({
 
   // Functions
   const updateTab = (newTab: string) => {
-    const tabOrder = ["Posts", "Stories", "Drafts", "Likes", "Saved", "Listening", "Listeners"];
+    const tabOrder = ["Posts", "Stories", "Drafts", "Reacted", "Saved", "Listening", "Listeners"];
     const currentIndex = tabOrder.indexOf(activeTab);
     const newIndex = tabOrder.indexOf(newTab);
     const newDirection = newIndex > currentIndex ? 1 : -1;
@@ -138,7 +138,7 @@ export default function ProfileContent({
             initialDraftsFeed={draftsFeed}
           />
         );
-      case "Likes":
+      case "Reacted":
         return (
           <LikedFeed
             currentUser={currentUser}
@@ -353,7 +353,7 @@ export default function ProfileContent({
               } overflow-hidden transition-all duration-300 ease-in-out`}
               onClick={() => updateTab("Posts")}
             >
-              <IconMessages size={38} stroke={1.65} />
+              <IconMessages size={38} stroke={1.5} />
               <span className={`text-xs`}>
                 {currentUser.id === profile.id && "My "}Posts
               </span>
@@ -367,7 +367,7 @@ export default function ProfileContent({
               } overflow-hidden transition-all duration-300 ease-in-out`}
               onClick={() => updateTab("Stories")}
             >
-              <IconBook size={38} stroke={1.65} />
+              <IconBook size={38} stroke={1.5} />
               <span className={`text-xs`}>
                 {currentUser.id === profile.id && "My "}Stories
               </span>
@@ -382,23 +382,21 @@ export default function ProfileContent({
                 } overflow-hidden transition-all duration-300 ease-in-out`}
                 onClick={() => updateTab("Drafts")}
               >
-                <IconNotebook size={38} stroke={1.65} />
+                <IconNotebook size={38} stroke={1.5} />
                 <span className={`text-xs`}>My Drafts</span>
               </button>
             )}
 
             <button
               className={`group flex flex-col items-center gap-1 px-4 py-1 border rounded-xl ${
-                activeTab === "Likes"
+                activeTab === "Reacted"
                   ? "text-light border-primary bg-primary"
                   : "hover:bg-primary/65 text-dark dark:text-light border-dark/20 dark:border-light/20"
               } overflow-hidden transition-all duration-300 ease-in-out`}
-              onClick={() => updateTab("Likes")}
+              onClick={() => updateTab("Reacted")}
             >
-              <IconHeart size={38} stroke={1.65} />
-              <span className={`text-sm`}>
-                {currentUser.id === profile.id && "My "}Likes
-              </span>
+              <IconHeart size={38} stroke={1.5} />
+              <span className={`text-sm`}>Reacted</span>
             </button>
 
             {currentUser.id === profile.id && (
@@ -410,7 +408,7 @@ export default function ProfileContent({
                 } overflow-hidden transition-all duration-300 ease-in-out`}
                 onClick={() => updateTab("Saved")}
               >
-                <IconBookmark size={38} stroke={1.65} />
+                <IconBookmark size={38} stroke={1.5} />
                 <span className={`text-xs`}>Saved</span>
               </button>
             )}

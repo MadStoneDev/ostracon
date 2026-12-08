@@ -7,6 +7,7 @@ import { setNsfwOptIn } from "@/actions/content-settings-actions";
 import { resetReaderPrefs } from "@/hooks/use-reader-prefs";
 
 import Switch from "@/components/ui/switch";
+import AppearanceSettings from "@/components/profile/appearance-settings";
 import { YearDatePicker } from "@/components/ui/year-date-picker";
 import {
   Dialog,
@@ -365,6 +366,8 @@ export default function AccountSettings({
           Your Analytics
         </Link>
       </div>
+
+      <AppearanceSettings />
 
       {/* Profile Settings */}
       <section className="mt-8">

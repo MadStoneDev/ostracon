@@ -14,29 +14,17 @@ export default async function PoliciesLayout({
     data: { user },
   } = await supabase.auth.getUser();
 
-  let userProfile = null;
-
-  if (user) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user!.id)
-      .single();
-
-    userProfile = profile;
-  }
-
   return (
-    <div className={`flex-grow flex flex-col overflow-y-auto`}>
+    <div className="flex flex-grow flex-col bg-paper">
       <main
-        className={`${
-          user && "mb-20"
-        } px-4 md:px-6 flex-grow flex flex-col bg-light dark:bg-dark shadow-xl shadow-neutral-900/30`}
+        className={`flex flex-grow flex-col px-gutter md:px-6 ${
+          user ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "pb-8"
+        }`}
       >
         {children}
       </main>
 
-      {user ? <BottomNav user={user} profile={userProfile} /> : null}
+      {user ? <BottomNav user={user} /> : null}
     </div>
   );
 }

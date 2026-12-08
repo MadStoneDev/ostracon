@@ -2,119 +2,317 @@
 @tailwind components;
 @tailwind utilities;
 
-::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-}
-
-::-webkit-scrollbar-track {
-    -webkit-box-shadow: inset 0 0 6px rgba(0, 0, 0, 0);
-}
-
-.dark ::-webkit-scrollbar-track {
-    -webkit-box-shadow: inset 0 0 6px rgba(255, 255, 255, 0);
-}
-
-*:hover::-webkit-scrollbar-track {
-    -webkit-box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.2);
-}
-
-.dark *:hover::-webkit-scrollbar-track {
-    -webkit-box-shadow: inset 0 0 6px rgba(255, 255, 255, 0.5);
-}
-
-::-webkit-scrollbar-thumb {
-    background-color: rgba(50, 56, 62, 0);
-}
-
-*:hover::-webkit-scrollbar-thumb {
-    background-color: rgba(50, 56, 62, 0.8);
-}
-
-.dark *:hover::-webkit-scrollbar-thumb {
-    background-color: rgba(252, 250, 249, 0.8);
-}
-
+/*
+ * Ostracon design tokens (docs/design/DESIGN.md). Colours are RGB channels so
+ * Tailwind's alpha modifiers work: bg-ink/10, ring-coral/40.
+ *
+ * Day is "paper", night is "lamplight". next-themes puts .light or .dark on
+ * <html>; any element can force a theme with the same class (the
+ * /admin/design page shows both side by side). Components built on these
+ * tokens never need a dark: variant.
+ *
+ * Contrast (checked by src/lib/design-tokens.test.mjs, 4.5:1 for text):
+ *   ink and pencil on paper, sheet, sand and coral-tint; coral-ink on paper
+ *   and sheet only (on sand or coral-tint use ink); on-coral on coral;
+ *   paper on ink (the primary button).
+ */
 @layer base {
-  :root {
-        --background: 0 0% 100%;
-        --foreground: 0 0% 3.9%;
-        --card: 0 0% 100%;
-        --card-foreground: 0 0% 3.9%;
-        --popover: 0 0% 100%;
-        --popover-foreground: 0 0% 3.9%;
-        --primary: 0 0% 9%;
-        --primary-foreground: 0 0% 98%;
-        --secondary: 0 0% 96.1%;
-        --secondary-foreground: 0 0% 9%;
-        --muted: 0 0% 96.1%;
-        --muted-foreground: 0 0% 45.1%;
-        --accent: 0 0% 96.1%;
-        --accent-foreground: 0 0% 9%;
-        --destructive: 0 84.2% 60.2%;
-        --destructive-foreground: 0 0% 98%;
-        --border: 0 0% 89.8%;
-        --input: 0 0% 89.8%;
-        --ring: 0 0% 3.9%;
-        --chart-1: 12 76% 61%;
-        --chart-2: 173 58% 39%;
-        --chart-3: 197 37% 24%;
-        --chart-4: 43 74% 66%;
-        --chart-5: 27 87% 67%;
-        --radius: 0.5rem;
-    }
+  :root,
+  .light {
+    color-scheme: light;
+    --paper: 246 243 238;       /* #F6F3EE app background */
+    --sheet: 253 252 250;       /* #FDFCFA cards, inputs, nav bar */
+    --sand: 239 233 225;        /* #EFE9E1 chips, segmented, active nav pill */
+    --rule: 228 222 214;        /* #E4DED6 borders, dividers */
+    --rule-strong: 214 206 196; /* #D6CEC4 input borders, switch track off */
+    --ink: 31 29 27;            /* #1F1D1B text, primary button */
+    --pencil: 94 88 82;         /* #5E5852 secondary text */
+    --coral: 242 154 141;       /* #F29A8D accent fill (ink text on it) */
+    --coral-tint: 252 227 222;  /* #FCE3DE selected option background */
+    --coral-ink: 180 71 58;     /* #B4473A coral text and links */
+    --on-coral: 31 29 27;       /* text on a coral fill */
+    --shadow: 31 29 27;
+  }
+
+  /* Declared on every theme root so a nested .light or .dark panel
+     resolves them against its own tokens. */
+  :root,
+  .light,
   .dark {
-        --background: 0 0% 3.9%;
-        --foreground: 0 0% 98%;
-        --card: 0 0% 3.9%;
-        --card-foreground: 0 0% 98%;
-        --popover: 0 0% 3.9%;
-        --popover-foreground: 0 0% 98%;
-        --primary: 0 0% 98%;
-        --primary-foreground: 0 0% 9%;
-        --secondary: 0 0% 14.9%;
-        --secondary-foreground: 0 0% 98%;
-        --muted: 0 0% 14.9%;
-        --muted-foreground: 0 0% 63.9%;
-        --accent: 0 0% 14.9%;
-        --accent-foreground: 0 0% 98%;
-        --destructive: 0 62.8% 30.6%;
-        --destructive-foreground: 0 0% 98%;
-        --border: 0 0% 14.9%;
-        --input: 0 0% 14.9%;
-        --ring: 0 0% 83.1%;
-        --chart-1: 220 70% 50%;
-        --chart-2: 160 60% 45%;
-        --chart-3: 30 80% 55%;
-        --chart-4: 280 65% 60%;
-        --chart-5: 340 75% 55%;
-    }
+    /* shadcn-style aliases for the older Radix wrappers (dialog, select,
+       popover, command, calendar), mapped onto the tokens. */
+    --background: var(--paper);
+    --foreground: var(--ink);
+    --card: var(--sheet);
+    --card-foreground: var(--ink);
+    --popover: var(--sheet);
+    --popover-foreground: var(--ink);
+    --muted: var(--sand);
+    --muted-foreground: var(--pencil);
+    --accent: var(--sand);
+    --accent-foreground: var(--ink);
+    --border: var(--rule);
+    --input: var(--rule-strong);
+    --ring: var(--coral-ink);
+    --primary-foreground: var(--on-coral);
+    --secondary-foreground: var(--ink);
+    --radius: 0.75rem;
+  }
+
+  :root,
+  .light {
+    --destructive: 180 50 40;
+    --destructive-foreground: 253 252 250;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --paper: 23 21 19;          /* #171513 */
+    --sheet: 33 30 27;          /* #211E1B */
+    --sand: 43 39 35;           /* #2B2723 (derived) */
+    --rule: 52 48 44;           /* #34302C */
+    --rule-strong: 74 68 62;    /* #4A443E (derived) */
+    --ink: 237 231 223;         /* #EDE7DF */
+    --pencil: 167 158 148;      /* #A79E94 */
+    --coral: 244 164 151;       /* #F4A497 */
+    --coral-tint: 58 39 35;     /* #3A2723 (derived) */
+    --coral-ink: 244 164 151;   /* #F4A497: coral reads as text at night */
+    --on-coral: 23 21 19;       /* #171513 */
+    --shadow: 0 0 0;
+    --destructive: 232 120 108;
+    --destructive-foreground: 23 21 19;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  * {
+    @apply border-rule;
+  }
+
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Focus: a coral ring (coral-ink, so it holds 3:1 against paper). */
+  :focus-visible {
+    outline: 2px solid rgb(var(--coral-ink));
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: rgb(var(--coral) / 0.35);
+  }
 }
 
-@layer base {
-  * {
-    @apply border-border;
-    }
-  body {
-    @apply bg-background text-foreground;
-    }
+/* Tabler icons at stroke 1.5 everywhere, including icons that don't set the
+   prop (Tabler's default is 2). Outside @layer on purpose: Tailwind drops
+   layered rules whose class never appears in the source, and Tabler adds
+   .tabler-icon at runtime. */
+svg.tabler-icon {
+  stroke-width: 1.5;
 }
 
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 999px;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--ink) / 0.25);
+}
 
+/* ------------------------------------------------------------------ motion
+ * 160–240ms, ease-out, no springs. Press: cards 0.985, reactions 0.96.
+ * With prefers-reduced-motion every effect below becomes a plain fade.
+ */
+@layer components {
+  .press-card {
+    transition:
+      transform 200ms var(--ease-out),
+      box-shadow 200ms var(--ease-out),
+      opacity 200ms var(--ease-out);
+  }
+  .press-card:active {
+    transform: scale(0.985);
+    box-shadow: 0 1px 2px rgb(var(--shadow) / 0.06);
+  }
 
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
+  .press-reaction {
+    transition:
+      transform 160ms var(--ease-out),
+      background-color 180ms var(--ease-out),
+      border-color 180ms var(--ease-out),
+      color 180ms var(--ease-out),
+      opacity 160ms var(--ease-out);
+  }
+  .press-reaction:active {
+    transform: scale(0.96);
+  }
+  /* A picked reaction settles slightly pressed. */
+  .press-reaction[aria-pressed="true"] {
+    transform: scale(0.97);
+  }
+  .press-reaction[aria-pressed="true"]:active {
+    transform: scale(0.95);
+  }
+
+  .press {
+    transition:
+      transform 160ms var(--ease-out),
+      background-color 160ms var(--ease-out),
+      color 160ms var(--ease-out),
+      opacity 160ms var(--ease-out);
+  }
+  .press:active {
+    transform: scale(0.97);
+  }
+
+  /* Pointer light: a soft coral glow that follows a fine pointer on post
+     cards. usePointerLight() sets --light-x / --light-y. */
+  .pointer-light {
+    position: relative;
+    isolation: isolate;
+  }
+  .pointer-light::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+    opacity: 0;
+    background: radial-gradient(
+      420px circle at var(--light-x, 50%) var(--light-y, 40%),
+      rgb(var(--coral) / 0.16),
+      transparent 60%
+    );
+    transition: opacity 240ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .pointer-light:hover::before {
+      opacity: 1;
     }
-  body {
-    @apply bg-background text-foreground;
-    }
+  }
+
+  /* Grows the hit area of a control drawn smaller than 44px (a 36px
+     button) without changing its layout. */
+  .tap-extend {
+    position: relative;
+  }
+  .tap-extend::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+
+  /* Numbers that tick over (reaction counts). */
+  .tick {
+    display: inline-block;
+    animation: ost-tick 200ms var(--ease-out);
+  }
+}
+
+:root {
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+@keyframes ost-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ost-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes ost-sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes ost-sheet-out {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
+@keyframes ost-pop-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ost-pop-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(4px) scale(0.98); }
+}
+@keyframes ost-tick {
+  from { opacity: 0.4; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  /* Presses and the pointer light: no movement, a fade instead. */
+  .press-card,
+  .press-reaction,
+  .press {
+    transition: opacity 160ms linear, background-color 160ms linear,
+      color 160ms linear, border-color 160ms linear;
+  }
+  .press-card:active,
+  .press-reaction:active,
+  .press-reaction[aria-pressed="true"],
+  .press-reaction[aria-pressed="true"]:active,
+  .press:active {
+    transform: none;
+    opacity: 0.85;
+  }
+  .press-reaction[aria-pressed="true"] {
+    opacity: 1;
+  }
+  .pointer-light::before {
+    background: radial-gradient(
+      420px circle at 50% 40%,
+      rgb(var(--coral) / 0.12),
+      transparent 60%
+    );
+  }
+
+  /* Our keyframes: anything that moves becomes a fade. */
+  /* (Attribute selectors so data-[state=open]:animate-… variants match.) */
+  [class*="animate-sheet-in"],
+  [class*="animate-pop-in"],
+  .tick {
+    animation-name: ost-fade-in !important;
+  }
+  [class*="animate-sheet-out"],
+  [class*="animate-pop-out"] {
+    animation-name: ost-fade-out !important;
+  }
+
+  /* tailwindcss-animate (older dialogs, toasts, popovers): keep the fade,
+     drop the slide and zoom. */
+  .animate-in,
+  .animate-out {
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-enter-rotate: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-exit-rotate: 0 !important;
+  }
 }
 
 /* Inline spoiler / content-warning wrapper: ||text|| */
 .spoiler {
     position: relative;
-    background-color: rgb(30, 30, 30);
+    background-color: rgb(var(--ink));
     color: transparent;
     border-radius: 3px;
     padding: 0 2px;
@@ -127,16 +325,8 @@
     background: transparent;
 }
 
-.dark .spoiler {
-    background-color: rgb(230, 230, 230);
-}
-
 .spoiler:hover {
-    background-color: rgb(60, 60, 60);
-}
-
-.dark .spoiler:hover {
-    background-color: rgb(200, 200, 200);
+    background-color: rgb(var(--ink) / 0.85);
 }
 
 .spoiler.revealed {
@@ -147,6 +337,6 @@
 }
 
 .spoiler:focus-visible {
-    outline: 2px solid theme("colors.primary.DEFAULT");
+    outline: 2px solid rgb(var(--coral-ink));
     outline-offset: 1px;
 }

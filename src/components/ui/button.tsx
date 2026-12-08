@@ -1,35 +1,44 @@
 import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
+import { IconLoader2 } from "@tabler/icons-react"
 
 import { cn } from "@/lib/utils"
 
+/**
+ * Buttons (DESIGN.md "Controls"): fully rounded, 44–52px tall.
+ * - primary: ink fill, the main action on a screen ("Post").
+ * - accent: coral fill with ink text, for the one action the app wants
+ *   ("Join Ostracon"). Use sparingly: coral is where the app responds.
+ * - secondary: outline ("Save draft").
+ * - ghost: no chrome until hovered.
+ * - danger: destructive confirmations only.
+ */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "press inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-pill font-sans font-medium select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default:
-          "bg-primary text-primary-foreground shadow hover:bg-primary/90",
-        destructive:
-          "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
-        outline:
-          "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
-        secondary:
-          "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+        primary: "bg-ink text-paper hover:bg-ink/90",
+        accent: "bg-coral text-on-coral hover:bg-coral/90",
+        secondary: "border border-rule-strong bg-transparent text-ink hover:bg-sand",
+        ghost: "bg-transparent text-ink hover:bg-sand",
+        danger: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
       },
       size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 rounded-md px-3 text-xs",
-        lg: "h-10 rounded-md px-8",
-        icon: "h-9 w-9",
+        sm: "tap-extend h-9 px-4 text-ui [&_svg]:size-4",
+        md: "h-11 px-5 text-ui-lg [&_svg]:size-5",
+        lg: "h-[52px] px-6 text-ui-lg [&_svg]:size-5",
+        icon: "h-11 w-11 [&_svg]:size-[22px]",
+        "icon-sm": "tap-extend h-9 w-9 [&_svg]:size-5",
+      },
+      block: {
+        true: "w-full",
       },
     },
     defaultVariants: {
-      variant: "default",
-      size: "default",
+      variant: "primary",
+      size: "md",
     },
   }
 )
@@ -37,18 +46,37 @@ const buttonVariants = cva(
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
+  /** Render the child (a Link, say) with the button's styles. */
   asChild?: boolean
+  /** Shows a spinner, disables the button and sets aria-busy. */
+  loading?: boolean
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button"
+  (
+    { className, variant, size, block, asChild = false, loading = false, disabled, children, ...props },
+    ref
+  ) => {
+    const classes = cn(buttonVariants({ variant, size, block }), className)
+    if (asChild) {
+      return (
+        <Slot className={classes} ref={ref} {...props}>
+          {children}
+        </Slot>
+      )
+    }
     return (
-      <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
+      <button
         ref={ref}
+        type={props.type ?? "button"}
+        className={classes}
+        disabled={disabled || loading}
+        aria-busy={loading || undefined}
         {...props}
-      />
+      >
+        {loading && <IconLoader2 className="animate-spin" aria-hidden="true" />}
+        {children}
+      </button>
     )
   }
 )

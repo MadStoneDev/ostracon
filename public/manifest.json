@@ -4,8 +4,8 @@
   "description": "Where every voice finds its space",
   "start_url": "/explore",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#6366f1",
+  "background_color": "#F6F3EE",
+  "theme_color": "#F6F3EE",
   "orientation": "portrait-primary",
   "scope": "/",
   "icons": [

@@ -27,7 +27,7 @@ import {
   IconAt,
 } from "@tabler/icons-react";
 import { reactionByKey, reactionNotificationText } from "@/lib/reactions";
-import { ReactionIcon } from "@/components/feed/post/reaction-icon";
+import { ReactionIcon } from "@/components/ui/reaction-icon";
 import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@/lib/anonymous";
 
 type NotificationRow = {

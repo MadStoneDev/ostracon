@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useState } from "react";
 import Image from "next/image";
-import { IconX, IconRosetteDiscountCheckFilled } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
+import { VerifiedBadge } from "@/components/ui/badges";
 import { usePresence } from "@/providers/realtime-provider";
 
 export default function UserAvatar({
@@ -76,7 +77,7 @@ export default function UserAvatar({
       {/* Verification badge */}
       {isVerified && (
         <div className="absolute -bottom-0.5 -right-0.5 z-10">
-          <IconRosetteDiscountCheckFilled size={16} className="text-blue-500" />
+          <VerifiedBadge size={16} className="rounded-full bg-paper" />
         </div>
       )}
 

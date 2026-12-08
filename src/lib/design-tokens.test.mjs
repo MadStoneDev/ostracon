@@ -1,0 +1,110 @@
+// Run with: npm test
+// Checks the design tokens in src/app/globals.css (the one source of truth):
+// every token exists in both themes and every text pairing the components
+// use holds WCAG AA (4.5:1). Non-text pairings (focus ring) need 3:1.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import { PROFILE_COLOURS, profileColour } from "./profile-colours.ts";
+
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+
+/** The --token: R G B declarations in the theme rule that sets color-scheme. */
+function themeTokens(selectorRe, scheme) {
+  const m = css.match(
+    new RegExp(`${selectorRe.source}\\s*\\{(\\s*color-scheme:\\s*${scheme};[^}]*)\\}`),
+  );
+  assert.ok(m, `no rule for ${selectorRe}`);
+  const tokens = {};
+  for (const [, name, r, g, b] of m[1].matchAll(/--([a-z-]+):\s*(\d+)\s+(\d+)\s+(\d+)\s*;/g)) {
+    tokens[name] = [Number(r), Number(g), Number(b)];
+  }
+  return tokens;
+}
+
+const day = themeTokens(/:root,\s*\.light/, "light");
+const night = themeTokens(/\.dark/, "dark");
+
+const TOKENS = [
+  "paper", "sheet", "sand", "rule", "rule-strong", "ink", "pencil",
+  "coral", "coral-tint", "coral-ink", "on-coral",
+];
+
+function luminance([r, g, b]) {
+  const lin = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function hex(h) {
+  const n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+// [text, background]: every text pairing the ui components use.
+const TEXT_PAIRS = [
+  ...["paper", "sheet", "sand", "coral-tint"].flatMap((bg) => [
+    ["ink", bg],
+    ["pencil", bg],
+  ]),
+  ["coral-ink", "paper"],
+  ["coral-ink", "sheet"],
+  ["on-coral", "coral"],
+  ["paper", "ink"], // primary button
+];
+
+test("the day tokens match DESIGN.md", () => {
+  const expected = {
+    paper: "#F6F3EE", sheet: "#FDFCFA", sand: "#EFE9E1", rule: "#E4DED6",
+    "rule-strong": "#D6CEC4", ink: "#1F1D1B", pencil: "#5E5852",
+    coral: "#F29A8D", "coral-tint": "#FCE3DE", "coral-ink": "#B4473A",
+  };
+  for (const [name, value] of Object.entries(expected)) {
+    assert.deepEqual(day[name], hex(value), name);
+  }
+});
+
+test("the night tokens match DESIGN.md where it gives them", () => {
+  const expected = {
+    paper: "#171513", sheet: "#211E1B", rule: "#34302C",
+    ink: "#EDE7DF", pencil: "#A79E94", coral: "#F4A497",
+  };
+  for (const [name, value] of Object.entries(expected)) {
+    assert.deepEqual(night[name], hex(value), name);
+  }
+});
+
+for (const [themeName, theme] of [["day", day], ["night", night]]) {
+  test(`${themeName}: every token is defined`, () => {
+    for (const name of TOKENS) assert.ok(theme[name], `${themeName} is missing --${name}`);
+  });
+
+  test(`${themeName}: text contrast is at least 4.5:1`, () => {
+    for (const [fg, bg] of TEXT_PAIRS) {
+      const ratio = contrast(theme[fg], theme[bg]);
+      assert.ok(ratio >= 4.5, `${themeName} ${fg} on ${bg} is ${ratio.toFixed(2)}:1`);
+    }
+  });
+
+  test(`${themeName}: the focus ring holds 3:1`, () => {
+    for (const bg of ["paper", "sheet"]) {
+      const ratio = contrast(theme["coral-ink"], theme[bg]);
+      assert.ok(ratio >= 3, `${themeName} focus ring on ${bg} is ${ratio.toFixed(2)}:1`);
+    }
+  });
+}
+
+test("profile colour schemes resolve, unknown values fall back to coral", () => {
+  assert.equal(profileColour(null).id, "coral");
+  assert.equal(profileColour("nope").id, "coral");
+  assert.equal(profileColour("dusk").main, "#8E86B5");
+  assert.equal(Object.keys(PROFILE_COLOURS).length, 5);
+});

@@ -10,7 +10,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { CreateCommunityForm } from "./create-community-form";
-import { Plus } from "lucide-react";
+import { IconPlus } from "@tabler/icons-react";
 
 export function CreateCommunityModal() {
   const [open, setOpen] = useState(false);
@@ -19,7 +19,7 @@ export function CreateCommunityModal() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <button className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors">
-          <Plus className="h-4 w-4" />
+          <IconPlus className="h-4 w-4" />
           Create Community
         </button>
       </DialogTrigger>

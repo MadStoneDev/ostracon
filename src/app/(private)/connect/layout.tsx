@@ -1,5 +1,4 @@
 ﻿import React from "react";
-import BottomNav from "@/components/ui/bottom-nav";
 
 export const metadata = {
   title: "Connect | Ostracon",

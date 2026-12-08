@@ -12,6 +12,7 @@ import {
   IconLayoutDashboard,
   IconAlertTriangle,
   IconStar,
+  IconPalette,
 } from "@tabler/icons-react";
 
 interface Props {
@@ -34,6 +35,7 @@ const ITEMS: Item[] = [
   { href: "/admin/warnings", label: "Age warnings", icon: <IconAlertTriangle size={16} /> },
   { href: "/admin/appeals", label: "Appeals", icon: <IconScale size={16} /> },
   { href: "/admin/audit", label: "Audit log", icon: <IconHistory size={16} /> },
+  { href: "/admin/design", label: "Design system", icon: <IconPalette size={16} />, adminOnly: true },
 ];
 
 export default function AdminSidebar({ isAdmin }: Props) {
