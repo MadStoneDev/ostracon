@@ -1,0 +1,98 @@
+# Web changes needed for the app
+
+What the web app (server) has to add or change so the native app works
+fully. Nothing here has been changed in the web repo: the app was built
+against `docs/api.md` as it is. Each item says what, why, and what the app
+does until it ships ("Mocked" items only stand in when
+`EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=true`, which is for development only).
+
+Numbers are stable: the app's code comments refer to them.
+
+## Sign-in and accounts (F.1)
+
+### 1. `POST /api/auth/otp`: request a sign-in code from the app
+
+**What.** A JSON route doing what the `requestOTP` server action does
+(`src/app/(auth)/auth/actions.ts`): validate the email, rate limit by email
+(`authRateLimiter`), create the user if needed, `generateLink`, and send the
+email through Resend. Body: `{ "email": "...", "client": "app" }`.
+`200 { "sent": true }`, `400` bad email, `429` rate limited.
+
+The email must show the **6-digit code** prominently (the app types it in;
+the magic link opens the website, not the app). `generateLink` returns
+`properties.email_otp`: put it in the Resend template.
+
+**Why.** Server actions can't be called from a native app, and the web's
+version requires a Turnstile token, which an app can't produce.
+
+**Bot protection.** Replace Turnstile for `client: "app"` with one of:
+- App Attest (iOS) / Play Integrity (Android) tokens, verified server-side
+  (best; needs an `X-App-Attest`/`X-Play-Integrity` header the app would add), or
+- a stricter per-IP and per-email limit for app requests (simplest; e.g. 5 an
+  hour per email, 20 an hour per IP).
+
+The app sends `client: "app"` so the server can tell them apart.
+
+**Until then.** Mocked: the app calls Supabase's own `signInWithOtp`, which
+only works if Supabase's built-in email is configured. Checking the code
+already works: the app calls Supabase `verifyOtp` (type `email`), as the web
+does.
+
+### 2. Bearer tokens on the routes that still only read the cookie
+
+**What.** Use `apiCaller()` / `requestWriteContext()` (Bearer or cookie)
+instead of the cookie-only `createClient()` in:
+
+| Route | Used by the app for |
+| --- | --- |
+| `POST /api/upload` | DM images and voice messages (F.5) |
+| `POST`, `DELETE /api/push/subscribe` | Expo push tokens (F.6) |
+| `POST`, `DELETE /api/communities/:name/join` | Join, request, leave (F.4) |
+| `POST /api/account/delete` | In-app account deletion (F.7) |
+| `GET /api/account/export` | Data export (F.7) |
+
+`/api/pin/*` doesn't need it: the app's PIN lock is per device (see #4).
+
+**Why.** The app has no cookie: it signs every request with the account's
+access token.
+
+**Until then.** Each feature calls the route with a Bearer token and shows
+the server's error if it's refused (`401`). Where a website fallback makes
+sense (deletion, export), the app links to the website page.
+
+### 3. Profile setup and edits as JSON routes (display names)
+
+**What.** `POST /api/profile/setup` (username, display name, date of birth,
+bio, `acceptedTerms`) and `PATCH /api/profile` (display name, bio, avatar
+URL), running the same checks as `updateProfileSetup` and `updateProfile`:
+reserved names, uniqueness, `MIN_AGE`, bio sanitising, and the display
+name's text moderation (`saveDisplayName`).
+
+**Why.** Display names are written by the server only (migration 011), so
+the app can't set one. Reserved usernames are only checked in the server
+action, not by the database, so a direct `profiles` upsert could take
+"admin" (the app checks the same list, but the server should).
+
+**Until then.** Setup writes what RLS allows, the way the server action does
+(`profiles` upsert, `accept_terms()`, `profile_private.date_of_birth`), and
+skips the display name. Users set a display name on the website.
+
+### 4. PIN lock: device-local in the app (decision, not a change)
+
+The web's PIN lock lives in Valkey (`/api/pin/*`, cookie-only). The app's PIN
+is per device and per account (a salted hash in SecureStore), which is how
+phone apps usually do it and works offline. Nothing is needed unless you
+want one PIN shared across web and app; then `/api/pin/*` needs Bearer
+support (#2) and the app would call `check-pin`/`unlock` instead.
+
+### 5. Device sharing for staff
+
+**What.** DESIGN.md says "Staff can see which accounts share a device". Add an
+optional `deviceId` to `POST /api/push/subscribe` (or a small
+`POST /api/devices` route) and store it per user. The app can send a random
+install id (kept in SecureStore, not a hardware id).
+
+**Why.** The app is the main place several accounts share one device.
+
+**Until then.** Not sent. The same Expo push token registered for several
+accounts already links them in `push_tokens.token`.

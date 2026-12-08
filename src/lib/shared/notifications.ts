@@ -1,0 +1,225 @@
+// Copied from the web app (ostracon/src/lib/notifications.ts). Keep in step with it.
+/**
+ * Notifications (Notifications.dc.html): the filters, grouping of repeated
+ * reactions ("Nora and 11 others reacted Heard to your post"), the wording
+ * and where each one links. Import-free for `node --test`; safe in the
+ * browser. No emoji (DESIGN.md).
+ */
+
+export const NOTIFICATION_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "mentions", label: "Replies & mentions" },
+  { value: "stories", label: "Stories" },
+] as const;
+
+export type NotificationFilter = (typeof NOTIFICATION_FILTERS)[number]["value"];
+
+export function isNotificationFilter(value: unknown): value is NotificationFilter {
+  return NOTIFICATION_FILTERS.some((f) => f.value === value);
+}
+
+export type NotificationActor = {
+  username: string;
+  display_name?: string | null;
+  avatar_url: string | null;
+};
+
+export type NotificationItem = {
+  id: string;
+  type: string;
+  actor_id: string | null;
+  fragment_id: string | null;
+  comment_id: string | null;
+  conversation_id?: string | null;
+  reaction_key?: string | null;
+  read: boolean | null;
+  created_at: string | null;
+  /** Filled in by the page: who did it (null for anonymous or unknown). */
+  actor?: NotificationActor | null;
+  /** The name to show: "@sal", "Anonymous", "Anonymous · author". */
+  actorName?: string;
+  /** The post it's about: its kind and a short excerpt. */
+  post?: { postType: string | null; storyId: string | null; excerpt: string | null } | null;
+  /** The comment it's about (replies, mentions): a short excerpt. */
+  commentExcerpt?: string | null;
+};
+
+const MENTION_TYPES = new Set(["comment", "reply", "mention"]);
+
+/** Which filters a notification shows under ("all" always). */
+export function notificationMatches(n: NotificationItem, filter: NotificationFilter): boolean {
+  if (filter === "all") return true;
+  if (filter === "mentions") return MENTION_TYPES.has(n.type);
+  // Stories: anything about a story chapter or a thread.
+  return n.post?.postType === "story" || n.post?.postType === "thread" || !!n.post?.storyId;
+}
+
+/** Notifications that group with others like them: reactions to one post (one reaction), likes on one comment. */
+function groupKey(n: NotificationItem): string | null {
+  if ((n.type === "reaction" || n.type === "like") && n.fragment_id) {
+    return `${n.type}:${n.fragment_id}:${n.reaction_key ?? ""}`;
+  }
+  if (n.type === "comment_reaction" && n.comment_id) return `comment_reaction:${n.comment_id}`;
+  return null;
+}
+
+export type NotificationGroup = {
+  /** The newest notification's id. */
+  id: string;
+  /** Every notification in the group (mark them all read together). */
+  ids: string[];
+  /** The newest one: its type, target and time stand for the group. */
+  lead: NotificationItem;
+  /** Distinct actors, newest first. */
+  actors: { name: string; actor: NotificationActor | null }[];
+  unread: boolean;
+};
+
+/**
+ * Group repeated reactions, newest first. A group sits where its newest
+ * notification is, and is unread if any of it is.
+ */
+export function groupNotifications(items: readonly NotificationItem[]): NotificationGroup[] {
+  const sorted = [...items].sort(
+    (a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime(),
+  );
+  const groups: NotificationGroup[] = [];
+  const byKey = new Map<string, NotificationGroup>();
+  const seenActors = new Map<NotificationGroup, Set<string>>();
+  for (const n of sorted) {
+    const name = n.actorName ?? n.actor?.username ?? "Someone";
+    const key = groupKey(n);
+    const existing = key ? byKey.get(key) : undefined;
+    if (existing) {
+      existing.ids.push(n.id);
+      if (!n.read) existing.unread = true;
+      const seen = seenActors.get(existing)!;
+      const who = n.actor_id ?? name;
+      if (!seen.has(who)) {
+        seen.add(who);
+        existing.actors.push({ name, actor: n.actor ?? null });
+      }
+      continue;
+    }
+    const group: NotificationGroup = {
+      id: n.id,
+      ids: [n.id],
+      lead: n,
+      actors: [{ name, actor: n.actor ?? null }],
+      unread: !n.read,
+    };
+    groups.push(group);
+    seenActors.set(group, new Set([n.actor_id ?? name]));
+    if (key) byKey.set(key, group);
+  }
+  return groups;
+}
+
+/** "Nora", "Nora and Juno", "Nora and 11 others". */
+export function actorsLine(names: readonly string[]): string {
+  if (names.length === 0) return "Someone";
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names[0]} and ${names.length - 1} others`;
+}
+
+/**
+ * What happened, after the actor: "reacted Heard to your post". Pass the
+ * reaction's label (reactionByKey(key)?.label, src/lib/reactions.ts).
+ */
+export function notificationAction(type: string, reactionLabel?: string | null): string {
+  switch (type) {
+    case "comment":
+      return "commented on your post";
+    case "reply":
+      return "replied to your comment";
+    case "reaction":
+      return reactionLabel ? `reacted ${reactionLabel} to your post` : "reacted to your post";
+    case "like":
+      return "reacted to your post";
+    case "comment_reaction":
+      return "liked your comment";
+    case "follow":
+      return "started following you";
+    case "mention":
+      return "mentioned you";
+    case "repost":
+      return "reposted your post";
+    case "message":
+      return "sent you a message";
+    case "community_invite":
+      return "invited you to a community";
+    default:
+      return "";
+  }
+}
+
+/** Notifications from the site, not a person: the whole line. */
+export function systemNotificationText(type: string): string | null {
+  switch (type) {
+    case "appeal_approved":
+      return "Your appeal was approved";
+    case "appeal_rejected":
+      return "Your appeal has been reviewed";
+    case "community_join_approved":
+      return "Your request to join a community was approved";
+    case "community_join_rejected":
+      return "Your request to join a community was declined";
+    case "moderation_action":
+      return "A moderator took action on your content";
+    case "age_warning":
+      return "We need to check your age";
+    default:
+      return null;
+  }
+}
+
+/** Where a notification goes. */
+export function notificationHref(n: NotificationItem): string {
+  switch (n.type) {
+    case "follow":
+      return n.actor?.username ? `/profile/${n.actor.username}` : "/notifications";
+    case "message":
+      return n.conversation_id ? `/messages/${n.conversation_id}` : "/messages";
+    case "appeal_approved":
+    case "appeal_rejected":
+    case "moderation_action":
+    case "age_warning":
+      return "/appeal";
+    case "community_join_approved":
+    case "community_join_rejected":
+    case "community_invite":
+      return "/connect";
+  }
+  if (n.fragment_id) {
+    return n.comment_id ? `/post/${n.fragment_id}#comment-${n.comment_id}` : `/post/${n.fragment_id}`;
+  }
+  return "/notifications";
+}
+
+/** The short time: "now", "12m", "1h", "Yesterday", "Mon", "3 Dec". */
+export function notificationTime(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const seconds = Math.floor((now.getTime() - d.getTime()) / 1000);
+  if (Number.isNaN(seconds)) return "";
+  if (seconds < 60) return "now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  const startOfDay = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86_400_000);
+  if (days <= 0) return `${Math.floor(seconds / 3600)}h`;
+  if (days === 1) return "Yesterday";
+  if (days < 7) return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()];
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
+  return `${d.getDate()} ${month}`;
+}
+
+/** A quoted excerpt: plain text, trimmed to about `max` characters on a word. */
+export function excerpt(text: string | null | undefined, max = 60): string | null {
+  const plain = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!plain) return null;
+  if (plain.length <= max) return plain;
+  const cut = plain.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}

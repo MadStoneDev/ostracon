@@ -1,25 +1,76 @@
 {
   "expo": {
-    "name": "ostracon-app",
-    "slug": "ostracon-app",
-    "version": "1.0.0",
+    "name": "Ostracon",
+    "slug": "ostracon",
+    "version": "0.6.0",
+    "scheme": "ostracon",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#F6F3EE",
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "app.ostracon",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Choose a photo to send in a message.",
+        "NSCameraUsageDescription": "Take a photo to send in a message.",
+        "NSMicrophoneUsageDescription": "Record a voice message to send in a conversation."
+      }
     },
     "android": {
+      "package": "app.ostracon",
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#F6F3EE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#F6F3EE",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#171513"
+          }
+        }
+      ],
+      "expo-image",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Record a voice message to send in a conversation."
+        }
+      ],
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo to send in a message.",
+          "cameraPermission": "Take a photo to send in a message."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
     }
   }
 }
