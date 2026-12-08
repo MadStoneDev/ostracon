@@ -59,4 +59,9 @@ run migrations/007_posting.sql
 echo "== re-running 007 (must be a no-op)"
 run migrations/007_posting.sql
 run tests/007_posting.test.sql
+run tests/008_feeds.pre.sql
+run migrations/008_feeds.sql
+echo "== re-running 008 (must be a no-op)"
+run migrations/008_feeds.sql
+run tests/008_feeds.test.sql
 echo "All database tests passed."

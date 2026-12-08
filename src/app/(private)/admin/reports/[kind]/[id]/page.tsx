@@ -168,7 +168,7 @@ export default async function QueueItemPage({
                 }`}
               >
                 <div className="text-xs opacity-60 mb-0.5">
-                  @{c.username ?? "unknown"} · {when(c.createdAt)}
+                  {c.anonymousLabel ?? `@${c.username ?? "unknown"}`} · {when(c.createdAt)}
                   {c.removed && " · removed"}
                 </div>
                 {c.text || <span className="italic opacity-60">empty</span>}

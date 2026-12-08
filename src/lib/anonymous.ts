@@ -12,3 +12,15 @@ export const ANONYMOUS_LABEL = "Anonymous";
 export function isAnonymousAuthor(userId: string | null | undefined): boolean {
   return userId === ANONYMOUS_USER_ID;
 }
+
+/**
+ * A comment the author of an anonymous post left on it (migration 008): it
+ * belongs to the placeholder too, so it reads as this. Comments elsewhere
+ * keep their author.
+ */
+export const ANONYMOUS_AUTHOR_LABEL = "Anonymous · author";
+
+/** What to show for a comment's author (null: use their username). */
+export function anonymousCommentLabel(userId: string | null | undefined): string | null {
+  return isAnonymousAuthor(userId) ? ANONYMOUS_AUTHOR_LABEL : null;
+}

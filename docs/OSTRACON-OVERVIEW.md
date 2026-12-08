@@ -15,7 +15,7 @@
 1. Landing page `/` → "Start Posting" → `/auth` (`/login` and `/register` both redirect there, `next.config.ts`).
 2. Email sign-in with a one-time code or magic link. Links are generated server-side with the Supabase admin API and sent through Resend, with a Cloudflare Turnstile check (`src/app/(auth)/auth/actions.ts`).
 3. First login → `/profile/setup` to pick a username, enter date of birth and an optional bio.
-4. If the user is under 21 → `/age-restricted`. Otherwise → `/explore`, which has "For You" and "Trending" feeds.
+4. If the user is under 21 → `/age-restricted`. Otherwise → `/explore`, which has "Following" and "Discover" feeds.
 5. From there: write posts (`/post/new`), comment and react, follow people, DM, join communities (`/connect`), search, get notifications, and change settings. Optional extras are 2FA (TOTP) and a PIN "lock screen".
 
 ---
@@ -56,7 +56,7 @@
 ### Fully built (code complete, wired up)
 - **Posts:** create, edit and delete; drafts; NSFW flag; comments and reactions can be toggled per post; tags; community targeting; scheduled publish via a future `published_at`; per-post visibility (`public` / `followers` / `mutuals` / `ghost`); reposts; series (ordered post collections). See `src/actions/fragment-actions.ts`, `repost-actions.ts`, `series-actions.ts`, `src/components/feed/post/*`, and migrations 005, 009 and 012.
 - **Engagement:** likes, comments with edit history and reactions, and saves/bookmarks (`/profile/saved`).
-- **Feeds and discovery:** Explore ("For You"), Trending (`src/utils/trending.ts`), search across users, posts, communities and tags (`/search`), pull-to-refresh, and a realtime new-posts banner.
+- **Feeds and discovery:** home feed with Following (newest first) and Discover (lightly ranked) tabs, the last tab remembered per user (`src/lib/feeds.ts`, `src/lib/server/feeds.ts`, migration 008, `GET /api/feed/*`), search across users, posts, communities and tags (`/search`), pull-to-refresh, and a realtime new-posts banner.
 - **Social graph:** follow/unfollow, block, mute, and sensitive-tag blocklist/mutelist filters (`src/utils/social-filter.ts`, `tag-filter.ts`).
 - **Direct messages:** conversations, realtime messages, GIFs, image and voice uploads, message reactions, conversation muting, and a message-request tray for people who don't follow you (migration 015). A DB trigger blocks DMs across a block (migration 014).
 - **Communities (`/connect`):** create, join or leave, join requests, member management, community bans, a post-permission setting, rules editor, settings, analytics, ownership transfer, and a community moderation page.
@@ -148,7 +148,7 @@ moderation_history, moderation_audit_log
 | **Posting** | Rich-text posts, comments, DMs (text, GIF, image, voice), avatars, covers, photo carousel | `post-form.tsx`, `message-input.tsx`, `profile-edit-form.tsx` |
 | **Anonymity** | **Pseudonymous.** Users pick a username, and real names aren't collected. Email and DOB are stored privately. There is no anonymous-posting mode; "ghost" visibility only makes a post unlisted. | `profile-setup-form.tsx`, migration 012 |
 | **Report** | Flag a post (`/post/[id]/flag`), report a post or user (`/post/[id]/report`, profile menu), report a comment (`comment-item.tsx`), report a profile photo, and report a user as underage (`reportUnderage`). **There is no report option on DMs.** | `src/actions/report-actions.ts`, `src/components/report-button.tsx` |
-| **Block / mute** | Block and mute users; blocks also stop DMs at DB level; mute conversations; filter feeds by tag blocklist/mutelist. Explore, Trending and Search respect these filters. | `block-actions.ts`, `mute-actions.ts`, migration 014, `social-filter.ts` |
+| **Block / mute** | Block and mute users; blocks also stop DMs at DB level; mute conversations; filter feeds by tag blocklist/mutelist. Following, Discover and Search respect these filters. | `block-actions.ts`, `mute-actions.ts`, migration 014, `social-filter.ts` |
 | **DM consent** | Messages from non-followed users land in a Requests tray until accepted | migration 015, `request-item.tsx` |
 | **Automated text moderation** | Keyword regex only: NSFW patterns auto-mark the post NSFW, and harmful patterns go to the `posts_moderation` queue. Runs on **posts and comments only, not DMs**. | `src/utils/text-moderation.ts` |
 | **Automated image moderation** | Sightengine runs on **avatars, covers and profile photos only**. DM image and voice uploads go through `/api/upload`, which only checks file size and type. | `src/utils/sightengine.ts`, `src/app/api/upload/route.ts` |

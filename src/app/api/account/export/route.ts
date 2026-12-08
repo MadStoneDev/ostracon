@@ -52,7 +52,19 @@ export async function GET() {
           .select("*")
           .or(ids.length ? `user_id.eq.${user.id},id.in.(${ids.join(",")})` : `user_id.eq.${user.id}`);
       }),
-    supabase.from("fragment_comments").select("*").eq("user_id", user.id),
+    // Their comments, "Anonymous · author" ones included (comment_authors is
+    // readable by the commenter only).
+    supabase
+      .from("comment_authors")
+      .select("comment_id")
+      .eq("user_id", user.id)
+      .then(async ({ data: anon }) => {
+        const ids = (anon ?? []).map((r) => r.comment_id as string);
+        return supabase
+          .from("fragment_comments")
+          .select("*")
+          .or(ids.length ? `user_id.eq.${user.id},id.in.(${ids.join(",")})` : `user_id.eq.${user.id}`);
+      }),
     supabase.from("fragment_reactions").select("*").eq("user_id", user.id),
     supabase.from("reposts").select("*").eq("user_id", user.id).then(
       (r) => r,

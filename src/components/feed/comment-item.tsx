@@ -29,6 +29,8 @@ interface CommentItemProps {
   reactionCount?: number;
   userHasLiked?: boolean;
   isEdited?: boolean;
+  /** "Anonymous · author": shown instead of a username, with no profile link. */
+  anonymousLabel?: string | null;
 }
 
 export default function CommentItem({
@@ -42,6 +44,7 @@ export default function CommentItem({
   reactionCount = 0,
   userHasLiked = false,
   isEdited = false,
+  anonymousLabel = null,
 }: CommentItemProps) {
   const [showOptions, setShowOptions] = useState(false);
   const [showCrisis, setShowCrisis] = useState(false);
@@ -114,14 +117,21 @@ export default function CommentItem({
       {/* Comment Header */}
       <div className="flex justify-between items-center mb-2">
         <div className="flex items-center gap-2">
-          <UserAvatar avatar_url={avatarUrl} username={username} />
+          <UserAvatar
+            avatar_url={anonymousLabel ? "" : avatarUrl}
+            username={anonymousLabel ? "Anonymous" : username}
+          />
           <div>
-            <Link
-              href={`/profile/${username}`}
-              className="font-bold hover:underline"
-            >
-              @{username}
-            </Link>
+            {anonymousLabel ? (
+              <span className="font-bold">{anonymousLabel}</span>
+            ) : (
+              <Link
+                href={`/profile/${username}`}
+                className="font-bold hover:underline"
+              >
+                @{username}
+              </Link>
+            )}
             <div className="text-xs text-dark/50 dark:text-light/50">
               {formatTimestamp(timestamp).tooltip}
               {edited && (

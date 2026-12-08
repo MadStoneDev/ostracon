@@ -89,9 +89,9 @@ export default function CommandPalette({
               Profile
             </CommandItem>
           )}
-          <CommandItem onSelect={() => runCommand(() => router.push("/explore/trending"))}>
+          <CommandItem onSelect={() => runCommand(() => router.push("/explore?tab=discover"))}>
             <IconTrendingUp className="mr-2 h-4 w-4" />
-            Trending
+            Discover
           </CommandItem>
           <CommandItem onSelect={() => runCommand(() => router.push("/profile/analytics"))}>
             <IconChartBar className="mr-2 h-4 w-4" />

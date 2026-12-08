@@ -32,6 +32,8 @@ type PostComment = {
   is_edited: boolean;
   reaction_count: number;
   user_has_liked: boolean;
+  is_own?: boolean;
+  anonymous_label?: string | null;
   users: { username: string; avatar_url: string };
 };
 
@@ -42,6 +44,7 @@ export default function PostScreen({
   authenticated,
   comments,
   currentUser,
+  viewerIsAnonymousAuthor = false,
 }: {
   postId: string;
   post: EnhancedFragment;
@@ -49,6 +52,8 @@ export default function PostScreen({
   authenticated: boolean;
   comments: PostComment[];
   currentUser: User | null;
+  /** The viewer wrote this anonymous post. */
+  viewerIsAnonymousAuthor?: boolean;
 }) {
   // Determine if we should blur content based on settings.
   // Supports both shapes: raw UserSettings or { settings: Partial<UserSettings> }.
@@ -97,6 +102,7 @@ export default function PostScreen({
           initialComments={comments}
           currentUser={currentUser}
           commentsOpen={post.comments_open !== false}
+          viewerIsAnonymousAuthor={viewerIsAnonymousAuthor}
         />
       </div>
 

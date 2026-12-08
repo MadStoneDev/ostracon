@@ -8,7 +8,7 @@ import { deleteFromR2 } from "@/lib/r2";
 import { parseR2PublicUrl } from "@/lib/r2-url";
 import { isQueueKind, isSuspensionHours, type QueueKind } from "@/lib/admin/queue-policy";
 import { isAnonymousAuthor } from "@/lib/anonymous";
-import { anonymousAuthors } from "@/lib/server/post-owner";
+import { anonymousAuthors, anonymousCommentAuthors } from "@/lib/server/post-owner";
 import { communityRuleTitles, siteRuleTitle } from "@/lib/site-rules";
 
 /**
@@ -192,6 +192,10 @@ export async function removeContent(
     if (error) return { success: false, error: error.message };
     if (!data?.length) return { success: false, error: "Comment not found" };
     authorId = data[0].user_id;
+    // "Anonymous · author" comment: tell the real author.
+    if (isAnonymousAuthor(authorId)) {
+      authorId = (await anonymousCommentAuthors([target.id])).get(target.id) ?? null;
+    }
     const { data: c } = await admin
       .from("posts_moderation")
       .update(resolved)

@@ -3,7 +3,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { MESSAGE_REPORT_REASONS } from "@/lib/messages/message-rules";
 import { postFlagReasonLabel } from "@/lib/reports";
 import { htmlToPlainText } from "@/lib/content-safety";
-import { anonymousAuthors } from "@/lib/server/post-owner";
+import { anonymousAuthors, anonymousCommentAuthors } from "@/lib/server/post-owner";
 import {
   clipText,
   compareQueueItems,
@@ -108,6 +108,13 @@ async function buildItems(admin: Admin, rows: Rows): Promise<QueueItem[]> {
     const real = realAuthors.get(p.id as string);
     if (real) p.user_id = real;
   }
+  // "Anonymous · author" comments: the subject is the real author, so staff
+  // can act on the account (the thread itself never names them).
+  const realCommenters = await anonymousCommentAuthors((comments ?? []).map((c) => c.id as string));
+  for (const c of comments ?? []) {
+    const real = realCommenters.get(c.id as string);
+    if (real) c.user_id = real;
+  }
   const postMap = new Map((posts ?? []).map((p) => [p.id as string, p]));
   const commentMap = new Map((comments ?? []).map((c) => [c.id as string, c]));
 
@@ -160,7 +167,7 @@ async function buildItems(admin: Admin, rows: Rows): Promise<QueueItem[]> {
           : htmlToPlainText(`${post?.title ?? ""} ${post?.content ?? ""}`),
       ),
       subject: person(names, authorId),
-      anonymousPost: !isComment && realAuthors.has(r.post_id),
+      anonymousPost: isComment ? realCommenters.has(r.comment_id) : realAuthors.has(r.post_id),
       reporter: automatic ? null : person(names, r.reported_by),
       content: isComment
         ? { type: "comment", id: r.comment_id }

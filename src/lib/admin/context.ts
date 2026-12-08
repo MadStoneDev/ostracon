@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped Supabase queries */
 import { createAdminClient } from "@/utils/supabase/admin";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { anonymousCommentLabel, isAnonymousAuthor } from "@/lib/anonymous";
 import { communityRuleTitles } from "@/lib/site-rules";
 import { anonymousAuthors } from "@/lib/server/post-owner";
 import { htmlToPlainText } from "@/lib/content-safety";
@@ -35,6 +35,8 @@ export type ThreadComment = {
   text: string;
   userId: string;
   username: string | null;
+  /** "Anonymous · author" (shown instead of username). */
+  anonymousLabel: string | null;
   createdAt: string | null;
   removed: boolean;
   isTarget: boolean;
@@ -131,6 +133,8 @@ export async function loadCommentThread(commentId: string): Promise<ThreadCommen
     text: htmlToPlainText(c.content),
     userId: c.user_id,
     username: map.get(c.user_id) ?? null,
+    // The anonymous post's author: never named here, even to staff.
+    anonymousLabel: anonymousCommentLabel(c.user_id),
     createdAt: c.created_at,
     removed: !!c.deleted_at,
     isTarget: c.id === commentId,

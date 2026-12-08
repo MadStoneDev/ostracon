@@ -5,6 +5,7 @@ import { createClient } from "@/utils/supabase/client";
 import CommentItem from "./comment-item";
 import { useRouter } from "next/navigation";
 import { addComment } from "@/utils/supabase/comment-actions";
+import { ANONYMOUS_AUTHOR_LABEL, anonymousCommentLabel } from "@/lib/anonymous";
 
 interface Comment {
   id: string;
@@ -15,6 +16,10 @@ interface Comment {
   is_edited?: boolean;
   reaction_count?: number;
   user_has_liked?: boolean;
+  /** The viewer wrote it (also as "Anonymous · author"). */
+  is_own?: boolean;
+  /** "Anonymous · author": the anonymous post's author. */
+  anonymous_label?: string | null;
   user?: {
     username: string;
     avatar_url?: string;
@@ -30,12 +35,15 @@ export default function PostComments({
   initialComments = [],
   currentUser = null,
   commentsOpen = true,
+  viewerIsAnonymousAuthor = false,
 }: {
   postId: string;
   initialComments?: Comment[];
   currentUser?: any;
   /** Off: no new comments; the existing ones still show. */
   commentsOpen?: boolean;
+  /** The viewer wrote this anonymous post: their comments show as "Anonymous · author". */
+  viewerIsAnonymousAuthor?: boolean;
 }) {
   const supabase = createClient();
   const router = useRouter();
@@ -62,16 +70,15 @@ export default function PostComments({
             // First fetch the comment data
             const newCommentData = payload.new;
 
-            // Then fetch the user data separately
-            const { data: userData, error: userError } = await supabase
-              .from("profiles")
-              .select("username, avatar_url")
-              .eq("id", newCommentData.user_id)
-              .single();
-
-            if (userError) {
-              // Error handled silently
-            }
+            // The anonymous post's author: no profile to look up.
+            const anonymousLabel = anonymousCommentLabel(newCommentData.user_id);
+            const { data: userData } = anonymousLabel
+              ? { data: { username: anonymousLabel, avatar_url: "" } }
+              : await supabase
+                  .from("profiles")
+                  .select("username, avatar_url")
+                  .eq("id", newCommentData.user_id)
+                  .single();
 
             // Add the new comment to the top of the list
             const newComment: Comment = {
@@ -80,6 +87,10 @@ export default function PostComments({
               created_at: newCommentData.created_at,
               user_id: newCommentData.user_id,
               fragment_id: newCommentData.fragment_id,
+              anonymous_label: anonymousLabel,
+              is_own:
+                newCommentData.user_id === currentUser?.id ||
+                (!!anonymousLabel && viewerIsAnonymousAuthor),
               users: {
                 username: userData?.username || "Unknown",
                 avatar_url: userData?.avatar_url || "",
@@ -104,7 +115,7 @@ export default function PostComments({
     return () => {
       supabase.removeChannel(commentsSubscription);
     };
-  }, [postId, supabase, comments]);
+  }, [postId, supabase, comments, currentUser?.id, viewerIsAnonymousAuthor]);
 
   const handleSubmitComment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,10 +147,15 @@ export default function PostComments({
         user_id: currentUser.id,
         content: newComment,
         created_at: new Date().toISOString(),
-        users: {
-          username: currentUser.username || "You",
-          avatar_url: currentUser.avatar_url || "",
-        },
+        is_own: true,
+        // On their own anonymous post the author comments as "Anonymous · author".
+        anonymous_label: viewerIsAnonymousAuthor ? ANONYMOUS_AUTHOR_LABEL : null,
+        users: viewerIsAnonymousAuthor
+          ? { username: ANONYMOUS_AUTHOR_LABEL, avatar_url: "" }
+          : {
+              username: currentUser.username || "You",
+              avatar_url: currentUser.avatar_url || "",
+            },
       };
 
       setComments((prevComments) => [optimisticComment, ...prevComments]);
@@ -178,7 +194,8 @@ export default function PostComments({
             content={comment.content}
             timestamp={comment.created_at}
             postId={postId}
-            isCurrentUserComment={currentUser?.id === comment.user_id}
+            anonymousLabel={comment.anonymous_label ?? null}
+            isCurrentUserComment={comment.is_own ?? currentUser?.id === comment.user_id}
             reactionCount={comment.reaction_count || 0}
             userHasLiked={comment.user_has_liked || false}
             isEdited={comment.is_edited || false}

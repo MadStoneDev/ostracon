@@ -46,7 +46,6 @@ export async function GET(request: Request) {
   }
 
   revalidatePath("/explore");
-  revalidatePath("/explore/trending");
 
   const communityIds = new Set(posts!.map((p) => p.community_id).filter(Boolean));
   for (const cid of communityIds) {

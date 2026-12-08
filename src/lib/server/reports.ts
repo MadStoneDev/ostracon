@@ -122,6 +122,15 @@ export async function reportComment(
     .maybeSingle();
   if (!comment) return failure("Comment not found", 404);
   if (comment.user_id === ctx.userId) return failure("You can't report your own comment", 400);
+  if (isAnonymousAuthor(comment.user_id)) {
+    // Their own comment on their anonymous post (comment_authors: own rows only).
+    const { data: mine } = await ctx.supabase
+      .from("comment_authors")
+      .select("comment_id")
+      .eq("comment_id", commentId)
+      .maybeSingle();
+    if (mine) return failure("You can't report your own comment", 400);
+  }
 
   const admin = createAdminClient();
   const { data: existing } = await admin

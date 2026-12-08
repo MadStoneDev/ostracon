@@ -8,6 +8,7 @@ import { sanitizePostHtml } from "@/utils/sanitize-html";
 import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
 import { pushReply } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
+import { isAnonymousAuthor } from "@/lib/anonymous";
 
 /**
  * Comment writes, shared by the server actions
@@ -50,6 +51,23 @@ async function queueKeywordFlag(postId: string, commentId: string, reasons: stri
     status: "pending",
   });
   if (error) console.error("[comments] keyword flag failed:", error);
+}
+
+/**
+ * Did the caller write this comment? A comment the author of an anonymous
+ * post left on it belongs to the placeholder (migration 008); its real
+ * author is in comment_authors, readable only by them.
+ */
+async function isOwnComment(ctx: WriteContext, commentId: string, userId: string): Promise<boolean> {
+  if (userId === ctx.userId) return true;
+  if (!isAnonymousAuthor(userId)) return false;
+  const { data } = await ctx.supabase
+    .from("comment_authors")
+    .select("comment_id")
+    .eq("comment_id", commentId)
+    .eq("user_id", ctx.userId)
+    .maybeSingle();
+  return !!data;
 }
 
 export async function createComment(
@@ -139,7 +157,9 @@ export async function updateComment(
     .eq("id", commentId)
     .maybeSingle();
   if (!comment) return failure("Comment not found", 404);
-  if (comment.user_id !== ctx.userId) return failure("Not authorized to edit this comment", 403);
+  if (!(await isOwnComment(ctx, commentId, comment.user_id))) {
+    return failure("Not authorized to edit this comment", 403);
+  }
   if (comment.deleted_at) return failure("This comment was removed and can't be edited", 403);
 
   // Edit history is written by the database (track_comment_edit trigger).
@@ -147,7 +167,7 @@ export async function updateComment(
     .from("fragment_comments")
     .update({ content, is_edited: true, updated_at: new Date().toISOString() })
     .eq("id", commentId)
-    .eq("user_id", ctx.userId);
+    .eq("user_id", comment.user_id);
   if (error) {
     console.error("Error editing comment:", error);
     return failure("Failed to edit comment", 500);
@@ -182,7 +202,9 @@ export async function removeOwnComment(
     .eq("id", commentId)
     .maybeSingle();
   if (!comment) return failure("Comment not found", 404);
-  if (comment.user_id !== ctx.userId) return failure("Not authorized to delete this comment", 403);
+  if (!(await isOwnComment(ctx, commentId, comment.user_id))) {
+    return failure("Not authorized to delete this comment", 403);
+  }
 
   const { error } = await ctx.supabase.from("fragment_comments").delete().eq("id", commentId);
   if (error) {

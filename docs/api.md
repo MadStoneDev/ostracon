@@ -1,4 +1,4 @@
-# Ostracon write API
+# Ostracon API
 
 Posts, comments, messages and reports are written only through the server.
 Since migration 006 the database refuses direct `INSERT`/`UPDATE` on
@@ -143,6 +143,105 @@ Edit your own comment. Body: `{ "content": "..." }`.
 
 Delete your own comment. `200`: `{ "deleted": true }`
 
+### Anonymous author comments (all clients)
+
+When the author of an anonymous post comments on it, the database (migration
+008) gives the comment to the Anonymous placeholder too:
+`fragment_comments.user_id` is `00000000-0000-4000-a000-00000000a404` and the
+real commenter is in `comment_authors`, readable only by that commenter. Only
+the post's author can produce such a comment, so show **"Anonymous · author"**
+(no avatar, no profile link) for any comment whose `user_id` is the
+placeholder. Treat it as "mine" when a `comment_authors` row comes back for it
+(edit and delete then work as usual). Notifications from it (a reply or a
+mention) arrive with `actor_id` = the placeholder and a `comment_id`: show
+"Anonymous · author" there too. Their comments on other posts are unaffected.
+If the post stops being anonymous, its author's comments go back to them.
+
+## Feeds
+
+Two home feeds. Both are read as the caller (row-level security applies:
+visibility, NSFW opt-in, removed posts), return the same post shape, and page
+with an opaque `cursor`: pass `nextCursor` back as `?cursor=` until it is
+`null`. There are no offsets. A cursor from the other feed, or a malformed one,
+starts from the top.
+
+Query: `cursor` (optional), `limit` (1-50, default 20).
+
+### `GET /api/feed/following`
+
+Strictly newest first, no ranking: posts by people you follow, posts in
+communities you've joined (with "show in feed" on), and your own (anonymous
+ones included). Anonymous posts by people you follow are **not** included, so
+following someone can't reveal what they posted anonymously; anonymous posts in
+joined communities are. Excludes ghost (unlisted) posts except your own,
+drafts, scheduled posts, people you've muted or blocked, and posts with a tag
+on your blocklist. Posts with a tag on your mute list are included with
+`mutedTags` set: show them collapsed ("Show anyway").
+
+Only this feed has a "new posts" banner. Subscribe to Realtime `INSERT`s on
+`fragments` and count rows that are published (`is_draft` false,
+`published_at` not in the future), not ghost, not yours, and whose `user_id`
+you follow or whose `community_id` you've joined; on tap, reload the first
+page.
+
+### `GET /api/feed/discover`
+
+Recent public posts (the last 7 days), ranked lightly by engagement and
+freshness: `(1 + 3 × reactions + 5 × comments) / (hours old + 2)^1.5`.
+Excludes people you've muted or blocked, posts with a tag on your blocklist or
+mute list, and anything not `public` (followers-only, mutuals, ghost). NSFW
+posts appear only if you've opted in. Scores are fixed at the time of the first
+page (carried in the cursor), so pages don't reshuffle as you scroll; counts
+can still change between pages, so drop a post you've already shown.
+
+`200` for both:
+
+```json
+{
+  "tab": "following",
+  "posts": [
+    {
+      "id": "uuid",
+      "title": "string or null",
+      "content": "<p>editor HTML</p>",
+      "publishedAt": "2026-12-08T01:02:03.456+00:00",
+      "visibility": "public",
+      "author": { "id": "uuid", "username": "ada", "avatarUrl": "https://... or null" },
+      "isAnonymous": false,
+      "isOwn": false,
+      "community": { "id": "uuid", "name": "community-name" },
+      "isNsfw": false,
+      "contentWarning": "string or null",
+      "commentsOpen": true,
+      "reactionsOpen": true,
+      "likeCount": 3,
+      "commentCount": 1,
+      "viewerLiked": false,
+      "viewerCommented": false,
+      "mutedTags": []
+    }
+  ],
+  "nextCursor": "opaque string or null"
+}
+```
+
+- `author` is the Anonymous placeholder (username "Anonymous", no avatar) for
+  anonymous posts; `isOwn` is true when the viewer wrote it, anonymous or not.
+  Only the author ever gets `isOwn: true` for an anonymous post.
+- `community` is null outside a community.
+- Honour `contentWarning` as described in Post rules (collapsed unless the
+  reader has `expand_content_warnings`), and the blur setting for `isNsfw`.
+
+### `GET /api/feed/tab` and `PUT /api/feed/tab`
+
+The tab to open. `GET` returns `{ "tab": "following" | "discover" }`: the
+last tab the user picked, or, if they've never picked one, `following` once
+they follow at least 5 people or have joined a community and `discover`
+otherwise. When the user switches tabs, send
+`PUT /api/feed/tab` with `{ "tab": "following" }` or `{ "tab": "discover" }`
+(`200`: `{ "tab": ... }`; anything else is `400`). It's stored in
+`profile_private.feed_tab`, which apps may also read directly.
+
 ## Messages
 
 ### `POST /api/conversations/:id/messages`
@@ -219,6 +318,6 @@ Mark one of your warnings as seen. `200`: `{ "acknowledged": true }`;
 
 ## Not covered here
 
-Reads still go straight to Supabase with the user's token (row-level security
+Apart from the feeds, reads still go straight to Supabase with the user's token (row-level security
 decides what they can see). Reactions, follows, blocks, saves and profile
 edits are unchanged: they aren't locked down yet.

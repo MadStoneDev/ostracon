@@ -3,11 +3,18 @@
 import { createClient } from "@/utils/supabase/server";
 import { cookieWriteContext } from "@/lib/server/write-auth";
 import { createComment, removeOwnComment, updateComment } from "@/lib/server/comments";
+import { anonymousCommentLabel } from "@/lib/anonymous";
 
 export async function fetchPostComments(postId: string, currentUserId?: string) {
   if (!postId) return [];
 
   const supabase = await createClient();
+  if (!currentUserId) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    currentUserId = user?.id;
+  }
 
   try {
     // First, fetch the comments
@@ -73,6 +80,17 @@ export async function fetchPostComments(postId: string, currentUserId?: string) 
       });
     }
 
+    // The viewer's own comments left as "Anonymous · author" (migration 008:
+    // comment_authors shows each user only their own rows).
+    const ownAnonymous = new Set<string>();
+    if (currentUserId && comments.some((c) => anonymousCommentLabel(c.user_id))) {
+      const { data: mine } = await supabase
+        .from("comment_authors")
+        .select("comment_id")
+        .in("comment_id", commentIds);
+      for (const r of mine ?? []) ownAnonymous.add(r.comment_id as string);
+    }
+
     // Check which comments current user has liked
     const userLikedMap: Record<string, boolean> = {};
     if (currentUserId) {
@@ -99,7 +117,12 @@ export async function fetchPostComments(postId: string, currentUserId?: string) 
       is_edited: comment.is_edited || false,
       reaction_count: reactionCountMap[comment.id] || 0,
       user_has_liked: userLikedMap[comment.id] || false,
-      users: userMap[comment.user_id]
+      is_own: comment.user_id === currentUserId || ownAnonymous.has(comment.id),
+      /** "Anonymous · author": the post's anonymous author (no profile link). */
+      anonymous_label: anonymousCommentLabel(comment.user_id),
+      users: anonymousCommentLabel(comment.user_id)
+        ? { username: anonymousCommentLabel(comment.user_id) as string, avatar_url: "" }
+        : userMap[comment.user_id]
         ? {
             username: userMap[comment.user_id].username,
             avatar_url: userMap[comment.user_id].avatar_url,

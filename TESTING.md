@@ -110,23 +110,40 @@ Manual testing checklist for every feature and flow. Work through each section t
 
 ## 3. Feed & Discovery
 
-### 3.1 Explore Feed
+### 3.1 Home feed tabs
 - [ ] Navigate to `/explore`
-- [ ] Verify "For You" and "Trending" tabs are visible
-- [ ] Verify posts load with correct content, author, timestamp
-- [ ] Scroll down — verify pagination loads more posts
-- [ ] Pull down on mobile (or trigger pull-to-refresh) — verify feed refreshes
+- [ ] Verify "Following" and "Discover" tabs are visible (no "For You" or "Trending")
+- [ ] New account (follows nobody, no communities): opens on Discover
+- [ ] Follow 5 people (or join 1 community), clear `profile_private.feed_tab`, reload: opens on Following
+- [ ] Switch to the other tab, reload `/explore`: it opens on the tab you picked last (also on another device)
+- [ ] `/explore/trending` redirects to `/explore?tab=discover`
+- [ ] Scroll down on each tab — more posts load, no repeats; "You're all caught up" at the end
+- [ ] Pull down on mobile (or trigger pull-to-refresh) — verify the open tab refreshes
 
-### 3.2 New Posts Banner (Realtime)
-- [ ] Open `/explore` in Tab A
-- [ ] In Tab B, create a new post from a different user
-- [ ] In Tab A, verify "X new posts available" banner appears
-- [ ] Click the banner — verify feed refreshes with new post
+### 3.2 Following
+- [ ] Shows posts from people you follow, communities you've joined, and your own, strictly newest first
+- [ ] A followed user's anonymous post does NOT appear (check it shows on Discover as "Anonymous")
+- [ ] An anonymous post inside a joined community DOES appear
+- [ ] Muted/blocked users' posts (also in joined communities) don't appear
+- [ ] A post with a blocklisted tag doesn't appear; a mute-listed tag shows collapsed ("Show anyway")
+- [ ] New posts banner: open Following in Tab A; in Tab B a followed user posts → "1 new post" appears in Tab A; tap → reloads with it on top
+- [ ] A post by someone you don't follow (outside your communities) does not trigger the banner
+- [ ] On Discover there is no banner
 
-### 3.3 Trending
-- [ ] Click "Trending" tab on explore page
-- [ ] Verify posts are sorted by engagement score (not chronological)
-- [ ] Verify "For You" link navigates back to main feed
+### 3.3 Discover
+- [ ] Shows public posts from the last week; a post with likes/comments ranks above a newer post without any, a brand-new post still shows near the top
+- [ ] Muted/blocked users, blocklisted AND mute-listed tags, followers-only/mutuals/ghost posts never appear
+- [ ] NSFW posts only appear once opted in (Settings); content warnings collapse unless "always expand" is on
+
+### 3.3b Anonymous author comments
+- [ ] Post anonymously; comment on it as the author → shows "Anonymous · author" (no avatar link) immediately and after reload
+- [ ] Another user sees "Anonymous · author" on that comment, live (Realtime) and after reload
+- [ ] Reply to someone / mention someone in that comment → their notification reads "Anonymous · author …"
+- [ ] Someone likes that comment → the author gets "… liked your comment"
+- [ ] The author can edit and delete it; others get "Report" only
+- [ ] The author's comments on other people's posts still show their username
+- [ ] Report the comment; in /admin the thread shows "Anonymous · author" (the subject panel still names the account so staff can act)
+- [ ] Turn anonymity off on the post → the author's comments show their username again
 
 ### 3.4 Search
 - [ ] Navigate to `/search`
@@ -486,8 +503,8 @@ Test each by performing the triggering action from a second account:
 
 ### 16.1 Command Palette (Cmd+K)
 - [ ] Press Cmd+K (or Ctrl+K) — verify palette opens
-- [ ] Verify entries: Home, Explore, Search, Communities, Notifications, Messages, Profile, **Trending, Your Analytics, Settings, Security & 2FA, Subscription**
-- [ ] Search for "trending" — verify filtered result
+- [ ] Verify entries: Home, Explore, Search, Communities, Notifications, Messages, Profile, **Discover, Your Analytics, Settings, Security & 2FA, Subscription**
+- [ ] Search for "discover" — verify filtered result
 - [ ] Select an item — verify navigation
 
 ### 16.2 Bottom Navigation
@@ -538,7 +555,7 @@ Run these with 2 browser tabs (different users):
 - [ ] **Message edits/deletes:** Edit/delete in A → updates in B
 - [ ] **Notifications:** Trigger action in Tab B → notification appears in Tab A
 - [ ] **Notification badges:** Badge count updates in real-time on bottom nav
-- [ ] **New posts banner:** Post in Tab B → "New posts available" in Tab A
+- [ ] **New posts banner:** Followed user posts in Tab B → "1 new post" on Following in Tab A
 - [ ] **Conversations list:** New message reorders conversation list in real-time
 - [ ] **Online presence:** Open Tab B → green dot appears on user's avatar in Tab A
 

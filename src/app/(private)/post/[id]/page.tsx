@@ -10,6 +10,7 @@ import {
   fetchUserSettings,
   fetchCurrentUser,
 } from "@/utils/supabase/fetch-supabase";
+import { isAnonymousAuthor } from "@/lib/anonymous";
 import { fetchPostComments } from "@/utils/supabase/comment-actions";
 import { isAgeVerifiedAdult, NSFW_MIN_AGE } from "@/utils/age";
 import { getVisibilityContext, canViewByVisibility } from "@/utils/visibility";
@@ -146,6 +147,7 @@ export default async function PostPage({
         authenticated={authenticated}
         comments={comments}
         currentUser={currentUser}
+        viewerIsAnonymousAuthor={isOwn && isAnonymousAuthor(post.user_id)}
       />
     </>
   );

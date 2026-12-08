@@ -157,6 +157,39 @@ export type Database = {
           },
         ]
       }
+      comment_authors: {
+        Row: {
+          comment_id: string
+          created_at: string
+          user_id: string
+        }
+        Insert: {
+          comment_id: string
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          comment_id?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comment_authors_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: true
+            referencedRelation: "fragment_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comment_authors_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       comment_edit_history: {
         Row: {
           id: string
@@ -1667,6 +1700,7 @@ export type Database = {
           updated_at: string
           show_nsfw: boolean
           show_nsfw_changed_at: string | null
+          feed_tab: string | null
         }
         Insert: {
           user_id: string
@@ -1677,6 +1711,7 @@ export type Database = {
           updated_at?: string
           show_nsfw?: boolean
           show_nsfw_changed_at?: string | null
+          feed_tab?: string | null
         }
         Update: {
           user_id?: string
@@ -1687,6 +1722,7 @@ export type Database = {
           updated_at?: string
           show_nsfw?: boolean
           show_nsfw_changed_at?: string | null
+          feed_tab?: string | null
         }
         Relationships: [
           {
@@ -2594,6 +2630,39 @@ export type Database = {
         }
         Returns: string
       }
+      discover_score: {
+        Args: {
+          p_as_of: string
+          p_comments: number
+          p_published_at: string
+          p_reactions: number
+        }
+        Returns: number
+      }
+      feed_discover: {
+        Args: {
+          p_after_id?: string
+          p_after_score?: number
+          p_as_of?: string
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          published_at: string
+          score: number
+        }[]
+      }
+      feed_following: {
+        Args: {
+          p_before_id?: string
+          p_before_published_at?: string
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          published_at: string
+        }[]
+      }
       get_allow_messages: {
         Args: {
           p_user_id: string
@@ -2712,6 +2781,10 @@ export type Database = {
       touch_activity: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      viewer_filtered_tag_ids: {
+        Args: { p_include_muted: boolean }
+        Returns: string[]
       }
       viewer_shows_nsfw: {
         Args: Record<PropertyKey, never>

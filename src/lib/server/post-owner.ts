@@ -72,3 +72,20 @@ export async function myAnonymousPostIds(
     .limit(limit);
   return ((data ?? []) as { fragment_id: string }[]).map((r) => r.fragment_id);
 }
+
+/**
+ * Real authors of the "Anonymous · author" comments among these ids
+ * (comment id → user id; migration 008). Staff views (/admin) only: used to
+ * act on the account, never shown as the comment's author.
+ */
+export async function anonymousCommentAuthors(commentIds: string[]): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  const ids = [...new Set(commentIds.filter(Boolean))];
+  if (ids.length === 0) return map;
+  const { data } = await createAdminClient()
+    .from("comment_authors")
+    .select("comment_id, user_id")
+    .in("comment_id", ids);
+  for (const r of data ?? []) map.set(r.comment_id as string, r.user_id as string);
+  return map;
+}
