@@ -249,3 +249,40 @@ Tests (most need web changes #2, #12 and #13):
       switches.
 - [ ] The app icon badge shows the account on screen's unread count, and
       clears as you read.
+
+## F.7 Feel and compliance
+
+- [ ] **Haptics** (phone not on silent-haptics): a light tap on reacting,
+      posting, commenting and sending a message; a soft click on every
+      switch, chip and tab (once, not twice).
+- [ ] **Press and motion**: cards and buttons shrink slightly when pressed.
+      Turn on Reduce Motion (iOS: Accessibility › Motion; Android: Remove
+      animations): screens fade instead of sliding, sheets fade in, nothing
+      scales, and "scroll to top" / jump-to-comment don't animate.
+- [ ] **Settings**: "Need help now?" resources at the top; Appearance (Match
+      phone / Day / Night); Who can message me; **Show NSFW posts is
+      read-only** ("On/Off · Change this on the website", opens the site);
+      Blur NSFW (only when NSFW is on); Open CWs automatically; Private
+      profile. Changes say "Saved" and show on the website after a reload.
+- [ ] Blocked & muted tags: add "spiders" to Blocked; try "bdsm": "That tag
+      can only be managed on the website." Explicit tags already on your
+      lists (added on the web) don't show; a line says how many.
+- [ ] Blocked & muted people: Unblock / Unmute work.
+- [ ] Notifications settings: the five switches save; with notifications off
+      for the app, it offers to turn them on or open phone settings.
+- [ ] **Delete my account**: the button stays disabled until you type your
+      username; then it deletes and signs that account out (other accounts
+      stay). Until web change #15 it explains and offers the website.
+      **Use a throwaway account.**
+- [ ] Download my data opens the website.
+- [ ] "Need help now?" is in the avatar menu, at the top of Settings, and on
+      the PIN lock screen (works while locked).
+- [ ] The PIN lock screen shows no names, avatars or account switcher, just
+      "Ostracon is locked" (api.md).
+- [ ] Search for explicit tags, open a link to one (`/tag/kink`): no tag
+      names or posts are shown.
+
+### Decide
+
+- [ ] **NSFW in the store apps** (web change #14): A (none in the apps,
+      safest for review) or B (web opt-in followed, as built now).

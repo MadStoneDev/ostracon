@@ -14,7 +14,7 @@ import { textToHtml } from "@/lib/html";
 import { threadComments } from "@/lib/shared/comment-threads";
 import { replyAsLabel } from "@/lib/shared/posting-as";
 import { useSession } from "@/state/accounts";
-import { useColors } from "@/theme/theme";
+import { useColors, useTheme } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 
 type Item = { kind: "comment"; comment: CommentRow; isReply: boolean };
@@ -24,6 +24,7 @@ export default function PostScreen() {
   const { id, care, comment: target } = useLocalSearchParams<{ id: string; care?: string; comment?: string }>();
   const listRef = useRef<FlatList<Item>>(null);
   const c = useColors();
+  const { reduceMotion } = useTheme();
   const { api, supabase, userId, account } = useSession();
   const toast = useToast();
   const [post, setPost] = useState<FeedPost | null>(null);
@@ -67,9 +68,9 @@ export default function PostScreen() {
     if (state !== "ready" || !target) return;
     const index = items.findIndex((it) => it.comment.id === target);
     if (index < 0) return;
-    const t = setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.3, animated: true }), 300);
+    const t = setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.3, animated: !reduceMotion }), 300);
     return () => clearTimeout(t);
-  }, [state, target, items]);
+  }, [state, target, items, reduceMotion]);
 
   if (state === "loading") {
     return (
@@ -114,7 +115,7 @@ export default function PostScreen() {
         <FlatList
           ref={listRef}
           data={items}
-          onScrollToIndexFailed={(info) => listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true })}
+          onScrollToIndexFailed={(info) => listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: !reduceMotion })}
           keyExtractor={(it) => it.comment.id}
           ListHeaderComponent={
             <View style={{ gap: 12, marginBottom: 12 }}>

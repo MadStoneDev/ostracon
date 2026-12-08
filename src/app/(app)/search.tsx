@@ -8,7 +8,6 @@ import { Highlight } from "@/components/Highlight";
 import { IconChevronLeft, IconHash, IconSearch, IconX } from "@/components/icons";
 import { PersonRow } from "@/components/PersonRow";
 import { Chip, ChipRow, EmptyState, ErrorNote, Icon, IconButton, Loading, Screen, Txt } from "@/components/ui";
-import { haptics } from "@/lib/haptics";
 import { formatCount } from "@/lib/shared/format-count";
 import { SEARCH_TABS, normaliseQuery, type SearchTab } from "@/lib/shared/search";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@/lib/shared/story-rules";
@@ -92,7 +91,6 @@ export default function Search() {
               label={t.label}
               selected={tab === t.value}
               onPress={() => {
-                haptics.selection();
                 setTab(t.value);
               }}
             />

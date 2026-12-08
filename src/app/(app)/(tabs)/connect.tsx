@@ -4,7 +4,6 @@ import { listCommunities, type Community } from "@/api/communities";
 import { CommunityRow } from "@/components/CommunityRow";
 import { TopBar } from "@/components/TopBar";
 import { Chip, ChipRow, EmptyState, ErrorNote, Loading, Screen, Txt } from "@/components/ui";
-import { haptics } from "@/lib/haptics";
 import { CONNECT_FILTERS, CONNECT_FILTER_LABELS, COMMUNITY_CATEGORY_LABELS, isCommunityCategory, joinTypeLabel, type ConnectFilter } from "@/lib/shared/community-rules";
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
@@ -44,7 +43,6 @@ export default function Connect() {
               label={CONNECT_FILTER_LABELS[f]}
               selected={filter === f}
               onPress={() => {
-                haptics.selection();
                 setList(null);
                 setFilter(f);
               }}

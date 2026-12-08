@@ -5,7 +5,6 @@ import { loadNotifications, markAllRead, markRead } from "@/api/notifications";
 import { IconBell } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { Avatar, Chip, ChipRow, EmptyState, Loading, Screen, Txt } from "@/components/ui";
-import { haptics } from "@/lib/haptics";
 import { openPath } from "@/lib/open";
 import {
   NOTIFICATION_FILTERS,
@@ -63,7 +62,6 @@ export default function Notifications() {
   }
 
   async function readAll() {
-    haptics.selection();
     setItems((list) => list?.map((n) => ({ ...n, read: true })) ?? null);
     await markAllRead(supabase, userId);
     unread.refresh();
@@ -96,7 +94,6 @@ export default function Notifications() {
               label={f.label}
               selected={filter === f.value}
               onPress={() => {
-                haptics.selection();
                 setFilter(f.value);
               }}
             />

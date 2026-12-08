@@ -259,3 +259,45 @@ and on `POST` for a native token, `last_used_at` is enough. The app calls
 each launch.
 
 **Why.** Without Bearer, native tokens can't be registered at all.
+
+## Feel and compliance (F.7)
+
+### 14. NSFW in the apps
+
+**What.** Decide, and make the server enforce, what the store apps show
+to accounts that turned on Show NSFW on the website. Two options:
+
+- **A (recommended for review): no NSFW in the apps at all.** The feeds,
+  search (#8), story and post reads take a `client=app` marker (header
+  `X-Ostracon-Client: ios|android`) and leave NSFW posts, stories and
+  communities out whatever the opt-in. The opt-in keeps working on the web.
+- **B: follow the web opt-in** (what the app does now): NSFW appears only
+  for 21+ accounts that opted in on the website, blurred by default, never
+  switchable in the app. App Store guideline 1.1.4 and Google Play's
+  sexual content policy make this a review risk even with a 17+ / Mature
+  rating, so it needs a clear "adult content is opt-in on the website only"
+  note in the review notes.
+
+Either way, RLS reads (posts by id, profiles, communities) must keep
+hiding NSFW from accounts without the opt-in, as they do now.
+
+**Why.** The app reads feeds and posts as the account, so it shows
+whatever the server returns. Only the server can apply a per-client rule
+everywhere (feeds, deep links, search, notifications' excerpts).
+
+**Until then.** Option B: the app never offers the switch (Settings shows
+"Show NSFW posts: On/Off · Change this on the website"), filters NSFW out
+client-side on lists it builds when the opt-in is off, and blurs NSFW
+unless the account turned blur off. Explicit tags are never shown in the
+app (src/lib/tags.ts), whatever the option.
+
+### 15. Account deletion and export with Bearer
+
+**What.** `POST /api/account/delete` and `GET /api/account/export` with
+Bearer (part of #2). The app calls delete with `{ "confirm": "<username>" }`.
+Optionally a lighter `GET /api/account/export?format=email` that emails the
+export link, since a JSON download is awkward on a phone.
+
+**Why.** App Store guideline 5.1.1(v) requires starting account deletion
+inside the app. The app has the screen; it falls back to the website until
+the route takes the app's token.

@@ -8,7 +8,7 @@ import { TopBar } from "@/components/TopBar";
 import { Button, EmptyState, ErrorNote, FadeIn, Loading, PressScale, Screen, Segmented, Txt } from "@/components/ui";
 import { countsAsNewFollowingPost, mergePage } from "@/lib/post-view";
 import { useSession } from "@/state/accounts";
-import { useColors } from "@/theme/theme";
+import { useColors, useTheme } from "@/theme/theme";
 import { RADII, SPACE } from "@/theme/tokens";
 import { router } from "expo-router";
 
@@ -20,6 +20,7 @@ const TABS = [
 /** Home: Following (newest first) and Discover (lightly ranked), with paging by cursor. */
 export default function Feed() {
   const c = useColors();
+  const { reduceMotion } = useTheme();
   const { api, supabase, userId } = useSession();
   const [tab, setTab] = useState<FeedTab | null>(null);
   const [posts, setPosts] = useState<FeedPost[]>([]);
@@ -127,7 +128,7 @@ export default function Feed() {
         <FadeIn style={{ position: "absolute", top: 124, alignSelf: "center", zIndex: 2 }}>
           <PressScale
             onPress={() => {
-              list.current?.scrollToOffset({ offset: 0, animated: true });
+              list.current?.scrollToOffset({ offset: 0, animated: !reduceMotion });
               load("following", "refresh");
             }}
             accessibilityRole="button"

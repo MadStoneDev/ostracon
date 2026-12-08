@@ -1,8 +1,8 @@
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { PinPad } from "@/components/PinPad";
-import { Avatar, Button, Logo, Screen, Txt } from "@/components/ui";
-import { accountLabel, otherAccounts } from "@/lib/accounts";
+import { Button, Logo, Screen, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
 import { PIN_MIN, attemptsLeft, failedAttempt, lockoutRemaining } from "@/lib/pin";
 import { checkPin, getAttempts, saveAttempts } from "@/lib/pin-store";
@@ -11,7 +11,7 @@ import { SPACE } from "@/theme/tokens";
 
 /** The PIN lock (Settings › Security). Kept on this device, per account. */
 export default function Lock() {
-  const { current, list, unlock, switchTo, signOut } = useAccounts();
+  const { current, unlock, signOut } = useAccounts();
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [wait, setWait] = useState(0);
@@ -45,15 +45,14 @@ export default function Lock() {
   }
 
   if (!current) return null;
-  const others = otherAccounts(list);
 
   return (
     <Screen edges={["top", "bottom"]}>
       <View style={{ flex: 1, padding: SPACE.screen, alignItems: "center", justifyContent: "center", gap: 20 }}>
         <Logo size={40} />
-        <Avatar uri={current.avatarUrl} name={current.username} size={56} />
+        {/* No account names, avatars or switcher here (api.md › Multiple accounts). */}
         <Txt variant="heading" accessibilityRole="header">
-          {accountLabel(current)}
+          Ostracon is locked
         </Txt>
         <Txt variant="ui" tone="pencil">
           {wait > 0 ? `Too many tries. Try again in ${Math.ceil(wait / 1000)}s.` : "Enter your PIN"}
@@ -66,10 +65,8 @@ export default function Lock() {
         ) : null}
         <Button label="Unlock" size="lg" disabled={pin.length < PIN_MIN || wait > 0} onPress={tryPin} />
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-          {others.slice(0, 2).map((a) => (
-            <Button key={a.userId} label={`Switch to @${a.username ?? a.email}`} kind="ghost" size="sm" onPress={() => switchTo(a.userId)} />
-          ))}
           <Button label="Forgot PIN? Sign out" kind="ghost" size="sm" onPress={() => signOut(current.userId)} />
+          <Button label="Need help now?" kind="ghost" size="sm" onPress={() => router.push("/help")} />
         </View>
       </View>
     </Screen>

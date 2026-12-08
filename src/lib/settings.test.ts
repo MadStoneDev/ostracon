@@ -1,0 +1,38 @@
+/// <reference types="node" />
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { nsfwRow, readSettings, settingsToSave, tagError, visibleTagList } from "./settings.ts";
+
+test("missing settings read as the web's defaults", () => {
+  const s = readSettings(null);
+  assert.equal(s.blur_sensitive_content, true);
+  assert.equal(s.allow_messages, "followers");
+  assert.equal(s.push_notifications.messages, true);
+  assert.equal(readSettings({ push_notifications: { messages: false } }).push_notifications.messages, false);
+  assert.equal(readSettings({ allow_messages: "anyone?" }).allow_messages, "followers");
+});
+
+test("the app never writes the NSFW opt-in or date of birth, and keeps the web's other keys", () => {
+  const stored = { email_digest_frequency: "weekly", _version: 1, allow_sensitive_content: true, date_of_birth: "2000-01-01" };
+  const saved = settingsToSave(stored, { expand_content_warnings: true });
+  assert.equal(saved.email_digest_frequency, "weekly");
+  assert.equal(saved._version, 1);
+  assert.equal(saved.expand_content_warnings, true);
+  assert.ok(!("allow_sensitive_content" in saved));
+  assert.ok(!("date_of_birth" in saved));
+  const sneaky = settingsToSave({}, { show_nsfw: true } as never);
+  assert.ok(!("show_nsfw" in sneaky));
+});
+
+test("NSFW is read-only in the app", () => {
+  assert.equal(nsfwRow(true).value, "On");
+  assert.match(nsfwRow(false).hint, /website/);
+});
+
+test("explicit tags are neither shown nor added in the app", () => {
+  assert.deepEqual(visibleTagList(["grief", "kink", "spiders"]), { shown: ["grief", "spiders"], hidden: 1 });
+  assert.equal(tagError("#Spiders", []), null);
+  assert.match(tagError("bdsm", []) ?? "", /website/);
+  assert.match(tagError("grief", ["grief"]) ?? "", /already/);
+  assert.match(tagError("  ", []) ?? "", /Type/);
+});
