@@ -107,8 +107,12 @@ The set follows the post type automatically; authors never pick it.
 | Story contents page | StoryContents.dc.html | Designed |
 | Chapter reader (text size, night) | Reader.dc.html | Designed |
 | Desktop: left rail, feed column, side column, account switcher | Desktop.dc.html | Designed |
-| Messages inbox, conversation, requests | — | Being designed |
-| Notifications, search, settings, Ostracon+ subscribe | — | Being designed |
+| Messages inbox with Requests tab (accept / decline / report) | Inbox.dc.html | Designed |
+| Conversation (your avatar on the message box) | Conversation.dc.html | Designed |
+| Notifications (filters, unread, mark all read) | Notifications.dc.html | Designed |
+| Search (All, People, Posts, Stories, Communities, Tags) | Search.dc.html | Designed |
+| Settings (help card first, appearance, privacy and content, account, data) | Settings.dc.html | Designed |
+| Ostracon+ subscribe page | — | Being designed |
 | Sign-in, profile setup, system pages | — | Being designed |
 | Admin dashboard | — | Being designed |
 

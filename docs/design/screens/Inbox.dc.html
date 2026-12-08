@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Messages inbox and requests</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F1D1B}a:hover{color:#B4473A}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F3EE; color: #1F1D1B; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="padding: 18px 20px 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 28px; font-weight: 500">Messages</h1>
+<button type="button" aria-label="New message" style="width: 44px; height: 44px; border: 1px solid #968B80; border-radius: 999px; background: #FDFCFA; color: #1F1D1B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4"></path></svg></button>
+</div>
+<div role="tablist" style="display: flex; gap: 24px; border-bottom: 1px solid #E4DED6">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+<button type="button" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+</sc-for>
+</div>
+</header>
+<main style="flex: 1; overflow-y: auto; padding: 6px 12px 16px">
+<sc-if value="{{isChats}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column">
+<sc-for list="{{chats}}" as="c" hint-placeholder-count="5">
+<a href="Conversation.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 8px; border-radius: 14px; text-decoration: none">
+<span style="{{c.avatar}}">{{c.initial}}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="display: flex; justify-content: space-between; gap: 8px"><span style="{{c.nameStyle}}">{{c.name}}</span><span style="font-size: 12px; color: #5E5852; flex: none">{{c.time}}</span></span>
+<span style="{{c.previewStyle}}">{{c.preview}}</span>
+</span>
+<sc-if value="{{c.unread}}" hint-placeholder-val="{{ false }}"><span aria-label="Unread" style="width: 10px; height: 10px; flex: none; border-radius: 999px; background: #F29A8D"></span></sc-if>
+</a>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{isRequests}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 10px; padding-top: 8px">
+<p style="margin: 0 6px; font-size: 13px; line-height: 1.5; color: #5E5852">People you don't follow land here. They can't see you've read it until you accept.</p>
+<sc-for list="{{requests}}" as="r" hint-placeholder-count="2">
+<div style="padding: 14px; border-radius: 16px; background: #FDFCFA; border: 1px solid #E4DED6; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px"><span style="{{r.avatar}}">{{r.initial}}</span><span style="display: flex; flex-direction: column; line-height: 1.3"><span style="font-size: 15px; font-weight: 600">{{r.name}}</span><span style="font-size: 12px; color: #5E5852">{{r.kind}}</span></span></div>
+<p style="margin: 0; font-size: 15px; line-height: 1.45">{{r.preview}}</p>
+<div style="display: flex; gap: 8px">
+<button type="button" onClick="{{r.accept}}" style="flex: 1; height: 44px; border: 0; border-radius: 999px; background: #1F1D1B; color: #F6F3EE; font: 500 14px Geist, sans-serif; cursor: pointer">Accept</button>
+<button type="button" onClick="{{r.decline}}" style="flex: 1; height: 44px; border: 1px solid #968B80; border-radius: 999px; background: transparent; color: #1F1D1B; font: 500 14px Geist, sans-serif; cursor: pointer">Decline</button>
+<button type="button" aria-label="Report or block" style="width: 44px; height: 44px; border: 1px solid #968B80; border-radius: 999px; background: transparent; color: #1F1D1B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5v16M19 5v9M5 5a5 5 0 0 1 7 0a5 5 0 0 0 7 0M5 14a5 5 0 0 1 7 0a5 5 0 0 0 7 0"></path></svg></button>
+</div>
+</div>
+</sc-for>
+<sc-if value="{{noRequests}}" hint-placeholder-val="{{ false }}"><p style="margin: 24px 6px; text-align: center; font-size: 14px; color: #5E5852">No requests right now.</p></sc-if>
+</div>
+</sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'chats', handled: {} }; }
+  renderVals() {
+    const s = this.state;
+    const av = (c) => 'width:48px;height:48px;flex:none;border-radius:999px;background:' + c + ';display:flex;align-items:center;justify-content:center;font:600 18px Newsreader,Georgia,serif';
+    const REQ = [['r1', 'Theo', 'T', '#F2D2CB', 'Message request', 'Hey, your Night Shift post stuck with me. Hope tonight is gentler.'], ['r2', 'Writing Circle', 'W', '#CCD8B8', 'Group invite from @bramblewords · 4 people', 'Weekly chapter swap, Sundays.']];
+    const open = REQ.filter((r) => !s.handled[r[0]]);
+    const tabs = [['chats', 'Chats'], ['requests', 'Requests' + (open.length ? ' · ' + open.length : '')]].map(([k, label]) => ({ label, on: s.tab === k ? 'true' : 'false', pick: () => this.setState({ tab: k }),
+      style: 'height:44px;padding:0;border:0;background:transparent;cursor:pointer;font:500 15px Geist,sans-serif;margin-bottom:-1px;' + (s.tab === k ? 'color:#1F1D1B;border-bottom:2px solid #F29A8D' : 'color:#5E5852;border-bottom:2px solid transparent') }));
+    const C = [['Nora', 'N', '#C9DDD6', 'Thank you for checking in. Slept okay.', '9:12 am', true], ['Juno', 'J', '#C8C2E0', 'You: sending you the chapter draft now', 'Yesterday', false], ['Night Shift crew', 'N', '#8E86B5', 'Kettle: who’s on tonight?', 'Mon', true], ['Sal Marin', 'S', '#F7C9B8', 'GIF', 'Sun', false]];
+    const chats = C.map(([name, initial, col, preview, time, unread]) => ({ name, initial, preview, time, unread, avatar: av(col),
+      nameStyle: 'font-size:15px;' + (unread ? 'font-weight:600' : 'font-weight:500'),
+      previewStyle: 'font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (unread ? 'color:#1F1D1B' : 'color:#5E5852') }));
+    const requests = open.map(([id, name, initial, col, kind, preview]) => ({ name, initial, kind, preview, avatar: av(col).replace(/48px/g, '40px'),
+      accept: () => this.setState({ handled: { ...s.handled, [id]: 'a' } }), decline: () => this.setState({ handled: { ...s.handled, [id]: 'd' } }) }));
+    return { tabs, chats, requests, noRequests: open.length === 0, isChats: s.tab === 'chats', isRequests: s.tab === 'requests' };
+  }
+}
+</script>
+</body>
+</html>
