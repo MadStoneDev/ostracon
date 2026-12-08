@@ -172,11 +172,11 @@ const TagSelector = ({
               placeholder={`${canCreate ? "Add or create tags" : "Add tags"} (${total}/${maxTags})`}
               aria-label="Tags"
               aria-invalid={!!tagError || (createCheck ? !createCheck.ok : false)}
-              className="w-full border focus:border-primary outline-none rounded px-2 py-1 transition-all duration-300 ease-in-out"
+              className="w-full border border-rule-strong bg-sheet focus-visible:border-coral-ink outline-none rounded-pill px-3 py-1.5 transition-all duration-300 ease-in-out"
             />
 
             {(suggestedTags.length > 0 || offerCreate) && (
-              <ul className="absolute z-10 w-max max-w-[80vw] bg-white dark:bg-neutral-900 border rounded shadow-lg">
+              <ul className="absolute z-10 w-max max-w-[80vw] bg-sheet text-ink border border-rule rounded-field shadow-pop">
                 {suggestedTags.map((tag, index) => (
                   <li
                     key={tag.id}
@@ -192,7 +192,7 @@ const TagSelector = ({
                   >
                     <span>{tag.tag}</span>
                     {index === highlightedIndex && !offerCreate && (
-                      <span className="min text-xs text-gray-500 ml-2">
+                      <span className="min text-xs text-pencil ml-2">
                         (Press Enter ↵)
                       </span>
                     )}
@@ -210,7 +210,7 @@ const TagSelector = ({
                     {createCheck.ok ? (
                       <>
                         <IconPlus size={14} /> Create &ldquo;{typed}&rdquo;
-                        <span className="text-xs text-gray-500 ml-2">(Press Enter ↵)</span>
+                        <span className="text-xs text-pencil ml-2">(Press Enter ↵)</span>
                       </>
                     ) : (
                       <span className="whitespace-normal max-w-xs">{createCheck.error}</span>

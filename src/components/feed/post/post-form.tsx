@@ -12,17 +12,7 @@ const PostEditor = dynamic(() => import("@/components/feed/post-editor"), {
   loading: () => <div className="h-[200px] animate-pulse bg-neutral-200 dark:bg-neutral-800 rounded-lg" />,
 });
 
-import {
-  IconAlertTriangle,
-  IconHeart,
-  IconHeartFilled,
-  IconMask,
-  IconMessage,
-  IconMessageFilled,
-  IconSend,
-  IconX,
-} from "@tabler/icons-react";
-import { IconMasksTheater } from "@tabler/icons-react";
+import { IconChevronDown, IconMask, IconTrash, IconX } from "@tabler/icons-react";
 
 import CommunitySelector from "@/components/ui/community-selector";
 
@@ -40,6 +30,22 @@ import {
   normaliseContentWarning,
 } from "@/lib/post-rules";
 import { WRITE_MODES, WRITE_MODE_LABELS, isWriteMode, type WriteMode } from "@/lib/story-rules";
+import { wordCount } from "@/utils/reading";
+import { cn } from "@/lib/utils";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/components/ui/menu";
+import ConfirmDialog from "@/components/ui/confirm-dialog";
+import {
+  canSwitchAccounts,
+  postAsLabel,
+  postingAsLine,
+  useCurrentAccount,
+  type CurrentAccountValue,
+} from "@/components/account/current-account";
 
 type PostSettings = {
   allowReactions: boolean;
@@ -117,6 +123,9 @@ export default function PostForm({
   const [postNSFW, setPostNSFW] = useState(post?.is_nsfw || false);
   const [anonymous, setAnonymous] = useState(!!post?.is_anonymous);
   const [contentWarning, setContentWarning] = useState(post?.content_warning || "");
+  // The content warning switch: off sends none (the text is kept while editing).
+  const [cwOn, setCwOn] = useState(!!post?.content_warning);
+  const accountCtx = useCurrentAccount();
   const [customTags, setCustomTags] = useState<string[]>([]);
 
   const [selectedCommunity, setSelectedCommunity] = useState<
@@ -209,7 +218,7 @@ export default function PostForm({
       return;
     }
 
-    const cw = normaliseContentWarning(contentWarning);
+    const cw = normaliseContentWarning(cwOn ? contentWarning : "");
     if (!cw.ok) {
       setError(cw.error);
       return;
@@ -515,403 +524,363 @@ export default function PostForm({
     fetchCommunities();
   }, [supabase, currentUser.id]);
 
+  // Who this posts as: the Post button's accessible name and the chip.
+  const postsAnonymously = anonymous && mode === "vent";
+  const verb = isEditing ? "Save" : scheduledFor ? "Schedule" : "Post";
+  const postLabel = postAsLabel(accountCtx.account?.username ?? null, postsAnonymously, verb);
+  const words = wordCount(postContent);
+  const ready =
+    postContent.trim().length > 0 && !isSubmitting && !isDeleting && isCommunityValidated;
+  // A chapter stays a chapter; a post can't become one.
+  const modeOptions = WRITE_MODES.filter((m) =>
+    editingChapter ? m === "story" : isEditing ? m !== "story" : true,
+  ).map((m) => ({ value: m, label: WRITE_MODE_LABELS[m] }));
+
   return (
-    <div className={`flex-grow flex flex-col h-full`}>
-      <div className={`mb-3 relative flex-grow flex flex-col gap-3`}>
-        {/* Header */}
-        <section className={`relative flex items-center gap-3`}>
-          {isEditing && (
-            <button
-              onClick={() => router.back()}
-              className={`flex flex-col items-end text-dark dark:text-light hover:text-primary dark:hover:text-primary disabled:pointer-events-none disabled:opacity-50 transition-all duration-300 ease-in-out`}
-            >
-              <IconX size={24} strokeWidth={1.5} />
-            </button>
-          )}
-
-          <article className={`flex flex-col gap-2`}>
-            <h1
-              className={`font-sans font-black text-xl text-dark dark:text-light`}
-            >
-              {isEditing
-                ? mode === "story"
-                  ? "Edit your chapter"
-                  : "Edit your post"
-                : mode === "story"
-                  ? "Write a chapter"
-                  : mode === "thread"
-                    ? "Start or continue a thread"
-                    : "What do you need to put down?"}
-            </h1>
-            <div
-              role="group"
-              aria-label="What are you writing?"
-              className="inline-flex w-fit gap-1 p-1 rounded-full bg-neutral-100 dark:bg-neutral-800"
-            >
-              {WRITE_MODES.map((m) => {
-                // A chapter stays a chapter; a post can't become one.
-                const disabled = editingChapter ? m !== "story" : isEditing && m === "story";
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={mode === m}
-                    disabled={disabled}
-                    onClick={() => {
-                      setMode(m);
-                      setError(null);
-                      if (m !== "vent" && anonymous) setAnonymous(false);
-                    }}
-                    className={`h-9 px-4 rounded-full text-sm font-medium transition-colors duration-200 ease-out disabled:opacity-30 ${
-                      mode === m
-                        ? "bg-dark text-light dark:bg-light dark:text-dark"
-                        : "text-dark dark:text-light"
-                    }`}
-                  >
-                    {WRITE_MODE_LABELS[m]}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs opacity-60">
-              {mode === "vent"
-                ? "A single post. You can post it anonymously."
-                : mode === "thread"
-                  ? "A quick thread: a vent continued across posts. Add the next part after posting."
-                  : "A chapter of one of your stories, with a contents page, reading progress and followers."}
-            </p>
-          </article>
-
-          {/* Submit Button */}
+    <div className="flex flex-grow flex-col">
+      {/* Not a <form>: the pickers and editor toolbar hold plain buttons. */}
+      <section
+        aria-label={isEditing ? "Edit post" : "Write"}
+        className="flex flex-grow flex-col overflow-hidden rounded-card-lg border border-rule bg-sheet shadow-raised"
+      >
+        {/* Header: close, Vent / Thread / Story, Post */}
+        <header className="sticky top-16 z-20 flex items-center justify-between gap-2 border-b border-sand bg-sheet px-3 py-2.5 lg:top-0">
           <button
-            onClick={submitPost}
-            className={`${
-              isEditing ? "absolute top-1 right-0" : "absolute top-1 right-0"
-            } flex flex-col items-end text-dark dark:text-light hover:text-primary dark:hover:text-primary disabled:pointer-events-none disabled:opacity-50 transition-all duration-300 ease-in-out`}
-            disabled={
-              postContent.trim().length === 0 ||
-              isSubmitting ||
-              isDeleting ||
-              !isCommunityValidated
-            }
+            type="button"
+            onClick={() => router.back()}
+            aria-label="Close"
+            className="press grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-sand"
           >
-            {isSubmitting ? (
-              <span className={`text-sm`}>
-                {isEditing ? "Updating..." : scheduledFor ? "Scheduling..." : "Posting..."}
-              </span>
-            ) : (
-              <IconSend size={24} strokeWidth={1.5} />
-            )}
+            <IconX size={22} aria-hidden="true" />
           </button>
-        </section>
 
-        <section
-          className={`relative flex flex-row items-center gap-2 text-sm`}
-        >
-          <input
-            type="text"
-            value={postTitle || ""}
-            onChange={(e) => setPostTitle(e.target.value)}
-            placeholder={mode === "story" ? "Chapter title" : "Title (optional)"}
-            className={`flex-grow py-2 px-4 h-8 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-900 focus:outline-none focus:border-primary ${
-              mode === "story" ? "font-serif" : ""
-            }`}
-          />
-
-          {/* Communities (a chapter goes where its story is) */}
-          {mode !== "story" && (
-            <CommunitySelector
-              communities={availableCommunities}
-              selectedCommunity={selectedCommunity}
-              onChange={handleCommunityChange}
-            />
-          )}
-        </section>
-
-        {mode === "story" && (
-          <section className="grid gap-2">
-            <StoryPicker
-              storyId={storyId}
-              locked={editingChapter}
-              onChange={(picked) => {
-                setStory(picked);
-                setStoryId(picked?.id ?? null);
+          {modeOptions.length > 1 ? (
+            <SegmentedControl
+              ariaLabel="What are you writing?"
+              size="sm"
+              value={mode}
+              options={modeOptions}
+              onChange={(m) => {
+                setMode(m);
+                setError(null);
+                if (m !== "vent" && anonymous) setAnonymous(false);
               }}
             />
-            <label className="inline-flex items-center gap-2 text-sm w-fit">
-              <input
-                type="checkbox"
-                checked={saveAsDraft}
-                onChange={(e) => setSaveAsDraft(e.target.checked)}
-                className="accent-primary"
+          ) : (
+            <span className="text-ui font-medium">{WRITE_MODE_LABELS[mode]}</span>
+          )}
+
+          <Button
+            onClick={() => ready && submitPost()}
+            variant={ready ? "accent" : "secondary"}
+            size="sm"
+            disabled={!ready}
+            loading={isSubmitting}
+            aria-label={postLabel}
+            className={cn("px-[18px]", !ready && "border-transparent bg-sand text-pencil")}
+          >
+            {verb}
+          </Button>
+        </header>
+
+        <div className="flex flex-grow flex-col gap-3.5 px-gutter pb-3 pt-5 sm:px-[22px]">
+          <p className="sr-only" aria-live="polite">
+            {mode === "vent"
+              ? "Vent: a single post. You can post it anonymously."
+              : mode === "thread"
+                ? "Thread: a vent continued across posts. Add the next part after posting."
+                : "Story: a chapter of one of your stories."}
+          </p>
+
+          {mode === "story" && (
+            <section className="flex flex-col gap-2">
+              <StoryPicker
+                storyId={storyId}
+                locked={editingChapter}
+                onChange={(picked) => {
+                  setStory(picked);
+                  setStoryId(picked?.id ?? null);
+                }}
               />
-              Save as a draft (only you can see it)
-            </label>
-          </section>
-        )}
+            </section>
+          )}
 
-        {/* Series + Schedule + Visibility toolbar */}
-        <section className="flex flex-wrap items-center gap-2">
-          <VisibilityPicker
-            value={visibility}
-            onChange={setVisibility}
-            only={anonymous ? ANONYMOUS_VISIBILITIES : undefined}
+          <PostingAsChip ctx={accountCtx} anonymous={postsAnonymously} />
+
+          <label className="flex flex-col">
+            <span className="sr-only">{mode === "story" ? "Chapter title" : "Title (optional)"}</span>
+            <input
+              type="text"
+              value={postTitle || ""}
+              onChange={(e) => setPostTitle(e.target.value)}
+              placeholder={mode === "story" ? "Chapter title" : "Title (optional)"}
+              className="border-0 bg-transparent p-0 font-reading text-h2 font-medium text-ink placeholder:text-pencil/70 focus-visible:outline-none"
+            />
+          </label>
+
+          <div className="relative flex min-h-[280px] grow flex-col">
+            <PostEditor
+              onChange={handleEditorContentChange}
+              initialContent={postContent}
+              placeholder={
+                mode === "vent"
+                  ? "What do you need to put down?"
+                  : mode === "thread"
+                    ? "Start the thread. Add the next part after posting."
+                    : "Begin the chapter…"
+              }
+            />
+          </div>
+          <span className="self-end text-ui-xs tabular-nums text-pencil" aria-live="off">
+            {words} {words === 1 ? "word" : "words"}
+          </span>
+
+          {/* Where it goes and when */}
+          <section aria-label="Where and when" className="flex flex-wrap items-center gap-2">
+            {mode !== "story" && (
+              <CommunitySelector
+                communities={availableCommunities}
+                selectedCommunity={selectedCommunity}
+                onChange={handleCommunityChange}
+              />
+            )}
+            <VisibilityPicker
+              value={visibility}
+              onChange={setVisibility}
+              only={anonymous ? ANONYMOUS_VISIBILITIES : undefined}
+            />
+            {mode === "thread" && (
+              <SeriesPicker
+                seriesTitle={seriesTitle}
+                seriesPosition={seriesPosition}
+                onChange={(title, pos) => {
+                  setSeriesTitle(title);
+                  setSeriesPosition(pos);
+                }}
+              />
+            )}
+            <SchedulePicker scheduledFor={scheduledFor} onChange={setScheduledFor} />
+          </section>
+
+          <TagSelector
+            availableTags={availableTags}
+            selectedTags={selectedTags}
+            customTags={isEditing ? undefined : customTags}
+            onCustomTagsChange={isEditing ? undefined : setCustomTags}
+            onTagAdd={(tag) => {
+              if (!selectedTags.some((existing) => existing.id === tag.id)) {
+                setSelectedTags([...selectedTags, tag]);
+              }
+            }}
+            onTagRemove={(tag: string) => {
+              setSelectedTags(selectedTags.filter((existing) => existing.id !== tag));
+            }}
           />
-          {mode === "thread" && (
-            <SeriesPicker
-              seriesTitle={seriesTitle}
-              seriesPosition={seriesPosition}
-              onChange={(title, pos) => {
-                setSeriesTitle(title);
-                setSeriesPosition(pos);
-              }}
+        </div>
+
+        {/* Options (Write.dc.html): switches with a line saying what each does */}
+        <section
+          aria-label="Post options"
+          className="flex flex-col gap-0.5 border-t border-sand bg-paper px-4 pb-5 pt-3"
+        >
+          {mode === "vent" && (
+            <OptionRow
+              id="opt-anonymous"
+              label="Post anonymously"
+              hint="Your name is hidden from everyone. Only you and staff know it's yours."
+              checked={anonymous}
+              onChange={() => handleDefaultSettings("anonymous")}
             />
           )}
-          <SchedulePicker
-            scheduledFor={scheduledFor}
-            onChange={setScheduledFor}
+          <OptionRow
+            id="opt-comments"
+            label="Allow comments"
+            hint={allowComments ? "People can reply" : "Comments are off. Existing ones stay visible."}
+            checked={allowComments}
+            onChange={() => handleDefaultSettings("allowComments")}
           />
-        </section>
-
-        {/* Content warning (a chapter has its story's) */}
-        <section className={`${mode === "story" ? "hidden" : "flex"} items-center gap-2 text-sm`}>
-          <IconAlertTriangle size={18} className="shrink-0 opacity-60" aria-hidden />
-          <label htmlFor="content-warning" className="sr-only">
-            Content warning (optional)
-          </label>
-          <input
-            id="content-warning"
-            type="text"
-            value={contentWarning}
-            onChange={(e) => setContentWarning(e.target.value)}
-            maxLength={MAX_CONTENT_WARNING_LENGTH}
-            placeholder="Content warning (optional), e.g. grief, self-harm"
-            className="flex-grow py-2 px-4 h-8 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-900 focus:outline-none focus:border-primary"
+          <OptionRow
+            id="opt-reactions"
+            label="Allow reactions"
+            hint={allowReactions ? "People can react" : "Reactions are off for this post"}
+            checked={allowReactions}
+            onChange={() => handleDefaultSettings("allowReactions")}
           />
-          <span className="shrink-0 text-xs tabular-nums opacity-50">
-            {[...contentWarning].length}/{MAX_CONTENT_WARNING_LENGTH}
-          </span>
-        </section>
+          {/* A chapter takes its story's content warning and NSFW flag. */}
+          {mode !== "story" && (
+            <>
+              <OptionRow
+                id="opt-cw"
+                label="Content warning"
+                hint={cwOn ? "Readers tap to open it" : "Add one for heavy topics"}
+                checked={cwOn}
+                onChange={() => setCwOn(!cwOn)}
+              />
+              {cwOn && (
+                <div className="flex items-center gap-2 pb-2 pl-1">
+                  <label htmlFor="content-warning" className="sr-only">
+                    Content warning, for example grief or self-harm
+                  </label>
+                  <Input
+                    id="content-warning"
+                    value={contentWarning}
+                    onChange={(e) => setContentWarning(e.target.value)}
+                    maxLength={MAX_CONTENT_WARNING_LENGTH}
+                    placeholder="e.g. grief, self-harm"
+                    autoFocus={!contentWarning}
+                  />
+                  <span className="shrink-0 text-ui-xs tabular-nums text-pencil">
+                    {[...contentWarning].length}/{MAX_CONTENT_WARNING_LENGTH}
+                  </span>
+                </div>
+              )}
+              <OptionRow
+                id="opt-nsfw"
+                label="NSFW"
+                hint="Hidden unless readers opt in on the web"
+                checked={postNSFW}
+                onChange={() => handleDefaultSettings("postNSFW")}
+              />
+            </>
+          )}
+          {mode === "story" && (
+            <OptionRow
+              id="opt-draft"
+              label="Save as a draft"
+              hint={
+                story?.community_id
+                  ? "Only you can see it. Chapters post under your name in the story's community."
+                  : "Only you can see it until you publish"
+              }
+              checked={saveAsDraft}
+              onChange={() => setSaveAsDraft(!saveAsDraft)}
+            />
+          )}
 
-        {/* Post Editor */}
-        <article className={`relative grow flex flex-col text-sm`}>
-          <PostEditor
-            onChange={handleEditorContentChange}
-            initialContent={postContent}
-          />
-        </article>
-      </div>
-
-      <PostSettings
-        allowReactions={allowReactions}
-        allowComments={allowComments}
-        postNSFW={postNSFW}
-        anonymous={anonymous}
-        // Threads and stories are never anonymous; a chapter's NSFW flag
-        // comes from its story.
-        showAnonymous={mode === "vent"}
-        showNsfw={mode !== "story"}
-        onToggle={handleDefaultSettings}
-      />
-
-      {/* Tags */}
-      <TagSelector
-        availableTags={availableTags}
-        selectedTags={selectedTags}
-        customTags={isEditing ? undefined : customTags}
-        onCustomTagsChange={isEditing ? undefined : setCustomTags}
-        onTagAdd={(tag) => {
-          // Create a new array to avoid mutating state directly
-          const tagsArray = [...selectedTags];
-
-          // Check if tag is not already in the array before adding
-          if (!tagsArray.some((existingTag) => existingTag.id === tag.id)) {
-            tagsArray.push(tag);
-            setSelectedTags(tagsArray);
-          }
-        }}
-        onTagRemove={(tag: string) => {
-          // Filter out the tag to remove
-          const tagsArray = selectedTags.filter(
-            (existingTag) => existingTag.id !== tag,
-          );
-          setSelectedTags(tagsArray);
-        }}
-      />
-
-      {/* Delete Post Option (only in edit mode) */}
-      {isEditing && (
-        <div className="mt-6 flex justify-center">
-          <button
-            onClick={() => setShowDeleteConfirm(true)}
-            className="text-red-500 hover:text-red-700 text-sm"
-            disabled={isSubmitting || isDeleting}
-          >
-            Delete post
-          </button>
-        </div>
-      )}
-
-      {/* Delete Confirmation Dialog */}
-      {showDeleteConfirm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-lg max-w-md w-full">
-            <h3 className="text-lg font-bold mb-4">Delete Post</h3>
-            <p className="mb-6">
-              Are you sure you want to delete this post? This action cannot be
-              undone.
+          {error && (
+            <p role="alert" className="px-1 pt-2 text-ui text-destructive">
+              {error}
             </p>
-            <div className="flex gap-4 justify-end">
-              <button
-                onClick={() => setShowDeleteConfirm(false)}
-                className="px-4 py-2 border border-gray-300 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                disabled={isDeleting}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={deletePost}
-                className="px-4 py-2 bg-red-500 text-white rounded-md hover:bg-red-600 transition-colors disabled:opacity-50"
-                disabled={isDeleting}
-              >
-                {isDeleting ? "Deleting..." : "Delete"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          )}
 
-      {/* Error Message */}
-      {error && <div className="py-2 text-red-500 text-sm">{error}</div>}
+          {isEditing && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-3 self-start text-destructive"
+              onClick={() => setShowDeleteConfirm(true)}
+              disabled={isSubmitting || isDeleting}
+            >
+              <IconTrash aria-hidden="true" />
+              Delete post
+            </Button>
+          )}
+        </section>
+      </section>
 
-      {/*  Footer*/}
-      <footer className={`py-4 flex flex-col text-xs`}>
-        {!allowReactions && <p>Reactions have been disabled for this post.</p>}
-        {!allowComments && (
-          <p>Comments are off for this post. Existing comments stay visible.</p>
-        )}
-        {anonymous && (
-          <p>
-            Posting anonymously: everyone else sees &ldquo;Anonymous&rdquo;. You can still edit
-            or delete it, and Ostracon staff can see it&apos;s yours if it&apos;s reported.
-          </p>
-        )}
-        {contentWarning.trim() && (
-          <p>Readers will see the content warning and tap to open the post.</p>
-        )}
-        {mode === "story" && story && (
-          <p>
-            Chapters are posted under your name
-            {story.community_id ? " in the story's community" : ""}.
-          </p>
-        )}
-        {postNSFW && mode !== "story" && (
-          <p>
-            Thank you for keeping our community safe by marking this post as
-            sensitive.
-          </p>
-        )}
-      </footer>
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        onOpenChange={setShowDeleteConfirm}
+        title="Delete this post?"
+        description="It's removed for everyone. This can't be undone."
+        confirmLabel="Delete"
+        variant="destructive"
+        isLoading={isDeleting}
+        onConfirm={deletePost}
+      />
     </div>
   );
 }
 
-function PostSettings({
-  allowReactions,
-  allowComments,
-  postNSFW,
-  anonymous,
-  showAnonymous = true,
-  showNsfw = true,
-  onToggle,
+/** One option switch with its label and a line saying what it does. */
+function OptionRow({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
 }: {
-  allowReactions?: boolean;
-  allowComments?: boolean;
-  postNSFW?: boolean;
-  anonymous?: boolean;
-  showAnonymous?: boolean;
-  showNsfw?: boolean;
-  onToggle: (setting: SettingKey) => void;
+  id: string;
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: () => void;
 }) {
   return (
-    <aside
-      className={`px-2 py-3 absolute top-1/2 -translate-y-1/2 right-0 flex flex-col gap-5 bg-dark text-primary dark:bg-light rounded-l-xl`}
-    >
-      <button
-        className={`relative flex-grow flex justify-center items-center h-full`}
-        onClick={() => onToggle("allowReactions")}
-        aria-pressed={!!allowReactions}
-        aria-label="Reactions"
-        title={allowReactions ? "Reactions on" : "Reactions off"}
-      >
-        <div
-          className={`${
-            allowReactions
-              ? "opacity-100 bg-red-100 text-red-500 rounded-full p-2"
-              : "opacity-50"
-          } transition-all duration-300 ease-in-out`}
-        >
-          {allowReactions ? (
-            <IconHeartFilled size={24} strokeWidth={1.5} />
-          ) : (
-            <IconHeart size={24} strokeWidth={1.5} />
-          )}
-        </div>
-      </button>
+    <div className="flex min-h-12 items-center justify-between gap-3 px-1">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span id={`${id}-label`} className="text-ui-lg font-medium">
+          {label}
+        </span>
+        <span id={`${id}-hint`} className="text-ui-xs text-pencil">
+          {hint}
+        </span>
+      </div>
+      <Switch
+        checked={checked}
+        onCheckedChange={onChange}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-hint`}
+      />
+    </div>
+  );
+}
 
-      <button
-        className={`relative flex-grow flex justify-center items-center h-full`}
-        onClick={() => onToggle("allowComments")}
-        aria-pressed={!!allowComments}
-        aria-label="Comments"
-        title={allowComments ? "Comments on" : "Comments off"}
-      >
-        <div
-          className={`${
-            allowComments
-              ? "opacity-100 bg-blue-100 text-blue-500 rounded-full p-2"
-              : "opacity-50"
-          } transition-all duration-300 ease-in-out`}
-        >
-          {allowComments ? (
-            <IconMessageFilled size={24} strokeWidth={1.5} />
-          ) : (
-            <IconMessage size={24} strokeWidth={1.5} />
-          )}
-        </div>
-      </button>
+/**
+ * "Who am I posting as" (DESIGN.md), above the text: your avatar and handle,
+ * or "Anonymous · only you and staff know". With other accounts signed in
+ * (E.5) it opens the switcher.
+ */
+function PostingAsChip({ ctx, anonymous }: { ctx: CurrentAccountValue; anonymous: boolean }) {
+  const { account } = ctx;
+  const switchable = canSwitchAccounts(ctx) && !anonymous;
+  const line = postingAsLine(account?.username, anonymous, switchable);
+  const chipClass =
+    "flex min-h-tap items-center gap-2.5 self-start rounded-pill border border-rule bg-paper py-1 pl-1 pr-3 text-left text-ui";
 
-      {showNsfw && (
-      <button
-        className={`flex-grow flex justify-center items-center gap-1 h-full ${
-          postNSFW
-            ? "opacity-100 bg-yellow-100 text-yellow-500 rounded-full p-2"
-            : "opacity-50"
-        } transition-all duration-300 ease-in-out`}
-        onClick={() => onToggle("postNSFW")}
-        aria-pressed={!!postNSFW}
-        aria-label="NSFW"
-        title={postNSFW ? "Marked NSFW" : "Not NSFW"}
-      >
-        <IconMasksTheater size={24} strokeWidth={1.5} />
-      </button>
+  const body = (
+    <>
+      {anonymous ? (
+        <span aria-hidden="true" className="grid size-[34px] place-items-center rounded-full bg-ink text-paper">
+          <IconMask size={18} />
+        </span>
+      ) : (
+        <Avatar src={account?.avatarUrl} name={account?.username || "You"} size="sm" className="size-[34px]" />
       )}
+      <span className="flex flex-col leading-tight">
+        <span className="font-semibold">{line.name}</span>
+        <span className="text-ui-xs text-pencil">{line.detail}</span>
+      </span>
+    </>
+  );
 
-      {showAnonymous && (
-      <button
-        className={`flex-grow flex justify-center items-center gap-1 h-full ${
-          anonymous
-            ? "opacity-100 bg-neutral-200 text-neutral-800 rounded-full p-2"
-            : "opacity-50"
-        } transition-all duration-300 ease-in-out`}
-        onClick={() => onToggle("anonymous")}
-        aria-pressed={!!anonymous}
-        aria-label="Post anonymously"
-        title={anonymous ? "Posting anonymously" : "Post anonymously"}
-      >
-        <IconMask size={24} strokeWidth={1.5} />
-      </button>
-      )}
-    </aside>
+  if (!switchable) {
+    return (
+      <p className={chipClass} aria-label={anonymous ? "Posting anonymously" : `Posting as ${line.name}`}>
+        {body}
+      </p>
+    );
+  }
+
+  return (
+    <Menu>
+      <MenuTrigger className={cn(chipClass, "press hover:bg-sand")} aria-label="Choose which account to post as">
+        {body}
+        <IconChevronDown size={16} className="text-pencil" aria-hidden="true" />
+      </MenuTrigger>
+      <MenuContent align="start">
+        <MenuLabel>Post as</MenuLabel>
+        {ctx.otherAccounts.map((a) => (
+          <MenuItem
+            key={a.id}
+            icon={<Avatar src={a.avatarUrl} name={a.username} size="sm" />}
+            onSelect={() => ctx.switchAccount?.(a.id)}
+          >
+            @{a.username}
+          </MenuItem>
+        ))}
+        {ctx.addAccount && <MenuItem onSelect={ctx.addAccount}>Add another account</MenuItem>}
+      </MenuContent>
+    </Menu>
   );
 }

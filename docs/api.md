@@ -452,7 +452,10 @@ can still change between pages, so drop a post you've already shown.
       },
       "commentCount": 1,
       "viewerCommented": false,
-      "mutedTags": []
+      "mutedTags": [],
+      "postType": "vent",
+      "story": null,
+      "threadTitle": null
     }
   ],
   "nextCursor": "opaque string or null"
@@ -463,6 +466,9 @@ can still change between pages, so drop a post you've already shown.
   anonymous posts; `isOwn` is true when the viewer wrote it, anonymous or not.
   Only the author ever gets `isOwn: true` for an anonymous post.
 - `community` is null outside a community.
+- `postType` is `vent`, `thread` or `story`. A chapter has
+  `story: { "id": "uuid", "title": "string", "chapter": 4 }` (its position
+  in the story); a thread post has `threadTitle`. Show them above the text.
 - Honour `contentWarning` as described in Post rules (collapsed unless the
   reader has `expand_content_warnings`), and the blur setting for `isNsfw`.
 

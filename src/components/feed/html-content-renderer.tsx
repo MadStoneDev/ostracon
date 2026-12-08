@@ -77,7 +77,7 @@ export default function HtmlContent({
     <div className="html-content-container">
       <div
         ref={contentRef}
-        className="text-dark dark:text-light whitespace-pre-wrap break-words"
+        className="text-ink whitespace-pre-wrap break-words [&_a]:text-coral-ink [&_a]:underline [&_a]:underline-offset-2"
         style={{
           maxHeight: truncate && !isExpanded ? `${maxLines * 1.5}em` : "none",
           overflow: truncate && !isExpanded ? "hidden" : "visible",
@@ -87,11 +87,11 @@ export default function HtmlContent({
 
       {isTruncated && !isExpanded && showExpandButton && (
         <div className="relative">
-          <div className="absolute -top-10 left-0 right-0 h-10 bg-gradient-to-t from-light dark:from-dark to-transparent" />
-          <div className="flex justify-center mt-2">
+          <div className="pointer-events-none absolute -top-10 left-0 right-0 h-10 bg-gradient-to-t from-sheet to-transparent" />
+          <div className="mt-1 flex">
             <Link
               href={`/post/${postId}`}
-              className="px-3 py-1 bg-light/80 dark:bg-dark/80 text-dark dark:text-light rounded-full text-xs font-bold hover:bg-primary hover:text-light transition-all duration-300 ease-in-out"
+              className="tap-extend font-sans text-ui font-medium text-coral-ink underline-offset-2 hover:underline"
             >
               Read more
             </Link>

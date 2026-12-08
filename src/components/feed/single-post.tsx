@@ -14,12 +14,17 @@ import { setFragmentReaction, deleteFragment } from "@/actions/fragment-actions"
 import { saveFragment, unsaveFragment } from "@/actions/save-actions";
 import { createRepost, deleteRepost } from "@/actions/repost-actions";
 
+import Link from "next/link";
 import SinglePostReply from "@/components/ui/single-post-reply";
-import { PostHeader } from "@/components/feed/post/post-header";
-import { PostTags } from "@/components/feed/post/post-tags";
+import { PostAuthor } from "@/components/feed/post/post-author";
+import { PostMenu } from "@/components/feed/post/post-menu";
 import { PostContent } from "@/components/feed/post/post-content";
 import { PostActions } from "@/components/feed/post/post-actions";
 import { ContentWarningGate } from "@/components/feed/post/content-warning-gate";
+import { Card } from "@/components/ui/card";
+import { CwChip, NsfwChip } from "@/components/ui/chip";
+import ConfirmDialog from "@/components/ui/confirm-dialog";
+import { cn } from "@/lib/utils";
 import { useReaderPrefs } from "@/hooks/use-reader-prefs";
 import { isAnonymousAuthor } from "@/lib/anonymous";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
@@ -61,6 +66,10 @@ type PostProps = {
   onDelete?: (postId: string) => void;
   /** vent / thread / story: picks the reaction set until reactions load. */
   postType?: string | null;
+  /** Above the text: "The Lighthouse Keeper · Ch. 4" (a chapter), a thread's name. */
+  kicker?: { label: string; href: string } | null;
+  /** The feed already knows the viewer wrote it (anonymous posts too). */
+  isOwnHint?: boolean;
   // Pre-fetched data props
   /** The post's reactions (loaded here if not given). */
   initialReactions?: ReactionSummary;
@@ -88,6 +97,8 @@ export default function Post({
   contentWarning = null,
   onDelete,
   postType = null,
+  kicker = null,
+  isOwnHint = false,
   initialReactions,
   initialCommentCount,
   initialUserCommented,
@@ -97,9 +108,8 @@ export default function Post({
   const supabase = createClient();
 
   // State management
-  const [isCurrentUserPost, setIsCurrentUserPost] = useState(false);
+  const [isCurrentUserPost, setIsCurrentUserPost] = useState(isOwnHint);
   const [blurred, setBlurred] = useState(nsfw && blur);
-  const [showOptions, setShowOptions] = useState(false);
   const [startReply, setStartReply] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -109,7 +119,8 @@ export default function Post({
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isSaved, setIsSaved] = useState(false);
   const [hasReposted, setHasReposted] = useState(false);
-  const [repostCount, setRepostCount] = useState(0);
+  // Repost counts aren't shown on the card; the setter keeps the optimistic toggle honest.
+  const [, setRepostCount] = useState(0);
   const anonymous = isAnonymousAuthor(authorId);
   const readerPrefs = useReaderPrefs();
   const [cwOpen, setCwOpen] = useState(false);
@@ -383,134 +394,138 @@ export default function Post({
     return null;
   }
 
+  const cwClosed =
+    !!contentWarning &&
+    !cwOpen &&
+    !isCurrentUserPost &&
+    !(readerPrefs.loaded && readerPrefs.expandContentWarnings);
+
+  // In the feed the whole card opens the post (keyboard users have the
+  // time link); clicks on its controls and selecting text don't.
+  const openPost = (event: React.MouseEvent<HTMLElement>) => {
+    if (isExpanded || referenceOnly) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("a, button, input, textarea, label, [role='menu'], [role='menuitem'], [role='dialog']")) return;
+    if (window.getSelection()?.toString()) return;
+    router.push(`/post/${postId}`);
+  };
+
   return (
-    <div className="p-4 relative bg-neutral-200/70 dark:bg-neutral-50/10 rounded-lg transition-all duration-300 ease-in-out">
-      {/* Delete Confirmation Overlay */}
-      {showDeleteConfirm && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-neutral-50/90 dark:bg-neutral-800/90 rounded-md">
-          <div className="p-6 max-w-sm">
-            <h3 className="text-lg font-bold mb-2 text-dark dark:text-light">
-              Delete Post
-            </h3>
-            <p className="mb-6 text-dark dark:text-light">
-              Are you sure you want to delete this post? This action cannot be
-              undone.
-            </p>
-
-            {deleteError && (
-              <div className="mb-4 p-2 text-sm bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded">
-                {deleteError}
-              </div>
-            )}
-
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={() => setShowDeleteConfirm(false)}
-                className="px-4 py-2 rounded-md border border-gray-300 dark:border-gray-600 text-dark dark:text-light hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                disabled={isDeleting}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDeletePost}
-                className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-md transition-colors disabled:opacity-50"
-                disabled={isDeleting}
-              >
-                {isDeleting ? "Deleting..." : "Delete"}
-              </button>
-            </div>
-          </div>
-        </div>
+    <Card
+      as="article"
+      light
+      interactive={!isExpanded && !referenceOnly}
+      padding="none"
+      onClick={openPost}
+      aria-label={anonymous ? "Post by Anonymous" : username ? `Post by @${username}` : "Post"}
+      className={cn(
+        "flex flex-col gap-3",
+        isExpanded ? "p-5" : "px-[18px] pb-2.5 pt-[18px]",
       )}
-
-      <PostHeader
-        authorId={authorId}
-        currentUser={currentUser}
-        avatar_url={avatar_url}
-        username={username}
-        timestamp={timestamp}
-        isCurrentUserPost={isCurrentUserPost}
-        showOptions={showOptions}
-        setShowOptions={setShowOptions}
-        postId={postId}
-        referenceOnly={referenceOnly}
-        setShowDeleteConfirm={setShowDeleteConfirm}
-        anonymous={anonymous}
-      />
-
-      {contentWarning &&
-      !cwOpen &&
-      !isCurrentUserPost &&
-      !(readerPrefs.loaded && readerPrefs.expandContentWarnings) ? (
-        <ContentWarningGate warning={contentWarning} onOpen={() => setCwOpen(true)} />
-      ) : (
-        <>
-          {contentWarning && (
-            <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
-              Content warning: {contentWarning}
-            </p>
-          )}
-
-          <PostTags
-            nsfw={nsfw}
-            blurred={blurred}
-            setBlurred={setBlurred}
-            groupId={groupId}
-            groupName={groupName}
-          />
-
-          <PostContent
-            nsfw={nsfw}
-            blurred={blurred}
-            isExpanded={isExpanded}
-            router={router}
+    >
+      <header className="flex items-start gap-2">
+        <PostAuthor
+          postId={postId}
+          username={username}
+          avatarUrl={avatar_url || null}
+          timestamp={timestamp}
+          anonymous={anonymous}
+          isOwn={isCurrentUserPost}
+          community={groupId && groupName ? { name: groupName } : null}
+          size={isExpanded ? "page" : "feed"}
+        />
+        {!referenceOnly && (
+          <PostMenu
             postId={postId}
-            title={title}
-            content={content}
-            truncate={truncate}
-          />
-        </>
-      )}
-
-      {!referenceOnly && (
-        <>
-          <PostActions
-            blurred={blurred}
-            reactionsAllowed={reactionsAllowed}
-            optimisticState={optimisticState}
-            isPending={isPending}
-            handleReact={handleReact}
-            commentsAllowed={commentsAllowed}
-            setStartReply={setStartReply}
-            startReply={startReply}
-            postId={postId}
-            isLoading={isDataLoading}
+            authorId={authorId}
+            username={username}
+            currentUser={currentUser}
+            isOwn={isCurrentUserPost}
+            anonymous={anonymous}
             isSaved={isSaved}
             onToggleSave={currentUser ? handleToggleSave : undefined}
-            repostCount={repostCount}
-            userReposted={hasReposted}
+            reposted={hasReposted}
             onRepost={
-              currentUser && authorId !== currentUser.id && !isCurrentUserPost
+              currentUser && authorId !== currentUser.id && !isCurrentUserPost && !anonymous
                 ? handleRepost
                 : undefined
             }
+            onDelete={() => setShowDeleteConfirm(true)}
           />
+        )}
+      </header>
 
-          {commentsAllowed && (
-            <SinglePostReply
-              startReply={startReply}
-              setStartReply={setStartReply}
-              avatarUrl={avatar_url}
-              username={username}
-              postId={postId}
-              content={content}
-              truncate={truncate}
-              isExpanded={isExpanded}
-              onCommentAdded={handleCommentAdded}
-            />
-          )}
-        </>
+      {kicker && (
+        <Link
+          href={kicker.href}
+          className="self-start text-label uppercase text-coral-ink underline-offset-2 hover:underline"
+        >
+          {kicker.label}
+        </Link>
       )}
-    </div>
+
+      {(nsfw || (contentWarning && !cwClosed)) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {nsfw && <NsfwChip />}
+          {contentWarning && !cwClosed && <CwChip label={contentWarning} />}
+        </div>
+      )}
+
+      {cwClosed ? (
+        <ContentWarningGate warning={contentWarning!} onOpen={() => setCwOpen(true)} />
+      ) : (
+        <PostContent
+          postId={postId}
+          title={title}
+          content={content}
+          truncate={truncate}
+          isExpanded={isExpanded}
+          blurred={blurred}
+          onReveal={() => setBlurred(false)}
+        />
+      )}
+
+      {!referenceOnly && (
+        <PostActions
+          postId={postId}
+          reactions={optimisticState.reactions}
+          reactionsAllowed={reactionsAllowed}
+          busy={isPending || isDataLoading}
+          onReact={handleReact}
+          commentsAllowed={commentsAllowed}
+          commentCount={optimisticState.commentCount}
+          hasCommented={optimisticState.hasCommented}
+          onReply={isExpanded ? undefined : () => setStartReply(true)}
+          variant={isExpanded ? "page" : "feed"}
+          hidden={blurred || cwClosed}
+        />
+      )}
+
+      {!referenceOnly && commentsAllowed && !isExpanded && (
+        <SinglePostReply
+          startReply={startReply}
+          setStartReply={setStartReply}
+          postId={postId}
+          content={content}
+          onCommentAdded={handleCommentAdded}
+        />
+      )}
+
+      {deleteError && (
+        <p role="alert" className="text-ui text-destructive">
+          {deleteError}
+        </p>
+      )}
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        onOpenChange={setShowDeleteConfirm}
+        title="Delete this post?"
+        description="It's removed for everyone. This can't be undone."
+        confirmLabel="Delete"
+        variant="destructive"
+        isLoading={isDeleting}
+        onConfirm={handleDeletePost}
+      />
+    </Card>
   );
 }

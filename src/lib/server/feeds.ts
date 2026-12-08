@@ -91,7 +91,7 @@ async function hydrate(
     supabase
       .from("fragments")
       .select(
-        "id, user_id, title, content, published_at, visibility, is_anonymous, is_nsfw, post_type, content_warning, comments_open, reactions_open, community_id, profiles:user_id (username, avatar_url), communities:community_id (name)",
+        "id, user_id, title, content, published_at, visibility, is_anonymous, is_nsfw, post_type, story_id, chapter_position, series_title, content_warning, comments_open, reactions_open, community_id, profiles:user_id (username, avatar_url), communities:community_id (name)",
       )
       .in("id", ids),
     loadReactionSummaries(supabase, ids),
@@ -129,6 +129,16 @@ async function hydrate(
   }
 
   const byId = new Map(((postsRes.data ?? []) as any[]).map((p) => [p.id as string, p]));
+
+  // Chapters: their stories' titles (the card's kicker).
+  const storyIds = [
+    ...new Set(((postsRes.data ?? []) as any[]).map((p) => p.story_id).filter(Boolean) as string[]),
+  ];
+  const storyTitles = new Map<string, string>();
+  if (storyIds.length > 0) {
+    const { data: stories } = await supabase.from("stories").select("id, title").in("id", storyIds);
+    for (const s of (stories ?? []) as any[]) storyTitles.set(s.id, s.title);
+  }
   const out: FeedPost[] = [];
   for (const id of ids) {
     const p = byId.get(id);
@@ -162,6 +172,12 @@ async function hydrate(
       commentCount: comments.get(p.id) ?? 0,
       viewerCommented: commented.has(p.id),
       mutedTags: mutedLabels.get(p.id) ?? [],
+      postType: p.post_type ?? "vent",
+      story:
+        p.story_id && storyTitles.has(p.story_id)
+          ? { id: p.story_id, title: storyTitles.get(p.story_id)!, chapter: p.chapter_position ?? null }
+          : null,
+      threadTitle: p.post_type === "thread" ? (p.series_title ?? null) : null,
     });
   }
   return out;

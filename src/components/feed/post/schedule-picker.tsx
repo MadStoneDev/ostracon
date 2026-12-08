@@ -52,7 +52,7 @@ export default function SchedulePicker({ scheduledFor, onChange }: SchedulePicke
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-dark/70 dark:text-light/70 transition-all"
+          className="flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-full bg-sand hover:bg-ink/10 text-ink transition-colors min-h-9"
         >
           <IconCalendarClock size={14} />
           <span>Schedule</span>
@@ -79,7 +79,7 @@ export default function SchedulePicker({ scheduledFor, onChange }: SchedulePicke
       )}
 
       {open && (
-        <div className="absolute z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] right-0 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-xl p-4">
+        <div className="absolute z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] right-0 bg-sheet text-ink border border-rule rounded-card shadow-pop p-4">
           <div className="grid gap-2">
             <label className="text-xs font-semibold opacity-70">Publish at</label>
             <input
@@ -87,7 +87,7 @@ export default function SchedulePicker({ scheduledFor, onChange }: SchedulePicke
               value={toLocalInput(scheduledFor)}
               min={toLocalInput(new Date(Date.now() + 5 * 60 * 1000).toISOString())}
               onChange={(e) => onChange(fromLocalInput(e.target.value))}
-              className="w-full px-3 py-2 text-sm rounded-lg bg-neutral-100 dark:bg-neutral-800 border border-transparent focus:border-primary focus:outline-none"
+              className="w-full px-3 py-2 text-sm rounded-field bg-sheet border border-rule-strong focus-visible:border-coral-ink focus-visible:outline-none"
             />
             <p className="text-xs opacity-60">
               Your post stays hidden until this time, then appears in feeds automatically.

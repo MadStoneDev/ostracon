@@ -1,18 +1,15 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import {
-  IconAlertTriangle,
-  IconChevronLeft,
-  IconChevronRight,
-  IconList,
-  IconMessage,
-} from "@tabler/icons-react";
+import { IconMessage } from "@tabler/icons-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
 import { getStoryView, isHiddenNsfwStory } from "@/lib/server/stories";
 import { findChapter, READ_THRESHOLD } from "@/lib/story-rules";
 import { readingTimeMinutes } from "@/utils/reading";
 import ChapterReader from "@/components/story/chapter-reader";
+import ChapterReactions from "@/components/story/chapter-reactions";
+import { CwChip } from "@/components/ui/chip";
+import { loadReactionSummaries, placeholderReactionSummary } from "@/lib/reaction-summaries";
 import FollowStoryButton from "@/components/story/follow-story-button";
 import NsfwStoryNotice from "@/components/story/nsfw-story-notice";
 
@@ -55,16 +52,17 @@ export default async function ChapterPage({ params }: PageProps) {
     notFound();
   }
 
-  const [{ data: post }, { count: commentCount }] = await Promise.all([
+  const [{ data: post }, { count: commentCount }, summaries] = await Promise.all([
     supabase
       .from("fragments")
-      .select("id, title, content, published_at, comments_open")
+      .select("id, title, content, published_at, comments_open, reactions_open, is_nsfw")
       .eq("id", current.id)
       .maybeSingle(),
     supabase
       .from("fragment_comments")
       .select("id", { count: "exact", head: true })
       .eq("fragment_id", current.id),
+    loadReactionSummaries(client, [current.id]),
   ]);
   if (!post) notFound();
 
@@ -78,36 +76,13 @@ export default async function ChapterPage({ params }: PageProps) {
   const minutes = readingTimeMinutes(post.content);
   const story = view.story;
 
+  const reactions =
+    summaries[current.id] ?? placeholderReactionSummary({ postType: "story", isNsfw: !!post.is_nsfw });
+  const navClass =
+    "press flex h-12 min-w-0 items-center justify-center rounded-pill px-4 text-ui font-medium";
+
   return (
-    <article className="pb-[90px] max-w-[640px] w-full mx-auto">
-      <ChapterNavTop storyId={story.id} title={story.title} number={current.number} total={chapters.length} />
-
-      <header className="mt-8 mb-8 grid gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-          Chapter {current.number}
-        </span>
-        <h1 className="font-serif text-3xl md:text-4xl font-semibold leading-tight break-words">
-          {post.title || `Chapter ${current.number}`}
-        </h1>
-        <p className="text-xs opacity-60">
-          {view.author && (
-            <>
-              <Link href={`/profile/${view.author.username}`} className="hover:underline">
-                @{view.author.username}
-              </Link>
-              {" · "}
-            </>
-          )}
-          {minutes} min read
-        </p>
-        {story.content_warning && (
-          <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
-            <IconAlertTriangle size={14} stroke={1.5} />
-            Content warning: {story.content_warning}
-          </p>
-        )}
-      </header>
-
+    <article className="mx-auto flex w-full max-w-column flex-col">
       <ChapterReader
         storyId={story.id}
         chapterId={current.id}
@@ -116,97 +91,92 @@ export default async function ChapterPage({ params }: PageProps) {
         total={chapters.length}
         initialPosition={saved}
         trackProgress={!!user}
-      />
-
-      <footer className="mt-12 grid gap-6">
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Link
-            href={`/post/${current.id}`}
-            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-neutral-300 dark:border-neutral-700 text-sm font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800"
-          >
-            <IconMessage size={16} stroke={1.5} />
-            {post.comments_open === false
-              ? "Reactions"
-              : `Reactions and comments${commentCount ? ` (${commentCount})` : ""}`}
-          </Link>
-          {!view.isOwner && user && !next && (
-            <FollowStoryButton storyId={story.id} initialFollowing={view.following} />
-          )}
-        </div>
-
-        <nav className="grid grid-cols-2 gap-2" aria-label="Chapters">
-          {prev ? (
-            <Link
-              href={`/story/${story.id}/${prev.id}`}
-              className="flex items-center gap-2 p-3 rounded-2xl border border-neutral-200 dark:border-neutral-800 hover:border-primary/50 min-w-0"
-            >
-              <IconChevronLeft size={18} stroke={1.5} className="shrink-0 opacity-60" />
-              <span className="min-w-0">
-                <span className="block text-[11px] uppercase tracking-wider opacity-60">Previous</span>
-                <span className="block text-sm font-medium truncate">
-                  {prev.title || `Chapter ${prev.number}`}
-                </span>
-              </span>
-            </Link>
-          ) : (
-            <span />
-          )}
-          {next ? (
-            <Link
-              href={`/story/${story.id}/${next.id}`}
-              className="flex items-center justify-end gap-2 p-3 rounded-2xl border border-neutral-200 dark:border-neutral-800 hover:border-primary/50 min-w-0 text-right"
-            >
-              <span className="min-w-0">
-                <span className="block text-[11px] uppercase tracking-wider opacity-60">Next</span>
-                <span className="block text-sm font-medium truncate">
-                  {next.title || `Chapter ${next.number}`}
-                </span>
-              </span>
-              <IconChevronRight size={18} stroke={1.5} className="shrink-0 opacity-60" />
-            </Link>
-          ) : (
+        intro={
+          <header className="flex flex-col gap-2">
             <Link
               href={`/story/${story.id}`}
-              className="flex items-center justify-end gap-2 p-3 rounded-2xl border border-neutral-200 dark:border-neutral-800 hover:border-primary/50 text-right"
+              className="self-start text-label uppercase text-coral-ink underline-offset-2 hover:underline"
             >
-              <span>
-                <span className="block text-[11px] uppercase tracking-wider opacity-60">
-                  {story.status === "complete" ? "The end" : "You're up to date"}
-                </span>
-                <span className="block text-sm font-medium">Back to contents</span>
-              </span>
-              <IconList size={18} stroke={1.5} className="shrink-0 opacity-60" />
+              {story.title}
             </Link>
-          )}
-        </nav>
-      </footer>
-    </article>
-  );
-}
-
-function ChapterNavTop({
-  storyId,
-  title,
-  number,
-  total,
-}: {
-  storyId: string;
-  title: string;
-  number: number;
-  total: number;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 text-xs">
-      <Link
-        href={`/story/${storyId}`}
-        className="inline-flex items-center gap-1.5 min-w-0 opacity-70 hover:opacity-100"
+            <h1 className="break-words font-reading text-[1.875rem] font-medium leading-[1.15]">
+              {post.title || `Chapter ${current.number}`}
+            </h1>
+            <p className="text-ui-sm text-pencil">
+              {view.author && (
+                <>
+                  <Link href={`/profile/${view.author.username}`} className="hover:text-ink hover:underline">
+                    @{view.author.username}
+                  </Link>
+                  {" · "}
+                </>
+              )}
+              {minutes} min read
+            </p>
+            {story.content_warning && <CwChip label={story.content_warning} className="self-start" />}
+          </header>
+        }
       >
-        <IconList size={16} stroke={1.5} className="shrink-0" />
-        <span className="truncate font-semibold">{title}</span>
-      </Link>
-      <span className="shrink-0 tabular-nums opacity-60">
-        {number} of {total}
-      </span>
-    </div>
+        <ChapterReactions
+          chapterId={current.id}
+          initial={reactions}
+          allowed={post.reactions_open !== false}
+          signedIn={!!user}
+        />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/post/${current.id}#comments`}
+            className="press inline-flex h-11 items-center gap-2 rounded-pill px-3 text-ui text-pencil hover:bg-sand hover:text-ink"
+          >
+            <IconMessage size={18} aria-hidden="true" />
+            {post.comments_open === false
+              ? "Comments are off"
+              : commentCount
+                ? `${commentCount} ${commentCount === 1 ? "comment" : "comments"}`
+                : "Comment"}
+          </Link>
+          {!view.isOwner && user && !next && (
+            <FollowStoryButton storyId={story.id} initialFollowing={view.following} className="ml-auto" />
+          )}
+        </div>
+      </ChapterReader>
+
+      <nav
+        aria-label="Chapters"
+        className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-10 -mx-gutter mt-8 flex gap-2 border-t border-rule bg-paper/95 px-4 pb-3 pt-2.5 backdrop-blur md:-mx-6 lg:bottom-0 lg:mx-0 lg:px-0 lg:pb-5"
+      >
+        {prev ? (
+          <Link
+            href={`/story/${story.id}/${prev.id}`}
+            aria-label={`Previous chapter: ${prev.title || `Chapter ${prev.number}`}`}
+            className={`${navClass} flex-1 border border-rule-strong text-ink hover:bg-sand`}
+          >
+            Previous
+          </Link>
+        ) : (
+          <Link href={`/story/${story.id}`} className={`${navClass} flex-1 border border-rule-strong text-ink hover:bg-sand`}>
+            Contents
+          </Link>
+        )}
+        {next ? (
+          <Link
+            href={`/story/${story.id}/${next.id}`}
+            className={`${navClass} flex-[2] bg-coral text-on-coral hover:bg-coral/90`}
+          >
+            <span className="truncate">Next · {next.title || `Chapter ${next.number}`}</span>
+          </Link>
+        ) : (
+          <Link
+            href={`/story/${story.id}`}
+            className={`${navClass} flex-[2] bg-ink text-paper hover:bg-ink/90`}
+          >
+            <span className="truncate">
+              {story.status === "complete" ? "The end · Back to contents" : "You're up to date · Contents"}
+            </span>
+          </Link>
+        )}
+      </nav>
+    </article>
   );
 }

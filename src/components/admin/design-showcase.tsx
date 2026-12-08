@@ -537,7 +537,7 @@ function Shell() {
       <Logo />
       {/* transform makes these fixed/sticky bars position inside the frame. */}
       <div className="relative h-[220px] overflow-hidden rounded-card border border-rule bg-paper [transform:translateZ(0)]">
-        <TopBar signedIn username="quietharbour" />
+        <TopBar signedIn />
         <BottomNav />
       </div>
     </div>

@@ -2,22 +2,30 @@
 
 import { useState } from "react";
 import { IconBell, IconBellCheck } from "@tabler/icons-react";
+
+import { cn } from "@/lib/utils";
 import { followStory } from "@/actions/story-actions";
 
-/** Follow a story to get a push when a new chapter goes live. */
+/**
+ * Follow a story to get a push when a new chapter goes live
+ * (StoryContents.dc.html): coral "Follow story", or an outlined
+ * "Following".
+ */
 export default function FollowStoryButton({
   storyId,
   initialFollowing,
+  className,
 }: {
   storyId: string;
   initialFollowing: boolean;
+  className?: string;
 }) {
   const [following, setFollowing] = useState(initialFollowing);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <span className="inline-flex flex-col items-start">
+    <span className={cn("inline-flex flex-col items-start", className)}>
       <button
         type="button"
         disabled={busy}
@@ -30,16 +38,21 @@ export default function FollowStoryButton({
           else setError(result.error ?? "Something went wrong");
           setBusy(false);
         }}
-        className={`inline-flex items-center gap-1.5 h-10 px-4 rounded-full text-sm font-semibold border transition-colors disabled:opacity-50 ${
+        className={cn(
+          "press inline-flex h-12 items-center gap-2 rounded-pill border px-[18px] text-ui-lg font-medium disabled:opacity-60",
           following
-            ? "border-primary bg-primary/10 text-primary"
-            : "border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-        }`}
+            ? "border-rule-strong bg-sheet text-ink hover:bg-sand"
+            : "border-coral bg-coral text-on-coral hover:bg-coral/90",
+        )}
       >
-        {following ? <IconBellCheck size={16} stroke={1.5} /> : <IconBell size={16} stroke={1.5} />}
-        {following ? "Following story" : "Follow story"}
+        {following ? <IconBellCheck size={18} aria-hidden="true" /> : <IconBell size={18} aria-hidden="true" />}
+        {following ? "Following" : "Follow story"}
       </button>
-      {error && <span className="mt-1 text-xs text-red-600">{error}</span>}
+      {error && (
+        <span role="alert" className="mt-1 text-ui-xs text-destructive">
+          {error}
+        </span>
+      )}
     </span>
   );
 }

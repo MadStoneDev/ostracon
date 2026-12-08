@@ -78,11 +78,14 @@ export default async function PostPage({
 
   if (!post) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[50vh] p-4">
-        <span className="text-lg font-bold mb-2">Post not found</span>
-        <span className="text-sm italic text-center">
-          The post you're looking for doesn't exist or has been removed.
-        </span>
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-2 p-4 text-center">
+        <h1 className="font-reading text-h1 font-medium">Post not found</h1>
+        <p className="text-ui-lg text-pencil">
+          The post you&apos;re looking for doesn&apos;t exist or has been removed.
+        </p>
+        <Link href="/explore" className="mt-2 text-ui-lg font-medium text-coral-ink hover:underline">
+          Back to your feed
+        </Link>
       </div>
     );
   }
@@ -111,10 +114,10 @@ export default async function PostPage({
     const ctx = await getVisibilityContext(supabase, currentUser?.id ?? null);
     if (!canViewByVisibility(visibility, post.user_id, currentUser?.id ?? null, ctx)) {
       return (
-        <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center">
-          <div className="max-w-md grid gap-4">
-            <h1 className="text-2xl font-bold">This post is limited</h1>
-            <p className="text-sm opacity-70">
+        <div className="flex min-h-[60vh] flex-col items-center justify-center p-6 text-center">
+          <div className="grid max-w-md gap-3">
+            <h1 className="font-reading text-h1 font-medium">This post is limited</h1>
+            <p className="text-ui-lg text-pencil">
               The author shared this with their {visibility === "mutuals" ? "mutuals" : "followers"} only.
             </p>
           </div>
@@ -165,28 +168,28 @@ export default async function PostPage({
 
 function NsfwNotice() {
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center">
-      <div className="max-w-md grid gap-4">
-        <div className="mx-auto w-12 h-12 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 grid place-content-center text-xl font-bold">
+    <div className="flex min-h-[60vh] flex-col items-center justify-center p-6 text-center">
+      <div className="grid max-w-md gap-3">
+        <div className="mx-auto grid size-12 place-content-center rounded-full bg-ink font-reading text-title font-medium text-paper">
           {NSFW_MIN_AGE}+
         </div>
-        <h1 className="text-2xl font-bold">This post is marked NSFW</h1>
-        <p className="text-sm opacity-70">
+        <h1 className="font-reading text-h1 font-medium">This post is marked NSFW</h1>
+        <p className="text-ui-lg text-pencil">
           NSFW posts are hidden until you choose to see them. You can turn them
           on in Settings on the Ostracon website.
         </p>
         <div className="flex justify-center gap-2 mt-2">
           <Link
             href="/settings"
-            className="px-4 py-2 rounded-lg bg-primary text-light text-sm font-semibold hover:opacity-90"
+            className="press inline-flex h-11 items-center rounded-pill bg-ink px-5 text-ui-lg font-medium text-paper hover:bg-ink/90"
           >
             Open settings
           </Link>
           <Link
             href="/explore"
-            className="px-4 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 text-sm font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            className="press inline-flex h-11 items-center rounded-pill border border-rule-strong px-5 text-ui-lg font-medium hover:bg-sand"
           >
-            Back to explore
+            Back to your feed
           </Link>
         </div>
       </div>

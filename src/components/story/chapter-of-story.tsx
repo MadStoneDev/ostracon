@@ -7,25 +7,23 @@ export default function ChapterOfStory({ view, chapterId }: { view: StoryView; c
   const chapter = view.readerChapters.find((c) => c.id === chapterId);
   const total = view.readerChapters.length;
   return (
-    <aside className="my-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 overflow-hidden">
-      <Link
-        href={chapter ? `/story/${view.story.id}/${chapterId}` : `/story/${view.story.id}`}
-        className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-neutral-100 dark:hover:bg-neutral-800/50 transition-colors"
-      >
-        <span className="flex items-center gap-2 min-w-0">
-          <IconBook size={18} stroke={1.5} className="text-primary shrink-0" />
-          <span className="min-w-0">
-            <span className="block text-[11px] uppercase tracking-wider opacity-60 font-semibold">
-              {chapter ? `Chapter ${chapter.number} of ${total}` : "Story chapter"}
-            </span>
-            <span className="block text-sm font-semibold truncate">{view.story.title}</span>
+    <Link
+      href={chapter ? `/story/${view.story.id}/${chapterId}` : `/story/${view.story.id}`}
+      className="press-card mb-4 flex items-center justify-between gap-3 rounded-card-lg border border-rule bg-sheet px-4 py-3 hover:bg-sand/50"
+    >
+      <span className="flex min-w-0 items-center gap-2.5">
+        <IconBook size={20} className="shrink-0 text-coral-ink" aria-hidden="true" />
+        <span className="min-w-0">
+          <span className="block text-label uppercase text-pencil">
+            {chapter ? `Chapter ${chapter.number} of ${total}` : "Story chapter"}
           </span>
+          <span className="block truncate font-reading text-title font-medium">{view.story.title}</span>
         </span>
-        <span className="inline-flex items-center gap-1 text-xs text-primary font-semibold shrink-0">
-          {chapter ? "Read in the reader" : "Contents"}
-          <IconChevronRight size={14} stroke={1.5} />
-        </span>
-      </Link>
-    </aside>
+      </span>
+      <span className="inline-flex shrink-0 items-center gap-1 text-ui font-medium text-coral-ink">
+        {chapter ? "Read in the reader" : "Contents"}
+        <IconChevronRight size={16} aria-hidden="true" />
+      </span>
+    </Link>
   );
 }

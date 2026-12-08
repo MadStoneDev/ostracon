@@ -61,14 +61,14 @@ function Toolbar(): React.ReactNode {
   };
 
   return (
-    <div className="flex items-center gap-1 p-1.5 border border-b-0 border-neutral-300 dark:border-neutral-800 rounded-t bg-neutral-50 dark:bg-neutral-900/50">
+    <div className="flex items-center gap-1 rounded-pill bg-paper p-1 border border-rule self-start mb-2">
       <ToolbarButton label="Bold" onClick={() => wrapSelection("**")}>
         <IconBold size={14} />
       </ToolbarButton>
       <ToolbarButton label="Italic" onClick={() => wrapSelection("_")}>
         <IconItalic size={14} />
       </ToolbarButton>
-      <div className="w-px h-5 bg-neutral-300 dark:bg-neutral-700 mx-1" />
+      <div className="w-px h-5 bg-rule mx-1" />
       <ToolbarButton label="Spoiler (content warning)" onClick={() => wrapSelection("||")}>
         <IconEyeOff size={14} />
         <span className="ml-1 text-xs">Spoiler</span>
@@ -92,7 +92,7 @@ function ToolbarButton({
       onClick={onClick}
       title={label}
       aria-label={label}
-      className="flex items-center px-2 py-1 rounded text-dark/70 dark:text-light/70 hover:bg-neutral-200 dark:hover:bg-neutral-800 hover:text-dark dark:hover:text-light transition-colors"
+      className="flex min-h-9 items-center rounded-pill px-2.5 py-1 text-pencil hover:bg-sand hover:text-ink transition-colors"
     >
       {children}
     </button>
@@ -187,21 +187,23 @@ export default function PostEditor({
         <AutoFocusPlugin />
         <div className="flex flex-col w-full">
           <Toolbar />
+        <div className="relative flex flex-grow">
         <RichTextPlugin
           contentEditable={
             <ContentEditable
-              className={`flex-grow p-4 w-full min-h-full bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-900 outline-none focus:border-primary transition-all duration-300 ease-in-out`}
+              className={`flex-grow w-full min-h-[260px] bg-transparent font-reading text-body-lg text-ink outline-none`}
             />
           }
           placeholder={
             <div
-              className={`absolute top-4 left-4 pointer-events-none opacity-50`}
+              className={`absolute top-0 left-0 pointer-events-none font-reading text-body-lg text-pencil/80`}
             >
               {placeholder}
             </div>
           }
           ErrorBoundary={LexicalErrorBoundary}
         />
+        </div>
         <HistoryPlugin />
         <MarkdownShortcutPlugin transformers={BASIC_TRANSFORMERS} />
         <OnChangePlugin onChange={onChange} />

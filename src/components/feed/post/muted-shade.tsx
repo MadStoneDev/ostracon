@@ -1,62 +1,51 @@
 "use client";
 
 import { useState } from "react";
-import { IconEyeOff, IconEye } from "@tabler/icons-react";
+import { IconEye, IconEyeOff } from "@tabler/icons-react";
+
+import { Chip } from "@/components/ui/chip";
 
 interface MutedShadeProps {
   labels: string[];
   children: React.ReactNode;
 }
 
+/** A Following post with tags you've muted: collapsed until you choose to see it. */
 export default function MutedShade({ labels, children }: MutedShadeProps) {
   const [revealed, setRevealed] = useState(false);
 
   if (revealed) {
     return (
-      <div className="relative group">
-        <div className="absolute -top-2 right-2 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            type="button"
-            onClick={() => setRevealed(false)}
-            className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-500/90 text-white shadow"
-          >
-            <IconEyeOff size={12} />
-            Re-collapse
-          </button>
-        </div>
+      <div className="flex flex-col gap-1.5">
+        <button
+          type="button"
+          onClick={() => setRevealed(false)}
+          className="tap-extend inline-flex items-center gap-1.5 self-end px-1 text-ui-xs text-pencil hover:text-ink"
+        >
+          <IconEyeOff size={14} aria-hidden="true" />
+          Collapse again
+        </button>
         {children}
       </div>
     );
   }
 
   return (
-    <div className="my-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-      <div className="flex items-start gap-3">
-        <div className="p-2 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex-shrink-0">
-          <IconEyeOff size={16} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold">Collapsed by your filters</div>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {labels.map((l) => (
-              <span
-                key={l}
-                className="px-2 py-0.5 text-xs font-medium rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300"
-              >
-                {l}
-              </span>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => setRevealed(true)}
-            className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:underline"
-          >
-            <IconEye size={12} />
-            Show anyway
-          </button>
-        </div>
+    <div className="flex flex-col gap-2 rounded-card-lg border border-dashed border-rule-strong bg-paper p-4">
+      <p className="text-ui font-semibold">Collapsed by your filters</p>
+      <div className="flex flex-wrap gap-1.5">
+        {labels.map((l) => (
+          <Chip key={l}>{l}</Chip>
+        ))}
       </div>
+      <button
+        type="button"
+        onClick={() => setRevealed(true)}
+        className="tap-extend inline-flex items-center gap-1.5 self-start text-ui font-medium text-coral-ink hover:underline"
+      >
+        <IconEye size={16} aria-hidden="true" />
+        Show anyway
+      </button>
     </div>
   );
 }

@@ -1,17 +1,10 @@
-﻿import React from "react";
+import React from "react";
 
+/** Home: one reading column (640px), centred. */
 export default function ExploreLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return (
-    <div
-      className={`p-4 md:p-6 relative flex-grow grid bg-light dark:bg-dark overflow-hidden`}
-    >
-      <main className={`relative flex-grow flex justify-center`}>
-        {children}
-      </main>
-    </div>
-  );
+  return <div className="mx-auto flex w-full max-w-column flex-grow flex-col">{children}</div>;
 }

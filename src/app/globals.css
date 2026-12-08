@@ -14,7 +14,8 @@
  * Contrast (checked by src/lib/design-tokens.test.mjs, 4.5:1 for text):
  *   ink and pencil on paper, sheet, sand and coral-tint; coral-ink on paper
  *   and sheet only (on sand or coral-tint use ink); on-coral on coral;
- *   paper on ink (the primary button).
+ *   paper on ink (the primary button). rule-strong (control edges) holds
+ *   3:1 against paper and sheet (WCAG 1.4.11).
  */
 @layer base {
   :root,
@@ -24,7 +25,7 @@
     --sheet: 253 252 250;       /* #FDFCFA cards, inputs, nav bar */
     --sand: 239 233 225;        /* #EFE9E1 chips, segmented, active nav pill */
     --rule: 228 222 214;        /* #E4DED6 borders, dividers */
-    --rule-strong: 214 206 196; /* #D6CEC4 input borders, switch track off */
+    --rule-strong: 150 139 128; /* #968B80 control edges: inputs, secondary buttons, switch off (3:1) */
     --ink: 31 29 27;            /* #1F1D1B text, primary button */
     --pencil: 94 88 82;         /* #5E5852 secondary text */
     --coral: 242 154 141;       /* #F29A8D accent fill (ink text on it) */
@@ -71,7 +72,7 @@
     --sheet: 33 30 27;          /* #211E1B */
     --sand: 43 39 35;           /* #2B2723 (derived) */
     --rule: 52 48 44;           /* #34302C */
-    --rule-strong: 74 68 62;    /* #4A443E (derived) */
+    --rule-strong: 117 108 99;  /* #756C63 (derived, 3:1 on paper and sheet) */
     --ink: 237 231 223;         /* #EDE7DF */
     --pencil: 167 158 148;      /* #A79E94 */
     --coral: 244 164 151;       /* #F4A497 */
@@ -104,6 +105,18 @@
 
   ::selection {
     background: rgb(var(--coral) / 0.35);
+  }
+}
+
+/* The desktop shell (Desktop.dc.html): from 1024px, a page with the left
+   rail widens the frame (260px rail, 640px column, 300px side column from
+   1280px) and the phone TopBar steps aside; the rail has the account menu. */
+@media (min-width: 1024px) {
+  .app-frame:has([data-app-rail]) {
+    max-width: 1296px;
+  }
+  .app-frame:has([data-app-rail]) [data-top-bar] {
+    display: none;
   }
 }
 

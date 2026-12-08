@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import React, { useEffect, useMemo, useState } from "react";
+import React from "react";
 import { usePathname } from "next/navigation";
 import {
   IconBell,
@@ -17,7 +17,7 @@ import {
 
 import { User } from "@supabase/supabase-js";
 import { cn } from "@/lib/utils";
-import { createClient } from "@/utils/supabase/client";
+import { useUnreadCounts, type UnreadCounts } from "@/hooks/use-unread-counts";
 
 type Item = {
   href: string;
@@ -28,94 +28,33 @@ type Item = {
   badge?: number;
 };
 
+/** Writing from a community page posts to that community. */
+export function writeHrefFor(pathname: string): string {
+  const communityName = pathname.startsWith("/connect/") ? pathname.split("/")[2] : "";
+  return communityName ? `/post/new?community=${communityName}` : "/post/new";
+}
+
 /**
  * The phone bottom nav (DESIGN.md "Layout"): Home, Communities, Write (a
  * raised coral circle), Notifications and Messages. The current section gets
- * a sand pill. Unread counts stay live over Supabase realtime. Search lives
- * in the top bar; profile, settings and sign-out in the account menu.
+ * a sand pill. Unread counts come from AppNav (shared with the desktop
+ * rail); given only a user, it loads them itself. With `desktopRail` it
+ * hides from 1024px, where the rail takes over.
  */
-export default function BottomNav({ user = null }: { user?: User | null }) {
+export default function BottomNav({
+  user = null,
+  counts,
+  desktopRail = false,
+}: {
+  user?: User | null;
+  counts?: UnreadCounts;
+  desktopRail?: boolean;
+}) {
   const pathname = usePathname();
-  const supabase = useMemo(() => createClient(), []);
-
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
-  const [unreadMessages, setUnreadMessages] = useState(0);
-
-  // Writing from a community page posts to that community.
-  const communityName = pathname.startsWith("/connect/") ? pathname.split("/")[2] : "";
-  const writeHref = communityName ? `/post/new?community=${communityName}` : "/post/new";
-
-  // Fetch unread counts and subscribe to realtime updates
-  useEffect(() => {
-    if (!user) return;
-
-    const fetchCounts = async () => {
-      const [notifResult, msgResult] = await Promise.all([
-        supabase
-          .from("notifications")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", user.id)
-          .eq("read", false),
-        supabase
-          .from("conversation_participants")
-          .select("conversation_id, last_read_at, conversations:conversation_id(last_message_at)")
-          .eq("user_id", user.id),
-      ]);
-
-      setUnreadNotifications(notifResult.count || 0);
-
-      let unread = 0;
-      if (msgResult.data) {
-        for (const p of msgResult.data) {
-          // Typed as an array; a to-one join returns the row itself.
-          const raw: unknown = p.conversations;
-          const conv = (Array.isArray(raw) ? raw[0] : raw) as
-            | { last_message_at: string | null }
-            | null
-            | undefined;
-          if (conv?.last_message_at && (!p.last_read_at || new Date(conv.last_message_at) > new Date(p.last_read_at))) {
-            unread++;
-          }
-        }
-      }
-      setUnreadMessages(unread);
-    };
-
-    fetchCounts();
-
-    // Subscribe to new notifications for live badge updates
-    const channel = supabase
-      .channel(`nav-badges:${user.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${user.id}`,
-        },
-        () => {
-          setUnreadNotifications((prev) => prev + 1);
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-        },
-        () => {
-          // Refetch message counts on new messages
-          fetchCounts();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user, supabase]);
+  const own = useUnreadCounts(counts ? null : user?.id);
+  const unreadNotifications = (counts ?? own).notifications;
+  const unreadMessages = (counts ?? own).messages;
+  const writeHref = writeHrefFor(pathname);
 
   const left: Item[] = [
     { href: "/explore", label: "Home", icon: IconHome, activeIcon: IconHomeFilled, match: (p) => p.startsWith("/explore") },
@@ -145,7 +84,11 @@ export default function BottomNav({ user = null }: { user?: User | null }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-sheet pb-[env(safe-area-inset-bottom)]"
+      data-bottom-nav
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-sheet pb-[env(safe-area-inset-bottom)]",
+        desktopRail && "lg:hidden",
+      )}
     >
       <ul className="mx-auto flex h-[76px] max-w-column items-center justify-around px-4 pb-2 pt-2">
         {left.map((item) => (

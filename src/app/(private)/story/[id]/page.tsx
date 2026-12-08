@@ -1,20 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  IconAlertTriangle,
-  IconBook2,
-  IconCircleCheck,
-  IconCircle,
-  IconEye,
-  IconPencil,
-} from "@tabler/icons-react";
+import { IconArrowLeft, IconCheck, IconPencil } from "@tabler/icons-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { createClient } from "@/utils/supabase/server";
 import { getStoryView, isHiddenNsfwStory } from "@/lib/server/stories";
 import { STORY_STATUS_LABELS } from "@/lib/story-rules";
+import { cn } from "@/lib/utils";
+import { formatCount } from "@/utils/format-count";
 import StoryCover from "@/components/story/story-cover";
 import FollowStoryButton from "@/components/story/follow-story-button";
 import NsfwStoryNotice from "@/components/story/nsfw-story-notice";
+import { Avatar } from "@/components/ui/avatar";
+import { CwChip, NsfwChip } from "@/components/ui/chip";
 
 type PageProps = { params: Promise<{ id: string }> };
 
@@ -25,13 +23,16 @@ export async function generateMetadata({ params }: PageProps) {
   return { title: `${data?.title ?? "Story"} · Ostracon` };
 }
 
-function formatCount(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}k`;
-  return String(n);
+function shortDate(iso: string | null): string {
+  if (!iso) return "";
+  return new Date(iso).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
 }
 
-/** A story's contents page: cover, details, chapters and your place. */
+/**
+ * A story's contents page (StoryContents.dc.html): the cover, its status,
+ * title, author and blurb, Continue and Follow, and the chapters with your
+ * read markers.
+ */
 export default async function StoryPage({ params }: PageProps) {
   const { id } = await params;
   const supabase = await createClient();
@@ -49,147 +50,154 @@ export default async function StoryPage({ params }: PageProps) {
   const list = isOwner ? view.chapters : readerChapters;
   const numbers = new Map(readerChapters.map((c) => [c.id, c.number]));
   const reads = Number(story.read_count ?? 0);
+  const chapterCount = readerChapters.length;
+  // "Reading": where Continue goes, once they've started.
+  const readingId = user && resume?.started ? resume.chapterId : null;
 
   return (
-    <article className="pb-[70px] max-w-2xl w-full mx-auto grid gap-8">
-      <header className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-end">
-        <StoryCover
-          title={story.title}
-          coverUrl={story.cover_url}
-          author={author ? `@${author.username}` : null}
-          size="lg"
-          className="mx-auto sm:mx-0"
+    <article className="mx-auto flex w-full max-w-column flex-col">
+      {/* Cover */}
+      <div className="relative -mx-gutter -mt-2 h-[300px] overflow-hidden md:-mx-6 lg:mx-0 lg:mt-0 lg:rounded-card-lg">
+        {story.cover_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={story.cover_url}
+            alt={`Cover of ${story.title}`}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : (
+          <div className="absolute inset-0 grid place-items-center bg-sand">
+            <StoryCover title={story.title} author={author ? `@${author.username}` : null} size="md" />
+          </div>
+        )}
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-ink/15 via-transparent via-30% to-paper"
         />
-        <div className="grid gap-3 min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider">
-            <span className="text-primary">Story</span>
-            <span className="opacity-40">·</span>
-            <span className="opacity-70">{STORY_STATUS_LABELS[story.status]}</span>
-            {story.is_nsfw && (
-              <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                NSFW
-              </span>
-            )}
-          </div>
-          <h1 className="font-serif text-3xl md:text-4xl font-semibold leading-tight break-words">
-            {story.title}
-          </h1>
-          <p className="text-sm opacity-80">
-            by{" "}
-            {author ? (
-              <Link href={`/profile/${author.username}`} className="font-semibold hover:underline">
-                @{author.username}
-              </Link>
-            ) : (
-              "someone"
-            )}
-            {community && (
-              <>
-                {" "}
-                in{" "}
-                <Link href={`/connect/${community.name}`} className="font-semibold hover:underline">
-                  {community.display_name || community.name}
-                </Link>
-              </>
-            )}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs opacity-70">
-            <span className="inline-flex items-center gap-1">
-              <IconBook2 size={14} stroke={1.5} />
-              {readerChapters.length} {readerChapters.length === 1 ? "chapter" : "chapters"}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <IconEye size={14} stroke={1.5} />
-              {formatCount(reads)} {reads === 1 ? "read" : "reads"}
-            </span>
-          </div>
-        </div>
-      </header>
-
-      {story.content_warning && (
-        <p className="flex items-start gap-2 text-sm p-3 rounded-2xl bg-amber-500/10 text-amber-800 dark:text-amber-300">
-          <IconAlertTriangle size={18} stroke={1.5} className="shrink-0 mt-0.5" />
-          <span>
-            <span className="font-semibold">Content warning:</span> {story.content_warning}
-          </span>
-        </p>
-      )}
-
-      {story.blurb && (
-        <p className="font-serif text-lg leading-relaxed whitespace-pre-line">{story.blurb}</p>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {resume && (
-          <Link
-            href={`/story/${story.id}/${resume.chapterId}`}
-            className="inline-flex items-center h-11 px-6 rounded-full bg-primary text-light font-semibold"
-          >
-            {resume.started ? `Continue: chapter ${resume.number}` : "Start reading"}
-          </Link>
-        )}
-        {!isOwner && user && (
-          <FollowStoryButton storyId={story.id} initialFollowing={view.following} />
-        )}
-        {isOwner && (
-          <Link
-            href={`/story/${story.id}/edit`}
-            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-neutral-300 dark:border-neutral-700 text-sm font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800"
-          >
-            <IconPencil size={16} stroke={1.5} />
-            Edit story and chapters
-          </Link>
-        )}
+        <Link
+          href={author ? `/profile/${author.username}` : "/explore"}
+          aria-label="Back"
+          className="press absolute left-3 top-3 grid size-11 place-items-center rounded-full bg-sheet/85 text-ink backdrop-blur hover:bg-sheet"
+        >
+          <IconArrowLeft size={20} aria-hidden="true" />
+        </Link>
       </div>
 
-      <section className="grid gap-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider opacity-60">Contents</h2>
+      {/* Details */}
+      <section className="relative -mt-10 flex flex-col gap-2.5 pb-[18px]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex h-6 items-center rounded-pill bg-ink px-2.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-paper">
+            {STORY_STATUS_LABELS[story.status]}
+          </span>
+          {story.is_nsfw && <NsfwChip className="h-6" />}
+          {story.content_warning && <CwChip label={story.content_warning} className="h-6" />}
+        </div>
+
+        <h1 className="break-words font-reading text-[1.875rem] font-medium leading-[1.12]">{story.title}</h1>
+
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-ui">
+          {author ? (
+            <Link
+              href={`/profile/${author.username}`}
+              className="inline-flex items-center gap-1.5 font-semibold hover:text-coral-ink"
+            >
+              <Avatar src={author.avatar_url} name={author.username} size="xs" />@{author.username}
+            </Link>
+          ) : (
+            <span>someone</span>
+          )}
+          {community && (
+            <span className="text-pencil">
+              in{" "}
+              <Link href={`/connect/${community.name}`} className="text-ink hover:text-coral-ink">
+                {community.display_name || community.name}
+              </Link>
+            </span>
+          )}
+        </p>
+
+        {story.blurb && (
+          <p className="whitespace-pre-line font-reading text-[1.0625rem] leading-[1.55] text-ink/85">
+            {story.blurb}
+          </p>
+        )}
+
+        <p className="text-ui-sm text-pencil">
+          {chapterCount} {chapterCount === 1 ? "chapter" : "chapters"} · {formatCount(reads)}{" "}
+          {reads === 1 ? "read" : "reads"}
+        </p>
+
+        <div className="flex flex-wrap gap-2 pt-1">
+          {resume && (
+            <Link
+              href={`/story/${story.id}/${resume.chapterId}`}
+              className="press flex h-12 min-w-[12rem] flex-1 items-center justify-center rounded-pill bg-ink px-5 text-ui-lg font-medium text-paper hover:bg-ink/90"
+            >
+              {resume.started ? `Continue · Chapter ${resume.number}` : "Start reading"}
+            </Link>
+          )}
+          {!isOwner && user && <FollowStoryButton storyId={story.id} initialFollowing={view.following} />}
+          {isOwner && (
+            <Link
+              href={`/story/${story.id}/edit`}
+              className="press inline-flex h-12 items-center gap-2 rounded-pill border border-rule-strong px-[18px] text-ui-lg font-medium hover:bg-sand"
+            >
+              <IconPencil size={18} aria-hidden="true" />
+              Edit story
+            </Link>
+          )}
+        </div>
+      </section>
+
+      {/* Contents */}
+      <section aria-labelledby="contents" className="flex flex-col">
+        <h2 id="contents" className="mx-1 mb-1.5 text-label uppercase text-pencil">
+          Contents
+        </h2>
         {list.length === 0 ? (
-          <p className="text-sm opacity-60">
-            {isOwner ? "No chapters yet. Add the first from Edit." : "No chapters yet."}
+          <p className="mx-1 py-4 text-ui text-pencil">
+            {isOwner ? "No chapters yet. Add the first from Edit story." : "No chapters yet."}
           </p>
         ) : (
-          <ol className="grid divide-y divide-neutral-200 dark:divide-neutral-800 border-y border-neutral-200 dark:border-neutral-800">
+          <ol className="flex flex-col">
             {list.map((c) => {
               const number = numbers.get(c.id);
-              const isRead = read.has(c.id);
-              const label = c.title || (number ? `Chapter ${number}` : "Untitled chapter");
-              const row = (
-                <>
-                  <span className="w-8 shrink-0 text-sm tabular-nums opacity-60">{number ?? "–"}</span>
-                  <span className={`min-w-0 flex-1 truncate ${isRead ? "opacity-60" : "font-medium"}`}>
-                    {label}
-                  </span>
-                  {number === undefined ? (
-                    <span className="text-xs opacity-60 shrink-0">
-                      {c.deleted_at ? "Removed" : c.is_draft ? "Draft" : "Scheduled"}
-                    </span>
-                  ) : user && !isOwner ? (
-                    isRead ? (
-                      <IconCircleCheck size={18} stroke={1.5} className="shrink-0 text-primary" aria-label="Read" />
-                    ) : (
-                      <IconCircle size={18} stroke={1.5} className="shrink-0 opacity-30" aria-label="Unread" />
-                    )
-                  ) : null}
-                </>
-              );
+              const live = number !== undefined;
+              const isRead = !!user && read.has(c.id);
+              const isReading = c.id === readingId && !isRead;
+              const title = c.title || (number ? `Chapter ${number}` : "Untitled chapter");
+              const meta = live
+                ? shortDate(c.published_at ?? c.created_at)
+                : c.deleted_at
+                  ? "Removed"
+                  : c.is_draft
+                    ? "Draft · only you can see it"
+                    : `Scheduled · ${shortDate(c.published_at)}`;
               return (
                 <li key={c.id}>
-                  {number !== undefined ? (
-                    <Link
-                      href={`/story/${story.id}/${c.id}`}
-                      className="flex items-center gap-3 min-h-[52px] px-1 hover:bg-neutral-50 dark:hover:bg-neutral-900/50"
-                    >
-                      {row}
-                    </Link>
-                  ) : (
-                    <Link
-                      href={`/post/${c.id}/edit`}
-                      className="flex items-center gap-3 min-h-[52px] px-1 hover:bg-neutral-50 dark:hover:bg-neutral-900/50"
-                    >
-                      {row}
-                    </Link>
-                  )}
+                  <Link
+                    href={live ? `/story/${story.id}/${c.id}` : `/post/${c.id}/edit`}
+                    aria-current={isReading ? "step" : undefined}
+                    className="flex min-h-14 items-center gap-3 border-b border-rule px-1.5 py-2 hover:bg-sand/60"
+                  >
+                    <span className="w-7 shrink-0 font-reading text-ui-lg font-medium tabular-nums text-pencil">
+                      {number ?? "–"}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className={cn("truncate text-ui-lg font-medium", isRead && "text-pencil")}>
+                        {title}
+                      </span>
+                      {meta && <span className="text-ui-xs text-pencil">{meta}</span>}
+                    </span>
+                    {isRead ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 text-ui-xs font-semibold text-pencil">
+                        <IconCheck size={14} aria-hidden="true" />
+                        Read
+                      </span>
+                    ) : isReading ? (
+                      <span className="shrink-0 text-ui-xs font-semibold text-coral-ink">Reading</span>
+                    ) : null}
+                  </Link>
                 </li>
               );
             })}

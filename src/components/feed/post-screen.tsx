@@ -63,47 +63,41 @@ export default function PostScreen({
   const shouldBlur = blurSetting ?? true;
 
   return (
-    <>
-      <div className="post-content">
-        <Post
-          postId={postId}
-          avatar_url={post.profiles?.avatar_url || ""}
-          username={post.profiles?.username || ""}
-          title={post.title || ""}
-          content={post.content || ""}
-          nsfw={post.is_nsfw || false}
-          commentsAllowed={post.comments_open ?? true}
-          reactionsAllowed={post.reactions_open ?? true}
-          blur={shouldBlur}
-          timestamp={post.published_at || ""}
-          groupId={post.community_id}
-          groupName={post.communities?.name || ""}
-          truncate={false}
-          isExpanded={true}
-          authorId={post.user_id || ""}
-
-          contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
-          // Pass interaction data from enhanced post
-          initialReactions={post.reactions}
-          postType={(post as { post_type?: string | null }).post_type ?? null}
-          initialCommentCount={post.commentCount || comments?.length || 0}
-          initialUserCommented={post.userCommented}
-        />
-      </div>
+    <div className="flex flex-col gap-6">
+      <Post
+        postId={postId}
+        avatar_url={post.profiles?.avatar_url || ""}
+        username={post.profiles?.username || ""}
+        title={post.title || ""}
+        content={post.content || ""}
+        nsfw={post.is_nsfw || false}
+        commentsAllowed={post.comments_open ?? true}
+        reactionsAllowed={post.reactions_open ?? true}
+        blur={shouldBlur}
+        timestamp={post.published_at || ""}
+        groupId={post.community_id}
+        groupName={post.communities?.name || ""}
+        truncate={false}
+        isExpanded={true}
+        authorId={post.user_id || ""}
+        contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
+        initialReactions={post.reactions}
+        postType={(post as { post_type?: string | null }).post_type ?? null}
+        isOwnHint={viewerIsAnonymousAuthor || (!!currentUser && currentUser.id === post.user_id)}
+        initialCommentCount={post.commentCount || comments?.length || 0}
+        initialUserCommented={post.userCommented}
+      />
 
       {/* Comments: always listed; when comments are off nobody can add new
           ones (the server refuses too), but existing ones stay visible. */}
-      <div className={`comments-container`}>
-        <div className="h-[1px] bg-dark/20 dark:bg-light/20 mt-2 mb-4"></div>
-        <PostComments
-          postId={postId}
-          initialComments={comments}
-          currentUser={currentUser}
-          commentsOpen={post.comments_open !== false}
-          viewerIsAnonymousAuthor={viewerIsAnonymousAuthor}
-        />
-      </div>
-
-    </>
+      <PostComments
+        postId={postId}
+        postAuthorId={post.user_id || ""}
+        initialComments={comments}
+        currentUser={currentUser}
+        commentsOpen={post.comments_open !== false}
+        viewerIsAnonymousAuthor={viewerIsAnonymousAuthor}
+      />
+    </div>
   );
 }

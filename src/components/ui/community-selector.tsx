@@ -205,12 +205,12 @@ export default function CommunitySelector({
               onKeyDown={handleInputKeyDown}
               placeholder="Search communities..."
               autoFocus
-              className="w-[150px] max-h-8 border border-300 focus:border-primary outline-none rounded px-2 py-1 transition-all duration-200 ease-in-out"
+              className="w-[150px] max-h-8 border border-rule-strong bg-sheet focus-visible:border-coral-ink outline-none rounded-pill px-3 py-1 transition-all duration-200 ease-in-out"
             />
 
             {/* Autocomplete Dropdown */}
             {filteredCommunities.length > 0 && (
-              <ul className="absolute z-10 bg-white border rounded shadow-lg w-full mt-1">
+              <ul className="absolute z-10 bg-sheet text-ink border border-rule rounded-field shadow-pop w-full mt-1">
                 {filteredCommunities.map((community, index) => (
                   <li
                     key={community.id}
@@ -226,7 +226,7 @@ export default function CommunitySelector({
                   >
                     {community.display_name || community.name}
                     {index === highlightedIndex && (
-                      <span className="text-xs text-gray-500 ml-2">
+                      <span className="text-xs text-pencil ml-2">
                         (Press Enter ↵)
                       </span>
                     )}

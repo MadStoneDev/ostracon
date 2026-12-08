@@ -14,6 +14,11 @@ interface ReportButtonProps {
   currentUser: User;
   className?: string;
   size?: "sm" | "md" | "lg";
+  /** Controlled: open the report dialog from elsewhere (a menu item). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Controlled use only: render just the dialog, no flag button. */
+  hideTrigger?: boolean;
 }
 
 const reportReasons = {
@@ -52,8 +57,16 @@ export default function ReportButton({
   currentUser,
   className = "",
   size = "md",
+  open,
+  onOpenChange,
+  hideTrigger = false,
 }: ReportButtonProps) {
-  const [showModal, setShowModal] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const showModal = open ?? ownOpen;
+  const setShowModal = (next: boolean) => {
+    if (open === undefined) setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const [selectedReason, setSelectedReason] = useState("");
   const [customReason, setCustomReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -79,6 +92,7 @@ export default function ReportButton({
 
       setIsReported(true);
       setShowModal(false);
+      if (hideTrigger) toast({ title: "Thanks. Our team will look at it." });
       setTimeout(() => setIsReported(false), 3000); // Reset after 3 seconds
     } catch (error) {
       console.error("Error reporting content:", error);
@@ -88,7 +102,7 @@ export default function ReportButton({
     }
   };
 
-  if (isReported) {
+  if (isReported && !hideTrigger) {
     return (
       <div
         className={`${buttonSize} text-green-600 dark:text-green-400 ${className}`}
@@ -100,6 +114,7 @@ export default function ReportButton({
 
   return (
     <>
+      {!hideTrigger && (
       <button
         onClick={() => setShowModal(true)}
         className={`${buttonSize} text-dark dark:text-light hover:text-primary md:hover:scale-110 transition-all duration-300 ease-in-out ${className}`}
@@ -111,11 +126,12 @@ export default function ReportButton({
           <IconFlag size={iconSize} />
         )}
       </button>
+      )}
 
       {/* Report Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-neutral-900 rounded-lg max-w-md w-full">
+        <div className="fixed inset-0 bg-ink/40 z-50 flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" aria-label={`Report ${type}`} className="w-full max-w-md rounded-card-lg border border-rule bg-sheet text-ink shadow-pop">
             <div className="p-6">
               <div className="flex justify-between items-start mb-4">
                 <h3 className="text-lg font-bold">Report {type}</h3>

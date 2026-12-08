@@ -148,6 +148,12 @@ export type FeedPost = {
   viewerCommented: boolean;
   /** The viewer's muted tags on it (Following only): show it collapsed. */
   mutedTags: string[];
+  /** vent, thread or story. */
+  postType: string;
+  /** A story chapter: its story and position. */
+  story: { id: string; title: string; chapter: number | null } | null;
+  /** A thread post: the thread's name. */
+  threadTitle: string | null;
 };
 
 export type FeedPage = {

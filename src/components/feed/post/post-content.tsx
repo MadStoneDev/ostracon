@@ -1,90 +1,79 @@
-﻿import React from "react";
+import React from "react";
+import { IconBook2, IconEye } from "@tabler/icons-react";
+
+import { cn } from "@/lib/utils";
 import HtmlContent from "@/components/feed/html-content-renderer";
-import { useRouter } from "next/navigation";
-import { IconBook2 } from "@tabler/icons-react";
 import { readingTimeMinutes, wordCount } from "@/utils/reading";
 
-type PostContentProps = {
-  nsfw: boolean;
-  blurred: boolean;
-  isExpanded?: boolean;
-  router: ReturnType<typeof useRouter>;
+const LONGFORM_WORD_THRESHOLD = 120;
+
+/**
+ * A post's title and text, in Newsreader (18px in the feed, 20px on the
+ * post page). Long posts get a reading time. NSFW posts the reader has
+ * chosen to blur sit behind a "Show" overlay.
+ */
+export const PostContent = React.memo(function PostContent({
+  postId,
+  title = "",
+  content,
+  truncate,
+  isExpanded,
+  blurred,
+  onReveal,
+}: {
   postId: string;
   title?: string;
   content: string;
   truncate?: boolean;
-};
+  isExpanded?: boolean;
+  blurred: boolean;
+  onReveal: () => void;
+}) {
+  const words = wordCount(content);
+  const isLongform = words >= LONGFORM_WORD_THRESHOLD;
 
-const LONGFORM_WORD_THRESHOLD = 120;
-
-export const PostContent = React.memo(
-  ({
-    nsfw,
-    blurred,
-    isExpanded,
-    router,
-    postId,
-    title = "",
-    content,
-    truncate,
-  }: PostContentProps) => {
-    const words = wordCount(content);
-    const isLongform = words >= LONGFORM_WORD_THRESHOLD;
-    const minutes = isLongform ? readingTimeMinutes(content) : 0;
-
-    return (
-    <section
-      className={`relative mt-2 mb-3 py-5 ${
-        blurred ? "px-2" : ""
-      } flex flex-col transition-all duration-300 ease-in-out overflow-x-hidden`}
-    >
-      <article
-        className={`${!isExpanded ? "cursor-pointer" : ""} pr-3 ${
-          blurred ? "overflow-hidden" : "overflow-y-auto"
-        }`}
-        onClick={() => {
-          if (!isExpanded) {
-            router.push(`/post/${postId}`);
-          }
-        }}
+  return (
+    <div className="relative">
+      <div
+        className={cn(
+          "flex flex-col gap-2 font-reading",
+          isExpanded ? "text-body-lg" : "text-body-sm",
+          blurred && "pointer-events-none select-none blur-md",
+        )}
+        aria-hidden={blurred || undefined}
       >
         {title && (
-          <h3
-            className={`mb-2 pb-2 ${
-              isExpanded ? "text-2xl md:text-3xl" : "text-lg"
-            } font-bold leading-tight border-b border-neutral-400/60`}
-          >
+          <h3 className={cn("font-medium leading-tight", isExpanded ? "text-h1" : "text-title")}>
             {title}
           </h3>
         )}
-
         {isLongform && (
-          <div className="mb-3 flex items-center gap-3 text-xs opacity-60">
-            <span className="flex items-center gap-1">
-              <IconBook2 size={12} />
-              {minutes} min read
-            </span>
-            <span>·</span>
-            <span>{words.toLocaleString()} words</span>
-          </div>
+          <p className="flex items-center gap-1.5 font-sans text-ui-xs text-pencil">
+            <IconBook2 size={14} aria-hidden="true" />
+            {readingTimeMinutes(content)} min read · {words.toLocaleString()} words
+          </p>
         )}
-
         <HtmlContent
           postId={postId}
           content={content}
           truncate={truncate}
           isExpanded={isExpanded}
-          maxLines={4}
+          maxLines={6}
         />
-      </article>
+      </div>
 
-      {nsfw && blurred && (
-        <div
-          className="absolute top-0 bottom-0 left-0 right-0 grid place-content-center"
-          style={{ backdropFilter: "blur(2.5px)" }}
-        ></div>
+      {blurred && (
+        <div className="absolute inset-0 grid place-items-center">
+          <button
+            type="button"
+            onClick={onReveal}
+            className="press inline-flex h-11 items-center gap-2 rounded-pill border border-rule-strong bg-sheet px-4 text-ui font-medium text-ink shadow-raised hover:bg-sand"
+          >
+            <IconEye size={18} aria-hidden="true" />
+            Sensitive content · Show
+          </button>
+        </div>
       )}
-    </section>
-    );
-  },
-);
+    </div>
+  );
+});

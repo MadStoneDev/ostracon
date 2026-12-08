@@ -1,6 +1,8 @@
 ﻿import React from "react";
 
-import BottomNav from "@/components/ui/bottom-nav";
+import AppNav from "@/components/ui/app-nav";
+import SideColumn from "@/components/ui/side-column";
+import { cn } from "@/lib/utils";
 import AgeWarningBanner from "@/components/age-warning-banner";
 import ModerationWarningBanner from "@/components/moderation-warning-banner";
 import { createClient } from "@/utils/supabase/server";
@@ -49,8 +51,20 @@ export default async function PrivateLayout({
     Array.isArray(warning?.communities) ? warning?.communities[0] : warning?.communities
   ) as { display_name?: string | null; name?: string | null } | null | undefined;
 
+  const shell = !!user && !restricted;
+
+  // Phone: TopBar, the page, the fixed BottomNav. Desktop (Desktop.dc.html):
+  // the rail (from 1024px), the page column, and the side column from 1280px.
   return (
-    <div className="flex flex-grow flex-col bg-paper">
+    <div
+      className={cn(
+        "flex flex-grow flex-col bg-paper",
+        shell &&
+          "lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start lg:gap-8 lg:pr-6 xl:grid-cols-[260px_minmax(0,640px)_300px] xl:justify-center xl:pr-0",
+      )}
+    >
+      {shell && <AppNav userId={user!.id} />}
+      <div className="flex min-h-full min-w-0 flex-grow flex-col">
       {ageWarning && (
         <AgeWarningBanner
           reason={ageWarning.reason}
@@ -69,18 +83,23 @@ export default async function PrivateLayout({
       {/* Suspended and banned users only reach /appeal (src/proxy.ts): no
           app navigation, just appeals, support and sign out. */}
       {restricted && <RestrictedAccountBar />}
-      {/* pb clears the fixed bottom nav (76px plus the safe area). */}
+      {/* pb clears the fixed bottom nav (76px plus the safe area); on
+          desktop the rail replaces it. */}
       <main
-        className={`flex flex-grow flex-col px-gutter pt-2 md:px-6 ${
-          user && !restricted ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "pb-8"
-        }`}
+        className={cn(
+          "flex flex-grow flex-col px-gutter pt-2 md:px-6",
+          shell ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:px-0 lg:pb-12 lg:pt-6" : "pb-8",
+        )}
       >
         {children}
       </main>
+      </div>
 
-      {user && !restricted ? (
-        <BottomNav user={user} />
-      ) : null}
+      {shell && (
+        <div className="hidden xl:block">
+          <SideColumn userId={user!.id} />
+        </div>
+      )}
     </div>
   );
 }

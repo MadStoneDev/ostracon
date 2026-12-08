@@ -42,21 +42,21 @@ export default function StoryPicker({
   }, []);
 
   if (stories === null) {
-    return <div className="h-11 rounded-xl animate-pulse bg-neutral-200 dark:bg-neutral-800" />;
+    return <div className="h-11 rounded-xl animate-pulse bg-sand" />;
   }
 
   const current = stories.find((s) => s.id === storyId) ?? null;
 
   if (stories.length === 0) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border border-dashed border-rule-strong">
         <p className="text-sm opacity-80">
           Chapters belong to a story. Start one first: a title, a short blurb and (if you like) a
           cover.
         </p>
         <Link
           href="/story/new"
-          className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-primary text-light text-sm font-semibold"
+          className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-ink text-paper text-sm font-semibold"
         >
           <IconPlus size={16} stroke={1.5} />
           New story
@@ -80,7 +80,7 @@ export default function StoryPicker({
               id="story-picker"
               value={storyId ?? ""}
               onChange={(e) => onChange(stories.find((s) => s.id === e.target.value) ?? null)}
-              className="h-9 px-3 rounded-full bg-neutral-100 dark:bg-neutral-800 text-sm font-semibold max-w-[16rem] focus:outline-none focus:ring-2 focus:ring-primary"
+              className="h-9 px-3 rounded-full bg-sand text-sm font-semibold max-w-[16rem] focus:outline-none focus-visible:ring-2 focus-visible:ring-coral/50"
             >
               {stories.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -90,7 +90,7 @@ export default function StoryPicker({
             </select>
             <Link
               href="/story/new"
-              className="inline-flex items-center gap-1 h-9 px-3 rounded-full text-xs font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              className="inline-flex items-center gap-1 h-9 px-3 rounded-full text-xs font-semibold hover:bg-sand"
             >
               <IconPlus size={14} stroke={1.5} />
               New story

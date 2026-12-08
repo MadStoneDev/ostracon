@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { IconArrowLeft } from "@tabler/icons-react";
 import HtmlContent from "@/components/feed/html-content-renderer";
 import { saveStoryProgress } from "@/actions/story-actions";
 import { READ_THRESHOLD } from "@/lib/story-rules";
+import { READER_TEXT_LABELS, READER_TEXT_PX, nextReaderTextSize } from "@/lib/reader-text-size";
+import { useReaderTextSize } from "@/hooks/use-reader-text-size";
 
 /** The nearest scrolling ancestor, or null for the window. */
 function scrollParent(el: HTMLElement | null): HTMLElement | null {
@@ -29,9 +33,12 @@ function positionIn(el: HTMLElement, scroller: HTMLElement | null): number {
 }
 
 /**
- * The chapter text, with a progress bar through the story. Saves the
- * reader's place as they scroll (and marks the chapter read near the end),
- * and puts them back where they left off.
+ * The chapter reader (Reader.dc.html): a header with the way back to the
+ * contents, "Chapter 4 of 9" and the text size (Aa: small, medium, large,
+ * remembered on this device), a progress bar through the story, then the
+ * chapter. Saves the reader's place as they scroll (and marks the chapter
+ * read near the end), and puts them back where they left off. `intro` goes
+ * above the text (story name, chapter title), `children` after it.
  */
 export default function ChapterReader({
   storyId,
@@ -41,6 +48,8 @@ export default function ChapterReader({
   total,
   initialPosition,
   trackProgress,
+  intro,
+  children,
 }: {
   storyId: string;
   chapterId: string;
@@ -49,7 +58,10 @@ export default function ChapterReader({
   total: number;
   initialPosition: number;
   trackProgress: boolean;
+  intro?: React.ReactNode;
+  children?: React.ReactNode;
 }) {
+  const textSize = useReaderTextSize();
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState(initialPosition);
   const latest = useRef(initialPosition);
@@ -117,27 +129,56 @@ export default function ChapterReader({
   }, [initialPosition, save]);
 
   const overall = total > 0 ? ((number - 1 + position) / total) * 100 : 0;
+  const nextSize = READER_TEXT_LABELS[nextReaderTextSize(textSize.size)];
 
   return (
     <>
-      <div
-        className="sticky top-0 z-10 -mx-6 h-1 bg-neutral-200/70 dark:bg-neutral-800/70"
-        role="progressbar"
-        aria-label="Progress through the story"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(overall)}
-      >
+      <header className="sticky top-16 z-20 -mx-gutter flex flex-col gap-1.5 bg-paper/95 px-3 pt-2 backdrop-blur md:-mx-6 lg:top-0 lg:mx-0 lg:px-0">
+        <div className="flex items-center justify-between">
+          <Link
+            href={`/story/${storyId}`}
+            aria-label="Back to contents"
+            className="press grid size-11 place-items-center rounded-full text-ink hover:bg-sand"
+          >
+            <IconArrowLeft size={22} aria-hidden="true" />
+          </Link>
+          <span className="text-ui-sm text-pencil tabular-nums">
+            Chapter {number} of {total}
+          </span>
+          <button
+            type="button"
+            onClick={textSize.cycle}
+            aria-label={`Text size: ${READER_TEXT_LABELS[textSize.size]}. Change to ${nextSize}`}
+            className="press grid size-11 place-items-center rounded-full font-reading text-[1rem] font-medium text-ink hover:bg-sand"
+          >
+            Aa
+          </button>
+        </div>
         <div
-          className="h-full bg-primary transition-[width] duration-200 ease-out motion-reduce:transition-none"
-          style={{ width: `${overall}%` }}
-        />
-      </div>
-      <div
-        ref={ref}
-        className="font-serif text-[19px] leading-[1.65] [&_p]:mb-[1em] [&_.html-content-container_div]:whitespace-normal"
-      >
-        <HtmlContent postId={chapterId} content={content} truncate={false} showExpandButton={false} />
+          className="h-[3px] overflow-hidden rounded-pill bg-rule-strong/30"
+          role="progressbar"
+          aria-label="Progress through the story"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(overall)}
+        >
+          <div
+            className="h-full bg-coral transition-[width] duration-200 ease-out motion-reduce:transition-none"
+            style={{ width: `${overall}%` }}
+          />
+        </div>
+      </header>
+
+      <div className="flex flex-col gap-[18px] px-1.5 pt-[26px] sm:px-2">
+        {intro}
+        <div
+          ref={ref}
+          className="font-reading leading-[1.7] text-ink [&_.html-content-container_div]:whitespace-normal [&_p]:mb-[1em]"
+          style={{ fontSize: `${READER_TEXT_PX[textSize.size]}px` }}
+        >
+          <HtmlContent postId={chapterId} content={content} truncate={false} showExpandButton={false} />
+        </div>
+        {children}
       </div>
     </>
   );

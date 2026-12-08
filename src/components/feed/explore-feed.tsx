@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import PullToRefresh from "react-simple-pull-to-refresh";
-import { IconSquareRoundedPlus } from "@tabler/icons-react";
+import { IconArrowUp, IconPencil } from "@tabler/icons-react";
 import Post from "@/components/feed/single-post";
+import { Tabs, tabId, tabPanelId } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/avatar";
+import { useCurrentAccount } from "@/components/account/current-account";
 import MutedShade from "@/components/feed/post/muted-shade";
 import { createClient } from "@/utils/supabase/client";
 import type { FeedPage, FeedPost, FeedTab } from "@/lib/feeds";
@@ -36,20 +40,54 @@ const EMPTY: TabState = {
 const TAB_LABELS: Record<FeedTab, string> = { following: "Following", discover: "Discover" };
 
 const PostSkeleton = () => (
-  <div className="w-full border-b border-dark/10 dark:border-light/10 py-4 animate-pulse">
-    <div className="flex items-center space-x-3">
-      <div className="rounded-full bg-gray-200 dark:bg-gray-700 h-10 w-10"></div>
+  <div aria-hidden="true" className="w-full animate-pulse rounded-card-lg border border-rule bg-sheet p-[18px]">
+    <div className="flex items-center gap-2.5">
+      <div className="size-10 rounded-full bg-sand" />
       <div className="flex-1 space-y-2">
-        <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/4"></div>
-        <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-1/5"></div>
+        <div className="h-3.5 w-1/4 rounded-pill bg-sand" />
+        <div className="h-3 w-1/6 rounded-pill bg-sand" />
       </div>
     </div>
-    <div className="space-y-2 mt-4">
-      <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-3/4"></div>
-      <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-full"></div>
+    <div className="mt-4 space-y-2.5">
+      <div className="h-4 w-11/12 rounded-pill bg-sand" />
+      <div className="h-4 w-3/4 rounded-pill bg-sand" />
     </div>
   </div>
 );
+
+/** What a feed card shows above the text: the story chapter or thread. */
+function kickerFor(post: FeedPost): { label: string; href: string } | null {
+  if (post.story) {
+    return {
+      label: post.story.chapter ? `${post.story.title} · Ch. ${post.story.chapter}` : post.story.title,
+      href: `/story/${post.story.id}/${post.id}`,
+    };
+  }
+  if (post.threadTitle) return { label: `Thread · ${post.threadTitle}`, href: `/post/${post.id}` };
+  return null;
+}
+
+/**
+ * Desktop only: "What do you need to put down?" at the top of the feed,
+ * saying who you'd post as (Desktop.dc.html).
+ */
+function InlineComposer() {
+  const { account } = useCurrentAccount();
+  if (!account) return null;
+  return (
+    <Link
+      href="/post/new"
+      className="press-card hidden items-center gap-3 rounded-card-lg border border-rule bg-sheet px-4 py-3.5 hover:bg-sand/40 lg:flex"
+    >
+      <Avatar src={account.avatarUrl} name={account.username} size="md" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="font-reading text-[1.1875rem] text-pencil">What do you need to put down?</span>
+        <span className="text-ui-xs text-pencil">Posting as @{account.username}</span>
+      </span>
+      <IconPencil size={20} className="shrink-0 text-pencil" aria-hidden="true" />
+    </Link>
+  );
+}
 
 async function fetchPage(tab: FeedTab, cursor: string | null): Promise<FeedPage> {
   const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
@@ -240,139 +278,135 @@ export default function ExploreFeed({
 
   return (
     <PullToRefresh onRefresh={refresh}>
-      <div className="flex flex-col items-center w-full space-y-3 z-0">
-        <nav className="flex gap-4 w-full px-2" role="tablist" aria-label="Feed">
-          {(["following", "discover"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => switchTab(t)}
-              className={`pb-1 transition-colors ${
-                tab === t
-                  ? "font-bold border-b-2 border-primary"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+      <div className="flex w-full flex-col gap-stack">
+        <Tabs
+          ariaLabel="Feed"
+          idBase="feed"
+          value={tab}
+          onChange={switchTab}
+          items={(["following", "discover"] as const).map((t) => ({ value: t, label: TAB_LABELS[t] }))}
+          className="sticky top-16 z-10 -mx-gutter bg-paper/95 px-gutter backdrop-blur md:-mx-6 md:px-6 lg:top-0 lg:mx-0 lg:px-0"
+        />
+
+        <InlineComposer />
+
+        <section
+          role="tabpanel"
+          id={tabPanelId("feed", tab)}
+          aria-labelledby={tabId("feed", tab)}
+          aria-busy={current.loading || undefined}
+          className="flex flex-col gap-stack"
+        >
+          {tab === "following" && newPosts > 0 && (
+            <Button
+              variant="accent"
+              size="sm"
+              className="sticky top-32 z-10 self-center shadow-pop lg:top-16"
+              onClick={() => {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                load("following", true);
+              }}
             >
-              {TAB_LABELS[t]}
-            </button>
-          ))}
-        </nav>
+              <IconArrowUp aria-hidden="true" />
+              {newPosts} new {newPosts === 1 ? "post" : "posts"}
+            </Button>
+          )}
 
-        {tab === "following" && newPosts > 0 && (
-          <button
-            onClick={() => {
-              window.scrollTo({ top: 0, behavior: "smooth" });
-              load("following", true);
-            }}
-            className="sticky top-[72px] z-10 px-4 py-2 bg-primary text-white rounded-full shadow-lg hover:bg-primary/90 transition-colors text-sm font-medium"
-          >
-            {newPosts} new {newPosts === 1 ? "post" : "posts"}
-          </button>
-        )}
+          {!current.loaded && (
+            <>
+              <PostSkeleton />
+              <PostSkeleton />
+              <PostSkeleton />
+              <span className="sr-only">Loading posts</span>
+            </>
+          )}
 
-        {!current.loaded && (
-          <>
-            <PostSkeleton />
-            <PostSkeleton />
-            <PostSkeleton />
-          </>
-        )}
+          {current.posts.map((post) => {
+            const card = (
+              <Post
+                postId={post.id}
+                avatar_url={post.author?.avatarUrl || ""}
+                username={post.author?.username || ""}
+                title={post.title || ""}
+                content={post.content}
+                nsfw={post.isNsfw}
+                commentsAllowed={post.commentsOpen}
+                reactionsAllowed={post.reactionsOpen}
+                blur={blur}
+                timestamp={post.publishedAt}
+                groupId={post.community?.id ?? null}
+                groupName={post.community?.name || ""}
+                authorId={post.author?.id || ""}
+                contentWarning={post.contentWarning}
+                onDelete={handleDeletePost}
+                postType={post.postType}
+                kicker={kickerFor(post)}
+                isOwnHint={post.isOwn}
+                initialReactions={post.reactions}
+                initialCommentCount={post.commentCount}
+                initialUserCommented={post.viewerCommented}
+              />
+            );
+            return (
+              <div key={`${tab}-${post.id}`} className="w-full">
+                {post.mutedTags.length > 0 ? (
+                  <MutedShade labels={post.mutedTags}>{card}</MutedShade>
+                ) : (
+                  card
+                )}
+              </div>
+            );
+          })}
 
-        {current.posts.map((post) => {
-          const card = (
-            <Post
-              postId={post.id}
-              avatar_url={post.author?.avatarUrl || ""}
-              username={post.author?.username || ""}
-              title={post.title || ""}
-              content={post.content}
-              nsfw={post.isNsfw}
-              commentsAllowed={post.commentsOpen}
-              reactionsAllowed={post.reactionsOpen}
-              blur={blur}
-              timestamp={post.publishedAt}
-              groupId={post.community?.id ?? null}
-              groupName={post.community?.name || ""}
-              authorId={post.author?.id || ""}
-              contentWarning={post.contentWarning}
-              onDelete={handleDeletePost}
-              initialReactions={post.reactions}
-              initialCommentCount={post.commentCount}
-              initialUserCommented={post.viewerCommented}
-            />
-          );
-          return (
-            <article key={`${tab}-${post.id}`} className="w-full">
-              {post.mutedTags.length > 0 ? (
-                <MutedShade labels={post.mutedTags}>{card}</MutedShade>
+          {current.loaded && current.error && (
+            <div role="alert" className="flex flex-col items-center gap-3 p-6 text-center">
+              <p className="text-ui-lg">{current.error}</p>
+              <Button variant="secondary" onClick={() => load(tab, current.posts.length === 0)}>
+                Try again
+              </Button>
+            </div>
+          )}
+
+          {current.loaded && !current.error && current.posts.length > 0 && (
+            <div ref={loadingRef} className="py-4 text-center text-ui text-pencil">
+              {current.loading ? (
+                <span>Loading more posts…</span>
+              ) : !current.done ? (
+                <Button variant="ghost" size="sm" onClick={loadMore}>
+                  Load more posts
+                </Button>
               ) : (
-                card
+                <p>You&apos;re all caught up</p>
               )}
-            </article>
-          );
-        })}
+            </div>
+          )}
 
-        {current.loaded && current.error && (
-          <div className="p-4 text-center">
-            <p className="mb-4">{current.error}</p>
-            <button
-              onClick={() => load(tab, current.posts.length === 0)}
-              className="px-4 py-2 bg-primary text-white rounded-md hover:bg-primary/80 transition-colors"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {current.loaded && !current.error && current.posts.length > 0 && (
-          <div ref={loadingRef} className="py-4 text-center">
-            {current.loading ? (
-              <span className="text-sm opacity-70">Loading more posts...</span>
-            ) : !current.done ? (
-              <button
-                onClick={loadMore}
-                className="px-4 py-2 text-sm bg-gray-100 dark:bg-gray-800 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-              >
-                Load more posts
-              </button>
-            ) : (
-              <p className="text-gray-500 text-sm">You&apos;re all caught up</p>
-            )}
-          </div>
-        )}
-
-        {current.loaded && !current.error && current.posts.length === 0 && (
-          <div className="p-8 text-center">
-            {tab === "following" ? (
-              <>
-                <p className="text-gray-500 mb-4">
-                  Nothing here yet. Follow people or join communities to fill your feed, or have a
-                  look at Discover.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => switchTab("discover")}
-                  className="px-4 py-2 rounded-full border border-dark dark:border-light hover:bg-dark dark:hover:bg-light hover:text-light dark:hover:text-dark transition-all"
-                >
-                  Go to Discover
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="text-gray-500 mb-4">No posts from the last week yet.</p>
-                <Link
-                  href="/post/new"
-                  className="my-6 px-4 py-2 inline-flex gap-2 justify-center items-center rounded-full hover:bg-dark dark:hover:bg-light border border-dark dark:border-light hover:text-light dark:hover:text-dark transition-all duration-300 ease-in-out"
-                >
-                  <IconSquareRoundedPlus size={24} />
-                  Write something
-                </Link>
-              </>
-            )}
-          </div>
-        )}
+          {current.loaded && !current.error && current.posts.length === 0 && (
+            <div className="flex flex-col items-center gap-4 px-4 py-10 text-center">
+              {tab === "following" ? (
+                <>
+                  <p className="max-w-sm font-reading text-body-sm text-pencil">
+                    Nothing here yet. Follow people or join communities to fill your feed, or have a
+                    look at Discover.
+                  </p>
+                  <Button variant="secondary" onClick={() => switchTab("discover")}>
+                    Go to Discover
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="font-reading text-body-sm text-pencil">No posts from the last week yet.</p>
+                  <Button asChild variant="accent">
+                    <Link href="/post/new">
+                      <IconPencil aria-hidden="true" />
+                      Write something
+                    </Link>
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+        </section>
       </div>
     </PullToRefresh>
   );

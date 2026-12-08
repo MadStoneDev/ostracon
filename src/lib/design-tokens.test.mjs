@@ -64,7 +64,7 @@ const TEXT_PAIRS = [
 test("the day tokens match DESIGN.md", () => {
   const expected = {
     paper: "#F6F3EE", sheet: "#FDFCFA", sand: "#EFE9E1", rule: "#E4DED6",
-    "rule-strong": "#D6CEC4", ink: "#1F1D1B", pencil: "#5E5852",
+    "rule-strong": "#968B80", ink: "#1F1D1B", pencil: "#5E5852",
     coral: "#F29A8D", "coral-tint": "#FCE3DE", "coral-ink": "#B4473A",
   };
   for (const [name, value] of Object.entries(expected)) {
@@ -91,6 +91,13 @@ for (const [themeName, theme] of [["day", day], ["night", night]]) {
     for (const [fg, bg] of TEXT_PAIRS) {
       const ratio = contrast(theme[fg], theme[bg]);
       assert.ok(ratio >= 4.5, `${themeName} ${fg} on ${bg} is ${ratio.toFixed(2)}:1`);
+    }
+  });
+
+  test(`${themeName}: control edges (rule-strong) hold 3:1`, () => {
+    for (const bg of ["paper", "sheet"]) {
+      const ratio = contrast(theme["rule-strong"], theme[bg]);
+      assert.ok(ratio >= 3, `${themeName} rule-strong on ${bg} is ${ratio.toFixed(2)}:1`);
     }
   });
 

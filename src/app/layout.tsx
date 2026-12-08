@@ -11,6 +11,10 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { RealtimeProvider } from "@/providers/realtime-provider";
 import ServiceWorkerRegister from "@/components/sw-register";
 import { fontVariables } from "@/app/fonts";
+import { CurrentAccountProvider, type Account } from "@/components/account/current-account";
+
+/** No other signed-in accounts until E.5. */
+const NO_ACCOUNTS: Account[] = [];
 
 export default async function RootLayout({
   children,
@@ -22,16 +26,18 @@ export default async function RootLayout({
     data: { user },
   } = await supabase.auth.getUser();
 
-  let username: string | undefined;
-  let avatarUrl: string | null = null;
+  // Who am I posting as: the composer chip, reply boxes, rail and menus.
+  // E.5 adds the other signed-in accounts and the switcher here.
+  let account: Account | null = null;
   if (user) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("username, avatar_url")
       .eq("id", user.id)
       .single();
-    username = profile?.username;
-    avatarUrl = profile?.avatar_url ?? null;
+    if (profile?.username) {
+      account = { id: user.id, username: profile.username, avatarUrl: profile.avatar_url ?? null };
+    }
   }
 
   return (
@@ -52,16 +58,20 @@ export default async function RootLayout({
       </head>
       <body className="min-h-dvh bg-paper font-sans text-ink">
         <ThemeProvider>
-          <div className="relative mx-auto flex min-h-dvh w-full max-w-4xl flex-col">
+          {/* app-frame widens to the desktop shell when the page has the
+              rail (globals.css). */}
+          <div className="app-frame relative mx-auto flex min-h-dvh w-full max-w-4xl flex-col">
             <RealtimeProvider userId={user?.id || null}>
+              <CurrentAccountProvider account={account} otherAccounts={NO_ACCOUNTS}>
               <TooltipProvider>
-                <TopBar signedIn={!!user} username={username} avatarUrl={avatarUrl} />
-                {user && <CommandPalette username={username} />}
+                <TopBar signedIn={!!user} />
+                {user && <CommandPalette username={account?.username} />}
 
                 {children}
                 <Toaster />
                 <ServiceWorkerRegister />
               </TooltipProvider>
+              </CurrentAccountProvider>
             </RealtimeProvider>
           </div>
         </ThemeProvider>

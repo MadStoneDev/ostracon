@@ -1,11 +1,18 @@
 ﻿"use client";
 
-import React, { useState, useEffect } from "react";
-import { createClient } from "@/utils/supabase/client";
-import CommentItem from "./comment-item";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { User } from "@supabase/supabase-js";
+import { IconArrowUp } from "@tabler/icons-react";
+
+import { createClient } from "@/utils/supabase/client";
 import { addComment } from "@/utils/supabase/comment-actions";
+import { plainTextToHtml } from "@/utils/plain-text";
 import { ANONYMOUS_AUTHOR_LABEL, anonymousCommentLabel } from "@/lib/anonymous";
+import { Avatar } from "@/components/ui/avatar";
+import CrisisResources from "@/components/crisis/crisis-resources";
+import { replyAsLabel, useCurrentAccount } from "@/components/account/current-account";
+import CommentItem from "./comment-item";
 
 interface Comment {
   id: string;
@@ -20,43 +27,48 @@ interface Comment {
   is_own?: boolean;
   /** "Anonymous · author": the anonymous post's author. */
   anonymous_label?: string | null;
-  user?: {
-    username: string;
-    avatar_url?: string;
-  };
   users?: {
     username: string;
     avatar_url?: string;
   };
 }
 
+/**
+ * A post's comments (PostDetail.dc.html): "N comments", each with its
+ * likes and an "author" tag on the post author's own, and the reply box
+ * pinned to the bottom showing who you're replying as.
+ */
 export default function PostComments({
   postId,
+  postAuthorId,
   initialComments = [],
   currentUser = null,
   commentsOpen = true,
   viewerIsAnonymousAuthor = false,
 }: {
   postId: string;
+  /** The post's author (the placeholder for anonymous posts). */
+  postAuthorId: string;
   initialComments?: Comment[];
-  currentUser?: any;
+  currentUser?: User | null;
   /** Off: no new comments; the existing ones still show. */
   commentsOpen?: boolean;
   /** The viewer wrote this anonymous post: their comments show as "Anonymous · author". */
   viewerIsAnonymousAuthor?: boolean;
 }) {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
+  const { account } = useCurrentAccount();
   const [comments, setComments] = useState<Comment[]>(initialComments);
   const [newComment, setNewComment] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showCrisis, setShowCrisis] = useState(false);
 
-  // Set up real-time subscription for new comments
+  // New comments as they arrive.
   useEffect(() => {
-    // Only set up subscription if we're client-side
-    const commentsSubscription = supabase
-      .channel("comments-channel")
+    const channel = supabase
+      .channel(`comments:${postId}`)
       .on(
         "postgres_changes",
         {
@@ -67,141 +79,198 @@ export default function PostComments({
         },
         async (payload) => {
           try {
-            // First fetch the comment data
-            const newCommentData = payload.new;
-
+            const row = payload.new as Comment;
             // The anonymous post's author: no profile to look up.
-            const anonymousLabel = anonymousCommentLabel(newCommentData.user_id);
-            const { data: userData } = anonymousLabel
+            const anonymousLabel = anonymousCommentLabel(row.user_id);
+            const { data: profile } = anonymousLabel
               ? { data: { username: anonymousLabel, avatar_url: "" } }
               : await supabase
                   .from("profiles")
                   .select("username, avatar_url")
-                  .eq("id", newCommentData.user_id)
+                  .eq("id", row.user_id)
                   .single();
-
-            // Add the new comment to the top of the list
-            const newComment: Comment = {
-              id: newCommentData.id,
-              content: newCommentData.content,
-              created_at: newCommentData.created_at,
-              user_id: newCommentData.user_id,
-              fragment_id: newCommentData.fragment_id,
+            const own =
+              row.user_id === currentUser?.id || (!!anonymousLabel && viewerIsAnonymousAuthor);
+            const incoming: Comment = {
+              id: row.id,
+              content: row.content,
+              created_at: row.created_at,
+              user_id: row.user_id,
+              fragment_id: row.fragment_id,
               anonymous_label: anonymousLabel,
-              is_own:
-                newCommentData.user_id === currentUser?.id ||
-                (!!anonymousLabel && viewerIsAnonymousAuthor),
-              users: {
-                username: userData?.username || "Unknown",
-                avatar_url: userData?.avatar_url || "",
-              },
+              is_own: own,
+              users: { username: profile?.username || "Unknown", avatar_url: profile?.avatar_url || "" },
             };
-
-            // Check if this comment already exists in the list (to avoid duplicates)
-            const exists = comments.some(
-              (comment) => comment.id === newComment.id,
-            );
-            if (!exists) {
-              setComments((prevComments) => [newComment, ...prevComments]);
-            }
+            setComments((prev) => {
+              if (prev.some((c) => c.id === incoming.id)) return prev;
+              // Our own comment: replace its optimistic copy.
+              if (own) {
+                const temp = prev.findIndex((c) => c.id.startsWith("temp-"));
+                if (temp >= 0) {
+                  const next = [...prev];
+                  next[temp] = incoming;
+                  return next;
+                }
+              }
+              return [incoming, ...prev];
+            });
           } catch {
-            // Error handled silently
+            // A missed live update shows on the next load.
           }
         },
       )
       .subscribe();
 
-    // Clean up subscription on unmount
     return () => {
-      supabase.removeChannel(commentsSubscription);
+      supabase.removeChannel(channel);
     };
-  }, [postId, supabase, comments, currentUser?.id, viewerIsAnonymousAuthor]);
+  }, [postId, supabase, currentUser?.id, viewerIsAnonymousAuthor]);
 
   const handleSubmitComment = async (e: React.FormEvent) => {
     e.preventDefault();
-
     if (!newComment.trim() || isSubmitting) return;
-
     if (!currentUser) {
-      // Redirect to login if not authenticated
-      return router.push("/login");
+      router.push("/auth");
+      return;
     }
 
     setIsSubmitting(true);
-
+    setError(null);
+    const html = plainTextToHtml(newComment);
     try {
-      // Create FormData for server action
       const formData = new FormData();
       formData.append("postId", postId);
-      formData.append("content", newComment);
-
+      formData.append("content", html);
       // Through the server (direct inserts are refused since migration 006).
       const result = await addComment(formData);
-      if (!result.success) throw new Error(result.error);
+      if (!result.success) throw new Error(result.error || "Couldn't post your comment");
 
-      // Optimistically add the comment to the UI
-      // The real-time subscription will eventually update this
-      const optimisticComment: Comment = {
+      const optimistic: Comment = {
         id: `temp-${Date.now()}`,
         fragment_id: postId,
         user_id: currentUser.id,
-        content: newComment,
+        content: html,
         created_at: new Date().toISOString(),
         is_own: true,
         // On their own anonymous post the author comments as "Anonymous · author".
         anonymous_label: viewerIsAnonymousAuthor ? ANONYMOUS_AUTHOR_LABEL : null,
         users: viewerIsAnonymousAuthor
           ? { username: ANONYMOUS_AUTHOR_LABEL, avatar_url: "" }
-          : {
-              username: currentUser.username || "You",
-              avatar_url: currentUser.avatar_url || "",
-            },
+          : { username: account?.username || "You", avatar_url: account?.avatarUrl || "" },
       };
-
-      setComments((prevComments) => [optimisticComment, ...prevComments]);
+      setComments((prev) => (prev.some((c) => c.id === optimistic.id) ? prev : [optimistic, ...prev]));
       setNewComment("");
-    } catch {
-      setError("Failed to post comment. Please try again.");
+      // Self-harm language: the comment is up; offer the crisis panel.
+      if (result.showCrisisResources) setShowCrisis(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't post your comment. Try again.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const count = comments.length;
+  const replyLabel = replyAsLabel(account?.username, viewerIsAnonymousAuthor);
+
   return (
-    <div className="space-y-6">
-      <h3 className="text-lg font-bold mb-4">Comments ({comments.length})</h3>
+    <section aria-labelledby="comments" className="flex flex-col gap-3.5">
+      <h2 id="comments" className="mx-1 scroll-mt-24 text-label uppercase text-pencil">
+        {count} {count === 1 ? "comment" : "comments"}
+      </h2>
 
       {!commentsOpen && (
-        <p className="text-sm text-dark/60 dark:text-light/60 -mt-2">
+        <p className="mx-1 text-ui text-pencil">
           The author turned comments off for this post.
-          {comments.length > 0 ? " Earlier comments are still shown." : ""}
+          {count > 0 ? " Earlier comments are still shown." : ""}
         </p>
       )}
 
-      {comments.length === 0 ? (
-        commentsOpen ? (
-          <div className="text-center text-dark/50 dark:text-light/50 my-8 p-4">
-            No comments yet. Be the first to comment!
-          </div>
-        ) : null
-      ) : (
-        comments.map((comment) => (
-          <CommentItem
-            key={comment.id}
-            comment={comment}
-            username={comment.users?.username || "Anonymous"}
-            avatarUrl={comment.users?.avatar_url || ""}
-            content={comment.content}
-            timestamp={comment.created_at}
-            postId={postId}
-            anonymousLabel={comment.anonymous_label ?? null}
-            isCurrentUserComment={comment.is_own ?? currentUser?.id === comment.user_id}
-            reactionCount={comment.reaction_count || 0}
-            userHasLiked={comment.user_has_liked || false}
-            isEdited={comment.is_edited || false}
-          />
-        ))
+      {count === 0 && commentsOpen && (
+        <p className="mx-1 py-4 font-reading text-body-sm text-pencil">
+          No comments yet. Say something kind.
+        </p>
       )}
-    </div>
+
+      {count > 0 && (
+        <ul className="flex flex-col gap-1">
+          {comments.map((comment) => {
+            const anonymous = comment.anonymous_label ?? null;
+            return (
+              <li key={comment.id}>
+                <CommentItem
+                  comment={comment}
+                  username={comment.users?.username || "Anonymous"}
+                  avatarUrl={comment.users?.avatar_url || ""}
+                  content={comment.content}
+                  timestamp={comment.created_at}
+                  postId={postId}
+                  anonymousLabel={anonymous}
+                  isAuthor={!!anonymous || (!!postAuthorId && comment.user_id === postAuthorId)}
+                  isCurrentUserComment={comment.is_own ?? currentUser?.id === comment.user_id}
+                  reactionCount={comment.reaction_count || 0}
+                  userHasLiked={comment.user_has_liked || false}
+                  isEdited={comment.is_edited || false}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {showCrisis && (
+        <CrisisResources context="comment" className="mt-1" onDismiss={() => setShowCrisis(false)} />
+      )}
+
+      {commentsOpen && currentUser && (
+        <form
+          onSubmit={handleSubmitComment}
+          aria-label="Write a comment"
+          className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 -mx-gutter mt-2 flex flex-col gap-1.5 border-t border-rule bg-sheet px-3 pb-3 pt-2.5 md:-mx-6 lg:bottom-0 lg:mx-0 lg:rounded-t-card-lg lg:border-x"
+        >
+          <div className="flex items-center gap-2.5">
+            {viewerIsAnonymousAuthor ? (
+              <Avatar name="Anonymous" size="md" />
+            ) : (
+              account && (
+                <span title={`Commenting as @${account.username}`}>
+                  <Avatar src={account.avatarUrl} name={account.username} size="md" />
+                </span>
+              )
+            )}
+            <label className="flex flex-1">
+              <span className="sr-only">Comment</span>
+              <input
+                type="text"
+                value={newComment}
+                onChange={(e) => setNewComment(e.target.value)}
+                placeholder={replyLabel}
+                aria-invalid={!!error || undefined}
+                aria-describedby={error ? "comment-error" : undefined}
+                className="h-11 flex-1 rounded-pill border border-rule-strong bg-paper px-3.5 text-ui-lg text-ink placeholder:text-pencil/80 focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={!newComment.trim() || isSubmitting}
+              aria-label={
+                viewerIsAnonymousAuthor
+                  ? "Send comment as Anonymous · author"
+                  : account
+                    ? `Send comment as @${account.username}`
+                    : "Send comment"
+              }
+              className="press grid size-11 shrink-0 place-items-center rounded-full bg-ink text-paper disabled:opacity-40"
+            >
+              <IconArrowUp size={20} aria-hidden="true" />
+            </button>
+          </div>
+          {error && (
+            <p id="comment-error" role="alert" className="px-1 text-ui-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </form>
+      )}
+    </section>
   );
 }

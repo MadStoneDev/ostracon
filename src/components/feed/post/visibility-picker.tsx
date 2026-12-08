@@ -71,8 +71,8 @@ export default function VisibilityPicker({ value, onChange, only }: Props) {
         onClick={() => setOpen((o) => !o)}
         className={`flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-full transition-all ${
           value === "public"
-            ? "bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-dark/70 dark:text-light/70"
-            : "bg-primary/10 text-primary border border-primary/30"
+            ? "bg-sand hover:bg-neutral-200 dark:hover:bg-neutral-700 text-dark/70 dark:text-light/70"
+            : "bg-coral-tint text-ink border border-coral/40"
         }`}
       >
         {current.icon}
@@ -81,7 +81,7 @@ export default function VisibilityPicker({ value, onChange, only }: Props) {
       </button>
 
       {open && (
-        <div className="absolute z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] right-0 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-xl p-2">
+        <div className="absolute z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] right-0 bg-sheet text-ink border border-rule rounded-card shadow-pop p-2">
           <div className="grid gap-1">
             {OPTIONS.filter((opt) => !only || only.includes(opt.value)).map((opt) => {
               const active = opt.value === value;
@@ -96,14 +96,14 @@ export default function VisibilityPicker({ value, onChange, only }: Props) {
                   className={`flex items-start gap-3 px-3 py-2.5 text-left rounded-lg transition-colors ${
                     active
                       ? "bg-primary/10"
-                      : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      : "hover:bg-sand"
                   }`}
                 >
                   <span
                     className={`p-1.5 rounded-md flex-shrink-0 ${
                       active
                         ? "bg-primary text-light"
-                        : "bg-neutral-100 dark:bg-neutral-800"
+                        : "bg-sand"
                     }`}
                   >
                     {opt.icon}
@@ -112,7 +112,7 @@ export default function VisibilityPicker({ value, onChange, only }: Props) {
                     <span className="flex items-center gap-1.5">
                       <span className="text-sm font-semibold">{opt.label}</span>
                       {active && (
-                        <IconCheck size={12} className="text-primary" />
+                        <IconCheck size={12} className="text-coral-ink" />
                       )}
                     </span>
                     <span className="block text-xs opacity-60 mt-0.5">

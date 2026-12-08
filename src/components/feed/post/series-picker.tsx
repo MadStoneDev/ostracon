@@ -44,13 +44,13 @@ export default function SeriesPicker({
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-dark/70 dark:text-light/70 transition-all"
+          className="flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-full bg-sand hover:bg-ink/10 text-ink transition-colors min-h-9"
         >
           <IconBookmarks size={14} />
           <span>Add to thread</span>
         </button>
       ) : (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-primary/10 text-primary border border-primary/30">
+        <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-coral-tint text-ink border border-coral/40">
           <IconBookmarks size={14} />
           <button
             type="button"
@@ -72,7 +72,7 @@ export default function SeriesPicker({
       )}
 
       {open && (
-        <div className="absolute z-20 mt-2 w-80 max-w-[calc(100vw-2rem)] right-0 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-xl p-4">
+        <div className="absolute z-20 mt-2 w-80 max-w-[calc(100vw-2rem)] right-0 bg-sheet text-ink border border-rule rounded-card shadow-pop p-4">
           <div className="grid gap-3">
             <div className="grid gap-1.5">
               <label className="text-xs font-semibold opacity-70">Thread name</label>
@@ -81,7 +81,7 @@ export default function SeriesPicker({
                 value={seriesTitle}
                 onChange={(e) => onChange(e.target.value, seriesPosition)}
                 placeholder="e.g. Night shifts"
-                className="w-full px-3 py-2 text-sm rounded-lg bg-neutral-100 dark:bg-neutral-800 border border-transparent focus:border-primary focus:outline-none"
+                className="w-full px-3 py-2 text-sm rounded-field bg-sheet border border-rule-strong focus-visible:border-coral-ink focus-visible:outline-none"
                 autoFocus
               />
             </div>
@@ -97,18 +97,18 @@ export default function SeriesPicker({
                   onChange(seriesTitle, v === "" ? null : Math.max(1, parseInt(v, 10) || 1));
                 }}
                 placeholder="1, 2, 3…"
-                className="w-full px-3 py-2 text-sm rounded-lg bg-neutral-100 dark:bg-neutral-800 border border-transparent focus:border-primary focus:outline-none"
+                className="w-full px-3 py-2 text-sm rounded-field bg-sheet border border-rule-strong focus-visible:border-coral-ink focus-visible:outline-none"
               />
             </div>
 
             {existing.length > 0 && (
-              <div className="grid gap-1.5 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+              <div className="grid gap-1.5 pt-2 border-t border-rule">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold opacity-70">Your threads</span>
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="flex items-center gap-1 text-xs text-primary hover:underline"
+                    className="flex items-center gap-1 text-xs text-coral-ink hover:underline"
                   >
                     <IconChevronDown size={12} />
                     Close
@@ -120,7 +120,7 @@ export default function SeriesPicker({
                       key={s.slug}
                       type="button"
                       onClick={() => onChange(s.title, seriesPosition ?? s.count + 1)}
-                      className="flex items-center justify-between px-2 py-1.5 text-left rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                      className="flex items-center justify-between px-2 py-1.5 text-left rounded-md hover:bg-sand transition-colors"
                     >
                       <span className="text-sm truncate">{s.title}</span>
                       <span className="text-xs opacity-50 flex-shrink-0 ml-2">
@@ -133,7 +133,7 @@ export default function SeriesPicker({
             )}
 
             {existing.length === 0 && loaded && (
-              <p className="text-xs opacity-60 flex items-center gap-1.5 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+              <p className="text-xs opacity-60 flex items-center gap-1.5 pt-2 border-t border-rule">
                 <IconPlus size={12} />
                 This will be your first thread.
               </p>

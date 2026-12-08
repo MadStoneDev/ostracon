@@ -1,182 +1,88 @@
-﻿import React from "react";
+import React from "react";
 import Link from "next/link";
+import { IconMessage, IconMessageFilled } from "@tabler/icons-react";
 
-import {
-  IconMessage,
-  IconMessageFilled,
-  IconMessageOff,
-  IconMessagePlus,
-  IconBookmark,
-  IconBookmarkFilled,
-  IconRepeat,
-  IconUsersGroup,
-} from "@tabler/icons-react";
-
-import { totalReactions, type ReactionSummary } from "@/lib/reactions";
+import { cn } from "@/lib/utils";
+import type { ReactionSummary } from "@/lib/reactions";
 import { ReactionBar } from "@/components/ui/reaction-bar";
 
-type PostState = {
-  reactions: ReactionSummary;
-  hasCommented: boolean;
-  commentCount: number;
-};
-
-type PostActionsProps = {
-  blurred: boolean;
-  reactionsAllowed?: boolean;
-  optimisticState: PostState;
-  isPending: boolean;
-  /** Tap a reaction: sets it, switches to it, or (if it's yours) removes it. */
-  handleReact: (key: string) => Promise<void>;
-  commentsAllowed?: boolean;
-  setStartReply: (value: boolean) => void;
-  startReply: boolean;
+/**
+ * Under a post: the reaction set (compact in the feed, labelled pills on
+ * the post page), then the comment count (a link to the comments) and
+ * Reply, or "Comments off".
+ */
+export function PostActions({
+  postId,
+  reactions,
+  reactionsAllowed,
+  busy,
+  onReact,
+  commentsAllowed,
+  commentCount,
+  hasCommented,
+  onReply,
+  variant = "feed",
+  hidden = false,
+}: {
   postId: string;
-  isLoading?: boolean;
-  isSaved?: boolean;
-  onToggleSave?: () => void;
-  repostCount?: number;
-  userReposted?: boolean;
-  onRepost?: () => void;
-};
-
-export const PostActions = React.memo(
-  ({
-    blurred,
-    reactionsAllowed,
-    optimisticState,
-    isPending,
-    handleReact,
-    commentsAllowed,
-    setStartReply,
-    startReply,
-    postId,
-    isLoading = false,
-    isSaved = false,
-    onToggleSave,
-    repostCount = 0,
-    userReposted = false,
-    onRepost,
-  }: PostActionsProps) => (
-    <section className="flex flex-nowrap justify-between items-center">
-      <article
-        className={`relative ${
-          blurred ? "px-1" : ""
-        } transition-all duration-300 ease-in-out`}
-      >
-        {blurred && (
-          <div
-            className="absolute top-0 bottom-0 left-0 right-0 grid place-content-center z-10"
-            style={{ backdropFilter: "blur(2.5px)" }}
-          ></div>
-        )}
-        <div className="flex gap-3">
-          <ReactionBar
-            summary={optimisticState.reactions}
-            allowed={!!reactionsAllowed}
-            busy={isPending || isLoading}
-            onReact={handleReact}
-          />
-
+  reactions: ReactionSummary;
+  reactionsAllowed: boolean;
+  busy: boolean;
+  onReact: (key: string) => Promise<void>;
+  commentsAllowed: boolean;
+  commentCount: number;
+  hasCommented: boolean;
+  /** Opens the quick reply (feed only). */
+  onReply?: () => void;
+  variant?: "feed" | "page";
+  /** NSFW and still blurred: reactions wait until it's shown. */
+  hidden?: boolean;
+}) {
+  const CommentGlyph = hasCommented ? IconMessageFilled : IconMessage;
+  const comments = `${commentCount} ${commentCount === 1 ? "comment" : "comments"}`;
+  return (
+    <div className={cn("flex flex-col gap-1", hidden && "pointer-events-none opacity-40")} aria-hidden={hidden || undefined}>
+      <ReactionBar
+        summary={reactions}
+        allowed={reactionsAllowed}
+        busy={busy}
+        onReact={onReact}
+        variant={variant === "page" ? "full" : "compact"}
+        className={variant === "feed" ? "-ml-[9px]" : undefined}
+      />
+      {variant === "feed" && (
+        <div className="flex items-center gap-1 text-ui-xs text-pencil">
+          {commentsAllowed || commentCount > 0 ? (
+            <Link
+              href={`/post/${postId}#comments`}
+              className="tap-extend -ml-1 inline-flex min-h-8 items-center gap-1.5 rounded-pill px-1 hover:text-ink"
+            >
+              <CommentGlyph size={16} aria-hidden="true" />
+              {comments}
+              {hasCommented && <span className="sr-only">, including yours</span>}
+            </Link>
+          ) : null}
           {commentsAllowed ? (
-            <button
-              className={`transition-all duration-300 ease-in-out ${
-                isLoading ? "opacity-70 pointer-events-none" : ""
-              }`}
-              onClick={() => setStartReply(!startReply)}
-              disabled={isLoading}
-              aria-label="Comment"
-              title="Comment"
-            >
-              <IconMessagePlus size={24} strokeWidth={1.5} />
-            </button>
+            onReply && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={onReply}
+                  className="tap-extend inline-flex min-h-8 items-center rounded-pill px-1 hover:text-ink"
+                >
+                  Reply
+                </button>
+              </>
+            )
           ) : (
-            <div className="opacity-50 cursor-not-allowed">
-              <IconMessageOff size={24} strokeWidth={1.5} />
-            </div>
-          )}
-
-          {onRepost && (
-            <button
-              className={`transition-all duration-300 ease-in-out ${
-                userReposted ? "text-green-500" : ""
-              } ${isLoading ? "opacity-70 pointer-events-none" : ""}`}
-              onClick={onRepost}
-              disabled={isLoading}
-              aria-label={userReposted ? "Undo repost" : "Repost"}
-              title={userReposted ? "Undo repost" : "Repost"}
-            >
-              <IconRepeat size={24} strokeWidth={1.5} />
-            </button>
+            <span className="min-h-8 inline-flex items-center">
+              {commentCount > 0 && <span aria-hidden="true" className="mr-1">·</span>}
+              Comments off
+            </span>
           )}
         </div>
-      </article>
-
-      <article className="flex gap-3 text-dark dark:text-light">
-        <div
-          className={`${
-            blurred ? "px-1" : ""
-          } relative flex gap-3 transition-all duration-300 ease-in-out`}
-        >
-          {blurred && (
-            <div
-              className="absolute top-0 bottom-0 left-0 right-0 grid place-content-center z-10"
-              style={{ backdropFilter: "blur(2px)" }}
-            ></div>
-          )}
-
-          <Link
-            href={`/post/${postId}/likes`}
-            className="flex items-center gap-1 opacity-30 hover:opacity-100 transition-all duration-300 ease-in-out"
-            aria-label="Who reacted"
-            title="Who reacted"
-          >
-            <IconUsersGroup size={20} strokeWidth={1.5} />
-            <span className="font-sans text-sm font-bold">
-              {isLoading ? "..." : totalReactions(optimisticState.reactions)}
-            </span>
-          </Link>
-
-          <Link
-            href={`/post/${postId}`}
-            className="flex items-center gap-1 opacity-30 hover:opacity-100 transition-all duration-300 ease-in-out"
-          >
-            {optimisticState.hasCommented ? (
-              <IconMessageFilled size={20} strokeWidth={1.5} />
-            ) : (
-              <IconMessage size={20} strokeWidth={1.5} />
-            )}
-            <span className="font-sans text-sm font-bold">
-              {isLoading ? "..." : optimisticState.commentCount}
-            </span>
-          </Link>
-
-          {repostCount > 0 && (
-            <div className="flex items-center gap-1 opacity-30">
-              <IconRepeat size={20} strokeWidth={1.5} />
-              <span className="font-sans text-sm font-bold">{repostCount}</span>
-            </div>
-          )}
-        </div>
-
-        {onToggleSave && (
-          <button
-            onClick={onToggleSave}
-            className="opacity-30 hover:opacity-100 transition-all duration-300 ease-in-out"
-            aria-label={isSaved ? "Unsave" : "Save"}
-            title={isSaved ? "Unsave" : "Save"}
-          >
-            {isSaved ? (
-              <IconBookmarkFilled size={20} strokeWidth={1.5} />
-            ) : (
-              <IconBookmark size={20} strokeWidth={1.5} />
-            )}
-          </button>
-        )}
-      </article>
-    </section>
-  ),
-);
-
-PostActions.displayName = "PostActions";
-
+      )}
+    </div>
+  );
+}

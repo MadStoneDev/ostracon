@@ -1,17 +1,25 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
-  IconDotsVertical,
+  IconDots,
   IconFlag,
-  IconTrash,
   IconHeart,
   IconHeartFilled,
   IconPencil,
+  IconTrash,
 } from "@tabler/icons-react";
+
+import { cn } from "@/lib/utils";
 import { formatTimestamp } from "@/lib/fragments";
-import UserAvatar from "@/components/ui/user-avatar";
+import { ANONYMOUS_LABEL } from "@/lib/anonymous";
+import { Avatar } from "@/components/ui/avatar";
+import { Chip } from "@/components/ui/chip";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/input";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import HtmlContent from "@/components/feed/html-content-renderer";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { deleteComment, editComment } from "@/utils/supabase/comment-actions";
@@ -19,71 +27,67 @@ import { toggleCommentReaction } from "@/actions/comment-reaction-actions";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 
 interface CommentItemProps {
-  comment: any;
+  comment: { id: string };
   username: string;
   avatarUrl: string;
   content: string;
   timestamp: string;
-  postId: string;
+  /** The post it's on (kept for callers; not needed to render). */
+  postId?: string;
   isCurrentUserComment?: boolean;
   reactionCount?: number;
   userHasLiked?: boolean;
   isEdited?: boolean;
-  /** "Anonymous · author": shown instead of a username, with no profile link. */
+  /** "Anonymous · author": shown as Anonymous, with no profile link. */
   anonymousLabel?: string | null;
+  /** Written by the post's author: gets the "author" tag. */
+  isAuthor?: boolean;
 }
 
+/**
+ * One comment (PostDetail.dc.html): avatar, name, the "author" tag, time,
+ * the text, and its like (a heart that fills coral). Edit and delete your
+ * own; report anyone else's.
+ */
 export default function CommentItem({
   comment,
   username,
   avatarUrl,
   content,
   timestamp,
-  postId,
   isCurrentUserComment = false,
   reactionCount = 0,
   userHasLiked = false,
   isEdited = false,
   anonymousLabel = null,
+  isAuthor = false,
 }: CommentItemProps) {
-  const [showOptions, setShowOptions] = useState(false);
+  const router = useRouter();
   const [showCrisis, setShowCrisis] = useState(false);
   const [liked, setLiked] = useState(userHasLiked);
   const [count, setCount] = useState(reactionCount);
+  const [liking, setLiking] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [editContent, setEditContent] = useState(content);
   const [displayContent, setDisplayContent] = useState(content);
   const [isSaving, setIsSaving] = useState(false);
   const [edited, setEdited] = useState(isEdited);
-
-  // Close options when clicking outside
-  useEffect(() => {
-    if (showOptions) {
-      const handleClickOutside = (e: MouseEvent) => {
-        const target = e.target as HTMLElement;
-        if (!target.closest(".options-container")) {
-          setShowOptions(false);
-        }
-      };
-
-      document.addEventListener("click", handleClickOutside);
-      return () => document.removeEventListener("click", handleClickOutside);
-    }
-  }, [showOptions]);
+  const [deleted, setDeleted] = useState(false);
+  const pending = comment.id.startsWith("temp-");
 
   const handleToggleLike = async () => {
-    // Optimistic update
+    if (liking || pending) return;
     const wasLiked = liked;
+    setLiking(true);
     setLiked(!wasLiked);
     setCount((prev) => (wasLiked ? prev - 1 : prev + 1));
-
     const result = await toggleCommentReaction(comment.id);
     if (!result.success) {
-      // Rollback
       setLiked(wasLiked);
       setCount((prev) => (wasLiked ? prev + 1 : prev - 1));
     }
+    setLiking(false);
   };
 
   const handleSaveEdit = async () => {
@@ -92,10 +96,8 @@ export default function CommentItem({
       setEditContent(displayContent);
       return;
     }
-
     setIsSaving(true);
     const result = await editComment(comment.id, editContent);
-
     if (result.success) {
       setDisplayContent(editContent.trim());
       setEdited(true);
@@ -105,150 +107,124 @@ export default function CommentItem({
     setIsSaving(false);
   };
 
-  const handleCancelEdit = () => {
-    setIsEditing(false);
-    setEditContent(displayContent);
-  };
+  if (deleted) return null;
+
+  const name = anonymousLabel ? ANONYMOUS_LABEL : `@${username}`;
+  const time = formatTimestamp(timestamp);
 
   return (
-    <div
-      className={`pl-2 pt-2 pb-4 border-l-[5px] border-l-primary border-b border-b-dark/10 dark:border-b-light/10`}
-    >
-      {/* Comment Header */}
-      <div className="flex justify-between items-center mb-2">
-        <div className="flex items-center gap-2">
-          <UserAvatar
-            avatar_url={anonymousLabel ? "" : avatarUrl}
-            username={anonymousLabel ? "Anonymous" : username}
-          />
-          <div>
+    <article className="flex gap-2.5 rounded-card p-1" aria-label={`Comment by ${name}`}>
+      {anonymousLabel ? (
+        <Avatar name="Anonymous" size="sm" className="mt-0.5" />
+      ) : (
+        <Link href={`/profile/${username}`} tabIndex={-1} aria-hidden="true" className="mt-0.5 shrink-0">
+          <Avatar src={avatarUrl} name={username} size="sm" />
+        </Link>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex items-start gap-2">
+          <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-ui-sm">
             {anonymousLabel ? (
-              <span className="font-bold">{anonymousLabel}</span>
+              <strong className="font-semibold">{name}</strong>
             ) : (
-              <Link
-                href={`/profile/${username}`}
-                className="font-bold hover:underline"
-              >
-                @{username}
+              <Link href={`/profile/${username}`} className="font-semibold hover:text-coral-ink">
+                {name}
               </Link>
             )}
-            <div className="text-xs text-dark/50 dark:text-light/50">
-              {formatTimestamp(timestamp).tooltip}
-              {edited && (
-                <span className="ml-1 text-dark/40 dark:text-light/40">(edited)</span>
-              )}
-            </div>
-          </div>
-        </div>
+            {isAuthor && <Chip className="h-5 px-2 text-[11px] font-semibold">author</Chip>}
+            <span className="text-pencil">
+              · <time dateTime={timestamp} title={time.tooltip}>{time.label}</time>
+              {edited && " · edited"}
+            </span>
+          </p>
 
-        <div className="options-container shrink-0 flex flex-row-reverse items-center justify-end border-l border-dark dark:border-light/30 text-dark dark:text-light transition-all duration-300 ease-in-out">
-          <div
-            className={`cursor-pointer grid place-content-center w-6 opacity-50 hover:opacity-100 ${
-              showOptions ? "-rotate-90" : ""
-            } transition-all duration-300 ease-in-out`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowOptions(!showOptions);
-            }}
-          >
-            <IconDotsVertical />
-          </div>
-
-          <div
-            className={`flex gap-2 items-center ${
-              showOptions ? "ml-1 pr-1 max-w-32" : "max-w-0"
-            } overflow-hidden transition-all duration-500 ease-in-out`}
-          >
-            {isCurrentUserComment ? (
-              <>
-                <button
-                  onClick={() => {
-                    setIsEditing(true);
-                    setShowOptions(false);
-                  }}
-                  className="grid place-content-center w-6 opacity-50 hover:opacity-100 transition-all duration-300 ease-in-out text-primary"
-                  title="Edit Comment"
-                >
-                  <IconPencil size={18} />
-                </button>
-                <button
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="grid place-content-center w-6 opacity-50 hover:opacity-100 transition-all duration-300 ease-in-out text-red-600"
-                  title="Delete Comment"
-                >
-                  <IconTrash />
-                </button>
-              </>
-            ) : (
-              <Link
-                href={`/comment/${comment.id}/report`}
-                className="grid place-content-center w-6 opacity-50 hover:opacity-100 transition-all duration-300 ease-in-out"
-                title="Report Comment"
+          {!pending && (
+            <Menu>
+              <MenuTrigger
+                aria-label="Comment options"
+                className="press -mr-1 -mt-2.5 grid size-11 shrink-0 place-items-center rounded-full text-pencil hover:bg-sand hover:text-ink data-[state=open]:bg-sand"
               >
-                <IconFlag />
-              </Link>
-            )}
-          </div>
+                <IconDots size={18} aria-hidden="true" />
+              </MenuTrigger>
+              <MenuContent align="end">
+                {isCurrentUserComment ? (
+                  <>
+                    <MenuItem icon={<IconPencil />} onSelect={() => setIsEditing(true)}>
+                      Edit
+                    </MenuItem>
+                    <MenuItem icon={<IconTrash />} danger onSelect={() => setShowDeleteConfirm(true)}>
+                      Delete
+                    </MenuItem>
+                  </>
+                ) : (
+                  <MenuItem icon={<IconFlag />} onSelect={() => router.push(`/comment/${comment.id}/report`)}>
+                    Report comment
+                  </MenuItem>
+                )}
+              </MenuContent>
+            </Menu>
+          )}
         </div>
-      </div>
 
-      {/* Comment Content */}
-      <div className="pl-10">
         {isEditing ? (
-          <div className="space-y-2">
-            <textarea
-              value={editContent}
-              onChange={(e) => setEditContent(e.target.value)}
-              className="w-full px-3 py-2 border rounded-md bg-background text-foreground focus:ring-2 focus:ring-primary resize-none text-sm"
-              rows={3}
-              autoFocus
-            />
+          <div className="flex flex-col gap-2">
+            <label>
+              <span className="sr-only">Edit your comment</span>
+              <Textarea value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={3} autoFocus />
+            </label>
             <div className="flex gap-2">
-              <button
-                onClick={handleSaveEdit}
-                disabled={isSaving}
-                className="px-3 py-1 text-sm bg-primary text-white rounded-md disabled:opacity-50"
-              >
-                {isSaving ? "Saving..." : "Save"}
-              </button>
-              <button
-                onClick={handleCancelEdit}
-                className="px-3 py-1 text-sm border rounded-md hover:bg-dark/5 dark:hover:bg-light/5"
+              <Button size="sm" onClick={handleSaveEdit} loading={isSaving}>
+                Save
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setIsEditing(false);
+                  setEditContent(displayContent);
+                }}
               >
                 Cancel
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
-          <HtmlContent
-            postId={`comment-${comment.id}`}
-            content={displayContent}
-            truncate={false}
-            isExpanded={true}
-            maxLines={0}
-          />
+          <div className="text-ui-lg leading-normal">
+            <HtmlContent
+              postId={`comment-${comment.id}`}
+              content={displayContent}
+              truncate={false}
+              isExpanded={true}
+              maxLines={0}
+            />
+          </div>
         )}
 
         {showCrisis && (
-          <CrisisResources
-            context="comment"
-            className="mt-2"
-            onDismiss={() => setShowCrisis(false)}
-          />
+          <CrisisResources context="comment" className="mt-2" onDismiss={() => setShowCrisis(false)} />
         )}
 
-        {/* Reaction Button */}
-        <div className="mt-2 flex items-center gap-1">
+        <div className="flex items-center gap-3.5 text-ui-sm text-pencil">
           <button
+            type="button"
             onClick={handleToggleLike}
-            className="flex items-center gap-1 text-sm text-dark/60 dark:text-light/60 hover:text-red-500 transition-colors"
+            disabled={pending}
+            aria-pressed={liked}
+            aria-label={`Like, ${count}${liked ? ", you liked this" : ""}`}
+            className={cn(
+              "press-reaction tap-extend inline-flex min-h-8 items-center gap-1 rounded-pill disabled:opacity-50",
+              liked ? "text-coral-ink" : "hover:text-ink",
+            )}
           >
             {liked ? (
-              <IconHeartFilled size={16} className="text-red-500" />
+              <IconHeartFilled size={16} className="text-coral" aria-hidden="true" />
             ) : (
-              <IconHeart size={16} />
+              <IconHeart size={16} aria-hidden="true" />
             )}
-            {count > 0 && <span className={liked ? "text-red-500" : ""}>{count}</span>}
+            <span className="tabular-nums" aria-hidden="true">
+              {count}
+            </span>
           </button>
         </div>
       </div>
@@ -256,12 +232,15 @@ export default function CommentItem({
       <ConfirmDialog
         open={showDeleteConfirm}
         onOpenChange={setShowDeleteConfirm}
-        title="Delete Comment"
-        description="Are you sure you want to delete this comment? This cannot be undone."
+        title="Delete this comment?"
+        description="It's removed for everyone. This can't be undone."
         confirmLabel="Delete"
         variant="destructive"
-        onConfirm={() => deleteComment(comment.id)}
+        onConfirm={async () => {
+          const result = await deleteComment(comment.id);
+          if (result.success) setDeleted(true);
+        }}
       />
-    </div>
+    </article>
   );
 }
