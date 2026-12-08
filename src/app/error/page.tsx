@@ -1,105 +1,130 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { IconBan, IconClockPause, IconMoodEmpty, IconUserOff } from "@tabler/icons-react";
+
 import SignOutButton from "@/components/auth/sign-out-button";
+import { Button } from "@/components/ui/button";
+import { SystemCard, SystemFact, SystemHeading, SystemPage } from "@/components/system/system-page";
 import { createClient } from "@/utils/supabase/server";
+import { restrictionDetails, type RestrictionDetails } from "@/lib/server/suspension";
+import { formatEnd, restrictionReason } from "@/lib/system-pages";
 
-/** A timed suspension's end, for the signed-in user (migration 006). */
-async function suspensionEnd(): Promise<string | null> {
-  try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return null;
-    const { data } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
-    return (data as { suspended_until?: string | null } | null)?.suspended_until ?? null;
-  } catch {
-    return null;
-  }
-}
+export const metadata: Metadata = { title: "Ostracon" };
 
-type Reason = "suspended" | "banned" | "deactivated";
-
-const MESSAGES: Record<Reason, { heading: string; body: string }> = {
-  suspended: {
-    heading: "Your account is suspended",
-    body: "While it's suspended you can't use Ostracon, but you can appeal a decision or contact support.",
-  },
-  banned: {
-    heading: "Your account has been banned",
-    body: "You can no longer use Ostracon. If you think this is a mistake, you can appeal or contact support.",
-  },
-  deactivated: {
-    heading: "Your account is deactivated",
-    body: "Contact support if you'd like to reactivate it.",
-  },
-};
-
+/**
+ * Where the proxy sends restricted accounts (src/lib/account-access.ts):
+ * suspended (when it ends, the rule, the moderator's note), banned and
+ * deactivated, each with Appeal, Support and Sign out. Any other reason is a
+ * plain "something went wrong".
+ */
 export default async function ErrorPage({
   searchParams,
 }: {
   searchParams: Promise<{ reason?: string | string[] }>;
 }) {
   const { reason: raw } = await searchParams;
-  const reason = (Array.isArray(raw) ? raw[0] : raw) as Reason | undefined;
-  const message = reason && reason in MESSAGES ? MESSAGES[reason] : null;
+  const reason = restrictionReason(raw);
 
-  if (!message) {
+  if (!reason) {
     return (
-      <main className="flex-grow flex flex-col h-full p-6" style={{ paddingTop: "60px" }}>
-        <p>Sorry, something went wrong</p>
-      </main>
+      <SystemPage>
+        <div className="flex flex-col gap-6">
+          <SystemHeading title="Something went wrong" icon={<IconMoodEmpty />}>
+            <p>We couldn&apos;t load that page. It&apos;s not you: please try again in a moment.</p>
+          </SystemHeading>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild>
+              <Link href="/explore">Go home</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="/support">Get help</Link>
+            </Button>
+          </div>
+        </div>
+      </SystemPage>
     );
   }
 
-  const canAppeal = reason === "suspended" || reason === "banned";
-  const until = reason === "suspended" ? await suspensionEnd() : null;
+  let details: RestrictionDetails | null = null;
+  if (reason !== "deactivated") {
+    try {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) details = await restrictionDetails(user.id, reason);
+    } catch (error) {
+      console.error("[error page] restriction details:", error);
+    }
+  }
+
+  const ends = formatEnd(details?.until);
+  const copy = {
+    suspended: {
+      icon: <IconClockPause />,
+      title: "Your account is suspended",
+      body: ends
+        ? "While it's suspended you can't post, comment or message. It lifts by itself when the time is up."
+        : "While it's suspended you can't post, comment or message. A moderator will lift it.",
+    },
+    banned: {
+      icon: <IconBan />,
+      title: "Your account has been banned",
+      body: "You can no longer use Ostracon. If you think we got this wrong, you can appeal.",
+    },
+    deactivated: {
+      icon: <IconUserOff />,
+      title: "Your account is deactivated",
+      body: "Contact support if you'd like it back.",
+    },
+  }[reason];
 
   return (
-    <main
-      className="flex-grow flex flex-col h-full p-6 max-w-xl mx-auto w-full"
-      style={{ paddingTop: "60px" }}
-    >
-      <h1 className="text-2xl font-bold">{message.heading}</h1>
-      <p className="mt-3 opacity-80">{message.body}</p>
-      {until && (
-        <p className="mt-2 font-semibold">
-          It ends on{" "}
-          {new Date(until).toLocaleString("en-AU", {
-            timeZone: "Australia/Brisbane",
-            day: "numeric",
-            month: "long",
-            hour: "numeric",
-            minute: "2-digit",
-          })}{" "}
-          (Brisbane time).
-        </p>
-      )}
+    <SystemPage width="medium">
+      <div className="flex flex-col gap-6">
+        <SystemHeading title={copy.title} icon={copy.icon}>
+          <p>{copy.body}</p>
+        </SystemHeading>
 
-      <div className="mt-6 flex flex-wrap gap-3">
-        {canAppeal && (
-          <Link
-            href="/appeal"
-            className="px-4 py-2 text-sm font-bold rounded-lg bg-primary text-light dark:text-dark hover:opacity-90"
-          >
-            Appeal a decision
-          </Link>
+        {details && (ends || details.rule || details.note) && (
+          <SystemCard>
+            <dl className="flex flex-col gap-4">
+              {reason === "suspended" && (
+                <SystemFact label="Ends">{ends ? `${ends} (Brisbane time)` : "When a moderator lifts it"}</SystemFact>
+              )}
+              {details.rule && <SystemFact label="Rule">{details.rule}</SystemFact>}
+              {details.note && (
+                <SystemFact label="Note from the moderator">
+                  <span className="whitespace-pre-line font-reading text-body-sm">{details.note}</span>
+                </SystemFact>
+              )}
+            </dl>
+          </SystemCard>
         )}
-        <Link
-          href="/support"
-          className="px-4 py-2 text-sm font-medium rounded-lg border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-        >
-          Contact support
-        </Link>
-        <SignOutButton />
-      </div>
 
-      <p className="mt-8 text-sm opacity-70">
-        Need help now? Support and crisis lines are on the{" "}
-        <Link href="/support" className="underline">
-          support page
-        </Link>
-        .
-      </p>
-    </main>
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          {reason !== "deactivated" && (
+            <Button asChild size="lg">
+              <Link href="/appeal">Appeal</Link>
+            </Button>
+          )}
+          <Button asChild size="lg" variant="secondary">
+            <Link href="/support">Support</Link>
+          </Button>
+          <SignOutButton size="lg" variant="ghost" />
+        </div>
+
+        <p className="text-ui text-pencil">
+          Need to talk to someone now? Lifeline{" "}
+          <a href="tel:131114" className="font-medium text-ink underline-offset-2 hover:underline">
+            13 11 14
+          </a>{" "}
+          · Emergency{" "}
+          <a href="tel:000" className="font-medium text-ink underline-offset-2 hover:underline">
+            000
+          </a>
+        </p>
+      </div>
+    </SystemPage>
   );
 }

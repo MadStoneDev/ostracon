@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
+import { countUnreadConversations } from "@/lib/unread-counts";
 
 export type UnreadCounts = { notifications: number; messages: number };
 
@@ -35,21 +36,7 @@ export function useUnreadCounts(userId: string | null | undefined): UnreadCounts
 
       setNotifications(notifResult.count || 0);
 
-      let unread = 0;
-      for (const p of msgResult.data ?? []) {
-        // Typed as an array; a to-one join returns the row itself.
-        const raw: unknown = p.conversations;
-        const conv = (Array.isArray(raw) ? raw[0] : raw) as
-          | { last_message_at: string | null }
-          | null
-          | undefined;
-        if (
-          conv?.last_message_at &&
-          (!p.last_read_at || new Date(conv.last_message_at) > new Date(p.last_read_at))
-        ) {
-          unread++;
-        }
-      }
+      const unread = countUnreadConversations(msgResult.data);
       setMessages(unread);
     };
 

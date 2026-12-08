@@ -1,29 +1,49 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { IconLogout } from "@tabler/icons-react";
-import { createClient } from "@/utils/supabase/client";
 
-/** Signs out and goes to the home page. Works for restricted accounts too. */
-export default function SignOutButton({ className = "" }: { className?: string }) {
-  const router = useRouter();
+import { Button, type ButtonProps } from "@/components/ui/button";
+import { signOutCurrentAccount } from "@/actions/account-actions";
+import { AFTER_SWITCH_PATH, loadFresh } from "@/lib/accounts/switching";
+
+/**
+ * Signs out of the active account only (other accounts on this browser stay
+ * signed in and the most recent takes over), then loads the page from
+ * scratch. Works for restricted accounts, setup and the lock screen too.
+ */
+export default function SignOutButton({
+  className = "",
+  label = "Sign out",
+  variant = "secondary",
+  size = "md",
+}: {
+  className?: string;
+  label?: string;
+  variant?: ButtonProps["variant"];
+  size?: ButtonProps["size"];
+}) {
   const [busy, setBusy] = useState(false);
 
   return (
-    <button
+    <Button
       type="button"
-      disabled={busy}
+      variant={variant}
+      size={size}
+      loading={busy}
+      className={className}
       onClick={async () => {
         setBusy(true);
-        await createClient().auth.signOut();
-        router.refresh();
-        router.push("/");
+        try {
+          const { next } = await signOutCurrentAccount();
+          loadFresh(next ? AFTER_SWITCH_PATH : "/");
+        } catch {
+          setBusy(false);
+        }
       }}
-      className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors ${className}`}
     >
-      <IconLogout size={16} />
-      {busy ? "Signing out..." : "Sign out"}
-    </button>
+      {!busy && <IconLogout aria-hidden="true" />}
+      {busy ? "Signing out…" : label}
+    </Button>
   );
 }

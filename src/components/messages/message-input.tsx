@@ -22,6 +22,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import GifPicker from "@/components/messages/gif-picker";
 import { MAX_MESSAGE_LENGTH } from "@/lib/messages/message-rules";
 import { messageAsLabel } from "@/lib/posting-as";
+import { useCurrentAccount } from "@/components/account/current-account";
 
 type MessageInputProps = {
   /** Rejects with an Error whose message is shown to the user. */
@@ -55,7 +56,11 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
 
-  const label = messageAsLabel(username);
+  // Always the active account (multiple accounts: switching reloads).
+  const { account } = useCurrentAccount();
+  const asName = account?.username ?? username;
+  const asAvatar = account ? account.avatarUrl : avatarUrl;
+  const label = messageAsLabel(asName);
 
   // The box grows with the text, up to about five lines.
   useEffect(() => {
@@ -230,8 +235,8 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
       )}
 
       <form aria-label="Write a message" onSubmit={handleSend} className="flex items-end gap-2">
-        <span title={`Messaging as @${username}`} className="mb-1 shrink-0">
-          <Avatar src={avatarUrl} name={username} className="size-9" />
+        <span title={`Messaging as @${asName}`} className="mb-1 shrink-0">
+          <Avatar src={asAvatar} name={asName} className="size-9" />
         </span>
 
         <input type="file" accept="image/*" ref={fileInputRef} onChange={handleFileChange} className="hidden" tabIndex={-1} />

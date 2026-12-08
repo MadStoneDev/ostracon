@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { IconHeart } from "@tabler/icons-react";
 
-import { createClient } from "@/utils/supabase/client";
+import { signOutCurrentAccount } from "@/actions/account-actions";
+import { AFTER_SWITCH_PATH, signOutLabel, loadFresh } from "@/lib/accounts/switching";
+import { useCurrentAccount } from "@/components/account/current-account";
 import AppearanceSettings from "@/components/profile/appearance-settings";
 import AccountDataControls from "@/components/profile/account-data-controls";
 import { CrisisDialog } from "@/components/crisis/need-help-now";
@@ -50,7 +51,6 @@ export default function SettingsHome({
   security: { twoFactor: boolean; pin: boolean };
   plus: { active: boolean; priceLabel: string };
 }) {
-  const router = useRouter();
   const { settings, loadError, status, update, setNsfw } = useUserSettings();
   const [helpOpen, setHelpOpen] = useState(false);
   const [nsfwSaving, setNsfwSaving] = useState(false);
@@ -65,11 +65,18 @@ export default function SettingsHome({
     if (!res.success) setNsfwError(res.error || "Couldn't save that");
   };
 
+  const { otherAccounts } = useCurrentAccount();
+  const accountCount = 1 + otherAccounts.length;
+
+  // The active account only; another account on this browser takes over.
   const signOut = async () => {
     setSigningOut(true);
-    await createClient().auth.signOut();
-    router.refresh();
-    router.push("/");
+    try {
+      const { next } = await signOutCurrentAccount();
+      loadFresh(next ? AFTER_SWITCH_PATH : "/");
+    } catch {
+      setSigningOut(false);
+    }
   };
 
   const tagCount = settings
@@ -185,7 +192,7 @@ export default function SettingsHome({
           href="/settings/subscription"
         />
         <SettingsLinkRow label="Your stats" hint="Only you can see these." href="/profile/analytics" />
-        <SettingsLinkRow label="Signed-in accounts" value="1" href="/settings/accounts" />
+        <SettingsLinkRow label="Signed-in accounts" value={String(accountCount)} href="/settings/accounts" />
       </SettingsSection>
 
       <AccountDataControls username={username} />
@@ -198,7 +205,7 @@ export default function SettingsHome({
           disabled={signingOut}
           className="tap-extend text-pencil underline underline-offset-2 hover:text-ink"
         >
-          Sign out
+          {signOutLabel(username, accountCount > 1)}
         </button>
       </p>
     </SettingsPage>

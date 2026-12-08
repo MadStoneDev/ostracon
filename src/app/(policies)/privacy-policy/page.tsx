@@ -2,6 +2,14 @@
 import Link from "next/link";
 import { PRIVACY_LAST_UPDATED, SUPPORT_EMAIL } from "@/lib/legal";
 
+
+/** A marketing page: indexed (src/lib/marketing.ts). */
+export const metadata = {
+  title: "Privacy Policy | Ostracon",
+  description: "How Ostracon collects, uses and protects your information.",
+  robots: { index: true, follow: true },
+};
+
 export default function PrivacyPolicy() {
   return (
     <main className={`relative flex-grow flex flex-col h-full`}>

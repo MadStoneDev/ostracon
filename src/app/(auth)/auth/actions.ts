@@ -1,15 +1,23 @@
 "use server";
 
-import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { authRateLimiter } from "@/utils/rate-limit";
 import { sendMagicLinkEmail } from "@/lib/email";
-import { headers } from "next/headers";
 import { clientIpFrom, verifyTurnstile } from "@/utils/turnstile";
+import { completeSignIn, statelessAuthClient } from "@/lib/server/accounts";
+import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type RequestResult = { success: true; error: null } | { success: false; error: string };
+type VerifyResult = { success: true; redirectTo: string } | { success: false; error: string };
+
+function siteUrl(): string {
+  return process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3080";
+}
 
 /**
  * Rewrite a Supabase-generated action_link to point to our app domain.
@@ -17,241 +25,132 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * We rewrite to: https://ostracon.app/auth/confirm?token_hash=...&type=magiclink
  * Our /auth/confirm route then exchanges the token with Supabase.
  */
-function rewriteMagicLink(
-  supabaseLink: string,
-  siteUrl: string,
-): string {
+function rewriteMagicLink(supabaseLink: string, site: string): string {
   try {
     const url = new URL(supabaseLink);
     const token = url.searchParams.get("token");
     const type = url.searchParams.get("type") || "magiclink";
-
     if (token) {
-      return `${siteUrl}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=${type}`;
+      return `${site}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=${type}`;
     }
   } catch {
     // If URL parsing fails, fall through
   }
-  // Fallback: just replace the domain
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-  return supabaseLink.replace(supabaseUrl, siteUrl);
+  return supabaseLink.replace(supabaseUrl, site);
+}
+
+function isUserNotFound(message: string): boolean {
+  return (
+    message.includes("User not found") ||
+    message.includes("user_not_found") ||
+    message.includes("Unable to find user")
+  );
 }
 
 /**
- * Request a sign-in link via email.
- * Uses Supabase Admin API to generate the link, then sends it via Resend.
- * This completely bypasses Supabase's built-in email system.
+ * Email a 6-digit code and, in the same email, a sign-in link (SignIn).
+ * The Supabase Admin API makes both (generateLink); Resend sends them. A new
+ * email address gets an account first. Turnstile is required in production.
  */
-export async function requestOTP(formData: {
-  email: string;
-  turnstileToken?: string;
-}) {
+export async function requestOTP(formData: { email: string; turnstileToken?: string }): Promise<RequestResult> {
   try {
-    // Turnstile. In production a request without a token is refused (this
-    // action both signs people in and creates accounts).
-    const turnstile = await verifyTurnstile(
-      formData?.turnstileToken,
-      clientIpFrom(await headers()),
-    );
-    if (!turnstile.ok) {
-      return { error: turnstile.error, success: false };
-    }
+    const turnstile = await verifyTurnstile(formData?.turnstileToken, clientIpFrom(await headers()));
+    if (!turnstile.ok) return { error: turnstile.error, success: false };
 
-    if (typeof formData?.email !== "string" || !EMAIL_RE.test(formData.email.trim())) {
+    const email = typeof formData?.email === "string" ? formData.email.trim().toLowerCase() : "";
+    if (!EMAIL_RE.test(email) || email.length > 320) {
       return { error: "Please enter a valid email address.", success: false };
     }
 
-    const { success: rateLimit } = await authRateLimiter.limit(
-      formData.email.toLowerCase(),
-    );
-
+    const { success: rateLimit } = await authRateLimiter.limit(email);
     if (!rateLimit) {
-      return {
-        error: "Too many attempts. Please try again later.",
-        success: false,
-      };
+      return { error: "Too many attempts. Please wait a few minutes and try again.", success: false };
     }
 
-    const adminClient = createAdminClient();
-    const siteUrl =
-      process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3080";
+    const admin = createAdminClient();
+    const site = siteUrl();
+    const generate = () =>
+      admin.auth.admin.generateLink({
+        type: "magiclink",
+        email,
+        options: { redirectTo: `${site}/auth/callback` },
+      });
 
-    // Use admin API to generate a magic link without sending email
-    const { data, error } = await adminClient.auth.admin.generateLink({
-      type: "magiclink",
-      email: formData.email,
-      options: {
-        redirectTo: `${siteUrl}/auth/callback`,
-      },
-    });
-
-    if (error) {
-      console.error("Error generating magic link:", error);
-
-      // If user doesn't exist, create them first then generate link
-      if (
-        error.message.includes("User not found") ||
-        error.message.includes("user_not_found") ||
-        error.message.includes("Unable to find user")
-      ) {
-        const { error: createError } =
-          await adminClient.auth.admin.createUser({
-            email: formData.email,
-            email_confirm: true,
-          });
-
-        if (createError) {
-          console.error("Error creating user:", createError);
-          return {
-            error: "Unable to create account. Please try again.",
-            success: false,
-          };
-        }
-
-        // Generate link for the new user
-        const { data: linkData, error: linkError } =
-          await adminClient.auth.admin.generateLink({
-            type: "magiclink",
-            email: formData.email,
-            options: {
-              redirectTo: `${siteUrl}/auth/callback`,
-            },
-          });
-
-        if (linkError || !linkData?.properties?.action_link) {
-          console.error("Error generating link for new user:", linkError);
-          return {
-            error: "Unable to send sign-in link. Please try again.",
-            success: false,
-          };
-        }
-
-        const appLink = rewriteMagicLink(linkData.properties.action_link, siteUrl);
-        const emailResult = await sendMagicLinkEmail(
-          formData.email,
-          appLink,
-        );
-
-        if (emailResult.error) {
-          console.error("Error sending email:", emailResult.error);
-          return {
-            error: "Unable to send email. Please try again.",
-            success: false,
-          };
-        }
-
-        return {
-          error: null,
-          success: true,
-          message: "Sign-in link sent to your email.",
-        };
+    let { data, error } = await generate();
+    if (error && isUserNotFound(error.message)) {
+      const { error: createError } = await admin.auth.admin.createUser({ email, email_confirm: true });
+      if (createError) {
+        console.error("Error creating user:", createError);
+        return { error: "We couldn't create your account. Please try again.", success: false };
       }
-
-      return {
-        error: "Unable to send sign-in link. Please try again.",
-        success: false,
-      };
+      ({ data, error } = await generate());
     }
 
-    if (!data?.properties?.action_link) {
-      return {
-        error: "Unable to generate sign-in link. Please try again.",
-        success: false,
-      };
+    if (error || !data?.properties?.action_link) {
+      console.error("Error generating sign-in link:", error);
+      return { error: "We couldn't send your code. Please try again.", success: false };
     }
 
-    // Send the magic link via Resend (rewritten to our app domain)
-    const appLink = rewriteMagicLink(data.properties.action_link, siteUrl);
-    const emailResult = await sendMagicLinkEmail(
-      formData.email,
-      appLink,
-    );
-
+    const link = rewriteMagicLink(data.properties.action_link, site);
+    const emailResult = await sendMagicLinkEmail(email, link, data.properties.email_otp);
     if (emailResult.error) {
       console.error("Error sending email:", emailResult.error);
-      return {
-        error: "Unable to send email. Please try again.",
-        success: false,
-      };
+      return { error: "We couldn't send the email. Please try again.", success: false };
     }
 
-    return {
-      error: null,
-      success: true,
-      message: "Sign-in link sent to your email.",
-    };
+    return { error: null, success: true };
   } catch (error) {
     console.error("Unexpected error in requestOTP:", error);
-    return {
-      error: "Unable to send sign-in link. Please try again.",
-      success: false,
-    };
+    return { error: "We couldn't send your code. Please try again.", success: false };
   }
 }
 
 /**
- * Verify OTP code.
- * Still uses Supabase verifyOtp for token validation.
+ * Check the 6-digit code. Whoever is signed in on this browser stays signed
+ * in (multiple accounts, up to MAX_ACCOUNTS); the new account becomes the
+ * active one. The client then loads `redirectTo` from scratch.
  */
-export async function verifyOTP(formData: { email: string; otp: string }) {
+export async function verifyOTP(formData: { email: string; otp: string }): Promise<VerifyResult> {
   try {
-    const { success: rateLimit } = await authRateLimiter.limit(
-      formData.email.toLowerCase(),
-    );
+    const email = typeof formData?.email === "string" ? formData.email.trim().toLowerCase() : "";
+    const otp = typeof formData?.otp === "string" ? formData.otp.trim() : "";
+    if (!EMAIL_RE.test(email)) return { error: "Please enter a valid email address.", success: false };
+    if (!/^\d{6}$/.test(otp)) return { error: "Enter the 6-digit code from the email.", success: false };
 
+    const { success: rateLimit } = await authRateLimiter.limit(email);
     if (!rateLimit) {
+      return { error: "Too many attempts. Please wait a few minutes and try again.", success: false };
+    }
+
+    // Verify without touching cookies, so a wrong code can't disturb the
+    // account that's signed in now.
+    const { data, error } = await statelessAuthClient().auth.verifyOtp({ email, token: otp, type: "email" });
+    if (error || !data.session || !data.user) {
+      return { error: "That code didn't work. Check it, or send a new one.", success: false };
+    }
+
+    const activated = await completeSignIn(data.session);
+    if (!activated.ok) {
       return {
-        error: "Too many attempts. Please try again later.",
+        error:
+          activated.reason === "too_many"
+            ? `You're signed in to ${MAX_ACCOUNTS} accounts on this browser, the most there can be. Sign out of one to add another.`
+            : "We couldn't sign you in. Please try again.",
         success: false,
       };
     }
 
     const supabase = await createClient();
-
-    const { data, error } = await supabase.auth.verifyOtp({
-      email: formData.email,
-      token: formData.otp,
-      type: "email",
-    });
-
-    if (error) {
-      return {
-        error: "Invalid verification code. Please try again.",
-        success: false,
-      };
-    }
-
-    if (!data.user) {
-      return {
-        error: "Authentication failed. Please try again.",
-        success: false,
-      };
-    }
-
     const { data: profile } = await supabase
       .from("profiles")
       .select("username")
       .eq("id", data.user.id)
-      .single();
+      .maybeSingle();
 
-    if (!profile?.username) {
-      revalidatePath("/profile/setup");
-      redirect("/profile/setup");
-    } else {
-      revalidatePath("/explore");
-      redirect("/explore");
-    }
+    return { success: true, redirectTo: profile?.username ? "/explore" : "/profile/setup" };
   } catch (error) {
-    if (error instanceof Error && error.message.includes("NEXT_REDIRECT")) {
-      throw error;
-    }
-
-    return {
-      error:
-        error instanceof Error
-          ? error.message
-          : "An unexpected error occurred. Please try again.",
-      success: false,
-    };
+    console.error("Unexpected error in verifyOTP:", error);
+    return { error: "Something went wrong. Please try again.", success: false };
   }
 }

@@ -11,6 +11,8 @@ export const metadata = {
   title: "Support - Ostracon",
   description:
     "Answers to common questions, crisis resources, and how to contact the Ostracon team.",
+  // A marketing page: indexed (src/lib/marketing.ts).
+  robots: { index: true, follow: true },
 };
 
 const FAQS: { q: string; a: React.ReactNode }[] = [

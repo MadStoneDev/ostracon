@@ -4,14 +4,13 @@ import SettingsHome from "@/components/settings/settings-home";
 import { createClient } from "@/utils/supabase/server";
 import { getUserSubscription } from "@/utils/subscription";
 import { isPinEnabled } from "@/utils/redis/pin-lock";
+import { PLUS_PRICE_LABEL } from "@/lib/plus";
 
 export const metadata: Metadata = {
   title: "Settings | Ostracon",
   description: "Manage your account settings",
 };
 
-/** Ostracon+ price (DESIGN.md). */
-const PLUS_PRICE_LABEL = "A$2.49/month";
 
 export default async function Settings() {
   const supabase = await createClient();

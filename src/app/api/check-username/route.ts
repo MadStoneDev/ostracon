@@ -1,69 +1,52 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+
 import { createClient } from "@/utils/supabase/server";
+import { isReservedUsername } from "@/utils/validation";
+import { likeExactly, usernameFormatProblem } from "@/lib/usernames";
 
+/**
+ * Live username availability for profile setup and profile edits:
+ * { available, reason?: "invalid" | "reserved" | "taken" }. Signed-in users
+ * only (it would otherwise list who is on Ostracon). Your own name counts as
+ * available. Case doesn't matter: "Nora" is taken if "nora" is.
+ */
 export async function GET(request: NextRequest) {
-  const url = new URL(request.url);
-  const username = url.searchParams.get("username");
+  const noStore = { "Cache-Control": "private, no-store" };
+  const username = new URL(request.url).searchParams.get("username") ?? "";
 
-  if (!username) {
-    return NextResponse.json(
-      { error: "Username parameter is required" },
-      { status: 400 },
-    );
+  const problem = usernameFormatProblem(username) ?? (username ? null : "Username is required");
+  if (problem) {
+    return NextResponse.json({ available: false, reason: "invalid", error: problem }, { status: 400, headers: noStore });
   }
-
-  // Basic validation
-  if (username.length < 3 || username.length > 30) {
-    return NextResponse.json(
-      {
-        available: false,
-        error: "Username must be between 3 and 30 characters",
-      },
-      { status: 400 },
-    );
-  }
-
-  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
-    return NextResponse.json(
-      {
-        available: false,
-        error: "Username can only contain letters, numbers, and underscores",
-      },
-      { status: 400 },
-    );
+  if (isReservedUsername(username)) {
+    return NextResponse.json({ available: false, reason: "reserved" }, { headers: noStore });
   }
 
   try {
     const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ error: "Sign in first" }, { status: 401, headers: noStore });
+    }
 
-    // Check the users table
     const { data, error } = await supabase
       .from("profiles")
       .select("id")
-      .eq("username", username)
+      .ilike("username", likeExactly(username))
+      .neq("id", user.id)
+      .limit(1)
       .maybeSingle();
 
     if (error) {
       console.error("Error checking username availability:", error);
-      return NextResponse.json(
-        { error: "Failed to check username availability" },
-        { status: 500 },
-      );
+      return NextResponse.json({ error: "Failed to check username availability" }, { status: 500, headers: noStore });
     }
 
-    return NextResponse.json(
-      { available: !data },
-      {
-        headers: {
-          "Cache-Control": "public, max-age=30",
-        },
-      },
-    );
+    return NextResponse.json(data ? { available: false, reason: "taken" } : { available: true }, { headers: noStore });
   } catch (error) {
     console.error("Unexpected error checking username:", error);
-    return NextResponse.json(
-      { error: "An unexpected error occurred" },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "An unexpected error occurred" }, { status: 500, headers: noStore });
   }
 }

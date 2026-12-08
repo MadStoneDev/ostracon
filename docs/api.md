@@ -633,6 +633,71 @@ the subscription isn't).
   `/post/new?community=<id>` (members only; communities set to "mods only"
   need a moderator).
 
+## Multiple accounts (all clients)
+
+Up to **5 accounts** can be signed in at once on one browser or app install,
+the active one included. The native apps should behave like the web app:
+
+- **One active account.** Every request uses the active account's token;
+  everything on screen is that account's. Each signed-in account keeps its own
+  Supabase session (access and refresh token).
+- **Storing sessions.** Web: the active session is the normal Supabase cookie;
+  the others are kept as refresh tokens in an AES-256-GCM sealed, `httpOnly`
+  cookie (`ost_accounts`), so page scripts can never read them. Native: keep
+  every account's refresh token in the Keychain / Android Keystore (never in
+  plain preferences), keyed by user id.
+- **Switching.** Exchange the stored refresh token for a fresh session
+  (`POST /auth/v1/token?grant_type=refresh_token`; refresh tokens are single
+  use, so store the new one), make it active, and rebuild every user-specific
+  screen and cache from scratch: feeds, inbox, notifications, realtime
+  channels, drafts in memory. The web app reloads the page and lands on the
+  home feed. If the refresh fails, that account was signed out elsewhere:
+  forget it and say so ("That account was signed out. Sign in to it again to
+  add it back.").
+- **Who am I posting as.** The composer chip, the comment reply box ("Reply
+  as @handle") and the message box ("Message as @handle") always show the
+  active account. The web app also reloads any other open tab that shows a
+  different account.
+- **Add another account** opens sign-in in add mode; the current account
+  stays signed in. A sixth account is refused ("You're signed in to 5
+  accounts…"). Signing in to an account that's already signed in just makes
+  it active.
+- **Sign out of @handle** signs out the active account only
+  (`POST /auth/v1/logout?scope=local` with its token), then the most recently
+  used other account becomes active. With none left, show the landing page.
+  "Sign out of all accounts" (Settings → Signed-in accounts) revokes every
+  stored session.
+- **Unread counts** for the other accounts show in the switcher (a number per
+  account, unread notifications plus unread conversations).
+- **PIN lock** is per account: switching to an account with a PIN that is
+  locked shows the lock screen. The lock screen shows no account names and no
+  switcher.
+
+### `GET /api/account/unread`
+
+The caller's unread counts, for the switcher. Call it with each signed-in
+account's token.
+
+```json
+{ "notifications": 3, "messages": 1 }
+```
+
+### `POST /api/account/device`
+
+Device linking for moderation. After each sign-in and each switch, send the
+install's device id (a random value made once per install and kept in the
+Keychain / Keystore; 16-128 characters of `A-Z a-z 0-9 - _`):
+
+```json
+{ "deviceId": "q3Jk8v1sX0b9GmYtPz2wLh" }
+```
+
+Response: `{ "recorded": true }`. Only a keyed hash (HMAC-SHA256) is stored,
+in `account_devices` (migration 012). Staff see "Accounts on this device" on
+the admin user page; users never see it and it isn't in the data export. The
+web app does the same with an `httpOnly` cookie (`ost_device`) on sign-in,
+on each switch and once a day.
+
 ## Not covered here
 
 Apart from the feeds and stories, reads still go straight to Supabase with the user's token (row-level security

@@ -1,6 +1,7 @@
 import "./globals.css";
 
 import React from "react";
+import type { Metadata } from "next";
 
 import ThemeProvider from "@/components/ui/ThemeProvider";
 import TopBar from "@/components/ui/top-bar";
@@ -11,10 +12,18 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { RealtimeProvider } from "@/providers/realtime-provider";
 import ServiceWorkerRegister from "@/components/sw-register";
 import { fontVariables } from "@/app/fonts";
-import { CurrentAccountProvider, type Account } from "@/components/account/current-account";
+import type { Account } from "@/components/account/current-account";
+import { AccountsProvider } from "@/components/account/accounts-provider";
+import { keptAccounts, multiAccountEnabled } from "@/lib/server/accounts";
 
-/** No other signed-in accounts until E.5. */
-const NO_ACCOUNTS: Account[] = [];
+/**
+ * Nothing is indexed unless a page says so: only the marketing pages do
+ * (src/lib/marketing.ts, sitemap.ts, robots.ts).
+ */
+export const metadata: Metadata = {
+  title: { default: "Ostracon", template: "%s" },
+  robots: { index: false, follow: false },
+};
 
 export default async function RootLayout({
   children,
@@ -26,8 +35,8 @@ export default async function RootLayout({
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Who am I posting as: the composer chip, reply boxes, rail and menus.
-  // E.5 adds the other signed-in accounts and the switcher here.
+  // Who am I posting as: the composer chip, reply boxes, rail and menus,
+  // and the other accounts signed in on this browser (the switcher).
   let account: Account | null = null;
   if (user) {
     const { data: profile } = await supabase
@@ -39,6 +48,7 @@ export default async function RootLayout({
       account = { id: user.id, username: profile.username, avatarUrl: profile.avatar_url ?? null };
     }
   }
+  const otherAccounts: Account[] = account ? await keptAccounts(account.id) : [];
 
   return (
     <html
@@ -62,7 +72,7 @@ export default async function RootLayout({
               rail (globals.css). */}
           <div className="app-frame relative mx-auto flex min-h-dvh w-full max-w-4xl flex-col">
             <RealtimeProvider userId={user?.id || null}>
-              <CurrentAccountProvider account={account} otherAccounts={NO_ACCOUNTS}>
+              <AccountsProvider userId={user?.id ?? null} account={account} otherAccounts={otherAccounts} canAdd={multiAccountEnabled()}>
               <TooltipProvider>
                 <TopBar signedIn={!!user} />
                 {user && <CommandPalette username={account?.username} />}
@@ -71,7 +81,7 @@ export default async function RootLayout({
                 <Toaster />
                 <ServiceWorkerRegister />
               </TooltipProvider>
-              </CurrentAccountProvider>
+              </AccountsProvider>
             </RealtimeProvider>
           </div>
         </ThemeProvider>

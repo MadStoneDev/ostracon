@@ -1,18 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { IconInfoCircle, IconSearch } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/ui/logo";
-import { Avatar } from "@/components/ui/avatar";
-import { Menu, MenuContent, MenuTrigger } from "@/components/ui/menu";
-import { useCurrentAccount } from "@/components/account/current-account";
-import {
-  AccountCrisisDialog,
-  AccountMenuItems,
-  useAccountActions,
-} from "@/components/account/account-menu";
+import { AccountSheet } from "@/components/account/account-sheet";
+import { hidesTopBar } from "@/lib/marketing";
 
 /** Shared look for the bar's round 44px icon buttons. */
 const iconButton =
@@ -25,14 +20,16 @@ export function openSearch() {
 
 /**
  * The phone top bar: the logo on the left; search and the account menu on
- * the right (DESIGN.md "Layout"). The avatar opens the account menu, where
- * the account switcher appears in E.5. On desktop, inside the app shell,
+ * the right (DESIGN.md "Layout"). The avatar opens the account sheet: the
+ * accounts signed in on this browser, "Add another account" and "Sign out
+ * of @handle" (account-sheet.tsx). Pages with their own header (the landing
+ * page, sign-in, the lock screen) hide it. On desktop, inside the app shell,
  * the left rail replaces it (globals.css hides [data-top-bar] when the page
  * has a [data-app-rail]).
  */
 export default function TopBar({ signedIn }: { signedIn: boolean }) {
-  const { account } = useCurrentAccount();
-  const actions = useAccountActions(signedIn);
+  const pathname = usePathname();
+  if (hidesTopBar(pathname)) return null;
 
   return (
     <header
@@ -51,19 +48,7 @@ export default function TopBar({ signedIn }: { signedIn: boolean }) {
                 <IconSearch size={22} aria-hidden="true" />
               </button>
 
-              <Menu>
-                <MenuTrigger
-                  className={cn(iconButton, "data-[state=open]:bg-sand")}
-                  aria-label={account ? `Account: @${account.username}` : "Account menu"}
-                  disabled={actions.busy}
-                >
-                  <Avatar src={account?.avatarUrl} name={account?.username || "You"} size="sm" />
-                </MenuTrigger>
-                <MenuContent align="end">
-                  <AccountMenuItems actions={actions} />
-                </MenuContent>
-              </Menu>
-              <AccountCrisisDialog actions={actions} />
+              <AccountSheet triggerClassName={cn(iconButton, "data-[state=open]:bg-sand")} />
             </>
           ) : (
             <Link href="/info" className={iconButton} aria-label="About Ostracon">

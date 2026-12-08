@@ -7,6 +7,7 @@ import UserHistoryPanel from "@/components/admin/user-history-panel";
 import ModerationActions from "@/components/admin/moderation-actions";
 import RemoveContentButton from "@/components/admin/remove-content-button";
 import { SUBSCRIBER_STATE_LABELS } from "@/lib/admin/subscriber-state";
+import { accountsOnSameDevice } from "@/lib/server/device-links";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function AdminUserPage({
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
 
-  const history = await loadUserHistory(id);
+  const [history, deviceLinks] = await Promise.all([loadUserHistory(id), accountsOnSameDevice(id)]);
   if (!history) notFound();
   const p = history.profile;
   const isSelf = p.id === ctx.userId;
@@ -96,6 +97,43 @@ export default async function AdminUserPage({
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      {/* Staff only, never shown to users (migration 012). */}
+      <section className="grid gap-2" aria-labelledby="device-links">
+        <h2 id="device-links" className="text-xs font-bold uppercase tracking-wide opacity-60">
+          Accounts on this device
+        </h2>
+        {deviceLinks === null ? (
+          <p className="text-sm opacity-60">Not available (run migration 012).</p>
+        ) : deviceLinks.length === 0 ? (
+          <p className="text-sm opacity-60">No other accounts have signed in on this account&apos;s browsers or devices.</p>
+        ) : (
+          <>
+            <ul className="grid gap-1.5">
+              {deviceLinks.map((link) => (
+                <li key={link.userId}>
+                  <Link
+                    href={`/admin/users/${link.userId}`}
+                    className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-neutral-100 dark:bg-neutral-800/60 text-sm hover:underline"
+                  >
+                    <span className="font-semibold truncate">
+                      {link.username ? `@${link.username}` : "Account without a profile"}
+                    </span>
+                    <span className="text-xs opacity-60 shrink-0">
+                      {link.sharedDevices === 1 ? "1 shared device" : `${link.sharedDevices} shared devices`}
+                      {link.lastSeenAt ? ` · last seen ${when(link.lastSeenAt)}` : ""}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs opacity-60">
+              Seen on the same browser or app install. People share devices with family and partners: treat this as
+              a lead, not proof.
+            </p>
+          </>
         )}
       </section>
 

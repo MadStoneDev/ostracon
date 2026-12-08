@@ -3,6 +3,86 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase E.5: Landing, sign-in, multiple accounts, setup and system pages (2026-12-08)
+
+Migration **012_account_devices.sql** (device linking, staff only). The
+SignIn, Setup, Accounts and System boards weren't in `docs/design/screens/`
+(DESIGN.md lists them as "being designed"), so those screens follow the
+design system, Landing.dc.html and Desktop.dc.html. Check them against the
+boards when they land.
+
+### Do
+
+- [ ] **Set `ACCOUNT_VAULT_SECRET`** in production (and preview): 32+ random
+      characters, e.g. `openssl rand -base64 48`. It seals the other accounts'
+      sessions (httpOnly cookie) and keys the device hashes. Without it,
+      production runs with one account per browser and records no devices.
+      Changing it later signs people out of their *other* accounts only.
+- [ ] **Run the migration** in Supabase Studio: `supabase/migrations/012_account_devices.sql`
+      (one transaction, safe to run twice). Then deploy.
+- [ ] **Regenerate `database.types.ts`** (new table and two functions). Your
+      uncommitted `database.types.ts` was left alone and isn't in my commit.
+- [ ] **Landing** (signed out, `/`): hero, How it works, Safety, Ostracon+
+      (A$2.49 / A$24.99, "Coming soon"), App Store / Google Play placeholders,
+      footer. `/robots.txt` allows only `/`, `/info`, `/support`, the Terms and
+      Privacy; `/sitemap.xml` lists just those. Everything else is `noindex`.
+- [ ] **Sign in** (`/auth`): email + Turnstile → the email has the 6-digit code
+      *and* the sign-in link. Six boxes (paste works, the last digit submits),
+      "Resend code" after 30s, "Use a different email". Try an expired link:
+      a plain message on `/auth`.
+- [ ] **Multiple accounts** (accounts A, B, C):
+  - [ ] Signed in as A: avatar → "Add another account" → sign in as B. A stays
+        signed in; you land on B's feed.
+  - [ ] Desktop rail bottom and phone TopBar avatar (a sheet): both accounts,
+        the current one ticked, the other with its unread count (send B a
+        message from C while you're on A).
+  - [ ] Switch: the page reloads on the home feed, and the composer chip,
+        reply box ("Reply as @b") and message box ("Message as @b") all show B.
+        Open a second tab first: it reloads to B too.
+  - [ ] DevTools → Application → Cookies: `ost_accounts` and `ost_device` are
+        HttpOnly; `document.cookie` in the console doesn't show them.
+  - [ ] "Sign out of @b": only B goes; A takes over. Sign out of the last one:
+        the landing page.
+  - [ ] Add accounts until five: "Add another account" turns into "5 accounts
+        is the most". Settings → Signed-in accounts lists them all and has
+        "Sign out of all accounts".
+  - [ ] An account with a PIN: lock it, switch away and back: the lock screen.
+- [ ] **Admin → a user**: "Accounts on this device" lists A, B and C for each
+      other (after they've signed in on one browser).
+- [ ] **Setup** (a brand-new email): live username check (taken, reserved,
+      available), display name, date of birth (private), bio, and one tick for
+      "21 or older + Terms and Privacy". Under 21 → the under-21 page with
+      Kids Helpline 1800 55 1800.
+- [ ] **System pages**: `/locked` (keypad; keyboard digits work; 5 wrong tries
+      stays locked; "Sign out of this account"), `/unavailable`, a suspension
+      from the admin queue (pick a rule and write a note: both show on the
+      suspended page with the end time, Appeal, Support, Sign out), a 404
+      (`/nope`).
+
+### Decide
+
+- [ ] **Suspension notes are now shown to the person.** The suspend panel
+      says so ("they see it on the suspension page"). Older suspensions' notes
+      were written as audit-log notes and will show too. Say if you'd rather
+      keep the note staff-only and show just the rule.
+- [ ] **Push notifications follow the browser, not the active account**: if A
+      and B both turned on push on this browser, both keep getting pushes.
+      Fine by me for now (it's how the unread counts behave); say if pushes
+      should stop for accounts that aren't active.
+- [ ] **Setup and the lock screen moved out of the app shell**
+      (`src/app/(standalone)/`): no rail or bottom nav there, so the lock screen
+      never shows account names or the switcher.
+
+### Fixed along the way (FYI)
+
+- `/api/check-username` was public and cached publicly; it now needs a
+  signed-in user, doesn't cache, checks reserved names, and matches case-
+  insensitively (setup does too).
+- Setup's date of birth came from `toISOString()` (could be a day off by time
+  zone, and it can't be changed later); it's now the date field's own value.
+- The account menu's sign-out used Supabase's default global scope (signed you
+  out on every device); it now signs out this browser only.
+
 ## Phase E.4: Messages, notifications, search and settings (2026-12-08)
 
 No migration. Deploy as usual.

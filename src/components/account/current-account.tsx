@@ -7,11 +7,12 @@ import * as React from "react";
  * account's handle and avatar, for the composer chip, the reply boxes, the
  * desktop rail's account button and the Post button's accessible name.
  *
- * Multiple accounts (E.5) plug in here: the root layout passes the other
- * signed-in accounts and a switch function, and every surface that shows
- * "you" (AccountButton, the composer chip) picks them up. Until then
- * `otherAccounts` is empty and `switchAccount` is undefined, and those
- * surfaces render without the switcher.
+ * Multiple accounts (E.5): AccountsProvider (accounts-provider.tsx) fills
+ * in the other accounts signed in on this browser and the switch, add and
+ * sign-out functions, and every surface that shows "you" (the rail's account
+ * button, the TopBar sheet, the composer chip, the reply and message boxes)
+ * reads them from here. Switching reloads the page, so `account` is always
+ * the active account.
  */
 export type Account = {
   id: string;
@@ -19,6 +20,8 @@ export type Account = {
   avatarUrl: string | null;
   /** Unread notifications and messages, for the switcher (E.5). */
   unread?: number;
+  /** False for an account that hasn't finished profile setup. */
+  ready?: boolean;
 };
 
 export type CurrentAccountValue = {
@@ -29,6 +32,14 @@ export type CurrentAccountValue = {
   switchAccount?: (accountId: string) => void | Promise<void>;
   /** Sign in to another account without signing out of this one (E.5). */
   addAccount?: () => void;
+  /** "Sign out of @handle": the active account only (E.5). */
+  signOutCurrent?: () => void | Promise<void>;
+  /** Five accounts are signed in: no room to add another. */
+  limitReached?: boolean;
+  /** The account being switched to, while it happens. */
+  switchingTo?: string | null;
+  /** Fetch the other accounts' unread counts again (the menu calls it on open). */
+  refreshUnread?: () => void;
 };
 
 const CurrentAccountContext = React.createContext<CurrentAccountValue>({
@@ -41,11 +52,15 @@ export function CurrentAccountProvider({
   otherAccounts = [],
   switchAccount,
   addAccount,
+  signOutCurrent,
+  limitReached,
+  switchingTo,
+  refreshUnread,
   children,
 }: CurrentAccountValue & { otherAccounts?: Account[]; children: React.ReactNode }) {
   const value = React.useMemo(
-    () => ({ account, otherAccounts, switchAccount, addAccount }),
-    [account, otherAccounts, switchAccount, addAccount],
+    () => ({ account, otherAccounts, switchAccount, addAccount, signOutCurrent, limitReached, switchingTo, refreshUnread }),
+    [account, otherAccounts, switchAccount, addAccount, signOutCurrent, limitReached, switchingTo, refreshUnread],
   );
   return <CurrentAccountContext.Provider value={value}>{children}</CurrentAccountContext.Provider>;
 }

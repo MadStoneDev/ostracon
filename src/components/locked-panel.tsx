@@ -1,183 +1,154 @@
 ﻿"use client";
 
-import { useEffect, useRef, useState } from "react";
+import * as React from "react";
+import { IconBackspace, IconLock } from "@tabler/icons-react";
 
+import { cn } from "@/lib/utils";
+import SignOutButton from "@/components/auth/sign-out-button";
+import { KEYPAD, PIN_LENGTH, pressKey, wrongPinMessage } from "@/lib/pin-pad";
+import { loadFresh } from "@/lib/accounts/switching";
+
+/**
+ * The PIN lock screen (System): four dots and a keypad. Typing digits on a
+ * keyboard works too (Backspace deletes, Escape clears). The fourth digit
+ * submits. After too many wrong tries it stays locked; "Forgot your PIN?"
+ * signs out of this account only.
+ */
 export default function LockedPanel() {
-  const [pinValues, setPinValues] = useState(["", "", "", ""]);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [remainingAttempts, setRemainingAttempts] = useState(5);
-
-  // Create refs for each input field
-  const inputRefs = [
-    useRef<HTMLInputElement>(null),
-    useRef<HTMLInputElement>(null),
-    useRef<HTMLInputElement>(null),
-    useRef<HTMLInputElement>(null),
-  ];
-
-  // Handle input change for individual PIN digit
-  const handlePinDigitChange = (index: number, value: string) => {
-    // Only allow a single digit
-    const digit = value.replace(/\D/g, "").slice(0, 1);
-
-    // Update the PIN values array
-    const newPinValues = [...pinValues];
-    newPinValues[index] = digit;
-    setPinValues(newPinValues);
-
-    // If a digit was entered and this is not the last input field, focus on the next field
-    if (digit && index < pinValues.length - 1) {
-      inputRefs[index + 1].current?.focus();
-    }
+  const [pin, setPin] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [checking, setChecking] = React.useState(false);
+  const [blocked, setBlocked] = React.useState(false);
+  // The PIN as typed so far, read synchronously by key presses.
+  const pinRef = React.useRef("");
+  const updatePin = (next: string) => {
+    pinRef.current = next;
+    setPin(next);
   };
 
-  const handleKeyDown = (
-    index: number,
-    e: React.KeyboardEvent<HTMLInputElement>,
-  ) => {
-    if (e.key === "Backspace") {
-      if (pinValues[index] === "") {
-        if (index > 0) {
-          inputRefs[index - 1].current?.focus();
-        }
-      } else {
-        // Clear current field
-        const newPinValues = [...pinValues];
-        newPinValues[index] = "";
-        setPinValues(newPinValues);
-      }
-    } else if (e.key === "ArrowLeft" && index > 0) {
-      inputRefs[index - 1].current?.focus();
-    } else if (e.key === "ArrowRight" && index < pinValues.length - 1) {
-      inputRefs[index + 1].current?.focus();
-    }
-  };
-
-  const handlePaste = (e: React.ClipboardEvent) => {
-    e.preventDefault();
-
-    const pastedData = e.clipboardData
-      .getData("text")
-      .replace(/\D/g, "")
-      .slice(0, pinValues.length);
-
-    const newPinValues = [...pinValues];
-    for (let i = 0; i < pastedData.length; i++) {
-      newPinValues[i] = pastedData[i];
-    }
-    setPinValues(newPinValues);
-
-    // Focus the appropriate field after pasting
-    if (pastedData.length < pinValues.length) {
-      inputRefs[pastedData.length].current?.focus();
-    } else {
-      inputRefs[pinValues.length - 1].current?.focus();
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-
-    const pin = pinValues.join("");
-
-    if (pin.length !== pinValues.length) {
-      setError("Please enter a complete PIN");
-      return;
-    }
-
-    setLoading(true);
-
+  const submit = React.useCallback(async (value: string) => {
+    setChecking(true);
+    setError(null);
     try {
       const response = await fetch("/api/pin/unlock", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ pin }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: value }),
       });
-
-      setPinValues(["", "", "", ""]);
-      const data = await response.json();
-
+      const data = (await response.json().catch(() => ({}))) as {
+        redirectUrl?: string;
+        remainingAttempts?: number;
+        error?: string;
+      };
       if (response.ok) {
-        // Redirect to where they were trying to go or explore
-        window.location.href = data.redirectUrl || "/explore";
-      } else {
-        if (data.remainingAttempts !== undefined) {
-          setRemainingAttempts(data.remainingAttempts);
-        }
-        setError(data.error || "Failed to unlock");
+        // A full load: the app opens fresh behind the lock.
+        loadFresh(data.redirectUrl || "/explore");
+        return;
       }
-    } catch (err) {
-      setError("An error occurred. Please try again.");
-    } finally {
-      setLoading(false);
+      if (response.status === 429 && data.remainingAttempts === 0) setBlocked(true);
+      setError(
+        response.status === 401 || data.remainingAttempts !== undefined
+          ? wrongPinMessage(data.remainingAttempts)
+          : data.error || "Something went wrong. Please try again.",
+      );
+    } catch {
+      setError("Something went wrong. Please try again.");
     }
-  };
+    updatePin("");
+    setChecking(false);
+  }, []);
 
-  // Clear PIN when showing error
-  useEffect(() => {
-    if (error) {
-      setPinValues(["", "", "", ""]);
-      // Focus first input when clearing
-      inputRefs[0].current?.focus();
-    }
-  }, [error]);
+  const press = React.useCallback(
+    (key: string) => {
+      if (checking || blocked) return;
+      const current = pinRef.current;
+      const next = pressKey(current, key);
+      if (next === current) return;
+      updatePin(next);
+      if (/^\d$/.test(key)) setError(null);
+      if (next.length === PIN_LENGTH) submit(next);
+    },
+    [checking, blocked, submit],
+  );
+
+  // Keyboard: digits, Backspace, Escape.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^\d$/.test(e.key) || e.key === "Backspace" || e.key === "Escape") {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest("input, textarea")) return;
+        e.preventDefault();
+        press(e.key);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [press]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-neutral-50 to-neutral-100 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8 bg-white p-10 rounded-xl shadow-lg">
-        <div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-neutral-900">
-            Locked
-          </h2>
-          <p className="mt-2 text-center text-sm text-neutral-600">
-            Please enter your PIN to unlock.
-          </p>
-        </div>
+    <div className="mx-auto flex w-full max-w-[20rem] flex-col items-center gap-7 text-center">
+      <div className="flex flex-col items-center gap-2">
+        <span aria-hidden="true" className="mb-1 grid size-14 place-items-center rounded-full bg-sand">
+          <IconLock size={26} />
+        </span>
+        <h1 className="font-reading text-h1 font-medium">Ostracon is locked</h1>
+        <p className="text-ui-lg text-pencil">Enter your PIN to open it.</p>
+      </div>
 
-        {/* PIN Pad in OTP style */}
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          <div className="flex justify-center space-x-4">
-            {pinValues.map((digit, index) => (
-              <input
-                key={index}
-                ref={inputRefs[index]}
-                type={"password"}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={1}
-                value={digit}
-                onChange={(e) => handlePinDigitChange(index, e.target.value)}
-                onKeyDown={(e) => handleKeyDown(index, e)}
-                onPaste={index === 0 ? handlePaste : undefined}
-                className="w-14 h-14 text-center text-2xl border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
-                aria-label={`PIN digit ${index + 1}`}
-              />
-            ))}
-          </div>
+      <div
+        role="img"
+        aria-label={`${pin.length} of ${PIN_LENGTH} digits entered`}
+        className="flex gap-4"
+      >
+        {Array.from({ length: PIN_LENGTH }, (_, i) => (
+          <span
+            key={i}
+            className={cn(
+              "size-3.5 rounded-full border-[1.5px] transition-colors duration-160 ease-out",
+              i < pin.length ? "border-ink bg-ink" : "border-rule-strong bg-transparent",
+              error && "border-destructive",
+            )}
+          />
+        ))}
+      </div>
 
-          {error && (
-            <div className="text-red-500 text-sm text-center">
-              {error}
-              {remainingAttempts > 0 && (
-                <p className="mt-1">Attempts remaining: {remainingAttempts}</p>
-              )}
-            </div>
-          )}
+      <p role="alert" aria-live="assertive" className="-my-3 min-h-[1.25rem] text-ui text-destructive">
+        {error}
+      </p>
 
-          <div>
+      <div role="group" aria-label="Keypad" className="grid w-full grid-cols-3 gap-3">
+        {KEYPAD.flat().map((key, i) =>
+          key === "" ? (
+            <span key={i} aria-hidden="true" />
+          ) : key === "back" ? (
             <button
-              type="submit"
-              disabled={loading || pinValues.some((digit) => digit === "")}
-              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-primary hover:bg-primary focus:outline-none disabled:bg-primary/50"
+              key={i}
+              type="button"
+              onClick={() => press("back")}
+              disabled={checking || blocked || pin.length === 0}
+              aria-label="Delete"
+              className="press grid h-16 place-items-center rounded-full text-ink hover:bg-sand disabled:opacity-40"
             >
-              {loading ? "Unlocking..." : "Unlock"}
+              <IconBackspace size={26} aria-hidden="true" />
             </button>
-          </div>
-        </form>
+          ) : (
+            <button
+              key={i}
+              type="button"
+              onClick={() => press(key)}
+              disabled={checking || blocked}
+              className="press grid h-16 place-items-center rounded-full border border-rule bg-sheet font-reading text-[1.75rem] text-ink shadow-pressed hover:bg-sand disabled:opacity-50"
+            >
+              {key}
+            </button>
+          ),
+        )}
+      </div>
+
+      <div className="flex flex-col items-center gap-1 pt-2">
+        <p className="text-ui-sm text-pencil">Forgot your PIN?</p>
+        <SignOutButton variant="ghost" size="sm" label="Sign out of this account" />
       </div>
     </div>
   );

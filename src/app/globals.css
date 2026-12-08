@@ -120,6 +120,16 @@
   }
 }
 
+/* Sign-in, setup and the system pages bring their own header. */
+.app-frame:has([data-system-page]) [data-top-bar] {
+  display: none;
+}
+
+/* Full-bleed pages (the landing page) use the whole window. */
+.app-frame:has([data-full-bleed]) {
+  max-width: none;
+}
+
 /* Wide pages (messages, two panes): from 1280px the main area takes the
    side column's room. A page opts in with [data-wide-main]. */
 @media (min-width: 1280px) {

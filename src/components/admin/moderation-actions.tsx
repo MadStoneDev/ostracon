@@ -60,6 +60,8 @@ export default function ModerationActions({
   const [choosingRule, setChoosingRule] = useState(false);
   // "site:<id>" or "community:<index>"
   const [ruleChoice, setRuleChoice] = useState("");
+  // The site rule a suspension is for (optional; the user sees it).
+  const [suspendRule, setSuspendRule] = useState("");
   const noteRef = useRef<HTMLTextAreaElement>(null);
 
   const who = subject?.username ? `@${subject.username}` : "this user";
@@ -80,6 +82,7 @@ export default function ModerationActions({
       setChoosingSuspension(false);
       setChoosingRule(false);
       setRuleChoice("");
+      setSuspendRule("");
       if (leave && backHref) router.push(backHref);
       else router.refresh();
     });
@@ -97,7 +100,9 @@ export default function ModerationActions({
         placeholder={
           choosingRule
             ? "Note for the user (optional; they see it with the rule)"
-            : subject
+            : choosingSuspension
+              ? "Note for the user (optional; they see it on the suspension page)"
+              : subject
               ? "Reason or note (shown in the audit log)"
               : "Optional note…"
         }
@@ -171,6 +176,23 @@ export default function ModerationActions({
         </div>
       ) : choosingSuspension && subject ? (
         <div className="mt-2 grid gap-2">
+          <label htmlFor="suspend-rule" className="text-xs font-semibold opacity-70">
+            Rule broken (they see it, with your note)
+          </label>
+          <select
+            id="suspend-rule"
+            value={suspendRule}
+            onChange={(e) => setSuspendRule(e.target.value)}
+            disabled={pending}
+            className="w-full min-h-[44px] px-3 text-sm rounded-xl bg-neutral-100 dark:bg-neutral-800"
+          >
+            <option value="">No specific rule</option>
+            {SITE_RULES.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.title}
+              </option>
+            ))}
+          </select>
           <p className="text-xs font-semibold opacity-70">Suspend {who} for…</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {SUSPENSION_OPTIONS.map((o) => (
@@ -179,7 +201,7 @@ export default function ModerationActions({
                 type="button"
                 disabled={pending}
                 onClick={() =>
-                  run(`Suspended ${who}`, () => suspendUser(subject.id, o.hours, note, item))
+                  run(`Suspended ${who}`, () => suspendUser(subject.id, o.hours, note, item, suspendRule || undefined))
                 }
                 className={`${btn} bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25`}
               >

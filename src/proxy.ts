@@ -6,6 +6,7 @@ import { calculateAge } from "@/utils/validation";
 import { MIN_AGE } from "@/utils/age";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
 import { restrictedAccountRedirect } from "@/lib/account-access";
+import { recordDeviceFromProxy } from "@/lib/server/accounts";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
@@ -168,10 +169,13 @@ export async function proxy(request: NextRequest) {
 
     const response = await updateSession(request);
 
-    // Daily active users (admin stats): record today once per browser per
-    // day. A failure (e.g. migration 006 not run) is logged and ignored.
-    const today = activityDay();
+    // Daily active users (admin stats): record today once per browser,
+    // account and day (switching accounts counts the new one). A failure (e.g. migration 006 not run) is logged and ignored.
+    // The same daily visit links this account to this browser's device id
+    // (account_devices, migration 012; staff only).
+    const today = `${activityDay()}:${user.id}`;
     if (request.cookies.get(ACTIVITY_COOKIE)?.value !== today) {
+      await recordDeviceFromProxy(request, response, user.id);
       const { error: activityError } = await supabase.rpc("touch_activity");
       if (activityError) {
         console.error("[proxy] activity record failed:", activityError.message);

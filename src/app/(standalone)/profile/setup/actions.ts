@@ -13,6 +13,8 @@ import { MIN_AGE } from "@/utils/age";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
 import { checkDisplayName } from "@/lib/display-name";
 import { saveDisplayName } from "@/lib/server/display-name";
+// Usernames match whatever the case: "Nora" and "nora" are one name.
+import { likeExactly } from "@/lib/usernames";
 
 const MAX_BIO_LENGTH = 500;
 
@@ -22,8 +24,9 @@ export async function updateProfileSetup(formData: {
   displayName?: string;
   dateOfBirth: string;
   bio?: string;
+  /** The combined tick: "I'm 21 or older, and I accept the Terms and Privacy Policy". */
   acceptedTerms: boolean;
-}) {
+}): Promise<{ success: false; error: string; underAge?: boolean }> {
   try {
     const supabase = await createClient();
     const {
@@ -39,7 +42,7 @@ export async function updateProfileSetup(formData: {
 
     if (formData.acceptedTerms !== true) {
       return {
-        error: "Please accept the Terms of Service and Privacy Policy",
+        error: "Please confirm you're 21 or older and accept the Terms of Service and Privacy Policy.",
         success: false,
       };
     }
@@ -63,9 +66,10 @@ export async function updateProfileSetup(formData: {
     const { data: existingUser } = await supabase
       .from("profiles")
       .select("id")
-      .eq("username", formData.username)
+      .ilike("username", likeExactly(formData.username))
       .neq("id", user.id)
-      .single();
+      .limit(1)
+      .maybeSingle();
 
     if (existingUser) {
       return { error: "This username is already taken", success: false };
@@ -74,18 +78,21 @@ export async function updateProfileSetup(formData: {
     const displayName = checkDisplayName(formData.displayName);
     if (!displayName.ok) return { error: displayName.error, success: false };
 
-    // Validate date of birth
-    const birthDate = new Date(formData.dateOfBirth);
-    if (isNaN(birthDate.getTime())) {
-      return { error: "Invalid date of birth", success: false };
+    // Validate date of birth (YYYY-MM-DD from the date field)
+    const birthDate = /^\d{4}-\d{2}-\d{2}$/.test(formData.dateOfBirth ?? "")
+      ? new Date(formData.dateOfBirth)
+      : new Date(NaN);
+    if (isNaN(birthDate.getTime()) || birthDate > new Date() || birthDate.getFullYear() < 1900) {
+      return { error: "Please enter your date of birth.", success: false };
     }
 
     const age = calculateAge(birthDate);
 
     if (age < MIN_AGE) {
       return {
-        error: `You must be at least ${MIN_AGE} years old to use this platform`,
+        error: `Ostracon is for people ${MIN_AGE} and over.`,
         success: false,
+        underAge: true,
       };
     }
 

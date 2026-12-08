@@ -1,280 +1,236 @@
 ﻿"use client";
 
-import { useState } from "react";
-import { useToast } from "@/hooks/use-toast";
+import * as React from "react";
+import Link from "next/link";
+import { IconAlertCircle, IconCircleCheck, IconLoader2, IconLock } from "@tabler/icons-react";
 
-import { updateProfileSetup } from "@/app/(private)/profile/setup/actions";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { updateProfileSetup } from "@/app/(standalone)/profile/setup/actions";
 import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/display-name";
-import { YearDatePicker } from "@/components/ui/year-date-picker";
-import TermsCheckbox from "@/components/legal/terms-checkbox";
-import { IconCircleCheckFilled, IconCircleXFilled, IconLoader2 } from "@tabler/icons-react";
+import { usernameFormatProblem, usernameMessage, type UsernameState } from "@/lib/usernames";
+import { MIN_AGE } from "@/utils/age";
+import { loadFresh } from "@/lib/accounts/switching";
 
+const MAX_BIO = 200;
+
+/** Today as YYYY-MM-DD in the browser's time zone (the date field's max). */
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Profile setup (Setup): username with live availability, display name,
+ * private date of birth, bio, and the one tick for "21 or older" and the
+ * Terms and Privacy Policy (recorded as acceptance of the current versions).
+ */
 export default function ProfileSetupForm() {
-  const { toast } = useToast();
-  const [username, setUsername] = useState("");
-  const [dateOfBirth, setDateOfBirth] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [bio, setBio] = useState("");
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(
-    null,
-  );
-  const [usernameChecking, setUsernameChecking] = useState(false);
+  const [username, setUsername] = React.useState("");
+  // The server's answer for a name; the shown state is derived from it.
+  const [remote, setRemote] = React.useState<{ name: string; state: UsernameState } | null>(null);
+  const [displayName, setDisplayName] = React.useState("");
+  const [dateOfBirth, setDateOfBirth] = React.useState("");
+  const [bio, setBio] = React.useState("");
+  const [accepted, setAccepted] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
-  // Existing username validation
-  const usernamePattern = /^[a-zA-Z0-9_]{3,30}$/;
-  const isUsernameFormatValid = usernamePattern.test(username);
+  // Live availability: 400ms after typing stops; older answers are dropped.
+  const localState: UsernameState | null = !username
+    ? "empty"
+    : usernameFormatProblem(username)
+      ? "invalid"
+      : null;
+  const state: UsernameState = localState ?? (remote?.name === username ? remote.state : "checking");
 
-  // Existing username check method
-  const checkUsername = async (username: string) => {
-    if (!isUsernameFormatValid) {
-      setUsernameAvailable(null);
-      return;
-    }
-
-    setUsernameChecking(true);
-
-    try {
-      const response = await fetch(
-        `/api/check-username?username=${encodeURIComponent(username)}`,
-      );
-      const data = await response.json();
-      setUsernameAvailable(data.available);
-    } catch (error) {
-      console.error("Error checking username:", error);
-      setUsernameAvailable(null);
-    } finally {
-      setUsernameChecking(false);
-    }
-  };
-
-  // Existing handleUsernameChange method
-  const handleUsernameChange = (value: string) => {
-    setUsername(value);
-
-    const timeoutId = setTimeout(() => {
-      if (value && isUsernameFormatValid) {
-        checkUsername(value);
-      } else {
-        setUsernameAvailable(null);
+  React.useEffect(() => {
+    if (!username || usernameFormatProblem(username)) return;
+    const controller = new AbortController();
+    const answer = (next: UsernameState) => setRemote({ name: username, state: next });
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/check-username?username=${encodeURIComponent(username)}`, {
+          signal: controller.signal,
+        });
+        const data = (await res.json()) as { available?: boolean; reason?: string };
+        if (data.available) answer("available");
+        else if (data.reason === "reserved") answer("reserved");
+        else if (data.reason === "invalid") answer("invalid");
+        else if (data.reason === "taken") answer("taken");
+        else answer("error");
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") answer("error");
       }
-    }, 500);
+    }, 400);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [username]);
 
-    return () => clearTimeout(timeoutId);
-  };
+  const usernameOk = state === "available" || state === "error";
+  const canSubmit = usernameOk && !!dateOfBirth && accepted && !saving;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    // Validate username
-    if (!isUsernameFormatValid) {
-      toast({
-        title: "Invalid Username",
-        description:
-          "Username must be 3-30 characters and contain only letters, numbers, and underscores.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    // Validate date of birth
-    if (!dateOfBirth) {
-      toast({
-        title: "Missing Date of Birth",
-        description: "Please enter your date of birth.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!acceptedTerms) {
-      toast({
-        title: "Terms not accepted",
-        description:
-          "Please accept the Terms of Service and Privacy Policy to continue.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setLoading(true);
-
+    if (!canSubmit) return;
+    setSaving(true);
+    setError(null);
     try {
       const result = await updateProfileSetup({
         username,
         displayName: displayName.trim() || undefined,
         dateOfBirth,
         bio: bio.trim() || undefined,
-        acceptedTerms,
+        acceptedTerms: accepted,
       });
-
-      if (result.success) {
-        toast({
-          title: "Profile Updated",
-          description: "Your profile has been set up successfully.",
-          variant: "default",
-        });
-        // Redirect will be handled by the server action
-      } else {
-        toast({
-          title: "Error",
-          description: result.error || "Failed to update profile.",
-          variant: "destructive",
-        });
+      // Success redirects (the action throws NEXT_REDIRECT through to Next).
+      if (result?.underAge) {
+        loadFresh("/age-restricted");
+        return;
       }
-    } catch (error) {
-      console.error("Profile setup error:", error);
-      toast({
-        title: "Error",
-        description: "Something went wrong. Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
+      if (result && !result.success) setError(result.error);
+    } catch {
+      setError("Something went wrong. Please try again.");
     }
+    setSaving(false);
   };
 
+  const usernameTone =
+    state === "available"
+      ? "text-ink"
+      : state === "taken" || state === "reserved" || state === "invalid"
+        ? "text-destructive"
+        : "text-pencil";
+
   return (
-    <div className="w-full max-w-md mt-6">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label htmlFor="username" className="block text-sm font-medium">
-            Username
-          </label>
-          <div className="mt-1 relative">
-            <input
-              id="username"
-              type="text"
-              required
-              value={username}
-              onChange={(e) => handleUsernameChange(e.target.value)}
-              className={`block w-full rounded-md border shadow-sm py-2 px-3 
-                        bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 
-                        focus:outline-none focus:ring-2 focus:ring-primary
-                        ${
-                          usernameAvailable === true
-                            ? "border-green-500"
-                            : usernameAvailable === false
-                              ? "border-red-500"
-                              : "border-gray-300 dark:border-gray-700"
-                        }`}
-              placeholder="cooluser123"
-              disabled={loading}
-              maxLength={30}
-            />
-            {usernameChecking && (
-              <div className="absolute inset-y-0 right-0 flex items-center pr-3">
-                <IconLoader2 size={20} strokeWidth={1.5} className="animate-spin text-gray-400" aria-hidden="true" />
-              </div>
-            )}
-            {!usernameChecking && usernameAvailable === true && (
-              <div className="absolute inset-y-0 right-0 flex items-center pr-3 text-green-500">
-                <IconCircleCheckFilled size={20} aria-hidden="true" />
-              </div>
-            )}
-            {!usernameChecking && usernameAvailable === false && (
-              <div className="absolute inset-y-0 right-0 flex items-center pr-3 text-red-500">
-                <IconCircleXFilled size={20} aria-hidden="true" />
-              </div>
-            )}
-          </div>
-          {/* Existing username validation messages */}
-          <div className="mt-1">
-            {!isUsernameFormatValid && username && (
-              <p className="text-xs text-red-500">
-                Username must be 3-30 characters and contain only letters,
-                numbers, and underscores.
-              </p>
-            )}
-            {usernameAvailable === false && (
-              <p className="text-xs text-red-500">
-                This username is already taken.
-              </p>
-            )}
-            {usernameAvailable === true && (
-              <p className="text-xs text-green-500">Username is available!</p>
-            )}
-          </div>
-        </div>
-
-        {/* Optional display name (migration 011) */}
-        <div>
-          <label htmlFor="displayName" className="block text-sm font-medium">
-            Display name (Optional)
-          </label>
-          <input
-            id="displayName"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            className="block w-full rounded-md border border-gray-300 shadow-sm py-2 px-3 
-                       bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 
-                       focus:outline-none focus:ring-2 focus:ring-primary"
-            placeholder="Shown next to your @handle"
-            maxLength={MAX_DISPLAY_NAME_LENGTH}
-            autoComplete="nickname"
-            disabled={loading}
-            aria-describedby="displayName-hint"
+    <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
+      {/* Username */}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="setup-username">Username</Label>
+        <div className="relative">
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-ui-lg text-pencil">
+            @
+          </span>
+          <Input
+            id="setup-username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value.trim())}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={30}
+            required
+            className="pl-8 pr-11"
+            invalid={state === "taken" || state === "reserved" || state === "invalid"}
+            aria-describedby="setup-username-status"
           />
-          <p id="displayName-hint" className="mt-1 text-xs opacity-70">
-            Up to {MAX_DISPLAY_NAME_LENGTH} characters. Never shown on anonymous posts.
-          </p>
+          <span className="absolute inset-y-0 right-3.5 flex items-center" aria-hidden="true">
+            {state === "checking" && <IconLoader2 size={20} className="animate-spin text-pencil" />}
+            {state === "available" && <IconCircleCheck size={20} className="text-coral-ink" />}
+            {(state === "taken" || state === "reserved" || state === "invalid") && (
+              <IconAlertCircle size={20} className="text-destructive" />
+            )}
+          </span>
         </div>
+        <p id="setup-username-status" aria-live="polite" className={cn("text-ui-sm", usernameTone)}>
+          {usernameMessage(state, username)}
+        </p>
+      </div>
 
-        {/* New date of birth input */}
-        <div>
-          <label htmlFor="dateOfBirth" className="block text-sm font-medium">
-            Date of Birth
-          </label>
-          <YearDatePicker
-            value={dateOfBirth ? new Date(dateOfBirth) : undefined}
-            onChange={(date) => setDateOfBirth(date ? date.toISOString() : "")}
-          />
-        </div>
-
-        {/* Optional bio input */}
-        <div>
-          <label htmlFor="bio" className="block text-sm font-medium">
-            Bio (Optional)
-          </label>
-          <textarea
-            id="bio"
-            value={bio}
-            onChange={(e) => setBio(e.target.value)}
-            className="block w-full rounded-md border border-gray-300 shadow-sm py-2 px-3 
-                       bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 
-                       focus:outline-none focus:ring-2 focus:ring-primary"
-            placeholder="Tell us about yourself"
-            maxLength={200}
-            disabled={loading}
-            rows={3}
-          />
-        </div>
-
-        <TermsCheckbox
-          checked={acceptedTerms}
-          onChange={setAcceptedTerms}
-          disabled={loading}
+      {/* Display name */}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="setup-display-name" hint={`Optional. Shown next to your @handle; never on anonymous posts.`}>
+          Display name
+        </Label>
+        <Input
+          id="setup-display-name"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          maxLength={MAX_DISPLAY_NAME_LENGTH}
+          autoComplete="nickname"
         />
+      </div>
 
-        {/* Submit button */}
-        <button
-          type="submit"
-          disabled={
-            loading ||
-            !isUsernameFormatValid ||
-            usernameAvailable !== true ||
-            !dateOfBirth ||
-            !acceptedTerms
-          }
-          className="w-full py-2 px-4 border border-transparent rounded-md 
-                   shadow-sm text-sm font-medium text-white bg-primary 
-                   hover:bg-primary-dark focus:outline-none focus:ring-2 
-                   focus:ring-offset-2 focus:ring-primary disabled:opacity-50"
-        >
-          {loading ? "Saving..." : "Complete Profile"}
-        </button>
-      </form>
-    </div>
+      {/* Date of birth */}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="setup-dob">Date of birth</Label>
+        <Input
+          id="setup-dob"
+          type="date"
+          value={dateOfBirth}
+          onChange={(e) => setDateOfBirth(e.target.value)}
+          min="1900-01-01"
+          max={today()}
+          required
+          autoComplete="bday"
+          aria-describedby="setup-dob-hint"
+        />
+        <p id="setup-dob-hint" className="flex items-start gap-1.5 text-ui-sm text-pencil">
+          <IconLock size={16} className="mt-px shrink-0" aria-hidden="true" />
+          Private: never on your profile. Only you and Ostracon staff can see it, and it can&apos;t be changed later.
+        </p>
+      </div>
+
+      {/* Bio */}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="setup-bio" hint="Optional. A line or two about you.">
+          Bio
+        </Label>
+        <Textarea
+          id="setup-bio"
+          value={bio}
+          onChange={(e) => setBio(e.target.value.slice(0, MAX_BIO))}
+          rows={3}
+          maxLength={MAX_BIO}
+          aria-describedby="setup-bio-count"
+        />
+        <p id="setup-bio-count" className="self-end text-ui-xs tabular-nums text-pencil">
+          {bio.length}/{MAX_BIO}
+        </p>
+      </div>
+
+      {/* 21+ and the Terms, one tick */}
+      <label
+        htmlFor="setup-accept"
+        className={cn(
+          "flex cursor-pointer items-start gap-3 rounded-card border px-4 py-3.5 transition-colors duration-160 ease-out",
+          accepted ? "border-coral/70 bg-coral-tint" : "border-rule-strong bg-paper hover:bg-sand/60",
+        )}
+      >
+        <input
+          id="setup-accept"
+          type="checkbox"
+          checked={accepted}
+          onChange={(e) => setAccepted(e.target.checked)}
+          required
+          className="mt-0.5 size-5 shrink-0 accent-[rgb(var(--coral-ink))]"
+        />
+        <span className="text-ui-lg leading-snug">
+          I&apos;m {MIN_AGE} or older, and I accept the{" "}
+          <Link href="/terms-of-service" target="_blank" className="text-coral-ink underline underline-offset-2">
+            Terms of Service
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy-policy" target="_blank" className="text-coral-ink underline underline-offset-2">
+            Privacy Policy
+          </Link>
+          .
+        </span>
+      </label>
+
+      {error && (
+        <p role="alert" className="text-ui text-destructive">
+          {error}
+        </p>
+      )}
+
+      <Button type="submit" size="lg" block loading={saving} disabled={!canSubmit}>
+        {saving ? "Setting up…" : "Start writing"}
+      </Button>
+    </form>
   );
 }

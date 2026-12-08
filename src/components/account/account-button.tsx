@@ -14,36 +14,44 @@ import {
 
 /**
  * The account button at the bottom of the desktop rail (Desktop.dc.html):
- * the current account's avatar, handle, and the up/down chevron. It opens
- * the account menu upwards. The multi-account switcher (E.5) appears at the
- * top of that menu once CurrentAccountProvider is given other accounts and
- * a switchAccount function; nothing here needs to change for it.
+ * the current account's avatar and handle, and the up/down chevron. It opens
+ * the account menu upwards, with the switcher (other accounts and their
+ * unread counts, "Add another account", "Sign out of @handle") at the top.
+ * A coral dot means another account has something unread.
  */
 export function AccountButton({ className }: { className?: string }) {
-  const { account } = useCurrentAccount();
+  const { account, otherAccounts, refreshUnread } = useCurrentAccount();
   const actions = useAccountActions(!!account);
   if (!account) return null;
+  const othersUnread = otherAccounts.some((a) => (a.unread ?? 0) > 0);
 
   return (
     <>
-      <Menu>
+      <Menu onOpenChange={(open) => open && refreshUnread?.()}>
         <MenuTrigger
           disabled={actions.busy}
-          aria-label={`Account: @${account.username}`}
+          aria-label={`Account: @${account.username}${othersUnread ? " (another account has unread items)" : ""}`}
           className={cn(
             "press flex min-h-[60px] w-full items-center gap-2.5 rounded-card border border-rule bg-sheet px-2.5 py-2 text-left",
             "hover:bg-sand data-[state=open]:bg-sand",
             className,
           )}
         >
-          <Avatar src={account.avatarUrl} name={account.username} size="md" />
+          <span className="relative">
+            <Avatar src={account.avatarUrl} name={account.username} size="md" />
+            {othersUnread && (
+              <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-sheet bg-coral" />
+            )}
+          </span>
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="truncate text-ui font-semibold">@{account.username}</span>
-            <span className="truncate text-ui-xs text-pencil">Account and settings</span>
+            <span className="truncate text-ui-xs text-pencil">
+              {otherAccounts.length > 0 ? "Switch account" : "Account and settings"}
+            </span>
           </span>
           <IconSelector size={18} className="shrink-0 text-pencil" aria-hidden="true" />
         </MenuTrigger>
-        <MenuContent side="top" align="start" className="w-[var(--radix-dropdown-menu-trigger-width)]">
+        <MenuContent side="top" align="start" className="w-[max(var(--radix-dropdown-menu-trigger-width),17rem)]">
           <AccountMenuItems actions={actions} />
         </MenuContent>
       </Menu>

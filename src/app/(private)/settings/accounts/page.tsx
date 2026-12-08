@@ -1,32 +1,21 @@
-import { redirect } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
-import { Avatar } from "@/components/ui/avatar";
 import { SettingsPage, SettingsPageHeader } from "@/components/settings/settings-ui";
+import SignedInAccounts from "@/components/settings/signed-in-accounts";
+import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
 
 export const metadata = { title: "Signed-in accounts | Ostracon" };
 
-/** Signed-in accounts: a placeholder until multiple accounts arrive (E.5). */
-export default async function AccountsSettingsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/auth");
-  const { data: profile } = await supabase.from("profiles").select("username, avatar_url").eq("id", user.id).single();
-
+/**
+ * Signed-in accounts: every account on this browser (up to five), switch,
+ * add another, sign out of the current one or of all of them.
+ */
+export default function AccountsSettingsPage() {
   return (
     <SettingsPage>
       <SettingsPageHeader
         title="Signed-in accounts"
-        description="Soon you'll be able to stay signed in to up to five accounts and switch between them from your avatar."
+        description={`Stay signed in to up to ${MAX_ACCOUNTS} accounts on this browser and switch from your avatar. Each account's sign-in is kept separately and can't be read by the page.`}
       />
-      <div className="flex items-center gap-3 rounded-card border border-rule bg-sheet px-4 py-3">
-        <Avatar src={profile?.avatar_url} name={profile?.username ?? "You"} size="md" />
-        <span className="flex flex-col">
-          <span className="text-ui-lg font-medium">@{profile?.username}</span>
-          <span className="text-ui-xs text-pencil">This device · current account</span>
-        </span>
-      </div>
+      <SignedInAccounts />
     </SettingsPage>
   );
 }

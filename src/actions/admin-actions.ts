@@ -315,6 +315,8 @@ export async function suspendUser(
   hours: number | null,
   reason: string,
   item?: QueueRef,
+  /** A site rule id (SITE_RULES): shown to the user with the note. */
+  ruleId?: string,
 ): Promise<ActionResult> {
   const ctx = await requireAdminContext();
   const blocked = await checkTarget(ctx, userId);
@@ -322,6 +324,8 @@ export async function suspendUser(
   if (!isSuspensionHours(hours)) return { success: false, error: "Choose how long" };
   const text = (reason ?? "").trim().slice(0, 1000) || null;
   const until = hours === null ? null : new Date(Date.now() + hours * 3600_000).toISOString();
+  const rule = ruleId ? siteRuleTitle(ruleId) : null;
+  if (ruleId && !rule) return { success: false, error: "Unknown rule" };
 
   // set_account_status() updates the profile and writes the audit row in one
   // transaction (service role only).
@@ -331,7 +335,8 @@ export async function suspendUser(
     p_status: "suspended",
     p_reason: text,
     p_action: "user.suspended",
-    p_metadata: { hours, item: item ?? null },
+    // The suspended page shows the rule and the reason (the moderator's note).
+    p_metadata: { hours, item: item ?? null, rule },
     p_until: until,
   });
   if (error) return { success: false, error: error.message };

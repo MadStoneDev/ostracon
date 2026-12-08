@@ -3,6 +3,14 @@ import Link from "next/link";
 import { MIN_AGE } from "@/utils/age";
 import { SUPPORT_EMAIL, TERMS_LAST_UPDATED } from "@/lib/legal";
 
+
+/** A marketing page: indexed (src/lib/marketing.ts). */
+export const metadata = {
+  title: "Terms of Service | Ostracon",
+  description: "The terms for using Ostracon.",
+  robots: { index: true, follow: true },
+};
+
 export default function TermsOfService() {
   return (
     <main className={`relative flex-grow flex flex-col h-full`}>

@@ -1,5 +1,13 @@
 import type { MetadataRoute } from "next";
 
+import { robotsAllowList } from "@/lib/marketing";
+
+/**
+ * Search engines may index the marketing pages only (src/lib/marketing.ts);
+ * everything else is behind an account and disallowed. AI crawlers are
+ * refused everywhere.
+ */
+
 export default function robots(): MetadataRoute.Robots {
   const aiBots = [
     "GPTBot",
@@ -29,17 +37,10 @@ export default function robots(): MetadataRoute.Robots {
       ...aiBots.map((userAgent) => ({ userAgent, disallow: "/" })),
       {
         userAgent: "*",
-        disallow: [
-          "/api/",
-          "/auth/",
-          "/settings",
-          "/messages",
-          "/profile/setup",
-          "/profile/drafts",
-          "/post/new",
-          "/post/*/edit",
-        ],
+        allow: robotsAllowList(),
+        disallow: "/",
       },
     ],
+    sitemap: `${(process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3080").replace(/\/+$/, "")}/sitemap.xml`,
   };
 }

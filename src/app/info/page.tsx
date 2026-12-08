@@ -1,6 +1,14 @@
 ﻿import React from "react";
 import Link from "next/link";
 
+
+/** A marketing page: indexed (src/lib/marketing.ts). */
+export const metadata = {
+  title: "About Ostracon",
+  description: "What Ostracon is, who it is for, and how it looks after people.",
+  robots: { index: true, follow: true },
+};
+
 export default function InfoPage() {
   return (
     <main
