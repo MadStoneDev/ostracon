@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from "react-native";
 import { createApi, type Api } from "@/api/http";
 import { clientFor, dropClient, setForegroundClient } from "@/api/supabase";
+import { unregisterAccount } from "@/push/registration";
 import {
   EMPTY_ACCOUNTS,
   addAccount,
@@ -253,6 +254,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       const id = userId ?? listRef.current.currentId;
       if (!id) return;
       const sb = clientFor(id);
+      await unregisterAccount(id).catch(() => {});
       try {
         await sb.auth.signOut({ scope: "local" });
       } catch {

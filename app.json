@@ -67,6 +67,13 @@
           "photosPermission": "Choose a photo to send in a message.",
           "cameraPermission": "Take a photo to send in a message."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#F29A8D",
+          "defaultChannel": "activity"
+        }
       ]
     ],
     "experiments": {

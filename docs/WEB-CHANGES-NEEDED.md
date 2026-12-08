@@ -192,3 +192,70 @@ the other people in a chat as they happen.
 
 **Until then.** Your own reactions show at once; other people's show the
 next time the chat is opened.
+
+## Push (F.6)
+
+### 12. Send native pushes through Expo
+
+**What.** In `src/lib/push/dispatch.ts`, where a summarised payload goes
+to the user's `push_tokens` with `platform = 'web'`, also send it to their
+`ios` and `android` tokens (`ExponentPushToken[…]`) via the Expo Push API:
+
+- `POST https://exp.host/--/api/v2/push/send` with an array of up to 100
+  messages, using an Expo access token (`EXPO_ACCESS_TOKEN`; turn on
+  "Enhanced security for push notifications" in the Expo project).
+- Each message:
+  ```json
+  {
+    "to": "ExponentPushToken[…]",
+    "title": "<payload.title>",
+    "body": "<payload.body>",
+    "data": { "url": "/messages/<id>", "userId": "<recipient user id>", "category": "message" },
+    "sound": "default",
+    "channelId": "messages | activity | stories",
+    "threadId": "<payload.tag>",
+    "priority": "high"
+  }
+  ```
+  `channelId` by category: message and message_request → `messages`;
+  reply, reaction and follow → `activity`; chapter → `stories`
+  (src/lib/push.ts `CHANNEL_FOR`). `priority_report` is staff-only:
+  `activity`. **`data.userId` is required**: one phone can be signed in to
+  up to 5 accounts with the same token, and the app uses it to switch to
+  the right account when the push is tapped (and ignores pushes for
+  accounts no longer signed in there).
+- **Same token, several accounts.** `push_tokens` is unique on
+  `(user_id, token)`, so one device can hold rows for several users. That's
+  intended. When it does, prefix the title with the account
+  (`"@sal · New message"`) so the person knows which account it's for.
+- **Receipts.** Keep the ticket ids and fetch receipts
+  (`/--/api/v2/push/getReceipts`) from the existing `push-flush` cron after
+  15 minutes or more. Delete the token rows for `DeviceNotRegistered`
+  (the native version of the 404/410 pruning `dispatch.ts` does for web).
+  Log `MessageTooBig`, `MessageRateExceeded` and `InvalidCredentials`.
+- Everything else stays as it is: `wantsPush` per category,
+  muted conversations, muted and blocked senders, the one-push-a-minute
+  slot (`claim_push_slot`) and batching into one summary. These apply per
+  user, so a phone with two accounts can get one push for each.
+- Don't put message text in the push when the recipient has a PIN
+  (`hasPin` on the web): the lock screen would show it. Use "New message"
+  instead. The app's own PIN is on the device (#4), so ideally a
+  `push_previews` setting (on by default, off for PIN users) decides.
+
+**Why.** api.md and `dispatch.ts` deliver web push only ("native comes in
+Phase G"). The app registers `ios`/`android` tokens but nothing is sent to
+them yet.
+
+**Until then.** The app registers its token for every signed-in account
+(`POST /api/push/subscribe` with `platform: ios|android`, which needs #2's
+Bearer support) and handles taps, the badge and channels. No pushes arrive.
+
+### 13. Push routes: Bearer and the token's account
+
+**What.** `POST`/`DELETE /api/push/subscribe` with Bearer (#2). Also accept
+`platform` only from `web | ios | android` (any string is stored today),
+and on `POST` for a native token, `last_used_at` is enough. The app calls
+`DELETE` before signing an account out, and re-registers all its accounts
+each launch.
+
+**Why.** Without Bearer, native tokens can't be registered at all.

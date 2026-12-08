@@ -1,6 +1,8 @@
 import { Stack, router } from "expo-router";
 import { useEffect } from "react";
+import { openPath } from "@/lib/open";
 import { draftStore } from "@/state/draft";
+import { pendingLink } from "@/state/links";
 import { useTheme } from "@/theme/theme";
 
 /** Everything behind sign-in. The root layout only shows this group at gate "app". */
@@ -10,6 +12,9 @@ export default function AppLayout() {
   // account: open Write again with the draft.
   useEffect(() => {
     if (draftStore.takeReopen()) setTimeout(() => router.push("/write"), 0);
+    // A push tapped while locked, at cold start, or for this account after a switch.
+    const link = pendingLink.take();
+    if (link) setTimeout(() => openPath(link), 0);
   }, []);
   return (
     <Stack

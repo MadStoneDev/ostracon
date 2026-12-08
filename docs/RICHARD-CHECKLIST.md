@@ -213,3 +213,39 @@ decisions. Grouped by step; tick them off as you go.
       ready until web change #10; dev builds with the mock flag create it.
       Someone who doesn't take messages from you is refused with the web's
       wording.
+
+## F.6 Push
+
+Setup (once):
+
+- [ ] Expo project: `eas init` sets `EXPO_PUBLIC_EAS_PROJECT_ID` (needed for
+      push tokens). Push needs a dev build on a real device (not Expo Go,
+      not a simulator).
+- [ ] iOS: `eas credentials` › Push Notifications: let EAS create the APNs
+      key (or upload yours).
+- [ ] Android: create a Firebase project for `app.ostracon`, download
+      `google-services.json` to the repo root, add
+      `"googleServicesFile": "./google-services.json"` under `android` in
+      app.json, and upload the FCM V1 service account key in `eas
+      credentials`.
+- [ ] Turn on "Enhanced security for push notifications" in the Expo
+      project and make an access token for the web (`EXPO_ACCESS_TOKEN`,
+      web change #12).
+
+Tests (most need web changes #2, #12 and #13):
+
+- [ ] First time you reach the feed, iOS/Android asks for notifications
+      once. Say yes. Check `push_tokens` has a row with platform `ios` /
+      `android` for each signed-in account (same token).
+- [ ] With two accounts signed in, send a message to each from a third.
+      Both arrive. Tap the one for the account that isn't on screen: the
+      app switches to it and opens the chat.
+- [ ] Tap a push while the app is closed: it opens there (after the PIN,
+      if set). Tap one while locked: it opens after unlocking.
+- [ ] Sign out of an account: its `push_tokens` row for this device goes,
+      and it gets no more pushes here.
+- [ ] Android: Settings › Apps › Ostracon › Notifications shows Messages /
+      Replies, reactions and follows / Stories you follow as separate
+      switches.
+- [ ] The app icon badge shows the account on screen's unread count, and
+      clears as you read.
