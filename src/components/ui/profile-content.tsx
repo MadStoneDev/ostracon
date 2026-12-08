@@ -30,11 +30,13 @@ import {
   IconBookmark,
   IconBan,
   IconVolume3,
+  IconBook,
 } from "@tabler/icons-react";
 
 import { User } from "@supabase/supabase-js";
 import { Database } from "../../../database.types";
 import DraftsFeed from "@/components/profile/drafts-feed";
+import StoriesFeed, { type ProfileStory } from "@/components/profile/stories-feed";
 
 // Types
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -74,6 +76,7 @@ export default function ProfileContent({
   following,
   settings,
   userProfiles,
+  stories = [],
 }: {
   currentUser: User;
   profile: Profile;
@@ -89,6 +92,7 @@ export default function ProfileContent({
   following: Profile[] | null;
   settings: any;
   userProfiles: Record<string, Profile>;
+  stories?: ProfileStory[];
 }) {
   // States
   const [showBlockConfirm, setShowBlockConfirm] = useState(false);
@@ -108,7 +112,7 @@ export default function ProfileContent({
 
   // Functions
   const updateTab = (newTab: string) => {
-    const tabOrder = ["Posts", "Drafts", "Likes", "Saved", "Listening", "Listeners"];
+    const tabOrder = ["Posts", "Stories", "Drafts", "Likes", "Saved", "Listening", "Listeners"];
     const currentIndex = tabOrder.indexOf(activeTab);
     const newIndex = tabOrder.indexOf(newTab);
     const newDirection = newIndex > currentIndex ? 1 : -1;
@@ -118,6 +122,14 @@ export default function ProfileContent({
 
   const getFeedContent = () => {
     switch (activeTab) {
+      case "Stories":
+        return (
+          <StoriesFeed
+            stories={stories}
+            isOwnProfile={isOwnProfile}
+            username={profile.username}
+          />
+        );
       case "Drafts":
         return (
           <DraftsFeed
@@ -344,6 +356,20 @@ export default function ProfileContent({
               <IconMessages size={38} stroke={1.65} />
               <span className={`text-xs`}>
                 {currentUser.id === profile.id && "My "}Posts
+              </span>
+            </button>
+
+            <button
+              className={`group flex flex-col items-center gap-1 px-4 py-1 border rounded-xl ${
+                activeTab === "Stories"
+                  ? "text-light border-primary bg-primary"
+                  : "hover:bg-primary/65 text-dark dark:text-light border-dark/20 dark:border-light/20"
+              } overflow-hidden transition-all duration-300 ease-in-out`}
+              onClick={() => updateTab("Stories")}
+            >
+              <IconBook size={38} stroke={1.65} />
+              <span className={`text-xs`}>
+                {currentUser.id === profile.id && "My "}Stories
               </span>
             </button>
 

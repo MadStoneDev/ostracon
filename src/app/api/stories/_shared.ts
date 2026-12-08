@@ -1,0 +1,64 @@
+import type { StoryListItem, StoryRow, StoryView } from "@/lib/server/stories";
+import type { StoryFieldsInput } from "@/lib/story-rules";
+
+/** JSON shapes for the stories API (docs/api.md). Server only. */
+
+export function storyJson(s: StoryRow) {
+  return {
+    id: s.id,
+    authorId: s.user_id,
+    title: s.title,
+    blurb: s.blurb,
+    coverUrl: s.cover_url,
+    status: s.status,
+    isNsfw: s.is_nsfw,
+    contentWarning: s.content_warning,
+    communityId: s.community_id,
+    reads: Number(s.read_count ?? 0),
+    createdAt: s.created_at,
+    updatedAt: s.updated_at,
+  };
+}
+
+export function storyListJson(s: StoryListItem) {
+  return { ...storyJson(s), chapterCount: s.chapterCount };
+}
+
+export function storyViewJson(v: StoryView) {
+  const numbers = new Map(v.readerChapters.map((c) => [c.id, c.number]));
+  const read = new Set(v.progress.readChapterIds);
+  return {
+    story: storyJson(v.story),
+    author: v.author
+      ? { id: v.author.id, username: v.author.username, avatarUrl: v.author.avatar_url }
+      : null,
+    community: v.community ? { id: v.community.id, name: v.community.name } : null,
+    isOwner: v.isOwner,
+    following: v.following,
+    chapters: v.chapters.map((c) => ({
+      id: c.id,
+      title: c.title,
+      position: c.chapter_position,
+      number: numbers.get(c.id) ?? null,
+      isDraft: !!c.is_draft,
+      publishedAt: c.published_at,
+      isRemoved: !!c.deleted_at,
+      read: read.has(c.id),
+    })),
+    progress: {
+      chapterId: v.progress.chapterId,
+      position: v.progress.position,
+      readChapterIds: v.progress.readChapterIds,
+    },
+    resume: v.resume,
+  };
+}
+
+/** The story fields present in a request body (left out = unchanged). */
+export function storyFieldsFrom(b: Record<string, unknown>): StoryFieldsInput {
+  const out: StoryFieldsInput = {};
+  for (const k of ["title", "blurb", "status", "isNsfw", "contentWarning", "communityId", "coverUrl"] as const) {
+    if (k in b) out[k] = b[k];
+  }
+  return out;
+}

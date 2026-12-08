@@ -193,7 +193,8 @@ export async function pushNewFollower(followerId: string, followingId: string) {
 }
 
 /**
- * A new chapter in a story (series) people follow. Only once the post is
+ * A new chapter in a story, or a new post in a quick thread, that people
+ * follow. Only once the post is
  * live (and went live in the last day), and only to followers allowed to see it (public: all; followers:
  * those who follow the author; mutuals: both ways; ghost: nobody). Safe to
  * call more than once for the same post (dedupe per post).
@@ -204,12 +205,13 @@ export async function pushNewChapter(fragmentId: string) {
     const { data: post } = await admin
       .from("fragments")
       .select(
-        "id, user_id, title, series_slug, series_title, is_draft, published_at, deleted_at, visibility",
+        "id, user_id, title, series_slug, series_title, story_id, is_nsfw, is_draft, published_at, deleted_at, visibility",
       )
       .eq("id", fragmentId)
       .maybeSingle();
     if (
-      !post?.series_slug ||
+      !post ||
+      (!post.series_slug && !post.story_id) ||
       post.is_draft ||
       post.deleted_at ||
       !post.published_at ||
@@ -221,14 +223,38 @@ export async function pushNewChapter(fragmentId: string) {
       return;
     }
 
-    const { data: followers } = await admin
-      .from("series_follows")
-      .select("user_id")
-      .eq("author_id", post.user_id)
-      .eq("series_slug", post.series_slug)
-      .limit(10000);
+    // Story followers, or the thread's (series_follows).
+    let storyTitle: string | null = null;
+    let followers: { user_id: string }[] | null;
+    if (post.story_id) {
+      const [{ data: story }, { data }] = await Promise.all([
+        admin.from("stories").select("title").eq("id", post.story_id).maybeSingle(),
+        admin.from("story_follows").select("user_id").eq("story_id", post.story_id).limit(10000),
+      ]);
+      storyTitle = (story?.title as string | undefined) ?? null;
+      followers = data;
+    } else {
+      ({ data: followers } = await admin
+        .from("series_follows")
+        .select("user_id")
+        .eq("author_id", post.user_id)
+        .eq("series_slug", post.series_slug)
+        .limit(10000));
+    }
     let recipients = (followers ?? []).map((f) => f.user_id as string);
     if (recipients.length === 0) return;
+
+    // NSFW: only followers who have opted in.
+    if (post.is_nsfw) {
+      const { data: optedIn } = await admin
+        .from("profile_private")
+        .select("user_id")
+        .eq("show_nsfw", true)
+        .in("user_id", recipients);
+      const ok = new Set((optedIn ?? []).map((r) => r.user_id as string));
+      recipients = recipients.filter((id) => ok.has(id));
+      if (recipients.length === 0) return;
+    }
 
     if (post.visibility === "followers" || post.visibility === "mutuals") {
       const [{ data: followsAuthor }, { data: authorFollows }] = await Promise.all([
@@ -253,17 +279,22 @@ export async function pushNewChapter(fragmentId: string) {
     }
 
     const author = await usernameOf(post.user_id);
-    const story = clip(post.series_title || "a story you follow", 60);
+    const isStory = !!post.story_id;
+    const name = isStory
+      ? clip(storyTitle || "a story you follow", 60)
+      : clip(post.series_title || "a thread you follow", 60);
     await queuePushes(
       recipients.map((userId) => ({
         userId,
         category: "chapter" as const,
-        title: `New chapter: ${story}`,
+        title: isStory ? `New chapter: ${name}` : `New in thread: ${name}`,
         body: post.title
           ? `${author} posted "${clip(post.title, 70)}"`
-          : `${author} posted a new chapter`,
-        url: `/post/${post.id}`,
-        tag: `series:${post.user_id}:${post.series_slug}`,
+          : isStory
+            ? `${author} posted a new chapter`
+            : `${author} added to the thread`,
+        url: isStory ? `/story/${post.story_id}/${post.id}` : `/post/${post.id}`,
+        tag: isStory ? `story:${post.story_id}` : `series:${post.user_id}:${post.series_slug}`,
         actorId: post.user_id,
         dedupeKey: `chapter:${post.id}`,
       })),

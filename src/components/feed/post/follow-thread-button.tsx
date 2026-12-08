@@ -4,8 +4,8 @@ import { useState } from "react";
 import { IconBell, IconBellCheck } from "@tabler/icons-react";
 import { setStoryFollow } from "@/actions/series-actions";
 
-/** Follow a story (series) to get a push when a new chapter is posted. */
-export default function FollowStoryButton({
+/** Follow a quick thread to get a push when the next part is posted. */
+export default function FollowThreadButton({
   authorId,
   slug,
   initialFollowing,
@@ -39,7 +39,7 @@ export default function FollowStoryButton({
         }`}
       >
         {following ? <IconBellCheck size={14} /> : <IconBell size={14} />}
-        {following ? "Following story" : "Follow story"}
+        {following ? "Following thread" : "Follow thread"}
       </button>
       {error && <span className="mt-1 text-xs text-red-600">{error}</span>}
     </span>

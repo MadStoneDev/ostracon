@@ -33,6 +33,8 @@ type PostFormData = {
   communityId: string;
   seriesTitle?: string | null;
   seriesPosition?: number | null;
+  /** Story mode: the chapter's story (creates only). */
+  storyId?: string | null;
   scheduledFor?: string | null;
   visibility?: PostVisibility;
   isAnonymous?: boolean;

@@ -9,6 +9,7 @@ import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
 import { pushNewChapter } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { anonymousConflict, normaliseContentWarning } from "@/lib/post-rules";
+import { postTypeFor } from "@/lib/story-rules";
 import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@/lib/tags/blocked-tags";
 import { postOwner } from "@/lib/server/post-owner";
 
@@ -37,8 +38,15 @@ export type PostInput = {
   isDraft?: boolean;
   communityId?: string | null;
   tagIds?: string[];
+  /** A quick thread (the Write screen's Thread mode). */
   seriesTitle?: string | null;
   seriesPosition?: number | null;
+  /**
+   * A chapter of this story (yours). Creates only: a chapter stays in its
+   * story. Chapters take the story's NSFW flag, content warning and
+   * community; they can't be anonymous or part of a thread.
+   */
+  storyId?: string | null;
   scheduledFor?: string | null;
   visibility?: PostVisibility;
   /** Shown as "Anonymous" everywhere; the author still manages it. */
@@ -128,8 +136,12 @@ function prepare(input: PostInput):
     isAnonymous: !!input.isAnonymous,
     visibility: input.visibility,
     seriesTitle: input.seriesTitle,
+    storyId: input.storyId,
   });
   if (conflict) return { ok: false, failure: failure(conflict, 400) };
+  if (input.storyId && input.seriesTitle && input.seriesTitle.trim()) {
+    return { ok: false, failure: failure("A story chapter can't also be part of a thread", 400) };
+  }
   return {
     ok: true,
     content,
@@ -239,6 +251,67 @@ async function queueKeywordFlag(postId: string, reason: string, riskLevel: strin
   if (error) console.error("[posts] keyword flag failed:", error);
 }
 
+/**
+ * Can this user post in this community (member, not banned, allowed by the
+ * community's post permission)? null: yes. Shared with stories.
+ */
+export async function checkCommunityPosting(
+  ctx: WriteContext,
+  communityId: string,
+): Promise<WriteFailure | null> {
+  if (!UUID_RE.test(communityId)) return failure("Community not found", 404);
+  const [{ data: ban }, { data: community }, { data: membership }] = await Promise.all([
+    ctx.supabase
+      .from("community_bans")
+      .select("expires_at")
+      .eq("community_id", communityId)
+      .eq("user_id", ctx.userId)
+      .maybeSingle(),
+    ctx.supabase
+      .from("communities")
+      .select("post_permission, created_by")
+      .eq("id", communityId)
+      .single(),
+    ctx.supabase
+      .from("community_members")
+      .select("role")
+      .eq("community_id", communityId)
+      .eq("user_id", ctx.userId)
+      .maybeSingle(),
+  ]);
+
+  if (ban && (!ban.expires_at || new Date(ban.expires_at) > new Date())) {
+    return failure("You are banned from this community", 403);
+  }
+  if (!community) return failure("Community not found", 404);
+  if (!membership) return failure("You must be a member to post here", 403);
+  const perm = (community as { post_permission?: string }).post_permission ?? "members";
+  if (perm === "mods" && membership.role !== "admin" && membership.role !== "moderator") {
+    return failure("Only mods can post in this community", 403);
+  }
+  return null;
+}
+
+type StoryForChapter = {
+  id: string;
+  user_id: string;
+  is_nsfw: boolean;
+  content_warning: string | null;
+  community_id: string | null;
+};
+
+/** The writer's own story (service role), or null. */
+async function storyForChapter(userId: string, storyId: string): Promise<StoryForChapter | null> {
+  if (typeof storyId !== "string" || !UUID_RE.test(storyId)) return null;
+  const { data } = await createAdminClient()
+    .from("stories")
+    .select("id, user_id, is_nsfw, content_warning, community_id")
+    .eq("id", storyId)
+    .maybeSingle();
+  if (!data || data.user_id !== userId) return null;
+  return data as StoryForChapter;
+}
+
 export async function createPost(
   ctx: WriteContext,
   input: PostInput,
@@ -256,41 +329,26 @@ export async function createPost(
   const tags = await resolveTags(input);
   if (!tags.ok) return tags.failure;
 
-  const communityId = input.communityId || "";
+  // A chapter is posted where its story is (below), whatever was sent.
+  const communityId = input.storyId ? "" : input.communityId || "";
   if (communityId && !UUID_RE.test(communityId)) {
     return failure("Community not found", 404);
   }
 
-  // Community bans and post permissions.
   if (communityId) {
-    const [{ data: ban }, { data: community }, { data: membership }] = await Promise.all([
-      ctx.supabase
-        .from("community_bans")
-        .select("expires_at")
-        .eq("community_id", communityId)
-        .eq("user_id", ctx.userId)
-        .maybeSingle(),
-      ctx.supabase
-        .from("communities")
-        .select("post_permission, created_by")
-        .eq("id", communityId)
-        .single(),
-      ctx.supabase
-        .from("community_members")
-        .select("role")
-        .eq("community_id", communityId)
-        .eq("user_id", ctx.userId)
-        .maybeSingle(),
-    ]);
+    const refused = await checkCommunityPosting(ctx, communityId);
+    if (refused) return refused;
+  }
 
-    if (ban && (!ban.expires_at || new Date(ban.expires_at) > new Date())) {
-      return failure("You are banned from this community", 403);
-    }
-    if (!community) return failure("Community not found", 404);
-    if (!membership) return failure("You must be a member to post here", 403);
-    const perm = (community as { post_permission?: string }).post_permission ?? "members";
-    if (perm === "mods" && membership.role !== "admin" && membership.role !== "moderator") {
-      return failure("Only mods can post in this community", 403);
+  // A chapter: the story must be the writer's own; it decides NSFW, the
+  // content warning and the community.
+  let story: StoryForChapter | null = null;
+  if (input.storyId) {
+    story = await storyForChapter(ctx.userId, input.storyId);
+    if (!story) return failure("Story not found", 404);
+    if (story.community_id) {
+      const refused = await checkCommunityPosting(ctx, story.community_id);
+      if (refused) return refused;
     }
   }
 
@@ -299,9 +357,12 @@ export async function createPost(
   // top of the admin queue and the author sees crisis resources.
   const selfHarm = containsSelfHarm(title, content);
   const isDraft = !!input.isDraft;
-  const isNsfw = !!input.isNsfw || textMod.nsfw;
+  const isNsfw = story ? story.is_nsfw || textMod.nsfw : !!input.isNsfw || textMod.nsfw;
   const publishedAt = resolvePublishedAt(isDraft, input.scheduledFor);
-  const series = resolveSeries(input.seriesTitle, input.seriesPosition);
+  const series = story
+    ? resolveSeries(null, null)
+    : resolveSeries(input.seriesTitle, input.seriesPosition);
+  const postType = postTypeFor({ storyId: story?.id, seriesTitle: series.series_title });
 
   const { data: fragment, error } = await createAdminClient()
     .from("fragments")
@@ -313,11 +374,14 @@ export async function createPost(
       reactions_open: input.reactionsOpen ?? true,
       is_nsfw: isNsfw,
       is_draft: isDraft,
-      community_id: communityId || null,
+      community_id: story ? story.community_id : communityId || null,
       published_at: publishedAt,
       visibility: prepared.visibility ?? "public",
-      is_anonymous: !!input.isAnonymous,
-      content_warning: prepared.contentWarning,
+      is_anonymous: story ? false : !!input.isAnonymous,
+      content_warning: story ? story.content_warning : prepared.contentWarning,
+      post_type: postType,
+      // The database puts a new chapter at the end.
+      story_id: story?.id ?? null,
       ...series,
     })
     .select("id")
@@ -344,13 +408,14 @@ export async function createPost(
     if (tagError) console.error("[posts] tags failed:", tagError);
   }
 
-  // A new chapter of a story: push its followers. Scheduled chapters are
-  // pushed by /api/cron/publish-scheduled when they go live.
-  if (series.series_slug && isLive(isDraft, publishedAt)) {
+  // A new chapter of a story or post in a thread: push its followers.
+  // Scheduled ones are pushed by /api/cron/publish-scheduled when they go live.
+  if ((story || series.series_slug) && isLive(isDraft, publishedAt)) {
     after(() => pushNewChapter(fragment.id));
   }
 
   revalidatePath("/explore");
+  if (story) revalidatePath(`/story/${story.id}`);
   return { success: true, data: { id: fragment.id }, showCrisisResources: selfHarm };
 }
 
@@ -377,20 +442,48 @@ export async function updatePost(
     return failure("This post was removed and can't be edited", 403);
   }
 
-  const prepared = prepare(input);
+  // A chapter stays in its story (which decides NSFW, the warning and the
+  // community); storyId in the input is ignored on updates.
+  const { data: current } = await createAdminClient()
+    .from("fragments")
+    .select("story_id")
+    .eq("id", postId)
+    .maybeSingle();
+  const story = current?.story_id
+    ? await storyForChapter(ctx.userId, current.story_id as string)
+    : null;
+  if (current?.story_id && !story) return failure("Story not found", 404);
+
+  const prepared = prepare({ ...input, storyId: story?.id ?? null });
   if (!prepared.ok) return prepared.failure;
   const { content, title } = prepared;
+
+  if (!story && input.communityId) {
+    // Only when it changes: someone banned later can still fix a typo.
+    const { data: before } = await createAdminClient()
+      .from("fragments")
+      .select("community_id")
+      .eq("id", postId)
+      .maybeSingle();
+    if (before?.community_id !== input.communityId) {
+      const refused = await checkCommunityPosting(ctx, input.communityId);
+      if (refused) return refused;
+    }
+  }
 
   const textMod = moderateText(`${title} ${content}`);
   const selfHarm = containsSelfHarm(title, content);
   const isDraft = !!input.isDraft;
-  const isNsfw = !!input.isNsfw || textMod.nsfw;
+  const isNsfw = story ? story.is_nsfw || textMod.nsfw : !!input.isNsfw || textMod.nsfw;
   const publishedAt = resolvePublishedAt(
     isDraft,
     input.scheduledFor,
     input.publishedAt ?? existing.publishedAt ?? null,
   );
-  const series = resolveSeries(input.seriesTitle, input.seriesPosition);
+  const series = story
+    ? resolveSeries(null, null)
+    : resolveSeries(input.seriesTitle, input.seriesPosition);
+  const postType = postTypeFor({ storyId: story?.id, seriesTitle: series.series_title });
 
   const { error } = await createAdminClient()
     .from("fragments")
@@ -401,13 +494,14 @@ export async function updatePost(
       reactions_open: input.reactionsOpen ?? true,
       is_nsfw: isNsfw,
       is_draft: isDraft,
-      community_id: input.communityId || null,
+      community_id: story ? story.community_id : input.communityId || null,
       published_at: publishedAt,
       ...series,
+      post_type: postType,
       ...(prepared.visibility !== undefined ? { visibility: prepared.visibility } : {}),
       // The database moves the author in or out of fragment_authors.
-      is_anonymous: !!input.isAnonymous,
-      content_warning: prepared.contentWarning,
+      is_anonymous: story ? false : !!input.isAnonymous,
+      content_warning: story ? story.content_warning : prepared.contentWarning,
       updated_at: new Date().toISOString(),
     })
     .eq("id", postId);
@@ -425,13 +519,14 @@ export async function updatePost(
     await queueKeywordFlag(postId, textMod.reasons.join(", "), textMod.riskLevel);
   }
 
-  // Published from a draft: a new chapter for story followers (each post is
-  // pushed at most once, so later edits don't push again).
-  if (series.series_slug && isLive(isDraft, publishedAt)) {
+  // Published from a draft: a new chapter for story (or thread) followers
+  // (each post is pushed at most once, so later edits don't push again).
+  if ((story || series.series_slug) && isLive(isDraft, publishedAt)) {
     after(() => pushNewChapter(postId));
   }
 
   revalidatePath(`/post/${postId}`);
+  if (story) revalidatePath(`/story/${story.id}`);
   return { success: true, data: { id: postId }, showCrisisResources: selfHarm };
 }
 

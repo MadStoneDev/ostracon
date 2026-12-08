@@ -159,8 +159,9 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Does the signed-in user follow this story (series)? null if they can't
- * follow it: signed out, or it's their own.
+ * Does the signed-in user follow this quick thread (series_slug)? null if
+ * they can't follow it: signed out, or it's their own. Stories have their
+ * own follows (src/lib/server/stories.ts).
  */
 export async function getStoryFollowState(
   authorId: string,
@@ -182,8 +183,8 @@ export async function getStoryFollowState(
 }
 
 /**
- * Follow or unfollow a story. Followers get a push when a new chapter goes
- * live (src/lib/push/events.ts, pushNewChapter).
+ * Follow or unfollow a quick thread. Followers get a push when the next post
+ * goes live (src/lib/push/events.ts, pushNewChapter).
  */
 export async function setStoryFollow(
   authorId: string,
@@ -191,10 +192,10 @@ export async function setStoryFollow(
   follow: boolean,
 ): Promise<{ success: boolean; error?: string; following?: boolean }> {
   if (typeof authorId !== "string" || !UUID_RE.test(authorId)) {
-    return { success: false, error: "Story not found" };
+    return { success: false, error: "Thread not found" };
   }
   if (typeof slug !== "string" || !SLUG_RE.test(slug) || slug.length > 200) {
-    return { success: false, error: "Story not found" };
+    return { success: false, error: "Thread not found" };
   }
   const supabase = await createClient();
   const {
@@ -202,7 +203,7 @@ export async function setStoryFollow(
   } = await supabase.auth.getUser();
   if (!user) return { success: false, error: "Not authenticated" };
   if (user.id === authorId) {
-    return { success: false, error: "You can't follow your own story" };
+    return { success: false, error: "You can't follow your own thread" };
   }
   const { success: allowed } = await writeRateLimiter.limit(user.id);
   if (!allowed) {
@@ -210,7 +211,7 @@ export async function setStoryFollow(
   }
 
   if (follow) {
-    // The story must exist and be visible to the user (RLS on fragments).
+    // The thread must exist and be visible to the user (RLS on fragments).
     const { data: chapter } = await supabase
       .from("fragments")
       .select("id")
@@ -220,14 +221,14 @@ export async function setStoryFollow(
       .is("deleted_at", null)
       .limit(1)
       .maybeSingle();
-    if (!chapter) return { success: false, error: "Story not found" };
+    if (!chapter) return { success: false, error: "Thread not found" };
 
     const { error } = await supabase
       .from("series_follows")
       .insert({ user_id: user.id, author_id: authorId, series_slug: slug });
     if (error && error.code !== "23505") {
       console.error("Error following story:", error);
-      return { success: false, error: "Failed to follow story" };
+      return { success: false, error: "Failed to follow thread" };
     }
     return { success: true, following: true };
   }
@@ -240,7 +241,7 @@ export async function setStoryFollow(
     .eq("series_slug", slug);
   if (error) {
     console.error("Error unfollowing story:", error);
-    return { success: false, error: "Failed to unfollow story" };
+    return { success: false, error: "Failed to unfollow thread" };
   }
   return { success: true, following: false };
 }

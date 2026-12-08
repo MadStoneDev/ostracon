@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { IconBookmarks, IconArrowLeft, IconBook2 } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
 import { getSeriesByUser, getStoryFollowState } from "@/actions/series-actions";
-import FollowStoryButton from "@/components/feed/post/follow-story-button";
+import FollowThreadButton from "@/components/feed/post/follow-thread-button";
 import { readingTimeMinutes, stripHtml } from "@/utils/reading";
 
 interface PageProps {
@@ -56,14 +56,14 @@ export default async function SeriesPage({ params }: PageProps) {
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-[10px] uppercase tracking-wider opacity-50 font-semibold">
-              Series
+              Thread
             </div>
             <h1 className="text-2xl md:text-3xl font-bold leading-tight">
               {series.title}
             </h1>
             {following !== null && (
               <div className="mt-2">
-                <FollowStoryButton
+                <FollowThreadButton
                   authorId={profile.id}
                   slug={slug}
                   initialFollowing={following}

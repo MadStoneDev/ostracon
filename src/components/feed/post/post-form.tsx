@@ -30,6 +30,7 @@ import type { User } from "@supabase/supabase-js";
 import type { Database } from "../../../../database.types";
 import TagSelector from "@/components/ui/tag-selector";
 import SeriesPicker from "@/components/feed/post/series-picker";
+import StoryPicker, { type PickedStory } from "@/components/feed/post/story-picker";
 import SchedulePicker from "@/components/feed/post/schedule-picker";
 import VisibilityPicker, { type Visibility } from "@/components/feed/post/visibility-picker";
 import {
@@ -38,6 +39,7 @@ import {
   anonymousConflict,
   normaliseContentWarning,
 } from "@/lib/post-rules";
+import { WRITE_MODES, WRITE_MODE_LABELS, isWriteMode, type WriteMode } from "@/lib/story-rules";
 
 type PostSettings = {
   allowReactions: boolean;
@@ -55,6 +57,7 @@ type Community = Database["public"]["Tables"]["communities"]["Row"];
 type FragmentWithUser = FragmentRow & {
   is_anonymous?: boolean | null;
   content_warning?: string | null;
+  story_id?: string | null;
   users?: {
     username: string;
     avatar_url?: string;
@@ -82,6 +85,20 @@ export default function PostForm({
   // Hooks
   const router = useRouter();
   const searchParams = useSearchParams();
+
+  // Vent (a post), Thread (a quick thread) or Story (a chapter). A chapter
+  // being edited stays a chapter; other posts can't become one.
+  const editingChapter = isEditing && !!post?.story_id;
+  const [mode, setMode] = useState<WriteMode>(() => {
+    if (isEditing) return post?.story_id ? "story" : post?.series_slug ? "thread" : "vent";
+    const fromUrl = searchParams.get("mode");
+    return isWriteMode(fromUrl) ? fromUrl : "vent";
+  });
+  const [storyId, setStoryId] = useState<string | null>(
+    post?.story_id ?? (isEditing ? null : searchParams.get("story")),
+  );
+  const [story, setStory] = useState<PickedStory | null>(null);
+  const [saveAsDraft, setSaveAsDraft] = useState(isEditing ? !!post?.is_draft : false);
 
   // States
   const [postTitle, setPostTitle] = useState(post?.title || "");
@@ -197,7 +214,21 @@ export default function PostForm({
       setError(cw.error);
       return;
     }
-    const conflict = anonymousConflict({ isAnonymous: anonymous, visibility, seriesTitle });
+    const isStory = mode === "story";
+    const threadTitle = mode === "thread" ? seriesTitle : "";
+    if (isStory && !storyId) {
+      setError("Pick a story for this chapter, or start a new one");
+      return;
+    }
+    if (mode === "thread" && !seriesTitle.trim()) {
+      setError("Name the thread (or switch to Vent)");
+      return;
+    }
+    const conflict = anonymousConflict({
+      isAnonymous: anonymous && mode === "vent",
+      visibility,
+      seriesTitle: threadTitle,
+    });
     if (conflict) {
       setError(conflict);
       return;
@@ -207,6 +238,7 @@ export default function PostForm({
     setError(null);
 
     const communityId =
+      !isStory &&
       selectedCommunity !== "draft" &&
       selectedCommunity !== "public" &&
       selectedCommunity !== null &&
@@ -222,15 +254,15 @@ export default function PostForm({
           commentsOpen: allowComments,
           reactionsOpen: allowReactions,
           isNsfw: postNSFW,
-          isDraft: selectedCommunity === "draft",
+          isDraft: isStory ? saveAsDraft : selectedCommunity === "draft",
           communityId,
           publishedAt: post?.published_at ?? null,
-          seriesTitle,
-          seriesPosition,
+          seriesTitle: threadTitle,
+          seriesPosition: mode === "thread" ? seriesPosition : null,
           scheduledFor,
           visibility,
-          isAnonymous: anonymous,
-          contentWarning: cw.value,
+          isAnonymous: anonymous && mode === "vent",
+          contentWarning: isStory ? null : cw.value,
         });
 
         if (!result.success) {
@@ -244,7 +276,9 @@ export default function PostForm({
           return;
         }
 
-        if (communityId) {
+        if (isStory && storyId) {
+          router.push(`/story/${storyId}`);
+        } else if (communityId) {
           const { data: communityData } = await supabase
             .from("communities")
             .select("name")
@@ -266,16 +300,17 @@ export default function PostForm({
           commentsOpen: allowComments,
           reactionsOpen: allowReactions,
           isNsfw: postNSFW,
-          isDraft: selectedCommunity === "draft",
+          isDraft: isStory ? saveAsDraft : selectedCommunity === "draft",
           communityId,
           tagIds: selectedTags.map((tag) => tag.id),
           customTags,
-          seriesTitle,
-          seriesPosition,
+          seriesTitle: threadTitle,
+          seriesPosition: mode === "thread" ? seriesPosition : null,
+          storyId: isStory ? storyId : null,
           scheduledFor,
           visibility,
-          isAnonymous: anonymous,
-          contentWarning: cw.value,
+          isAnonymous: anonymous && mode === "vent",
+          contentWarning: isStory ? null : cw.value,
         });
 
         if (!result.success) {
@@ -287,7 +322,9 @@ export default function PostForm({
           return;
         }
 
-        if (communityId) {
+        if (isStory && storyId) {
+          router.push(`/story/${storyId}`);
+        } else if (communityId) {
           const { data: communityData } = await supabase
             .from("communities")
             .select("name")
@@ -492,12 +529,57 @@ export default function PostForm({
             </button>
           )}
 
-          <article className={``}>
+          <article className={`flex flex-col gap-2`}>
             <h1
               className={`font-sans font-black text-xl text-dark dark:text-light`}
             >
-              {isEditing ? "Edit your post" : "What do you want to share?"}
+              {isEditing
+                ? mode === "story"
+                  ? "Edit your chapter"
+                  : "Edit your post"
+                : mode === "story"
+                  ? "Write a chapter"
+                  : mode === "thread"
+                    ? "Start or continue a thread"
+                    : "What do you need to put down?"}
             </h1>
+            <div
+              role="group"
+              aria-label="What are you writing?"
+              className="inline-flex w-fit gap-1 p-1 rounded-full bg-neutral-100 dark:bg-neutral-800"
+            >
+              {WRITE_MODES.map((m) => {
+                // A chapter stays a chapter; a post can't become one.
+                const disabled = editingChapter ? m !== "story" : isEditing && m === "story";
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={mode === m}
+                    disabled={disabled}
+                    onClick={() => {
+                      setMode(m);
+                      setError(null);
+                      if (m !== "vent" && anonymous) setAnonymous(false);
+                    }}
+                    className={`h-9 px-4 rounded-full text-sm font-medium transition-colors duration-200 ease-out disabled:opacity-30 ${
+                      mode === m
+                        ? "bg-dark text-light dark:bg-light dark:text-dark"
+                        : "text-dark dark:text-light"
+                    }`}
+                  >
+                    {WRITE_MODE_LABELS[m]}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs opacity-60">
+              {mode === "vent"
+                ? "A single post. You can post it anonymously."
+                : mode === "thread"
+                  ? "A quick thread: a vent continued across posts. Add the next part after posting."
+                  : "A chapter of one of your stories, with a contents page, reading progress and followers."}
+            </p>
           </article>
 
           {/* Submit Button */}
@@ -530,17 +612,43 @@ export default function PostForm({
             type="text"
             value={postTitle || ""}
             onChange={(e) => setPostTitle(e.target.value)}
-            placeholder="Title (optional)"
-            className={`flex-grow py-2 px-4 h-8 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-900 focus:outline-none focus:border-primary`}
+            placeholder={mode === "story" ? "Chapter title" : "Title (optional)"}
+            className={`flex-grow py-2 px-4 h-8 bg-white dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-900 focus:outline-none focus:border-primary ${
+              mode === "story" ? "font-serif" : ""
+            }`}
           />
 
-          {/* Communities */}
-          <CommunitySelector
-            communities={availableCommunities}
-            selectedCommunity={selectedCommunity}
-            onChange={handleCommunityChange}
-          />
+          {/* Communities (a chapter goes where its story is) */}
+          {mode !== "story" && (
+            <CommunitySelector
+              communities={availableCommunities}
+              selectedCommunity={selectedCommunity}
+              onChange={handleCommunityChange}
+            />
+          )}
         </section>
+
+        {mode === "story" && (
+          <section className="grid gap-2">
+            <StoryPicker
+              storyId={storyId}
+              locked={editingChapter}
+              onChange={(picked) => {
+                setStory(picked);
+                setStoryId(picked?.id ?? null);
+              }}
+            />
+            <label className="inline-flex items-center gap-2 text-sm w-fit">
+              <input
+                type="checkbox"
+                checked={saveAsDraft}
+                onChange={(e) => setSaveAsDraft(e.target.checked)}
+                className="accent-primary"
+              />
+              Save as a draft (only you can see it)
+            </label>
+          </section>
+        )}
 
         {/* Series + Schedule + Visibility toolbar */}
         <section className="flex flex-wrap items-center gap-2">
@@ -549,7 +657,7 @@ export default function PostForm({
             onChange={setVisibility}
             only={anonymous ? ANONYMOUS_VISIBILITIES : undefined}
           />
-          {!anonymous && (
+          {mode === "thread" && (
             <SeriesPicker
               seriesTitle={seriesTitle}
               seriesPosition={seriesPosition}
@@ -565,8 +673,8 @@ export default function PostForm({
           />
         </section>
 
-        {/* Content warning */}
-        <section className="flex items-center gap-2 text-sm">
+        {/* Content warning (a chapter has its story's) */}
+        <section className={`${mode === "story" ? "hidden" : "flex"} items-center gap-2 text-sm`}>
           <IconAlertTriangle size={18} className="shrink-0 opacity-60" aria-hidden />
           <label htmlFor="content-warning" className="sr-only">
             Content warning (optional)
@@ -599,6 +707,10 @@ export default function PostForm({
         allowComments={allowComments}
         postNSFW={postNSFW}
         anonymous={anonymous}
+        // Threads and stories are never anonymous; a chapter's NSFW flag
+        // comes from its story.
+        showAnonymous={mode === "vent"}
+        showNsfw={mode !== "story"}
         onToggle={handleDefaultSettings}
       />
 
@@ -687,7 +799,13 @@ export default function PostForm({
         {contentWarning.trim() && (
           <p>Readers will see the content warning and tap to open the post.</p>
         )}
-        {postNSFW && (
+        {mode === "story" && story && (
+          <p>
+            Chapters are posted under your name
+            {story.community_id ? " in the story's community" : ""}.
+          </p>
+        )}
+        {postNSFW && mode !== "story" && (
           <p>
             Thank you for keeping our community safe by marking this post as
             sensitive.
@@ -703,12 +821,16 @@ function PostSettings({
   allowComments,
   postNSFW,
   anonymous,
+  showAnonymous = true,
+  showNsfw = true,
   onToggle,
 }: {
   allowReactions?: boolean;
   allowComments?: boolean;
   postNSFW?: boolean;
   anonymous?: boolean;
+  showAnonymous?: boolean;
+  showNsfw?: boolean;
   onToggle: (setting: SettingKey) => void;
 }) {
   return (
@@ -759,6 +881,7 @@ function PostSettings({
         </div>
       </button>
 
+      {showNsfw && (
       <button
         className={`flex-grow flex justify-center items-center gap-1 h-full ${
           postNSFW
@@ -772,7 +895,9 @@ function PostSettings({
       >
         <Drama size={24} strokeWidth={2} />
       </button>
+      )}
 
+      {showAnonymous && (
       <button
         className={`flex-grow flex justify-center items-center gap-1 h-full ${
           anonymous
@@ -786,6 +911,7 @@ function PostSettings({
       >
         <IconMask size={24} strokeWidth={2} />
       </button>
+      )}
     </aside>
   );
 }

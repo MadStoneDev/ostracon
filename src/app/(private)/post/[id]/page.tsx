@@ -3,6 +3,9 @@ import React from "react";
 import Link from "next/link";
 import PostScreen from "@/components/feed/post-screen";
 import SeriesNav from "@/components/feed/post/series-nav";
+import ChapterOfStory from "@/components/story/chapter-of-story";
+import { getStoryView } from "@/lib/server/stories";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import CrisisNotice from "@/components/crisis/crisis-notice";
 import { getSeriesContext } from "@/actions/series-actions";
 import {
@@ -85,10 +88,16 @@ export default async function PostPage({
   }
 
   // Fetch remaining data in parallel for better performance
-  const [userSettings, comments, seriesContext] = await Promise.all([
+  const storyId = (post as { story_id?: string | null }).story_id ?? null;
+  const [userSettings, comments, seriesContext, storyView] = await Promise.all([
     fetchUserSettings(),
     fetchPostComments(postId),
-    getSeriesContext(postId),
+    storyId ? Promise.resolve(null) : getSeriesContext(postId),
+    storyId
+      ? createClient().then((c) =>
+          getStoryView(c as unknown as SupabaseClient, currentUserId ?? null, storyId),
+        )
+      : Promise.resolve(null),
   ]);
 
   const authenticated = !!currentUser;
@@ -140,6 +149,7 @@ export default async function PostPage({
       {seriesContext && authorUsername && (
         <SeriesNav context={seriesContext} authorUsername={authorUsername} />
       )}
+      {storyView && <ChapterOfStory view={storyView} chapterId={postId} />}
       <PostScreen
         postId={postId}
         post={post}

@@ -6,6 +6,7 @@ import { logImageModeration } from "@/utils/image-moderation-log";
 import {
   DM_IMAGE_PREFIX,
   DM_VOICE_PREFIX,
+  STORY_COVER_PREFIX,
   isAllowedUploadPrefix,
 } from "@/lib/messages/message-rules";
 
@@ -13,8 +14,9 @@ import {
  * Upload a file to R2.
  * Accepts multipart form data with: file, bucket, prefix (optional).
  *
- * DM images (prefix "messages") are checked with Sightengine before they are
- * stored: a rejected or uncheckable image is refused and never reaches R2.
+ * DM images (prefix "messages") and story covers (prefix "story-covers")
+ * are checked with Sightengine before they are stored: a rejected or
+ * uncheckable image is refused and never reaches R2.
  */
 export async function POST(request: Request) {
   try {
@@ -70,7 +72,9 @@ export async function POST(request: Request) {
     }
 
     const isImage = file.type.startsWith("image/");
-    if (prefix === DM_IMAGE_PREFIX && (!isImage || bucket !== "ostracon-images")) {
+    const checkFirst = prefix === DM_IMAGE_PREFIX || prefix === STORY_COVER_PREFIX;
+    const what = prefix === STORY_COVER_PREFIX ? "Story cover" : "DM image";
+    if (checkFirst && (!isImage || bucket !== "ostracon-images")) {
       return NextResponse.json(
         { error: "Only images can be attached here" },
         { status: 400 },
@@ -86,7 +90,7 @@ export async function POST(request: Request) {
     const key = generateFileKey(user.id, file.name, prefix);
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    if (prefix === DM_IMAGE_PREFIX) {
+    if (checkFirst) {
       const mod = await moderateImageBuffer(buffer, file.name, file.type);
       if (mod.unchecked) {
         return NextResponse.json(
@@ -97,16 +101,19 @@ export async function POST(request: Request) {
       if (mod.blocked) {
         // Not stored. Log the attempt (no image URL exists) for moderators.
         await logImageModeration({
-          image_url: `rejected:dm:${key}`,
+          image_url: `rejected:${prefix === STORY_COVER_PREFIX ? "story-cover" : "dm"}:${key}`,
           uploaded_by: user.id,
-          reason: `DM image rejected: ${mod.reasons.join(", ")}`,
+          reason: `${what} rejected: ${mod.reasons.join(", ")}`,
           risk_level: mod.riskLevel,
           sightengine_data: mod.rawData,
           status: "rejected",
         });
         return NextResponse.json(
           {
-            error: "This image can't be sent: " + mod.reasons.join(", "),
+            error:
+              (prefix === STORY_COVER_PREFIX
+                ? "This image can't be used as a cover: "
+                : "This image can't be sent: ") + mod.reasons.join(", "),
             rejected: true,
           },
           { status: 422 },
@@ -122,7 +129,7 @@ export async function POST(request: Request) {
         await logImageModeration({
           image_url: url,
           uploaded_by: user.id,
-          reason: `DM image: ${mod.reasons.join(", ")}`,
+          reason: `${what}: ${mod.reasons.join(", ")}`,
           risk_level: mod.riskLevel,
           sightengine_data: mod.rawData,
           status: "pending",

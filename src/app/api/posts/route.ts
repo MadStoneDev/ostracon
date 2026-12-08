@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     tagIds: Array.isArray(b.tagIds) ? b.tagIds.filter((t): t is string => typeof t === "string") : [],
     seriesTitle: str(b.seriesTitle) ?? null,
     seriesPosition: typeof b.seriesPosition === "number" ? b.seriesPosition : null,
+    storyId: str(b.storyId) ?? null,
     scheduledFor: str(b.scheduledFor) ?? null,
     visibility: str(b.visibility) as PostInput["visibility"],
     isAnonymous: bool(b.isAnonymous) ?? false,

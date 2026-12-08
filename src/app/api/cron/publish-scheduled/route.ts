@@ -5,7 +5,8 @@ import { pushNewChapter } from "@/lib/push/events";
 
 /**
  * Revalidate feed paths for posts whose scheduled publish time has just
- * passed, and push story followers about chapters that just went live.
+ * passed, and push story (and thread) followers about chapters that just
+ * went live.
  * Feed queries already filter on published_at <= now(), so posts become
  * visible automatically; this warms caches. Chapter pushes are deduplicated
  * per post, so the overlapping 10-minute window is safe.
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
 
   const { data: posts, error } = await supabase
     .from("fragments")
-    .select("id, user_id, community_id, series_slug")
+    .select("id, user_id, community_id, series_slug, story_id")
     .eq("is_draft", false)
     .is("deleted_at", null)
     .gte("published_at", windowStart)
@@ -52,7 +53,11 @@ export async function GET(request: Request) {
     revalidatePath(`/connect/${cid}`);
   }
 
-  const chapters = posts!.filter((p) => p.series_slug);
+  // Story chapters and quick-thread posts.
+  const chapters = posts!.filter((p) => p.series_slug || p.story_id);
+  for (const sid of new Set(chapters.map((p) => p.story_id).filter(Boolean))) {
+    revalidatePath(`/story/${sid}`);
+  }
   for (const chapter of chapters) {
     await pushNewChapter(chapter.id);
   }

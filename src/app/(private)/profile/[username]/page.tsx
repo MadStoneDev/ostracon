@@ -1,6 +1,9 @@
 ﻿import { notFound } from "next/navigation";
 import ProfileContent from "@/components/ui/profile-content";
 import { isAnonymousAuthor } from "@/lib/anonymous";
+import { createClient } from "@/utils/supabase/server";
+import { listUserStories } from "@/lib/server/stories";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
   fetchCurrentUser,
@@ -55,6 +58,7 @@ export default async function Profile({
     followers,
     following,
     settings,
+    stories,
   ] = await Promise.all([
     fetchPostedFeedWithInteractions(profileData.id, currentUserId, 0),
     fetchLikedFeedWithInteractions(profileData.id, currentUserId, 0),
@@ -66,6 +70,7 @@ export default async function Profile({
     fetchFollowers(profileData.id),
     fetchFollowing(profileData.id),
     fetchUserSettings(),
+    createClient().then((c) => listUserStories(c as unknown as SupabaseClient, profileData.id)),
   ]);
 
   // Extract user IDs, filtering out nulls
@@ -104,6 +109,7 @@ export default async function Profile({
         following={following}
         settings={settings}
         userProfiles={userProfiles}
+        stories={stories}
       />
     )
   );

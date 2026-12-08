@@ -3,6 +3,76 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase D.3: Stories (2026-12-08)
+
+### Do
+
+- [ ] **Deploy, then run the migration.** In Supabase Studio's SQL editor,
+      paste and run `supabase/migrations/009_stories.sql` (after 008). One
+      transaction, safe to run twice. The new app needs it: post saves set
+      `post_type`, which doesn't exist before 009. Every existing series
+      becomes a story (title from its newest post), its posts become chapters
+      in part order, and its followers follow the story.
+- [ ] **Regenerate `database.types.ts`** for 009 (new tables `stories`,
+      `story_follows`, `story_chapter_reads`, `story_progress`; new
+      `fragments` columns `post_type`, `story_id`, `chapter_position`). Your
+      uncommitted `database.types.ts` changes were left out of my commit.
+- [ ] **Test** (two accounts, A writes, B reads):
+  - [ ] Write screen: the Vent / Thread / Story switch. Vent is a normal post
+        (anonymous allowed). Thread needs a thread name and hides
+        "anonymous". Story with no stories shows "New story".
+  - [ ] Profile → Stories → New story: title, blurb (counter stops at 300),
+        cover (a normal image passes; a nude one is refused with "can't be
+        used as a cover"), status, NSFW, content warning, community. Create →
+        you land on Write in Story mode for chapter 1.
+  - [ ] Post chapter 1, save chapter 2 as a draft, schedule chapter 3 a few
+        minutes ahead. `/story/<id>` as A shows all three (Draft /
+        Scheduled); as B only chapter 1, until the scheduled one goes live.
+  - [ ] As B: Follow story, Start reading. Scroll halfway, leave, come back
+        to the contents page: "Continue: chapter 1", and it opens where you
+        stopped. Read to the end: the chapter gets a tick and the total
+        reads go up by one (A's own reading never counts).
+  - [ ] Reader: previous/next, "1 of 2", the progress bar, the end of the
+        last chapter says "You're up to date" (or "The end" when Complete).
+  - [ ] When chapter 3 goes live, B gets "New chapter: <story>" and it
+        opens in the reader.
+  - [ ] Edit story → Chapters: drag one, and use the arrows; the order and
+        numbers change on the contents page. Edit a chapter from there.
+  - [ ] Turn NSFW on for the story: every chapter is NSFW (B without the
+        opt-in sees "This story is marked NSFW"). Add a content warning: it
+        shows on every chapter in the feed and in the reader.
+  - [ ] Delete the story (Edit story → Delete story): its chapters go too.
+  - [ ] Open an old series (now a story) and check the chapter order and
+        that former followers follow it.
+- [ ] **Native apps:** stories, chapters, follows and reading progress are in
+      `docs/api.md` → Stories.
+
+### Decide
+
+- [ ] **Old series became stories, all of them.** If some were really
+      vent threads, the author can't turn a story back into a thread yet
+      (they'd delete the story and repost). Say if you want an admin tool or
+      a "convert to thread" button.
+- [ ] **Story NSFW, warning and community are copied onto every chapter**
+      and chapters don't get their own (the Write screen hides those
+      toggles in Story mode). A chapter whose own text trips the NSFW
+      keyword check stays NSFW. Carried-over series kept each part's own
+      flags; saving the story once applies the story's to all of them.
+- [ ] **"Total reads"** = first reads of each chapter by someone other than
+      the author (a chapter counts as read at 90% scrolled). Say if you'd
+      rather count readers.
+- [ ] **Chapters still appear in Following/Discover** like any post, with a
+      "Chapter n of N · <story>" box on the post page linking to the reader.
+- [ ] **Covers are open to everyone** until Phase F
+      (`storyCoversAllowed()` in `src/lib/server/stories.ts`).
+
+### Fixed along the way (FYI)
+
+- Editing a post into a different community didn't check membership or
+  bans (only new posts did). It does now, when the community changes.
+- New-chapter pushes for NSFW chapters now go only to followers who have
+  opted in to NSFW.
+
 ## Phase C.4 (prompt 4): admin dashboard and write lockdown (2026-12-08)
 
 ### Do

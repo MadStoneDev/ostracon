@@ -30,17 +30,21 @@ export const ANONYMOUS_VISIBILITIES = ["public", "ghost"] as const;
 
 /**
  * Why these options can't go together, or null. Anonymous posts can't be
- * part of a story (chapters are grouped by author) and can't be limited to
- * followers or mutuals (that needs the author).
+ * part of a thread or a story (both are grouped by author) and can't be
+ * limited to followers or mutuals (that needs the author).
  */
 export function anonymousConflict(opts: {
   isAnonymous: boolean;
   visibility?: string | null;
   seriesTitle?: string | null;
+  storyId?: string | null;
 }): string | null {
   if (!opts.isAnonymous) return null;
+  if (opts.storyId) {
+    return "Stories can't be anonymous";
+  }
   if (opts.seriesTitle && opts.seriesTitle.trim()) {
-    return "Anonymous posts can't be part of a story";
+    return "Anonymous posts can't be part of a thread";
   }
   const v = opts.visibility ?? "public";
   if (!(ANONYMOUS_VISIBILITIES as readonly string[]).includes(v)) {

@@ -17,14 +17,16 @@ test("content warning: trimmed, collapsed, empty is none, 60 max", () => {
   assert.equal(normaliseContentWarning("😢".repeat(60)).ok, true);
 });
 
-test("anonymous posts: public or ghost, never a story", () => {
+test("anonymous posts: public or ghost, never a thread or story", () => {
   assert.equal(anonymousConflict({ isAnonymous: false, visibility: "followers", seriesTitle: "S" }), null);
   assert.equal(anonymousConflict({ isAnonymous: true, visibility: "public" }), null);
   assert.equal(anonymousConflict({ isAnonymous: true, visibility: "ghost" }), null);
   assert.equal(anonymousConflict({ isAnonymous: true }), null);
   assert.match(anonymousConflict({ isAnonymous: true, visibility: "followers" }), /followers/);
   assert.match(anonymousConflict({ isAnonymous: true, visibility: "mutuals" }), /mutuals/);
-  assert.match(anonymousConflict({ isAnonymous: true, seriesTitle: "My story" }), /story/);
+  assert.match(anonymousConflict({ isAnonymous: true, seriesTitle: "My thread" }), /thread/);
+  assert.match(anonymousConflict({ isAnonymous: true, storyId: "s" }), /Stories can't be anonymous/);
+  assert.equal(anonymousConflict({ isAnonymous: false, storyId: "s" }), null);
   assert.equal(anonymousConflict({ isAnonymous: true, seriesTitle: "  " }), null);
 });
 

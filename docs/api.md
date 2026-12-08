@@ -71,10 +71,11 @@ Create a post.
 | `communityId` | uuid | Post in a community (you must be a member and not banned). |
 | `tagIds` | uuid[] | Existing tags. Up to 20 tags in all (with `customTags`). |
 | `customTags` | string[] | New tags by name: 2–30 characters, letters, numbers, spaces, `-` and `_`. Blocked terms (`src/lib/tags/blocked-tags.ts`) are refused with `400` and a message naming the tag. |
-| `isAnonymous` | boolean | Default `false`. Shown as "Anonymous" to everyone else. Only with `public` or `ghost` visibility and no series, else `400`. |
+| `isAnonymous` | boolean | Default `false`. Shown as "Anonymous" to everyone else. Only with `public` or `ghost` visibility, not in a thread or story, else `400`. |
 | `contentWarning` | string | Optional, up to 60 characters (trimmed; empty means none). Readers see the post collapsed behind it. |
-| `seriesTitle` | string | Part of a story. |
-| `seriesPosition` | number | Chapter number. |
+| `seriesTitle` | string | A quick thread's name (the Write screen's Thread mode): posts with the same name form the thread. |
+| `seriesPosition` | number | Part number in the thread. |
+| `storyId` | uuid | A chapter of your story (Story mode). Same as `POST /api/stories/:id/chapters`; see Stories. |
 | `scheduledFor` | ISO time | Publish later. |
 
 `201`:
@@ -85,9 +86,10 @@ Create a post.
 
 ### `PATCH /api/posts/:id`
 
-Edit your own post (anonymous ones included). Send only the fields to change
-(same fields as above, except `tagIds` and `customTags`); the rest keep their
-values. Removed posts can't be edited. Turning `isAnonymous` off puts your
+Edit your own post (anonymous ones included) or chapter. Send only the fields
+to change (same fields as above, except `tagIds`, `customTags` and `storyId`:
+a chapter stays in its story, and a post can't become a chapter); the rest
+keep their values. Removed posts can't be edited. Turning `isAnonymous` off puts your
 name back on the post; turning it on hides it.
 
 `200`: `{ "id": "uuid", "showCrisisResources": false }`
@@ -98,6 +100,11 @@ Delete your own post. `200`: `{ "deleted": true }`
 
 ### Post rules (all clients)
 
+- **Post types.** `fragments.post_type` is `vent` (a single post), `thread`
+  (a quick thread: `series_slug`/`series_title` set) or `story` (a chapter:
+  `story_id` and `chapter_position` set). The server sets it from
+  `seriesTitle`/`storyId`; the reaction set follows it (Phase D.4: the Story
+  set for threads and chapters).
 - **Anonymous.** A published anonymous post's `fragments.user_id` is the
   Anonymous placeholder, `00000000-0000-4000-a000-00000000a404` (a profile with
   username "Anonymous"). The real author is in `fragment_authors`, which only
@@ -121,6 +128,161 @@ Delete your own post. `200`: `{ "deleted": true }`
   `profile_private.show_nsfw` is false (the default); authors and staff always
   see their own. `show_nsfw` can only be changed on the website (Settings);
   apps read it but can't write it.
+
+
+## Stories
+
+A story has a title, blurb, optional cover, status and chapters. Chapters are
+posts (`post_type: "story"`), so reactions, comments, reports and feeds work
+on them as on any post; a new chapter also appears in feeds. Stories are never
+anonymous. Readers see a story once they can see at least one of its published
+chapters; NSFW stories need the reader's NSFW opt-in. The author sees all of
+theirs, drafts included.
+
+The story's NSFW flag, content warning and community apply to every chapter:
+the server copies them onto each chapter (`fragments.is_nsfw`,
+`content_warning`, `community_id`) when a chapter is saved and when the story
+changes, so feeds and post reads need nothing extra. (A chapter whose own text
+trips the NSFW keyword check stays NSFW.)
+
+Rows (read directly with the user's token if you like; writes go through the
+routes below):
+
+- `stories`: `id`, `user_id`, `title`, `blurb`, `cover_url`, `status`
+  (`ongoing` / `complete` / `hiatus`), `is_nsfw`, `content_warning`,
+  `community_id`, `read_count`, `created_at`, `updated_at`.
+- `fragments` with `story_id`: the chapters. Order by `chapter_position`.
+  Readers number only live chapters (published, not scheduled, not removed)
+  1, 2, 3..., in position order.
+- `story_follows`, `story_chapter_reads`, `story_progress`: the user's own.
+
+### `GET /api/stories?userId=`
+
+A user's stories you can see, most recently updated first (default: your own).
+
+`200`: `{ "stories": [ Story & { "chapterCount": 3 } ] }` where `Story` is:
+
+```json
+{
+  "id": "uuid",
+  "authorId": "uuid",
+  "title": "The Lighthouse Keeper",
+  "blurb": "string or null",
+  "coverUrl": "https://... or null",
+  "status": "ongoing",
+  "isNsfw": false,
+  "contentWarning": "string or null",
+  "communityId": "uuid or null",
+  "reads": 120,
+  "createdAt": "2026-12-08T01:02:03Z",
+  "updatedAt": "2026-12-08T01:02:03Z"
+}
+```
+
+`chapterCount` counts the chapters you can read. `reads` is the story's total
+reads: each first read of a chapter by someone other than the author.
+
+### `POST /api/stories`
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `title` | string | Required, up to 200 characters (whitespace collapsed). |
+| `blurb` | string | Up to 300 characters. |
+| `status` | string | `ongoing` (default), `complete` or `hiatus`. |
+| `isNsfw` | boolean | Default `false` (set automatically if the title or blurb needs it). Applies to every chapter. |
+| `contentWarning` | string | Up to 60 characters. Applies to every chapter. |
+| `communityId` | uuid | Optional. You must be able to post there; chapters are posted there too. |
+| `coverUrl` | string | Optional. Upload it first with `POST /api/upload` (`bucket: ostracon-images`, `prefix: story-covers`): the image is checked by Sightengine before it's stored (`422` if refused). Only your own upload under that prefix is accepted. (Ostracon+ only from Phase F.) |
+
+`201`: `{ "id": "uuid" }`
+
+### `GET /api/stories/:id`
+
+The story, its chapters and your place in it. `404` if you can't see it.
+
+```json
+{
+  "story": { "...": "Story, as above" },
+  "author": { "id": "uuid", "username": "ada", "avatarUrl": null },
+  "community": { "id": "uuid", "name": "serial-fiction" },
+  "isOwner": false,
+  "following": true,
+  "chapters": [
+    {
+      "id": "uuid",
+      "title": "The keeper",
+      "position": 1,
+      "number": 1,
+      "isDraft": false,
+      "publishedAt": "2026-12-01T00:00:00Z",
+      "isRemoved": false,
+      "read": true
+    }
+  ],
+  "progress": { "chapterId": "uuid or null", "position": 0.42, "readChapterIds": ["uuid"] },
+  "resume": { "chapterId": "uuid", "number": 2, "position": 0.42, "started": true }
+}
+```
+
+- `chapters` is what you can see, in order. For the author it includes drafts,
+  scheduled and removed chapters, which have `number: null`.
+- `resume` is where "Continue reading" goes: the chapter you were in (unless
+  you finished it, then the next), else the first unread chapter. `started`
+  is false for a story you haven't opened ("Start reading"). `null` when there
+  are no chapters to read.
+
+Read a chapter's text with the post itself (`fragments` by id).
+
+### `PATCH /api/stories/:id`
+
+Edit your story. Send only the fields to change (same fields as `POST`); a
+`null` clears `blurb`, `contentWarning`, `communityId` or `coverUrl`.
+`200`: `{ "id": "uuid" }`
+
+### `DELETE /api/stories/:id`
+
+Delete your story **and all its chapters** (with their comments).
+`200`: `{ "deleted": true }`
+
+### `POST /api/stories/:id/chapters`
+
+Add a chapter to your story; it goes at the end.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `content` | string | Required, as for posts. |
+| `title` | string | The chapter title, up to 300 characters. |
+| `isDraft` | boolean | Default `false`. Drafts are seen only by you. |
+| `scheduledFor` | ISO time | Publish later (`published_at`). Followers get the push when it goes live. |
+| `commentsOpen`, `reactionsOpen`, `visibility`, `tagIds`, `customTags` | | As for posts. |
+
+NSFW, content warning, community and anonymity aren't accepted: they come from
+the story. `201`: `{ "id": "uuid", "showCrisisResources": false }`
+
+Edit or delete a chapter with `PATCH` / `DELETE /api/posts/:chapterId`.
+
+### `PUT /api/stories/:id/chapters/order`
+
+Body: `{ "chapterIds": ["uuid", ...] }`: every chapter of the story (drafts
+included), each once, in the new order. Anything else is `400`.
+`200`: `{ "chapterIds": [...] }`
+
+### `PUT /api/stories/:id/follow` and `DELETE /api/stories/:id/follow`
+
+Follow (a push for each new chapter that goes live) or unfollow a story you
+can see. You can't follow your own. `200`: `{ "following": true | false }`
+
+### `GET /api/stories/:id/progress` and `PUT /api/stories/:id/progress`
+
+`GET` returns `{ "chapterId": "uuid or null", "position": 0.42, "readChapterIds": ["uuid"] }`.
+
+`PUT` saves your place: `{ "chapterId": "uuid", "position": 0.42, "read": false }`.
+`position` is how far down the chapter you are, 0 (top) to 1 (end). At 0.9 or
+more, or with `read: true`, the chapter is marked read (and counts once toward
+the story's reads). Send it when a chapter opens, every few seconds while
+scrolling and when the app goes to the background; 60 a minute at most.
+`404` if the chapter isn't a live chapter of this story you can see.
+`200`: `{ "read": true | false }`
 
 ## Comments
 
@@ -318,6 +480,6 @@ Mark one of your warnings as seen. `200`: `{ "acknowledged": true }`;
 
 ## Not covered here
 
-Apart from the feeds, reads still go straight to Supabase with the user's token (row-level security
+Apart from the feeds and stories, reads still go straight to Supabase with the user's token (row-level security
 decides what they can see). Reactions, follows, blocks, saves and profile
 edits are unchanged: they aren't locked down yet.

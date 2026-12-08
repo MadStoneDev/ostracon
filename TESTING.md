@@ -106,6 +106,16 @@ Manual testing checklist for every feature and flow. Work through each section t
 - [ ] Try posting with content > 50,000 chars — verify error
 - [ ] Try a title > 300 chars — verify error
 
+### 2.7 Stories, threads and the Write modes
+- [ ] Write screen shows Vent / Thread / Story. Thread needs a name; Story needs a story (or "New story")
+- [ ] Anonymous is offered only in Vent; NSFW and content warning are hidden in Story (they come from the story)
+- [ ] `/story/new`: title, blurb (max 300), cover (Sightengine-checked), status, NSFW, content warning, community
+- [ ] `/story/[id]`: cover or typographic cover, author (never Anonymous), blurb, status, chapters with read ticks, Follow story, total reads, Start/Continue reading
+- [ ] `/story/[id]/[chapter]`: reader with previous/next, "n of N", progress bar; reopening resumes where you stopped
+- [ ] Drafts and scheduled chapters are visible only to the author; scheduled ones appear (and push followers) when live
+- [ ] Edit story → reorder chapters by dragging and with the arrows; delete story removes its chapters
+- [ ] Profile → Stories tab lists the user's stories
+
 ---
 
 ## 3. Feed & Discovery

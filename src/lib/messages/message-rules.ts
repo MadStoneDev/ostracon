@@ -13,11 +13,14 @@ export const UPLOAD_PREFIXES = [
   "photos",
   "messages",
   "voice",
+  "story-covers",
 ] as const;
 
 /** Prefix for DM images: these are moderated before they are stored. */
 export const DM_IMAGE_PREFIX = "messages";
 export const DM_VOICE_PREFIX = "voice";
+/** Prefix for story covers: also moderated before they are stored. */
+export const STORY_COVER_PREFIX = "story-covers";
 
 export const MESSAGE_REPORT_REASONS = [
   { value: "harassment", label: "Harassment or bullying" },
