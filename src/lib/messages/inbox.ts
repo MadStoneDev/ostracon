@@ -1,0 +1,125 @@
+/**
+ * Wording and sorting for the messages inbox (Inbox.dc.html). Import-free
+ * for `node --test`; safe in the browser. No emoji (DESIGN.md).
+ */
+
+export type InboxMessage = {
+  content: string | null;
+  created_at: string;
+  sender_id: string | null;
+  message_type: string;
+  is_deleted: boolean | null;
+};
+
+export type InboxPerson = {
+  id: string;
+  username: string;
+  display_name?: string | null;
+  avatar_url: string | null;
+};
+
+/** What a message says in a one-line preview. */
+export function messagePreview(message: InboxMessage | null | undefined): string {
+  if (!message) return "No messages yet";
+  if (message.is_deleted) return "Message deleted";
+  switch (message.message_type) {
+    case "image":
+      return message.content?.trim() ? `Photo · ${message.content.trim()}` : "Photo";
+    case "gif":
+      return "GIF";
+    case "voice":
+      return "Voice message";
+    default:
+      return message.content?.trim() || "Message";
+  }
+}
+
+/** The preview line in a chat row: "You: …" when you sent it. */
+export function chatRowPreview(
+  message: InboxMessage | null | undefined,
+  viewerId: string,
+): string {
+  const text = messagePreview(message);
+  return message && message.sender_id === viewerId ? `You: ${text}` : text;
+}
+
+/** The newest message, or null. */
+export function latestMessage<T extends InboxMessage>(messages: readonly T[] | null | undefined): T | null {
+  let latest: T | null = null;
+  for (const m of messages ?? []) {
+    if (!latest || new Date(m.created_at).getTime() > new Date(latest.created_at).getTime()) latest = m;
+  }
+  return latest;
+}
+
+/** Unread: someone else sent the newest message after you last read. */
+export function isConversationUnread(
+  latest: InboxMessage | null,
+  viewerId: string,
+  lastReadAt: string | null | undefined,
+): boolean {
+  if (!latest || latest.sender_id === viewerId) return false;
+  if (!lastReadAt) return true;
+  return new Date(latest.created_at).getTime() > new Date(lastReadAt).getTime();
+}
+
+/** A person as a row title: their display name, else @handle. */
+export function personName(p: InboxPerson | null | undefined): string {
+  if (!p) return "Someone";
+  return p.display_name?.trim() || `@${p.username}`;
+}
+
+/** A conversation's name: its title, the other person, or the members. */
+export function conversationName(
+  title: string | null | undefined,
+  isGroup: boolean | null | undefined,
+  others: readonly (InboxPerson | null | undefined)[],
+): string {
+  if (title?.trim()) return title.trim();
+  const people = others.filter((p): p is InboxPerson => !!p);
+  if (!isGroup) return personName(people[0]);
+  if (people.length === 0) return "Group chat";
+  const names = people.map((p) => p.display_name?.trim() || p.username);
+  return names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+}
+
+/**
+ * The kind line on a request card: "Message request", or for a group
+ * invite "Group invite from @bramblewords · 4 people" (everyone, you
+ * included).
+ */
+export function requestKindLine(
+  invite: { inviter: InboxPerson | null; memberCount: number } | null | undefined,
+): string {
+  if (!invite) return "Message request";
+  const from = invite.inviter ? ` from @${invite.inviter.username}` : "";
+  const n = Math.max(invite.memberCount, 2);
+  return `Group invite${from} · ${n} people`;
+}
+
+/** Everyone in a group you've been invited to: the others plus you. */
+export function groupMemberCount(memberIds: readonly (string | null)[] | null | undefined, viewerId: string): number {
+  const ids = new Set((memberIds ?? []).filter((id): id is string => !!id && id !== viewerId));
+  return ids.size + 1;
+}
+
+/** Chat row time: "9:12 am" today, "Yesterday", a weekday this week, else "3 Dec". */
+export function inboxTime(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const startOfDay = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86_400_000);
+  if (days <= 0) {
+    const h = d.getHours();
+    const m = d.getMinutes().toString().padStart(2, "0");
+    return `${h % 12 || 12}:${m} ${h < 12 ? "am" : "pm"}`;
+  }
+  if (days === 1) return "Yesterday";
+  if (days < 7) return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()];
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
+  return d.getFullYear() === now.getFullYear() ? `${d.getDate()} ${month}` : `${d.getDate()} ${month} ${d.getFullYear()}`;
+}
+
+/** Messages per page in a conversation (the newest page, then "Load older messages"). */
+export const MESSAGE_PAGE_SIZE = 50;

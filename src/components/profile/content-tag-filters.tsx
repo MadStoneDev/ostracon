@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
-import { IconFilter, IconEyeOff, IconEye, IconCheck } from "@tabler/icons-react";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 type SensitiveTag = {
   slug: string;
@@ -76,114 +76,44 @@ export default function ContentTagFilters({ blocklist, mutelist, onChange }: Pro
   })).filter((g) => g.items.length > 0);
 
   return (
-    <section className="mt-8">
-      <div className="mb-4 flex items-start gap-3">
-        <div className="p-2 rounded-lg bg-primary/10 text-primary flex-shrink-0">
-          <IconFilter size={18} />
-        </div>
-        <div>
-          <h2 className="text-lg font-bold">Content filters</h2>
-          <p className="text-sm opacity-60 mt-0.5">
-            Choose what you want to see, skip, or be warned about. Three states:
-            <span className="font-semibold"> show</span>,
-            <span className="font-semibold"> collapse</span> (click to reveal), or
-            <span className="font-semibold"> hide</span>.
-          </p>
-        </div>
-      </div>
-
+    <div className="flex flex-col gap-[18px]">
       {!loaded ? (
-        <div className="py-8 text-center text-sm opacity-50">Loading filters…</div>
+        <p className="py-8 text-center text-ui text-pencil">Loading tags…</p>
       ) : grouped.length === 0 ? (
-        <div className="py-8 text-center text-sm opacity-50">
-          No sensitive tags configured yet.
-        </div>
+        <p className="py-8 text-center text-ui text-pencil">No sensitive tags set up yet.</p>
       ) : (
-        <div className="grid gap-6">
-          {grouped.map(({ cat, items }) => (
-            <div key={cat}>
-              <h3 className="text-sm font-bold mb-1">{CATEGORY_LABELS[cat]}</h3>
-              <p className="text-xs opacity-60 mb-3">{CATEGORY_DESC[cat]}</p>
-              <ul className="grid gap-1.5">
-                {items.map((t) => {
-                  const mode = modeFor(t.slug);
-                  return (
-                    <li
-                      key={t.slug}
-                      className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-neutral-100 dark:bg-neutral-900/50"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">{t.tag}</div>
-                        {t.description && (
-                          <div className="text-xs opacity-60 truncate">
-                            {t.description}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex rounded-full bg-white dark:bg-neutral-800 p-0.5 text-xs font-semibold flex-shrink-0">
-                        <SegButton
-                          active={mode === "allow"}
-                          onClick={() => setMode(t.slug, "allow")}
-                          label="Show"
-                          icon={<IconCheck size={12} />}
-                          tone="green"
-                        />
-                        <SegButton
-                          active={mode === "mute"}
-                          onClick={() => setMode(t.slug, "mute")}
-                          label="Collapse"
-                          icon={<IconEye size={12} />}
-                          tone="amber"
-                        />
-                        <SegButton
-                          active={mode === "block"}
-                          onClick={() => setMode(t.slug, "block")}
-                          label="Hide"
-                          icon={<IconEyeOff size={12} />}
-                          tone="rose"
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+        grouped.map(({ cat, items }) => (
+          <section key={cat} aria-labelledby={`tags-${cat}`} className="flex flex-col gap-2">
+            <div className="mx-1">
+              <h2 id={`tags-${cat}`} className="text-label uppercase text-pencil">
+                {CATEGORY_LABELS[cat]}
+              </h2>
+              <p className="mt-0.5 text-ui-xs text-pencil">{CATEGORY_DESC[cat]}</p>
             </div>
-          ))}
-        </div>
+            <ul className="flex flex-col overflow-hidden rounded-card border border-rule bg-sheet [&>*+*]:border-t [&>*+*]:border-sand">
+              {items.map((t) => (
+                <li key={t.slug} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-ui-lg">{t.tag}</div>
+                    {t.description && <div className="truncate text-ui-xs text-pencil">{t.description}</div>}
+                  </div>
+                  <SegmentedControl<Mode>
+                    size="sm"
+                    ariaLabel={`${t.tag}: show, collapse or hide`}
+                    value={modeFor(t.slug)}
+                    onChange={(next) => setMode(t.slug, next)}
+                    options={[
+                      { value: "allow", label: "Show" },
+                      { value: "mute", label: "Collapse" },
+                      { value: "block", label: "Hide" },
+                    ]}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       )}
-    </section>
-  );
-}
-
-function SegButton({
-  active,
-  onClick,
-  label,
-  icon,
-  tone,
-}: {
-  active: boolean;
-  onClick: () => void;
-  label: string;
-  icon: React.ReactNode;
-  tone: "green" | "amber" | "rose";
-}) {
-  const toneClass = active
-    ? tone === "green"
-      ? "bg-emerald-500 text-white"
-      : tone === "amber"
-        ? "bg-amber-500 text-white"
-        : "bg-rose-500 text-white"
-    : "opacity-50 hover:opacity-100";
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex items-center gap-1 px-2.5 py-1 rounded-full transition-all ${toneClass}`}
-      aria-pressed={active}
-    >
-      {icon}
-      <span className="hidden sm:inline">{label}</span>
-    </button>
+    </div>
   );
 }

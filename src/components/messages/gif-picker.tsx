@@ -10,6 +10,17 @@ type GifResult = {
   preview: string;
 };
 
+type GiphyImage = { url?: string } | undefined;
+type GiphyItem = {
+  id: string;
+  images?: {
+    original?: GiphyImage;
+    downsized?: GiphyImage;
+    fixed_width_small?: GiphyImage;
+    preview_gif?: GiphyImage;
+  };
+};
+
 type GifPickerProps = {
   onSelect: (gifUrl: string) => void;
   onClose: () => void;
@@ -37,7 +48,7 @@ export default function GifPicker({ onSelect, onClose }: GifPickerProps) {
       const response = await fetch(endpoint);
       const data = await response.json();
 
-      const gifs: GifResult[] = (data.data || []).map((item: any) => ({
+      const gifs: GifResult[] = ((data.data || []) as GiphyItem[]).map((item) => ({
         id: item.id,
         url: item.images?.original?.url || item.images?.downsized?.url || "",
         preview:
@@ -55,73 +66,64 @@ export default function GifPicker({ onSelect, onClose }: GifPickerProps) {
     }
   }, []);
 
-  useEffect(() => {
-    searchGifs("");
-  }, [searchGifs]);
-
+  // Trending at once, then searches after a pause in typing.
   useEffect(() => {
     const timer = setTimeout(() => {
-      searchGifs(query);
-    }, 400);
+      void searchGifs(query);
+    }, query ? 400 : 0);
     return () => clearTimeout(timer);
   }, [query, searchGifs]);
 
   return (
-    <div className="border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 overflow-hidden">
-      <div className="flex items-center gap-2 p-2 border-b border-gray-200 dark:border-gray-700">
-        <IconSearch size={18} className="text-muted-foreground shrink-0" />
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search GIFs..."
-          className="flex-grow bg-transparent text-sm focus:outline-none"
-          autoFocus
-        />
+    <div className="overflow-hidden rounded-card border border-rule bg-paper">
+      <div className="flex items-center gap-2 border-b border-rule py-1 pl-3 pr-1">
+        <IconSearch size={18} className="shrink-0 text-pencil" aria-hidden="true" />
+        <label className="flex flex-grow">
+          <span className="sr-only">Search GIFs</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search GIFs"
+            className="h-11 flex-grow bg-transparent text-ui-lg text-ink placeholder:text-pencil focus:outline-none"
+            autoFocus
+          />
+        </label>
         <button
+          type="button"
           onClick={onClose}
-          className="shrink-0 p-1 hover:text-primary transition-colors"
+          aria-label="Close GIFs"
+          className="press grid size-11 shrink-0 place-items-center rounded-full text-pencil hover:bg-sand hover:text-ink"
         >
-          <IconX size={18} />
+          <IconX size={18} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="grid grid-cols-3 gap-1 p-1 max-h-[250px] overflow-y-auto">
+      <div className="grid max-h-[250px] grid-cols-3 gap-1 overflow-y-auto p-1">
         {isLoading ? (
           Array.from({ length: 6 }).map((_, i) => (
-            <div
-              key={i}
-              className="aspect-square bg-gray-200 dark:bg-gray-700 rounded animate-pulse"
-            />
+            <div key={i} className="aspect-square animate-pulse rounded-[10px] bg-sand" />
           ))
         ) : results.length === 0 ? (
-          <p className="col-span-3 text-center text-sm text-muted-foreground py-4">
-            {process.env.NEXT_PUBLIC_GIPHY_API_KEY
-              ? "No GIFs found"
-              : "GIF search requires GIPHY_API_KEY"}
+          <p className="col-span-3 py-4 text-center text-ui text-pencil">
+            {process.env.NEXT_PUBLIC_GIPHY_API_KEY ? "No GIFs found" : "GIF search isn't set up yet."}
           </p>
         ) : (
           results.map((gif) => (
             <button
               key={gif.id}
+              type="button"
               onClick={() => onSelect(gif.url)}
-              className="relative aspect-square overflow-hidden rounded hover:ring-2 hover:ring-primary transition-all"
+              aria-label="Choose this GIF"
+              className="press relative aspect-square overflow-hidden rounded-[10px] hover:ring-2 hover:ring-coral"
             >
-              <Image
-                src={gif.preview}
-                alt="GIF"
-                fill
-                className="object-cover"
-                unoptimized
-              />
+              <Image src={gif.preview} alt="" fill className="object-cover" unoptimized />
             </button>
           ))
         )}
       </div>
 
-      <div className="p-1 text-center">
-        <span className="text-[10px] text-muted-foreground">Powered by GIPHY</span>
-      </div>
+      <p className="p-1 text-center text-[10px] text-pencil">Powered by GIPHY</p>
     </div>
   );
 }

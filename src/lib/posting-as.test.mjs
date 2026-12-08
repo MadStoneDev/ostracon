@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { postAsLabel, postingAsLine, replyAsLabel } from "./posting-as.ts";
+import { messageAsLabel, postAsLabel, postingAsLine, replyAsLabel } from "./posting-as.ts";
 
 test("the Post button names who it posts as", () => {
   assert.equal(postAsLabel("saltandsignal", false), "Post as @saltandsignal");
@@ -21,4 +21,9 @@ test("the composer chip hides the name when anonymous", () => {
   assert.deepEqual(postingAsLine("sal", true), { name: "Anonymous", detail: "only you and staff know" });
   assert.equal(postingAsLine("sal", false).name, "@sal");
   assert.equal(postingAsLine("sal", false, true).detail, "tap to switch account");
+});
+
+test("the message box says who you message as", () => {
+  assert.equal(messageAsLabel("saltandsignal"), "Message as @saltandsignal");
+  assert.equal(messageAsLabel(null), "Message");
 });

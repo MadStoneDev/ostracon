@@ -2,7 +2,10 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { messageRateLimiter } from "@/utils/rate-limit";
-import { isValidEmoji } from "@/utils/validation";
+import {
+  isMessageReactionKey,
+  toggleStoredReaction,
+} from "@/lib/messages/message-reactions";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,9 +16,13 @@ type ActionResult<T = null> = {
   data?: T;
 };
 
+/**
+ * Toggle one of the message reactions (src/lib/messages/message-reactions.ts)
+ * on a message, by key ("hug"). Old emoji for the same reaction go with it.
+ */
 export async function toggleMessageReaction(
   messageId: string,
-  emoji: string,
+  key: string,
 ): Promise<ActionResult<{ emojis: string[] }>> {
   const supabase = await createClient();
 
@@ -27,8 +34,8 @@ export async function toggleMessageReaction(
     return { success: false, error: "Not authenticated" };
   }
 
-  if (!isValidEmoji(emoji)) {
-    return { success: false, error: "Invalid emoji" };
+  if (!isMessageReactionKey(key)) {
+    return { success: false, error: "Unknown reaction" };
   }
 
   // Rate limit
@@ -56,7 +63,6 @@ export async function toggleMessageReaction(
     return { success: false, error: "Message not found" };
   }
 
-  // Get existing reaction row
   const { data: existing } = await supabase
     .from("message_reactions")
     .select("emojis")
@@ -64,60 +70,37 @@ export async function toggleMessageReaction(
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (existing) {
-    const currentEmojis: string[] = existing.emojis || [];
-    const emojiIndex = currentEmojis.indexOf(emoji);
+  const next = toggleStoredReaction(existing?.emojis ?? [], key);
 
-    if (emojiIndex >= 0) {
-      // Remove emoji
-      currentEmojis.splice(emojiIndex, 1);
-    } else {
-      // Add emoji
-      currentEmojis.push(emoji);
-    }
-
-    if (currentEmojis.length === 0) {
-      // Delete row if no emojis left
-      const { error } = await supabase
-        .from("message_reactions")
-        .delete()
-        .eq("message_id", messageId)
-        .eq("user_id", user.id);
-
-      if (error) {
-        console.error("Error removing message reaction:", error);
-        return { success: false, error: "Failed to remove reaction" };
-      }
-
-      return { success: true, data: { emojis: [] } };
-    } else {
-      // Update emojis array
-      const { error } = await supabase
-        .from("message_reactions")
-        .update({ emojis: currentEmojis })
-        .eq("message_id", messageId)
-        .eq("user_id", user.id);
-
-      if (error) {
-        console.error("Error updating message reaction:", error);
-        return { success: false, error: "Failed to update reaction" };
-      }
-
-      return { success: true, data: { emojis: currentEmojis } };
-    }
-  } else {
-    // Insert new row
-    const { error } = await supabase.from("message_reactions").insert({
-      message_id: messageId,
-      user_id: user.id,
-      emojis: [emoji],
-    });
-
+  if (existing && next.length === 0) {
+    const { error } = await supabase
+      .from("message_reactions")
+      .delete()
+      .eq("message_id", messageId)
+      .eq("user_id", user.id);
     if (error) {
-      console.error("Error adding message reaction:", error);
-      return { success: false, error: "Failed to add reaction" };
+      console.error("Error removing message reaction:", error);
+      return { success: false, error: "Failed to remove reaction" };
     }
-
-    return { success: true, data: { emojis: [emoji] } };
+    return { success: true, data: { emojis: [] } };
   }
+
+  const { error } = existing
+    ? await supabase
+        .from("message_reactions")
+        .update({ emojis: next })
+        .eq("message_id", messageId)
+        .eq("user_id", user.id)
+    : await supabase.from("message_reactions").insert({
+        message_id: messageId,
+        user_id: user.id,
+        emojis: next,
+      });
+
+  if (error) {
+    console.error("Error saving message reaction:", error);
+    return { success: false, error: "Failed to update reaction" };
+  }
+
+  return { success: true, data: { emojis: next } };
 }

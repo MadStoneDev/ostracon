@@ -3,6 +3,70 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase E.4: Messages, notifications, search and settings (2026-12-08)
+
+No migration. Deploy as usual.
+
+### Do
+
+- [ ] **Messages** (accounts A and B, B doesn't follow A):
+  - [ ] Phone width: `/messages` shows Chats and Requests. A messages B; B's
+        Requests tab shows "Requests · 1" and a card with Accept, Decline and
+        the flag menu (Report this message, Report @a, Block @a). Accept opens
+        the conversation; Decline asks first.
+  - [ ] Invite B to a group of 3+: the card reads "Group invite from @a ·
+        N people" and shows no messages until B accepts.
+  - [ ] In a chat: theirs on sheet, yours on coral-tint. "+" offers GIF,
+        Photo and Voice message (needs `NEXT_PUBLIC_GIPHY_API_KEY` for GIFs).
+        The box shows your avatar and "Message as @you".
+  - [ ] Hover (or long-press on a phone) a message, open "…": react Heard /
+        Hug / Same / Strength (icons, no emoji); pills show counts; tap a pill
+        to undo. Report someone else's message; delete one of yours.
+  - [ ] Old emoji reactions from before this change show as the nearest
+        icon (heart → Hug, thumbs up → Heard).
+  - [ ] Send a self-harm phrase: the crisis panel (coral-tint card) shows
+        above the box. Send a threat or slur: it isn't sent, the text stays,
+        and the explanation shows above the box.
+  - [ ] Desktop (1024px+): list left, conversation right, the open chat
+        highlighted; at 1280px+ the side column steps aside for the panes.
+        Unread dots clear when you open a chat.
+- [ ] **Notifications**: have three accounts react Heard to one of A's posts.
+      A sees one row, "X and 2 others reacted Heard to your post", unread
+      (coral icon, dot). Filters: Replies & mentions (comments, replies,
+      mentions), Stories (activity on story chapters and threads). Tapping
+      a row opens it (a reply jumps to the comment) and marks it read; Mark
+      all read clears them.
+- [ ] **Search** (`/search`): chips All, People, Posts,
+      Stories, Communities, Tags. All shows up to 3 of each with "See all".
+      Matched words are highlighted. Check: a muted or blocked person (and
+      their posts and stories) doesn't appear; a post with a tag you've set to
+      Hide doesn't; NSFW posts, stories, communities and adult tags only appear
+      with Show NSFW on. A post with a CW shows its chips, not its text. A tag
+      opens Posts for that tag.
+- [ ] **Settings**: help card first (opens the crisis lines), Appearance,
+      Privacy & content (who can message me, Show NSFW (needs your date of
+      birth), Blur NSFW, Open CWs automatically, private profile, tags,
+      people), Account (Display name & profile, Notifications, Security · 2FA
+      & PIN lock, Ostracon+, Your stats, Signed-in accounts placeholder),
+      Your data (download, delete). Switches save as you flip them ("Saved"
+      under the section); reload to confirm. Unblock and unmute someone from
+      Blocked & muted people. Set and remove a PIN under Security.
+
+### Decide
+
+- [ ] **Notification rows no longer have mark-read and delete buttons.**
+      Opening a row marks it (or its group) read, and Mark all read clears
+      everything. Say if you want swipe-to-delete or a "…" menu back.
+- [ ] **Chats and Other are one list now** (the board has Chats and Requests
+      only). Accepted chats with people you don't follow sit with the rest.
+
+### Found, not fixed
+
+- The "Show my reading stats to me" switch on the board has no setting
+  behind it; the row links to your stats page instead.
+- Ostracon+ shows "A$2.49/month" from DESIGN.md, not from the
+  `subscription_packages` table.
+
 ## Phase E.3: Profiles, followers, Connect and communities (2026-12-08)
 
 ### Do

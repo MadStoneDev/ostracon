@@ -35,3 +35,8 @@ export function postingAsLine(
   const handle = username ? `@${username}` : "you";
   return { name: handle, detail: canSwitch ? "tap to switch account" : "posting under your name" };
 }
+
+/** The message box's placeholder: "Message as @handle". */
+export function messageAsLabel(username: string | null | undefined): string {
+  return username ? `Message as @${username}` : "Message";
+}

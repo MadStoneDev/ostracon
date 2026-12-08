@@ -75,7 +75,9 @@ class SupabaseSettings implements SettingsAPI {
         .upsert({ user_id: user.id, settings: otherSettings });
       if (settingsError) throw settingsError;
     } catch (error) {
-      console.error("Could not update settings. Try again later.");
+      console.error("Could not update settings:", error);
+      // Callers show the failure (Settings' "Couldn't save").
+      throw error instanceof Error ? error : new Error("Could not update settings");
     }
   }
 }

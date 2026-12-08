@@ -1,66 +1,80 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- untyped embeds */
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import NotificationList from "@/components/notifications/notification-list";
+import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@/lib/anonymous";
+import { excerpt, type NotificationItem } from "@/lib/notifications";
+import { htmlToPlainText } from "@/lib/search";
+
+/** How many notifications the page loads (grouped reactions count each one). */
+const NOTIFICATIONS_LIMIT = 100;
 
 export default async function NotificationsPage() {
   const supabase = await createClient();
-
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user) redirect("/auth");
 
-  if (!user) {
-    redirect("/auth");
-  }
-
-  const { data: notifications } = await supabase
+  const { data: rows } = await supabase
     .from("notifications")
-    .select(
-      "id, user_id, actor_id, type, fragment_id, comment_id, reaction_key, read, created_at",
-    )
+    .select("id, actor_id, type, fragment_id, comment_id, conversation_id, reaction_key, read, created_at")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(NOTIFICATIONS_LIMIT);
 
-  // Fetch actor profiles for all notifications
-  const actorIds = [
+  const list = (rows ?? []) as any[];
+  const actorIds = [...new Set(list.map((n) => n.actor_id).filter((id) => id && !isAnonymousAuthor(id)))];
+  const fragmentIds = [...new Set(list.map((n) => n.fragment_id).filter(Boolean))];
+  const commentIds = [
     ...new Set(
-      (notifications || [])
-        .map((n) => n.actor_id)
-        .filter(Boolean) as string[],
+      list.filter((n) => ["comment", "reply", "mention"].includes(n.type)).map((n) => n.comment_id).filter(Boolean),
     ),
   ];
 
-  let actorProfiles: Record<string, { username: string; avatar_url: string | null }> = {};
+  const [actorsRes, postsRes, commentsRes] = await Promise.all([
+    actorIds.length
+      ? supabase.from("profiles").select("id, username, display_name, avatar_url").in("id", actorIds)
+      : Promise.resolve({ data: [] }),
+    fragmentIds.length
+      ? supabase.from("fragments").select("id, title, content, post_type, story_id").in("id", fragmentIds)
+      : Promise.resolve({ data: [] }),
+    commentIds.length
+      ? supabase.from("fragment_comments").select("id, content").in("id", commentIds)
+      : Promise.resolve({ data: [] }),
+  ]);
 
-  if (actorIds.length > 0) {
-    const { data: profiles } = await supabase
-      .from("profiles")
-      .select("id, username, avatar_url")
-      .in("id", actorIds);
+  const actors = new Map(((actorsRes.data ?? []) as any[]).map((p) => [p.id, p]));
+  const posts = new Map(((postsRes.data ?? []) as any[]).map((p) => [p.id, p]));
+  const comments = new Map(((commentsRes.data ?? []) as any[]).map((c) => [c.id, c]));
 
-    if (profiles) {
-      actorProfiles = Object.fromEntries(
-        profiles.map((p) => [p.id, { username: p.username, avatar_url: p.avatar_url }]),
-      );
-    }
-  }
+  const items: NotificationItem[] = list.map((n) => {
+    const actor = n.actor_id ? (actors.get(n.actor_id) ?? null) : null;
+    // From an anonymous post it's "Anonymous"; an anonymous post's author
+    // commenting on it is "Anonymous · author".
+    const actorName = isAnonymousAuthor(n.actor_id)
+      ? n.comment_id
+        ? ANONYMOUS_AUTHOR_LABEL
+        : ANONYMOUS_LABEL
+      : actor
+        ? actor.display_name?.trim() || `@${actor.username}`
+        : "Someone";
+    const post = n.fragment_id ? posts.get(n.fragment_id) : null;
+    const comment = n.comment_id ? comments.get(n.comment_id) : null;
+    return {
+      ...n,
+      actor: actor ? { username: actor.username, display_name: actor.display_name, avatar_url: actor.avatar_url } : null,
+      actorName,
+      post: post
+        ? {
+            postType: post.post_type ?? null,
+            storyId: post.story_id ?? null,
+            excerpt: excerpt(post.title?.trim() || htmlToPlainText(post.content)),
+          }
+        : null,
+      commentExcerpt: comment ? excerpt(htmlToPlainText(comment.content)) : null,
+    };
+  });
 
-  // Merge actor data into notifications
-  const enrichedNotifications = (notifications || []).map((n) => ({
-    ...n,
-    actor: n.actor_id ? actorProfiles[n.actor_id] || null : null,
-  }));
-
-  return (
-    <div className="grid z-0 pb-[70px]">
-      <section className="pb-4 border-b border-dark/20 dark:border-light/20">
-        <h1 className="text-2xl font-bold">Notifications</h1>
-      </section>
-
-      <section className="pt-4">
-        <NotificationList notifications={enrichedNotifications} currentUserId={user.id} />
-      </section>
-    </div>
-  );
+  return <NotificationList notifications={items} currentUserId={user.id} />;
 }

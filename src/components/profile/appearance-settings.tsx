@@ -26,23 +26,22 @@ export default function AppearanceSettings() {
     mounted && (theme === "light" || theme === "dark") ? theme : "system";
 
   return (
-    <section className="mt-8" aria-labelledby="appearance-heading">
-      <h2 id="appearance-heading" className="mb-1 text-lg font-bold">
+    <section aria-labelledby="appearance-heading" className="flex flex-col gap-2">
+      <h2 id="appearance-heading" className="mx-1 text-label uppercase text-pencil">
         Appearance
       </h2>
-      <p className="mb-3 text-ui text-pencil">
-        Day is paper, night is lamplight. Automatic follows your device.
-      </p>
       <SegmentedControl<ThemeChoice>
         ariaLabel="Theme"
         value={value}
         onChange={setTheme}
+        block
         options={[
           { value: "system", label: "Automatic", icon: <IconSunMoon size={18} aria-hidden="true" /> },
           { value: "light", label: "Day", icon: <IconSun size={18} aria-hidden="true" /> },
           { value: "dark", label: "Night", icon: <IconMoon size={18} aria-hidden="true" /> },
         ]}
       />
+      <p className="mx-1 text-ui-xs text-pencil">Day is paper, night is lamplight. Automatic follows your device.</p>
     </section>
   );
 }

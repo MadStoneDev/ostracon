@@ -1,40 +1,42 @@
 import { Metadata } from "next";
 import { redirect } from "next/navigation";
-import AccountSettings from "@/components/profile/account-settings";
-import NeedHelpNow from "@/components/crisis/need-help-now";
+import SettingsHome from "@/components/settings/settings-home";
 import { createClient } from "@/utils/supabase/server";
+import { getUserSubscription } from "@/utils/subscription";
+import { isPinEnabled } from "@/utils/redis/pin-lock";
 
 export const metadata: Metadata = {
   title: "Settings | Ostracon",
   description: "Manage your account settings",
 };
 
+/** Ostracon+ price (DESIGN.md). */
+const PLUS_PRICE_LABEL = "A$2.49/month";
+
 export default async function Settings() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) redirect("/auth");
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("username, display_name, is_admin, is_moderator")
-    .eq("id", user.id)
-    .single();
+  const [{ data: profile }, blocked, muted, factors, subscription] = await Promise.all([
+    supabase.from("profiles").select("username, display_name").eq("id", user.id).single(),
+    supabase.from("blocked_users").select("blocked_id", { count: "exact", head: true }).eq("blocker_id", user.id),
+    supabase.from("muted_users").select("muted_id", { count: "exact", head: true }).eq("muter_id", user.id),
+    supabase.auth.mfa.listFactors(),
+    getUserSubscription(user.id),
+  ]);
+
+  const twoFactor = !!factors.data?.totp?.some((f) => f.status === "verified");
 
   return (
-    <>
-      <AccountSettings
-        username={profile?.username}
-        displayName={(profile?.display_name as string | null) ?? null}
-        isStaff={!!(profile?.is_admin || profile?.is_moderator)}
-      />
-      <section className="mt-8 mb-4">
-        <h2 className="text-lg font-bold mb-2">Support</h2>
-        <p className="text-sm opacity-70 mb-3">
-          Struggling, or worried about someone? Free, confidential crisis
-          lines are open any time.
-        </p>
-        <NeedHelpNow className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border border-sky-500/40 text-sky-700 dark:text-sky-300 hover:bg-sky-500/10 transition-colors" />
-      </section>
-    </>
+    <SettingsHome
+      username={profile?.username ?? ""}
+      displayName={(profile?.display_name as string | null) ?? null}
+      counts={{ people: (blocked.count ?? 0) + (muted.count ?? 0) }}
+      security={{ twoFactor, pin: isPinEnabled(user) }}
+      plus={{ active: subscription?.status === "active", priceLabel: PLUS_PRICE_LABEL }}
+    />
   );
 }

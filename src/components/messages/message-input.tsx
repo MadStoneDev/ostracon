@@ -1,356 +1,286 @@
 ﻿"use client";
 
-import React, { useState, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { User } from "@supabase/supabase-js";
-import { toast } from "@/hooks/use-toast";
-import { uploadFile } from "@/utils/upload";
-import GifPicker from "@/components/messages/gif-picker";
-import { MAX_MESSAGE_LENGTH } from "@/lib/messages/message-rules";
+import type { User } from "@supabase/supabase-js";
 import {
-  IconSend,
-  IconPhoto,
   IconGif,
+  IconInfoCircle,
   IconMicrophone,
+  IconPhoto,
+  IconPlayerStopFilled,
+  IconPlus,
+  IconSend,
   IconX,
 } from "@tabler/icons-react";
 
+import { cn } from "@/lib/utils";
+import { uploadFile } from "@/utils/upload";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import GifPicker from "@/components/messages/gif-picker";
+import { MAX_MESSAGE_LENGTH } from "@/lib/messages/message-rules";
+import { messageAsLabel } from "@/lib/posting-as";
+
 type MessageInputProps = {
   /** Rejects with an Error whose message is shown to the user. */
-  onSendMessage: (
-    content: string | null,
-    messageType: string,
-    mediaUrl?: string | null,
-  ) => Promise<void>;
+  onSendMessage: (content: string | null, messageType: string, mediaUrl?: string | null) => Promise<void>;
   conversationId: string;
   currentUser: User;
+  /** Who you're messaging as (DESIGN.md "Who am I posting as"). */
+  username: string;
+  avatarUrl: string | null;
 };
 
-export default function MessageInput({
-  onSendMessage,
-  conversationId,
-  currentUser,
-}: MessageInputProps) {
+/**
+ * The message box (Conversation.dc.html): your avatar, "+" for a GIF, a
+ * photo or a voice message, the text box ("Message as @handle") and Send.
+ * When a message isn't sent (a blocked message, a failed upload) the reason
+ * shows above the box and the text stays, so nothing is lost.
+ */
+export default function MessageInput({ onSendMessage, username, avatarUrl }: MessageInputProps) {
   const [message, setMessage] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [attachmentType, setAttachmentType] = useState<string | null>(null);
+  const [attachment, setAttachment] = useState<{ url: string; type: "image" | "gif" | "voice" } | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [showGifPicker, setShowGifPicker] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
 
+  const label = messageAsLabel(username);
 
-  const handleSend = async () => {
-    if (isUploading || isSending) return;
+  // The box grows with the text, up to about five lines.
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+  }, [message]);
 
-    if (message.trim() === "" && !preview) return;
+  useEffect(
+    () => () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+    },
+    [],
+  );
 
+  const canSend = (message.trim() !== "" || !!attachment) && !isRecording && !isUploading && !isSending;
+
+  const handleSend = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    if (!canSend) return;
     setIsSending(true);
+    setNotice(null);
     try {
-      if (preview && attachmentType) {
-        await onSendMessage(message.trim() || null, attachmentType, preview);
-      } else {
-        await onSendMessage(message.trim(), "text");
-      }
-
+      if (attachment) await onSendMessage(message.trim() || null, attachment.type, attachment.url);
+      else await onSendMessage(message.trim(), "text");
       setMessage("");
-      setPreview(null);
-      setAttachmentType(null);
+      setAttachment(null);
     } catch (error) {
-      // Keep the unsent text and attachment so the user can retry. Long
-      // enough to read a "why this wasn't sent" explanation.
-      toast({
-        title:
-          error instanceof Error && error.message
-            ? error.message
-            : "Failed to send message",
-        variant: "destructive",
-        duration: 10000,
-      });
+      // Keep the text and attachment so they can change it and retry.
+      setNotice(error instanceof Error && error.message ? error.message : "Your message wasn't sent. Try again.");
     } finally {
       setIsSending(false);
+      textRef.current?.focus();
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      handleSend();
+      void handleSend();
     }
-  };
-
-  const handleImageClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleGifClick = () => {
-    setShowGifPicker(!showGifPicker);
-  };
-
-  const handleGifSelect = (gifUrl: string) => {
-    setPreview(gifUrl);
-    setAttachmentType("gif");
-    setShowGifPicker(false);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    // Check if it's an image
     if (!file.type.startsWith("image/")) {
-      toast({ title: "Please select an image file", variant: "destructive" });
+      setNotice("That isn't a photo. Choose an image file.");
       return;
     }
-
     setIsUploading(true);
-
+    setNotice(null);
     try {
       const { url } = await uploadFile(file, "ostracon-images", "messages");
-      setPreview(url);
-      setAttachmentType("image");
+      setAttachment({ url, type: "image" });
     } catch (error) {
-      // DM images are checked before they're stored; show why one was refused.
-      toast({
-        title:
-          error instanceof Error && error.message
-            ? error.message
-            : "Failed to upload image",
-        variant: "destructive",
-      });
+      // Photos are checked before they're stored; say why one was refused.
+      setNotice(error instanceof Error && error.message ? error.message : "That photo couldn't be uploaded.");
     } finally {
       setIsUploading(false);
-      // Clear the input
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
-  const handleMicClick = async () => {
-    if (isRecording) {
-      // Stop recording
-      stopRecording();
-      return;
-    }
-
+  const startRecording = async () => {
+    setNotice(null);
     try {
-      // Request microphone access
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-
-      // Create media recorder
-      const mediaRecorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = mediaRecorder;
-      audioChunksRef.current = [];
-
-      // Setup event listeners
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          audioChunksRef.current.push(e.data);
-        }
+      const recorder = new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
       };
-
-      mediaRecorder.onstop = async () => {
-        const audioBlob = new Blob(audioChunksRef.current, {
-          type: "audio/mpeg",
-        });
-
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setIsRecording(false);
+        setRecordingTime(0);
+        if (timerRef.current) window.clearInterval(timerRef.current);
+        timerRef.current = null;
         setIsUploading(true);
-
         try {
-          const voiceFile = new File([audioBlob], "voice.mp3", { type: "audio/mpeg" });
-          const { url } = await uploadFile(voiceFile, "ostracon-images", "voice");
-          setPreview(url);
-          setAttachmentType("voice");
-        } catch (error) {
-          console.error("Error uploading voice recording:", error);
-          toast({ title: "Failed to upload voice recording", variant: "destructive" });
+          const blob = new Blob(chunksRef.current, { type: "audio/mpeg" });
+          const { url } = await uploadFile(new File([blob], "voice.mp3", { type: "audio/mpeg" }), "ostracon-images", "voice");
+          setAttachment({ url, type: "voice" });
+        } catch {
+          setNotice("Your voice message couldn't be uploaded. Try again.");
         } finally {
           setIsUploading(false);
         }
-
-        // Stop all tracks
-        stream.getTracks().forEach((track) => track.stop());
-
-        // Reset recording state
-        setIsRecording(false);
-        setRecordingTime(0);
-        if (timerRef.current) {
-          window.clearInterval(timerRef.current);
-          timerRef.current = null;
-        }
       };
-
-      // Start recording
-      mediaRecorder.start();
+      recorder.start();
       setIsRecording(true);
-
-      // Start timer
-      timerRef.current = window.setInterval(() => {
-        setRecordingTime((prev) => prev + 1);
-      }, 1000);
-    } catch (error) {
-      console.error("Error accessing microphone:", error);
-      toast({ title: "Failed to access microphone", variant: "destructive" });
+      timerRef.current = window.setInterval(() => setRecordingTime((t) => t + 1), 1000);
+    } catch {
+      setNotice("Ostracon can't use your microphone. Check your browser's permissions.");
     }
   };
 
   const stopRecording = () => {
-    if (
-      mediaRecorderRef.current &&
-      mediaRecorderRef.current.state !== "inactive"
-    ) {
-      mediaRecorderRef.current.stop();
-    }
+    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
   };
 
-  const handleCancelAttachment = () => {
-    setPreview(null);
-    setAttachmentType(null);
-  };
-
-  const formatRecordingTime = () => {
-    const minutes = Math.floor(recordingTime / 60);
-    const seconds = recordingTime % 60;
-    return `${minutes.toString().padStart(2, "0")}:${seconds
-      .toString()
-      .padStart(2, "0")}`;
-  };
+  const clock = `${Math.floor(recordingTime / 60)}:${(recordingTime % 60).toString().padStart(2, "0")}`;
 
   return (
-    <div className="flex flex-col">
-      {/* GIF Picker */}
+    <div className="shrink-0 border-t border-rule bg-sheet px-2.5 pb-3 pt-2.5">
+      {notice && (
+        <div role="alert" className="mb-2 flex items-start gap-2.5 rounded-card border border-rule bg-paper p-3 text-ui leading-relaxed">
+          <IconInfoCircle size={20} className="mt-px shrink-0 text-coral-ink" aria-hidden="true" />
+          <p className="flex-1">{notice}</p>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Dismiss"
+            className="press -m-2 grid size-11 shrink-0 place-items-center rounded-full text-pencil hover:bg-sand hover:text-ink"
+          >
+            <IconX size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {showGifPicker && (
         <div className="mb-2">
           <GifPicker
-            onSelect={handleGifSelect}
+            onSelect={(url) => {
+              setAttachment({ url, type: "gif" });
+              setShowGifPicker(false);
+            }}
             onClose={() => setShowGifPicker(false)}
           />
         </div>
       )}
 
-      {/* Preview */}
-      {preview && (
-        <div className="mb-2 relative">
-          {attachmentType === "image" || attachmentType === "gif" ? (
-            <div className="relative inline-block">
-              <Image
-                src={preview}
-                alt="Preview"
-                width={240}
-                height={200}
-                className="max-h-[200px] rounded-lg"
-                unoptimized
-              />
-              <button
-                onClick={handleCancelAttachment}
-                className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1"
-              >
-                <IconX size={16} />
-              </button>
-            </div>
+      {attachment && (
+        <div className="relative mb-2 ml-11 inline-flex">
+          {attachment.type === "voice" ? (
+            <audio controls className="max-w-[260px]" aria-label="Your voice message">
+              <source src={attachment.url} type="audio/mpeg" />
+            </audio>
           ) : (
-            attachmentType === "voice" && (
-              <div className="relative inline-block">
-                <audio controls className="max-w-full">
-                  <source src={preview} type="audio/mpeg" />
-                  Your browser does not support the audio element.
-                </audio>
-                <button
-                  onClick={handleCancelAttachment}
-                  className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1"
-                >
-                  <IconX size={16} />
-                </button>
-              </div>
-            )
+            <Image
+              src={attachment.url}
+              alt={attachment.type === "gif" ? "GIF to send" : "Photo to send"}
+              width={200}
+              height={160}
+              className="max-h-[160px] w-auto rounded-[12px] border border-rule"
+              unoptimized
+            />
           )}
+          <button
+            type="button"
+            onClick={() => setAttachment(null)}
+            aria-label="Remove attachment"
+            className="press absolute -right-3 -top-3 grid size-9 place-items-center rounded-full border border-rule bg-sheet text-ink shadow-pressed hover:bg-sand"
+          >
+            <IconX size={16} aria-hidden="true" />
+          </button>
         </div>
       )}
 
-      {/* Recording indicator */}
       {isRecording && (
-        <div className="mb-2 p-2 bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100 rounded flex items-center">
-          <div className="w-3 h-3 bg-red-500 rounded-full mr-2 animate-pulse"></div>
-          <div>Recording {formatRecordingTime()}</div>
+        <div className="mb-2 flex items-center gap-3 rounded-card border border-rule bg-paper py-1 pl-3 pr-1" role="status">
+          <span className="size-2.5 rounded-full bg-coral motion-safe:animate-pulse" aria-hidden="true" />
+          <span className="flex-1 text-ui tabular-nums">Recording · {clock}</span>
+          <Button variant="secondary" size="sm" onClick={stopRecording}>
+            <IconPlayerStopFilled aria-hidden="true" />
+            Stop
+          </Button>
         </div>
       )}
 
-      {/* Input */}
-      <div className="flex items-center gap-2">
-        <div className="flex-grow flex items-center border rounded-full px-3 py-2 focus-within:border-primary">
+      <form aria-label="Write a message" onSubmit={handleSend} className="flex items-end gap-2">
+        <span title={`Messaging as @${username}`} className="mb-1 shrink-0">
+          <Avatar src={avatarUrl} name={username} className="size-9" />
+        </span>
+
+        <input type="file" accept="image/*" ref={fileInputRef} onChange={handleFileChange} className="hidden" tabIndex={-1} />
+        <Menu>
+          <MenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="Add a GIF, photo or voice message"
+              disabled={isRecording || isUploading}
+              className="press grid h-11 w-10 shrink-0 place-items-center rounded-full text-pencil hover:bg-sand hover:text-ink disabled:opacity-50 data-[state=open]:bg-sand"
+            >
+              <IconPlus size={22} aria-hidden="true" />
+            </button>
+          </MenuTrigger>
+          <MenuContent align="start" side="top">
+            <MenuItem icon={<IconGif />} onSelect={() => setShowGifPicker(true)}>
+              GIF
+            </MenuItem>
+            <MenuItem icon={<IconPhoto />} onSelect={() => fileInputRef.current?.click()}>
+              Photo
+            </MenuItem>
+            <MenuItem icon={<IconMicrophone />} onSelect={startRecording}>
+              Voice message
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+
+        <label className="flex min-w-0 flex-1">
+          <span className="sr-only">Message</span>
           <textarea
+            ref={textRef}
             value={message}
             maxLength={MAX_MESSAGE_LENGTH}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={isRecording ? "Recording..." : "Type a message..."}
+            placeholder={isRecording ? "Recording…" : isUploading ? "Uploading…" : label}
             disabled={isRecording}
-            className="flex-grow resize-none max-h-20 outline-none bg-transparent border-none"
             rows={1}
+            className={cn(
+              "min-h-11 w-full resize-none rounded-[22px] border border-rule-strong bg-paper px-3.5 py-[11px] text-ui-lg leading-[1.4] text-ink placeholder:text-pencil",
+              "focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-coral-ink disabled:opacity-60",
+            )}
           />
-        </div>
+        </label>
 
-        {/* Attachment buttons */}
-        <input
-          type="file"
-          accept="image/*"
-          ref={fileInputRef}
-          onChange={handleFileChange}
-          className="hidden"
-        />
-
-        <button
-          onClick={handleImageClick}
-          className="rounded-full p-2 hover:bg-dark/10 dark:hover:bg-light/10 text-dark dark:text-light"
-          title="Attach image"
-          disabled={isRecording || isUploading}
-        >
-          <IconPhoto size={24} />
-        </button>
-
-        <button
-          onClick={handleGifClick}
-          className="rounded-full p-2 hover:bg-dark/10 dark:hover:bg-light/10 text-dark dark:text-light"
-          title="Send GIF"
-          disabled={isRecording || isUploading}
-        >
-          <IconGif size={24} />
-        </button>
-
-        <button
-          onClick={handleMicClick}
-          className={`rounded-full p-2 ${
-            isRecording
-              ? "bg-red-500 text-white"
-              : "hover:bg-dark/10 dark:hover:bg-light/10 text-dark dark:text-light"
-          }`}
-          title={isRecording ? "Stop recording" : "Record voice message"}
-          disabled={isUploading}
-        >
-          <IconMicrophone size={24} />
-        </button>
-
-        <button
-          onClick={handleSend}
-          className="rounded-full p-2 bg-primary text-white disabled:opacity-50"
-          disabled={
-            (message.trim() === "" && !preview) || isRecording || isUploading || isSending
-          }
-        >
-          {isSending ? (
-            <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" />
-          ) : (
-            <IconSend size={24} />
-          )}
-        </button>
-      </div>
+        <Button type="submit" size="icon" aria-label="Send" title={label} disabled={!canSend} loading={isSending || isUploading} className="shrink-0">
+          {!(isSending || isUploading) && <IconSend size={18} aria-hidden="true" />}
+        </Button>
+      </form>
     </div>
   );
 }

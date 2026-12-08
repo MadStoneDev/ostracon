@@ -557,6 +557,15 @@ Not sent by the DM safety check, `422`:
 
 Delete (hide) a message you sent. `200`: `{ "deleted": true }`
 
+### Message reactions (all clients)
+
+Four reactions, the Vent set's icons: `heard` (ear), `hug` (heart), `same`
+(users), `strength` (shield). No emoji. They're stored by key in
+`message_reactions.emojis` (one row per person and message); older rows hold
+emoji, which read as the nearest reaction (see
+`src/lib/messages/message-reactions.ts`). Only accepted members of the
+conversation can react (`can_react_to_message()`).
+
 ## Reports
 
 ### `POST /api/reports`

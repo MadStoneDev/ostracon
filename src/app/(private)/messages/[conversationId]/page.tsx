@@ -1,58 +1,51 @@
 import React from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { IconChevronLeft } from "@tabler/icons-react";
 
 import { createClient } from "@/utils/supabase/server";
 import ConversationContent from "@/components/messages/conversation-content";
-import RequestItem from "@/components/messages/request-item";
+import RequestCard from "@/components/messages/request-card";
+import { MESSAGE_PAGE_SIZE, conversationName, groupMemberCount } from "@/lib/messages/inbox";
+import { summariseMessageReactions } from "@/lib/messages/message-reactions";
 
-export default async function ConversationPage({
-  params,
-}: {
-  params: Promise<{ conversationId: string }>;
-}) {
+type Person = { id: string; username: string; display_name: string | null; avatar_url: string | null };
+
+function Unavailable({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+      <p className="text-ui-lg text-pencil">{children}</p>
+      <Link href="/messages" className="text-ui text-coral-ink underline-offset-2 hover:underline">
+        Back to messages
+      </Link>
+    </div>
+  );
+}
+
+export default async function ConversationPage({ params }: { params: Promise<{ conversationId: string }> }) {
   const { conversationId } = await params;
   const supabase = await createClient();
 
-  // Get current user
   const {
     data: { user },
-    error: authError,
   } = await supabase.auth.getUser();
+  if (!user) redirect("/auth");
 
-  if (authError || !user) {
-    redirect("/login");
-  }
+  const [{ data: profile }, { data: participant }] = await Promise.all([
+    supabase.from("profiles").select("username, avatar_url").eq("id", user.id).single(),
+    supabase
+      .from("conversation_participants")
+      .select("status")
+      .eq("conversation_id", conversationId)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+  ]);
 
-  // Get user profile
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
-
-  if (profileError || !profile) {
-    console.error("Error fetching profile:", profileError);
-    return <div>Error loading profile</div>;
-  }
-
-  // Check if the user is a participant in this conversation
-  const { data: participant, error: participantError } = await supabase
-    .from("conversation_participants")
-    .select("*")
-    .eq("conversation_id", conversationId)
-    .eq("user_id", user.id)
-    .single();
-
-  if (participantError) {
-    console.error(
-      "Error checking conversation participation:",
-      participantError,
-    );
-    return <div>You don't have access to this conversation</div>;
-  }
+  if (!profile) return <Unavailable>We couldn&apos;t load your profile. Try again.</Unavailable>;
+  if (!participant) return <Unavailable>This conversation isn&apos;t available.</Unavailable>;
 
   // A pending group invite: no messages until accepted (the database hides
-  // them), so show the invite instead.
+  // them), so show the invite.
   if (participant.status === "pending") {
     const { data: invites } = await supabase.rpc("get_my_group_requests");
     const invite = (
@@ -64,168 +57,110 @@ export default async function ConversationPage({
         member_ids: string[] | null;
       }[]
     ).find((i) => i.conversation_id === conversationId);
-
-    const memberIds = Array.from(
-      new Set(
-        [invite?.initiated_by, ...(invite?.member_ids ?? [])].filter(
-          (id): id is string => !!id && id !== user.id,
-        ),
-      ),
-    );
-    const { data: memberProfiles } = memberIds.length
+    const { data: inviter } = invite?.initiated_by
       ? await supabase
           .from("profiles")
-          .select("id, username, avatar_url")
-          .in("id", memberIds)
-      : { data: [] as { id: string; username: string; avatar_url: string | null }[] };
-    const members = memberIds
-      .map((id) => memberProfiles?.find((p) => p.id === id))
-      .filter((p): p is { id: string; username: string; avatar_url: string | null } => !!p);
+          .select("id, username, display_name, avatar_url")
+          .eq("id", invite.initiated_by)
+          .maybeSingle()
+      : { data: null };
 
     return (
-      <div className="h-full flex flex-col">
-        <div className="p-4 border-b border-dark/10 dark:border-light/10">
-          <h1 className="text-xl font-bold">Group invite</h1>
+      <div className="flex flex-1 flex-col gap-4 p-3 lg:p-6">
+        <div className="flex items-center gap-1">
+          <Link
+            href="/messages"
+            aria-label="Back to messages"
+            className="press -ml-2 grid size-11 place-items-center rounded-full hover:bg-sand lg:hidden"
+          >
+            <IconChevronLeft size={22} aria-hidden="true" />
+          </Link>
+          <h1 className="font-reading text-h2 font-medium">Group invite</h1>
         </div>
-        <RequestItem
-          conversationId={conversationId}
-          participants={members}
-          preview=""
-          createdAt={invite?.invited_at ?? null}
-          groupInvite={{
-            title: invite?.title ?? null,
-            inviter:
-              members.find((m) => m.id === invite?.initiated_by) ?? null,
-          }}
-        />
+        <ul className="max-w-lg">
+          <RequestCard
+            currentUser={user}
+            request={{
+              id: conversationId,
+              from: (inviter as Person | null) ?? null,
+              group: {
+                title: invite?.title ?? null,
+                memberCount: groupMemberCount(invite?.member_ids, user.id),
+              },
+              message: null,
+              createdAt: invite?.invited_at ?? null,
+            }}
+          />
+        </ul>
       </div>
     );
   }
 
-  // Get conversation details
-  const { data: conversation, error: conversationError } = await supabase
-    .from("conversations")
-    .select(
-      `
-      *,
-      conversation_participants!inner (user_id)
-    `,
-    )
-    .eq("id", conversationId)
-    .single();
+  const [{ data: conversation }, { data: newest }, { data: mutedRow }] = await Promise.all([
+    supabase
+      .from("conversations")
+      .select("id, title, is_group, conversation_participants!inner (user_id)")
+      .eq("id", conversationId)
+      .single(),
+    // The newest page; older ones load on request.
+    supabase
+      .from("messages")
+      .select("*")
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: false })
+      .limit(MESSAGE_PAGE_SIZE),
+    supabase
+      .from("muted_conversations")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .eq("conversation_id", conversationId)
+      .maybeSingle(),
+  ]);
 
-  if (conversationError || !conversation) {
-    console.error("Error fetching conversation:", conversationError);
-    return <div>Conversation not found</div>;
-  }
+  if (!conversation) return <Unavailable>This conversation isn&apos;t available.</Unavailable>;
 
-  // Get all messages for this conversation
-  const { data: messages, error: messagesError } = await supabase
-    .from("messages")
-    .select("*")
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true });
+  const messages = [...(newest ?? [])].reverse();
+  const otherIds = (conversation.conversation_participants as { user_id: string }[])
+    .map((p) => p.user_id)
+    .filter((id) => id !== user.id);
 
-  if (messagesError) {
-    console.error("Error fetching messages:", messagesError);
-    return <div>Error loading messages</div>;
-  }
+  const [{ data: others }, { data: reactionRows }] = await Promise.all([
+    otherIds.length
+      ? supabase.from("profiles").select("id, username, display_name, avatar_url").in("id", otherIds)
+      : Promise.resolve({ data: [] as Person[] }),
+    messages.length
+      ? supabase
+          .from("message_reactions")
+          .select("message_id, user_id, emojis")
+          .in("message_id", messages.map((m) => m.id))
+      : Promise.resolve({ data: [] as { message_id: string; user_id: string; emojis: string[] | null }[] }),
+  ]);
 
-  // Get all other participants in this conversation
-  const otherUserIds = conversation.conversation_participants
-    .filter((p: any) => p.user_id !== user.id)
-    .map((p: any) => p.user_id);
+  const participants = (others ?? []) as Person[];
 
-  // Get profiles for all other participants
-  const { data: otherProfiles, error: otherProfilesError } = await supabase
-    .from("profiles")
-    .select("id, username, avatar_url")
-    .in("id", otherUserIds);
-
-  if (otherProfilesError) {
-    console.error("Error fetching other profiles:", otherProfilesError);
-    return <div>Error loading user profiles</div>;
-  }
-
-  // Check if conversation is muted
-  const { data: mutedData } = await supabase
-    .from("muted_conversations")
-    .select("user_id")
-    .eq("user_id", user.id)
-    .eq("conversation_id", conversationId)
-    .maybeSingle();
-
-  const initialMuted = !!mutedData;
-
-  // Fetch message reactions
-  const messageIds = (messages || []).map((m: any) => m.id);
-  let reactionsMap: Record<string, { emoji: string; count: number; userReacted: boolean }[]> = {};
-
-  if (messageIds.length > 0) {
-    const { data: allReactions } = await supabase
-      .from("message_reactions")
-      .select("message_id, user_id, emojis")
-      .in("message_id", messageIds);
-
-    if (allReactions) {
-      // Build reactions map: messageId → { emoji, count, userReacted }[]
-      const emojiMap: Record<string, Record<string, { count: number; userReacted: boolean }>> = {};
-
-      allReactions.forEach((r) => {
-        if (!emojiMap[r.message_id]) emojiMap[r.message_id] = {};
-        const emojis: string[] = r.emojis || [];
-        emojis.forEach((emoji: string) => {
-          if (!emojiMap[r.message_id][emoji]) {
-            emojiMap[r.message_id][emoji] = { count: 0, userReacted: false };
-          }
-          emojiMap[r.message_id][emoji].count++;
-          if (r.user_id === user.id) {
-            emojiMap[r.message_id][emoji].userReacted = true;
-          }
-        });
-      });
-
-      Object.entries(emojiMap).forEach(([msgId, emojis]) => {
-        reactionsMap[msgId] = Object.entries(emojis).map(([emoji, data]) => ({
-          emoji,
-          count: data.count,
-          userReacted: data.userReacted,
-        }));
-      });
-    }
-  }
-
-  // Update last read time for this user
+  // Opening it marks it read.
   await supabase
     .from("conversation_participants")
     .update({ last_read_at: new Date().toISOString() })
     .eq("conversation_id", conversationId)
     .eq("user_id", user.id);
 
-  // Get conversation name
-  let conversationName = conversation.title;
-
-  if (!conversationName && !conversation.is_group) {
-    // For DMs, use the other person's username
-    conversationName = otherProfiles?.[0]?.username || "Unknown User";
-  } else if (!conversationName && conversation.is_group) {
-    // For group conversations without a title, list members
-    conversationName =
-      otherProfiles?.map((p) => p.username).join(", ") || "Group Conversation";
-  }
-
   return (
     <ConversationContent
+      key={conversationId}
       currentUser={user}
-      currentUserProfile={profile}
+      currentUserProfile={{ username: profile.username, avatar_url: profile.avatar_url }}
       conversation={{
-        ...conversation,
-        name: conversationName,
-        messages: messages || [],
-        participants: otherProfiles || [],
+        id: conversation.id,
+        title: conversation.title,
+        is_group: conversation.is_group,
+        name: conversationName(conversation.title, conversation.is_group, participants),
+        messages,
+        participants,
       }}
-      initialMuted={initialMuted}
-      reactionsMap={reactionsMap}
+      initialMuted={!!mutedRow}
+      reactionsMap={summariseMessageReactions(reactionRows ?? [], user.id)}
+      hasOlder={messages.length === MESSAGE_PAGE_SIZE}
     />
   );
 }

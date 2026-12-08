@@ -36,6 +36,31 @@ export async function markNotificationRead(
   return { success: true };
 }
 
+/** Mark several of your notifications read (a grouped row: "Nora and 11 others"). */
+export async function markNotificationsRead(ids: string[]): Promise<ActionResult> {
+  const clean = Array.isArray(ids)
+    ? ids.filter((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 200)
+    : [];
+  if (clean.length === 0) return { success: true };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Not authenticated" };
+
+  const { error } = await supabase
+    .from("notifications")
+    .update({ read: true })
+    .in("id", clean)
+    .eq("user_id", user.id);
+  if (error) {
+    console.error("Error marking notifications as read:", error);
+    return { success: false, error: "Failed to mark notifications as read" };
+  }
+  return { success: true };
+}
+
 export async function markAllNotificationsRead(): Promise<ActionResult> {
   const supabase = await createClient();
 

@@ -1,355 +1,228 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/utils/supabase/client";
-
 import {
-  markNotificationRead,
-  markAllNotificationsRead,
-  deleteNotification,
-} from "@/actions/notification-actions";
-import UserAvatar from "@/components/ui/user-avatar";
-import EmptyState from "@/components/ui/empty-state";
-import { IconBellRinging } from "@tabler/icons-react";
-import {
-  IconHeart,
-  IconMessage,
-  IconUserPlus,
-  IconCheck,
-  IconTrash,
-  IconChecks,
-  IconGavel,
-  IconShieldCheck,
-  IconShieldX,
-  IconUsers,
   IconAt,
+  IconBell,
+  IconHeart,
+  IconMail,
+  IconMessage,
+  IconRepeat,
+  IconShieldCheck,
+  IconUserPlus,
+  IconUsers,
 } from "@tabler/icons-react";
-import { reactionByKey, reactionNotificationText } from "@/lib/reactions";
+
+import { cn } from "@/lib/utils";
+import { createClient } from "@/utils/supabase/client";
+import { markAllNotificationsRead, markNotificationsRead } from "@/actions/notification-actions";
+import { FilterChips } from "@/components/ui/filter-chips";
 import { ReactionIcon } from "@/components/ui/reaction-icon";
-import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@/lib/anonymous";
+import { reactionByKey } from "@/lib/reactions";
+import {
+  NOTIFICATION_FILTERS,
+  actorsLine,
+  groupNotifications,
+  notificationAction,
+  notificationHref,
+  notificationMatches,
+  notificationTime,
+  systemNotificationText,
+  type NotificationFilter,
+  type NotificationGroup,
+  type NotificationItem,
+} from "@/lib/notifications";
 
-type NotificationRow = {
-  id: string;
-  user_id: string;
-  actor_id: string | null;
-  type: string;
-  fragment_id: string | null;
-  comment_id: string | null;
-  /** For a 'reaction': which one (e.g. vent.hug). */
-  reaction_key?: string | null;
-  read: boolean | null;
-  created_at: string | null;
-  actor?: {
-    username: string;
-    avatar_url: string | null;
-  } | null;
-};
-
-type NotificationListProps = {
-  notifications: NotificationRow[];
-  currentUserId?: string;
-};
-
-function getNotificationText(
-  type: string,
-  actorName: string,
-  reactionKey?: string | null,
-): string {
-  switch (type) {
-    case "comment":
-      return `${actorName} commented on your post`;
-    case "reply":
-      return `${actorName} replied to your comment`;
-    case "reaction":
-      // "sal reacted Hug to your post"
-      return reactionNotificationText(actorName, reactionKey);
-    case "like":
-      return `${actorName} reacted to your post`;
-    case "follow":
-      return `${actorName} started listening to you`;
-    case "mention":
-      return `${actorName} mentioned you`;
-    case "appeal_approved":
-      return "Your appeal has been approved";
-    case "appeal_rejected":
-      return "Your appeal has been reviewed";
-    case "community_join_approved":
-      return "Your community join request was approved";
-    case "community_join_rejected":
-      return "Your community join request was declined";
-    case "moderation_action":
-      return "A moderator took action on your content";
-    case "comment_reaction":
-      return `${actorName} liked your comment`;
-    default:
-      return `${actorName} interacted with you`;
-  }
-}
-
-function getNotificationIcon(type: string, reactionKey?: string | null) {
-  const reaction = type === "reaction" ? reactionByKey(reactionKey) : null;
-  if (reaction) return <ReactionIcon icon={reaction.icon} size={20} />;
-  switch (type) {
-    case "comment":
-    case "reply":
-      return <IconMessage size={20} />;
-    case "reaction":
-    case "like":
-    case "comment_reaction":
-      return <IconHeart size={20} />;
-    case "follow":
-      return <IconUserPlus size={20} />;
-    case "mention":
-      return <IconAt size={20} />;
-    case "appeal_approved":
-      return <IconShieldCheck size={20} />;
-    case "appeal_rejected":
-      return <IconShieldX size={20} />;
-    case "community_join_approved":
-    case "community_join_rejected":
-      return <IconUsers size={20} />;
-    case "moderation_action":
-      return <IconGavel size={20} />;
-    default:
-      return <IconMessage size={20} />;
-  }
-}
-
-function getNotificationLink(notification: NotificationRow): string {
-  if (notification.type === "follow" && notification.actor?.username) {
-    return `/profile/${notification.actor.username}`;
-  }
-  if (
-    notification.type === "appeal_approved" ||
-    notification.type === "appeal_rejected"
-  ) {
-    return "/notifications";
-  }
-  if (
-    notification.type === "community_join_approved" ||
-    notification.type === "community_join_rejected"
-  ) {
-    return "/connect";
-  }
-  if (notification.fragment_id) {
-    return `/post/${notification.fragment_id}`;
-  }
-  return "#";
-}
-
-function timeAgo(dateString: string): string {
-  const now = new Date();
-  const date = new Date(dateString);
-  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-  if (seconds < 60) return "just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`;
-  return date.toLocaleDateString();
-}
-
+/**
+ * Notifications (Notifications.dc.html): All, Replies & mentions and
+ * Stories; unread rows highlighted with a coral dot; Mark all read; each
+ * row opens what it's about. Repeated reactions to a post are one row
+ * ("Nora and 11 others reacted Heard to your post").
+ */
 export default function NotificationList({
-  notifications: initialNotifications,
+  notifications,
   currentUserId,
-}: NotificationListProps) {
+}: {
+  notifications: NotificationItem[];
+  currentUserId: string;
+}) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const [notifications, setNotifications] = useState(initialNotifications);
-  const [isMarkingAll, setIsMarkingAll] = useState(false);
+  const [items, setItems] = useState(notifications);
+  const [filter, setFilter] = useState<NotificationFilter>("all");
+  const [marking, setMarking] = useState(false);
 
-  const hasUnread = notifications.some((n) => !n.read);
+  // The server's list wins whenever it's fetched again (router.refresh()).
+  const [serverItems, setServerItems] = useState(notifications);
+  if (serverItems !== notifications) {
+    setServerItems(notifications);
+    setItems(notifications);
+  }
 
-  // Real-time notification subscription
+  // New ones arrive with their names and excerpts from the server.
   useEffect(() => {
-    if (!currentUserId) return;
-
     const channel = supabase
       .channel(`notifications:${currentUserId}`)
       .on(
         "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${currentUserId}`,
-        },
-        async (payload) => {
-          const newNotif = payload.new as NotificationRow;
-          // Fetch the actor profile for the new notification
-          if (newNotif.actor_id) {
-            const { data: actor } = await supabase
-              .from("profiles")
-              .select("username, avatar_url")
-              .eq("id", newNotif.actor_id)
-              .single();
-            if (actor) {
-              newNotif.actor = actor;
-            }
-          }
-          // Switching reactions replaces that person's earlier one.
-          setNotifications((prev) => [
-            newNotif,
-            ...prev.filter(
-              (n) =>
-                !(
-                  newNotif.type === "reaction" &&
-                  n.type === "reaction" &&
-                  n.actor_id === newNotif.actor_id &&
-                  n.fragment_id === newNotif.fragment_id
-                ),
-            ),
-          ]);
-        },
+        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${currentUserId}` },
+        () => router.refresh(),
       )
       .subscribe();
-
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [currentUserId, supabase]);
+  }, [currentUserId, supabase, router]);
 
-  const handleMarkAllRead = async () => {
-    setIsMarkingAll(true);
-    // Optimistic update
-    setNotifications((prev) =>
-      prev.map((n) => ({ ...n, read: true })),
-    );
+  const groups = useMemo(
+    () => groupNotifications(items.filter((n) => notificationMatches(n, filter))),
+    [items, filter],
+  );
+  const anyUnread = items.some((n) => !n.read);
 
+  const markRead = (ids: string[]) => {
+    const set = new Set(ids);
+    setItems((prev) => prev.map((n) => (set.has(n.id) ? { ...n, read: true } : n)));
+    void markNotificationsRead(ids);
+  };
+
+  const markAll = async () => {
+    setMarking(true);
+    const before = items;
+    setItems((prev) => prev.map((n) => ({ ...n, read: true })));
     const result = await markAllNotificationsRead();
-    if (!result.success) {
-      // Revert on failure
-      setNotifications(initialNotifications);
-    }
-    setIsMarkingAll(false);
+    if (!result.success) setItems(before);
+    setMarking(false);
+    router.refresh();
   };
-
-  const handleMarkRead = async (notificationId: string) => {
-    setNotifications((prev) =>
-      prev.map((n) =>
-        n.id === notificationId ? { ...n, read: true } : n,
-      ),
-    );
-
-    await markNotificationRead(notificationId);
-  };
-
-  const handleDelete = async (notificationId: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
-
-    const result = await deleteNotification(notificationId);
-    if (!result.success) {
-      setNotifications(initialNotifications);
-    }
-  };
-
-  if (notifications.length === 0) {
-    return (
-      <EmptyState
-        icon={<IconBellRinging size={40} />}
-        title="All caught up"
-        description="When people interact with your posts or follow you, it'll show up here."
-        actionLabel="Explore posts"
-        actionHref="/explore"
-      />
-    );
-  }
 
   return (
-    <div className="grid gap-2">
-      {/* Mark all as read button */}
-      {hasUnread && (
-        <div className="flex justify-end mb-2">
+    <div className="flex flex-col">
+      <header className="flex flex-col gap-3 pb-2.5 pt-2">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="font-reading text-h1 font-medium">Notifications</h1>
           <button
-            onClick={handleMarkAllRead}
-            disabled={isMarkingAll}
-            className="flex items-center gap-1 px-3 py-1.5 text-sm font-bold rounded-full bg-neutral-200/70 dark:bg-neutral-50/10 hover:bg-neutral-300 dark:hover:bg-neutral-50/20 transition-all duration-300 ease-in-out disabled:opacity-50"
+            type="button"
+            onClick={markAll}
+            disabled={!anyUnread || marking}
+            className="press tap-extend h-9 rounded-pill px-3 text-ui-sm font-medium text-coral-ink hover:bg-sand disabled:text-pencil disabled:opacity-60"
           >
-            <IconChecks size={16} />
-            Mark all as read
+            Mark all read
           </button>
         </div>
+        <FilterChips<NotificationFilter>
+          ariaLabel="Show"
+          items={NOTIFICATION_FILTERS}
+          value={filter}
+          onChange={setFilter}
+        />
+      </header>
+
+      {groups.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
+          <IconBell size={36} className="text-pencil" aria-hidden="true" />
+          <p className="font-reading text-title">
+            {filter === "all" ? "Nothing yet" : filter === "mentions" ? "No replies or mentions yet" : "Nothing about stories yet"}
+          </p>
+          <p className="max-w-xs text-ui text-pencil">
+            When people react, reply, follow you or message you, it shows up here.
+          </p>
+        </div>
+      ) : (
+        <ul className="flex flex-col">
+          {groups.map((g) => (
+            <NotificationRow key={g.id} group={g} onOpen={() => g.unread && markRead(g.ids)} />
+          ))}
+        </ul>
       )}
-
-      {/* Notification items */}
-      {notifications.map((notification) => {
-        // A mention from an anonymous post comes from the placeholder; a
-        // comment (or a mention in one) from it is the post's author.
-        const fromAnonymous = isAnonymousAuthor(notification.actor_id);
-        const actorName = fromAnonymous
-          ? notification.comment_id
-            ? ANONYMOUS_AUTHOR_LABEL
-            : ANONYMOUS_LABEL
-          : notification.actor?.username || "Someone";
-        const link = getNotificationLink(notification);
-        const isUnread = !notification.read;
-
-        return (
-          <div
-            key={notification.id}
-            className={`flex items-start gap-3 p-3 rounded-lg transition-all duration-300 ease-in-out ${
-              isUnread
-                ? "bg-primary/10 dark:bg-primary/20 font-semibold"
-                : "bg-neutral-200/70 dark:bg-neutral-50/10"
-            }`}
-          >
-            {/* Icon */}
-            <div className="shrink-0 mt-1 opacity-60">
-              {getNotificationIcon(notification.type, notification.reaction_key)}
-            </div>
-
-            {/* Actor avatar */}
-            {notification.actor && !fromAnonymous && (
-              <div className="shrink-0">
-                <UserAvatar
-                  username={notification.actor.username}
-                  avatar_url={notification.actor.avatar_url || ""}
-                  avatarSize="w-8 h-8"
-                  textSize="text-sm"
-                />
-              </div>
-            )}
-
-            {/* Content */}
-            <Link href={link} className="flex-grow min-w-0" onClick={() => {
-              if (isUnread) handleMarkRead(notification.id);
-            }}>
-              <p className="text-sm">
-                {getNotificationText(notification.type, actorName, notification.reaction_key)}
-              </p>
-              {notification.created_at && (
-                <span className="text-xs opacity-50">
-                  {timeAgo(notification.created_at)}
-                </span>
-              )}
-            </Link>
-
-            {/* Actions */}
-            <div className="shrink-0 flex gap-1">
-              {isUnread && (
-                <button
-                  onClick={() => handleMarkRead(notification.id)}
-                  className="p-1 opacity-40 hover:opacity-100 transition-opacity"
-                  title="Mark as read"
-                  aria-label="Mark notification as read"
-                >
-                  <IconCheck size={16} />
-                </button>
-              )}
-              <button
-                onClick={() => handleDelete(notification.id)}
-                className="p-1 opacity-40 hover:opacity-100 transition-opacity text-red-500"
-                title="Delete"
-                aria-label="Delete notification"
-              >
-                <IconTrash size={16} />
-              </button>
-            </div>
-          </div>
-        );
-      })}
     </div>
+  );
+}
+
+function iconFor(n: NotificationItem, unread: boolean) {
+  const size = 18;
+  if (n.type === "reaction") {
+    const r = reactionByKey(n.reaction_key);
+    if (r) return <ReactionIcon icon={r.icon} active={unread} size={size} />;
+  }
+  const props = { size, "aria-hidden": true as const };
+  switch (n.type) {
+    case "comment":
+    case "reply":
+      return <IconMessage {...props} />;
+    case "mention":
+      return <IconAt {...props} />;
+    case "follow":
+      return <IconUserPlus {...props} />;
+    case "message":
+      return <IconMail {...props} />;
+    case "repost":
+      return <IconRepeat {...props} />;
+    case "community_invite":
+    case "community_join_approved":
+    case "community_join_rejected":
+      return <IconUsers {...props} />;
+    case "appeal_approved":
+    case "appeal_rejected":
+    case "moderation_action":
+    case "age_warning":
+      return <IconShieldCheck {...props} />;
+    default:
+      return <IconHeart {...props} />;
+  }
+}
+
+function NotificationRow({ group, onOpen }: { group: NotificationGroup; onOpen: () => void }) {
+  const n = group.lead;
+  const system = systemNotificationText(n.type);
+  const who = actorsLine(group.actors.map((a) => a.name));
+  const what = notificationAction(n.type, reactionByKey(n.reaction_key)?.label);
+  const detail =
+    n.commentExcerpt && ["comment", "reply", "mention"].includes(n.type)
+      ? `“${n.commentExcerpt}”`
+      : n.post?.excerpt
+        ? `“${n.post.excerpt}”`
+        : null;
+
+  return (
+    <li>
+      <Link
+        href={notificationHref(n)}
+        onClick={onOpen}
+        className={cn(
+          "flex gap-3 border-b border-rule px-2 py-3.5 transition-colors duration-160 ease-out hover:bg-sand/50",
+          group.unread && "bg-sheet",
+        )}
+      >
+        <span
+          className={cn(
+            "grid size-9 shrink-0 place-items-center rounded-full",
+            group.unread ? "bg-coral text-on-coral" : "bg-sand text-pencil",
+          )}
+        >
+          {iconFor(n, group.unread)}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+          <span className="text-ui-lg leading-snug">
+            {system ?? (
+              <>
+                <strong className="font-semibold">{who}</strong> {what}
+              </>
+            )}
+          </span>
+          {detail && <span className="line-clamp-2 text-ui-sm leading-snug text-pencil">{detail}</span>}
+          <span className="text-ui-xs text-pencil">
+            <time dateTime={n.created_at ?? undefined}>{notificationTime(n.created_at)}</time>
+          </span>
+        </span>
+        {group.unread && (
+          <span className="mt-2 size-[9px] shrink-0 rounded-full bg-coral">
+            <span className="sr-only">Unread</span>
+          </span>
+        )}
+      </Link>
+    </li>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { IconHeartHandshake, IconX } from "@tabler/icons-react";
+import { IconHeart, IconX } from "@tabler/icons-react";
+import { cn } from "@/lib/utils";
 import { CRISIS_RESOURCES } from "@/lib/messages/dm-safety-terms";
 
 export type CrisisContext = keyof typeof CRISIS_RESOURCES.intros;
@@ -8,8 +9,9 @@ export type CrisisContext = keyof typeof CRISIS_RESOURCES.intros;
 /**
  * Crisis resources (Lifeline 13 11 14, findahelpline.com, 000). Shown after a
  * message, post or comment with self-harm language, and from "Need help
- * now?" in the menu and settings. The text and links live in
- * src/lib/messages/dm-safety-terms.ts.
+ * now?" in the menu and settings. Styled like the Settings help card: a
+ * coral-tint card, ink text (coral-ink doesn't hold contrast on the tint).
+ * The text and links live in src/lib/messages/dm-safety-terms.ts.
  */
 export default function CrisisResources({
   onDismiss,
@@ -24,34 +26,27 @@ export default function CrisisResources({
   context?: CrisisContext;
   className?: string;
 }) {
-  const intro =
-    context === "message" && !sent ? null : CRISIS_RESOURCES.intros[context];
+  const intro = context === "message" && !sent ? null : CRISIS_RESOURCES.intros[context];
 
   return (
-    <div
-      role="status"
-      className={`p-4 rounded-xl border border-sky-500/30 bg-sky-500/5 text-sm ${className}`}
-    >
+    <div role="status" className={cn("rounded-card-lg border border-coral/60 bg-coral-tint p-4 text-ui text-ink", className)}>
       <div className="flex items-start gap-3">
-        <IconHeartHandshake
-          size={22}
-          className="flex-shrink-0 text-sky-600 dark:text-sky-400"
-        />
-        <div className="flex-1 min-w-0">
-          <p className="font-semibold">{CRISIS_RESOURCES.heading}</p>
-          {intro && <p className="mt-1 opacity-80">{intro}</p>}
-          <ul className="mt-3 grid gap-2">
+        <IconHeart size={22} className="mt-px shrink-0 text-ink" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="text-ui-lg font-semibold">{CRISIS_RESOURCES.heading}</p>
+          {intro && <p className="mt-1 leading-relaxed">{intro}</p>}
+          <ul className="mt-3 grid gap-2.5">
             {CRISIS_RESOURCES.links.map((link) => (
               <li key={link.href}>
                 <a
                   href={link.href}
                   target={link.href.startsWith("http") ? "_blank" : undefined}
                   rel={link.href.startsWith("http") ? "noopener noreferrer" : undefined}
-                  className="font-semibold text-sky-700 dark:text-sky-300 hover:underline"
+                  className="font-semibold text-ink underline decoration-ink/40 underline-offset-2 hover:decoration-ink"
                 >
                   {link.label}
                 </a>
-                <span className="block text-xs opacity-70">{link.detail}</span>
+                <span className="block text-ui-sm">{link.detail}</span>
               </li>
             ))}
           </ul>
@@ -61,9 +56,9 @@ export default function CrisisResources({
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss"
-            className="p-1 rounded-full hover:bg-sky-500/10"
+            className="press -m-2 grid size-11 shrink-0 place-items-center rounded-full hover:bg-ink/5"
           >
-            <IconX size={16} />
+            <IconX size={16} aria-hidden="true" />
           </button>
         )}
       </div>

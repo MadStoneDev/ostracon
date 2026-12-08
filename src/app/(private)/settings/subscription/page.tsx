@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { getUserSubscription } from "@/utils/subscription";
 import SubscriptionManager from "./subscription-manager";
+import { SettingsPage, SettingsPageHeader } from "@/components/settings/settings-ui";
 
 export const metadata = {
   title: "Subscription | Ostracon",
@@ -36,19 +37,14 @@ export default async function SubscriptionPage() {
     .maybeSingle();
 
   return (
-    <div className="flex flex-col gap-6 p-4 pb-[100px]">
-      <div>
-        <h1 className="text-2xl font-bold">Subscription</h1>
-        <p className="text-muted-foreground">
-          Manage your subscription and billing
-        </p>
-      </div>
+    <SettingsPage>
+      <SettingsPageHeader title="Ostracon+" description="Manage your subscription and billing." />
 
       <SubscriptionManager
         plans={plans || []}
         currentSubscription={currentSubscription}
         hasStripeCustomer={!!profile?.stripe_customer_id}
       />
-    </div>
+    </SettingsPage>
   );
 }

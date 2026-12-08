@@ -120,6 +120,17 @@
   }
 }
 
+/* Wide pages (messages, two panes): from 1280px the main area takes the
+   side column's room. A page opts in with [data-wide-main]. */
+@media (min-width: 1280px) {
+  [data-shell]:has([data-wide-main]) {
+    grid-template-columns: 260px minmax(0, 972px);
+  }
+  [data-shell]:has([data-wide-main]) > [data-side-column] {
+    display: none;
+  }
+}
+
 /* Tabler icons at stroke 1.5 everywhere, including icons that don't set the
    prop (Tabler's default is 2). Outside @layer on purpose: Tailwind drops
    layered rules whose class never appears in the source, and Tabler adds

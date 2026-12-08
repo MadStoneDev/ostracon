@@ -57,6 +57,7 @@ export default async function PrivateLayout({
   // the rail (from 1024px), the page column, and the side column from 1280px.
   return (
     <div
+      data-shell={shell ? "" : undefined}
       className={cn(
         "flex flex-grow flex-col bg-paper",
         shell &&
@@ -96,7 +97,7 @@ export default async function PrivateLayout({
       </div>
 
       {shell && (
-        <div className="hidden xl:block">
+        <div data-side-column className="hidden xl:block">
           <SideColumn userId={user!.id} />
         </div>
       )}

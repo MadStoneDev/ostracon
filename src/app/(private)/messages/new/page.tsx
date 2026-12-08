@@ -54,7 +54,7 @@ export default async function NewConversationPage() {
   }
 
   return (
-    <div className={`pb-[90px] h-full`}>
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3 lg:p-6">
       <NewConversationForm
         currentUser={user}
         userProfiles={userProfiles || []}

@@ -1,38 +1,55 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import Image from "next/image";
-import React, { useState, useEffect, useRef } from "react";
-
-import { User } from "@supabase/supabase-js";
-import { createClient } from "@/utils/supabase/client";
-
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import type { User } from "@supabase/supabase-js";
 import {
-  IconArrowLeft,
+  IconBan,
   IconBell,
   IconBellOff,
-  IconDotsVertical,
+  IconChevronLeft,
+  IconDots,
   IconFlag,
+  IconMessageReport,
+  IconTrash,
+  IconUser,
 } from "@tabler/icons-react";
-import UserAvatar from "@/components/ui/user-avatar";
+
+import { cn } from "@/lib/utils";
+import { createClient } from "@/utils/supabase/client";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { ReactionIcon } from "@/components/ui/reaction-icon";
+import ConfirmDialog from "@/components/ui/confirm-dialog";
+import ReportButton from "@/components/report-button";
 import MessageInput from "@/components/messages/message-input";
-import { formatMessageTime, formatDateForGrouping } from "@/utils/format-time";
-import { muteConversation, unmuteConversation } from "@/actions/conversation-mute-actions";
-import { toggleMessageReaction } from "@/actions/message-reaction-actions";
-import { sendMessage, deleteMessage } from "@/actions/message-actions";
 import ReportMessageDialog from "@/components/messages/report-message-dialog";
 import CrisisResources from "@/components/crisis/crisis-resources";
+import { formatDateForGrouping, formatMessageTime } from "@/utils/format-time";
+import { MESSAGE_PAGE_SIZE } from "@/lib/messages/inbox";
+import { muteConversation, unmuteConversation } from "@/actions/conversation-mute-actions";
+import { toggleMessageReaction } from "@/actions/message-reaction-actions";
+import { deleteMessage, sendMessage } from "@/actions/message-actions";
+import { blockUser } from "@/actions/block-actions";
 import { toast } from "@/hooks/use-toast";
-
-// Types
-type ConversationType = {
-  id: string;
-  name: string;
-  title: string | null;
-  is_group: boolean | null;
-  messages: MessageType[];
-  participants: UserType[];
-};
+import {
+  MESSAGE_REACTIONS,
+  applyReactionToggle,
+  messageReactionByKey,
+  summariseMessageReactions,
+  type MessageReactionCount,
+  type MessageReactionKey,
+} from "@/lib/messages/message-reactions";
 
 type MessageType = {
   id: string;
@@ -48,639 +65,517 @@ type MessageType = {
 type UserType = {
   id: string;
   username: string;
+  display_name?: string | null;
   avatar_url: string | null;
 };
 
-type ReactionInfo = {
-  emoji: string;
-  count: number;
-  userReacted: boolean;
+type ConversationType = {
+  id: string;
+  name: string;
+  title: string | null;
+  is_group: boolean | null;
+  messages: MessageType[];
+  participants: UserType[];
 };
 
-type ConversationContentProps = {
-  currentUser: User;
-  currentUserProfile: any;
-  conversation: ConversationType;
-  initialMuted?: boolean;
-  reactionsMap?: Record<string, ReactionInfo[]>;
-};
-
-const PRESET_EMOJIS = ["\u2764\uFE0F", "\uD83D\uDC4D", "\uD83D\uDE02", "\uD83D\uDD25", "\uD83D\uDE22"];
-
+/**
+ * A conversation (Conversation.dc.html): their bubbles on sheet, yours on
+ * coral-tint; reactions, and per-message report or delete, from each
+ * message's menu (or a long press); GIF, photo and voice from "+"; the
+ * message box shows who you're messaging as. The crisis panel shows after
+ * a message with self-harm language, and a blocked message explains why.
+ */
 export default function ConversationContent({
   currentUser,
   currentUserProfile,
   conversation,
   initialMuted = false,
-  reactionsMap: initialReactionsMap = {},
-}: ConversationContentProps) {
+  reactionsMap: initialReactions = {},
+  hasOlder = false,
+}: {
+  currentUser: User;
+  currentUserProfile: { username: string; avatar_url: string | null };
+  conversation: ConversationType;
+  initialMuted?: boolean;
+  reactionsMap?: Record<string, MessageReactionCount[]>;
+  hasOlder?: boolean;
+}) {
   const router = useRouter();
-  const [messages, setMessages] = useState<MessageType[]>(
-    conversation.messages,
-  );
-  const [loadingMoreMessages, setLoadingMoreMessages] = useState(false);
+  const supabase = useMemo(() => createClient(), []);
+  const [messages, setMessages] = useState<MessageType[]>(conversation.messages);
+  const [moreToLoad, setMoreToLoad] = useState(hasOlder);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [isMuted, setIsMuted] = useState(initialMuted);
-  const [reactionsMap, setReactionsMap] = useState<Record<string, ReactionInfo[]>>(initialReactionsMap);
-  const [reportingMessage, setReportingMessage] = useState<MessageType | null>(null);
-  // null: hidden; "sent" / "blocked": show crisis resources after a message
+  const [reactions, setReactions] = useState(initialReactions);
+  const [reporting, setReporting] = useState<MessageType | null>(null);
+  const [reportPerson, setReportPerson] = useState(false);
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  // null: hidden; "sent" / "blocked": the crisis panel after a message
   // with self-harm language.
   const [crisis, setCrisis] = useState<null | "sent" | "blocked">(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const supabase = createClient();
+  const endRef = useRef<HTMLDivElement>(null);
+  const stickToBottom = useRef(true);
 
-  // Subscribe to message changes (insert, update, delete)
+  const person = conversation.is_group ? null : (conversation.participants[0] ?? null);
+  const handle = person ? `@${person.username}` : null;
+  const byId = useMemo(
+    () => new Map(conversation.participants.map((p) => [p.id, p])),
+    [conversation.participants],
+  );
+
   useEffect(() => {
     const channel = supabase
       .channel(`conversation:${conversation.id}`)
       .on(
         "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-          filter: `conversation_id=eq.${conversation.id}`,
-        },
+        { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${conversation.id}` },
         (payload) => {
           const incoming = payload.new as MessageType;
-          setMessages((prev) =>
-            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming],
-          );
+          stickToBottom.current = true;
+          setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
         },
       )
       .on(
         "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "messages",
-          filter: `conversation_id=eq.${conversation.id}`,
-        },
+        { event: "UPDATE", schema: "public", table: "messages", filter: `conversation_id=eq.${conversation.id}` },
         (payload) => {
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === (payload.new as MessageType).id
-                ? (payload.new as MessageType)
-                : msg,
-            ),
-          );
+          const updated = payload.new as MessageType;
+          setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
         },
       )
       .on(
         "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "messages",
-          filter: `conversation_id=eq.${conversation.id}`,
-        },
+        { event: "DELETE", schema: "public", table: "messages", filter: `conversation_id=eq.${conversation.id}` },
         (payload) => {
-          setMessages((prev) =>
-            prev.filter((msg) => msg.id !== (payload.old as any).id),
-          );
+          const gone = (payload.old as { id?: string }).id;
+          setMessages((prev) => prev.filter((m) => m.id !== gone));
         },
       )
       .subscribe();
-
     return () => {
       supabase.removeChannel(channel);
     };
   }, [conversation.id, supabase]);
 
-  // Scroll to bottom when messages change
+  // New messages scroll into view; loading older ones doesn't.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (stickToBottom.current) endRef.current?.scrollIntoView({ block: "end" });
+    stickToBottom.current = false;
   }, [messages]);
 
-  // Update last read timestamp when viewing messages
+  // Reading the conversation marks it read.
   useEffect(() => {
-    const updateLastRead = async () => {
-      await supabase
-        .from("conversation_participants")
-        .update({ last_read_at: new Date().toISOString() })
-        .eq("conversation_id", conversation.id)
-        .eq("user_id", currentUser.id);
-    };
+    void supabase
+      .from("conversation_participants")
+      .update({ last_read_at: new Date().toISOString() })
+      .eq("conversation_id", conversation.id)
+      .eq("user_id", currentUser.id);
+  }, [conversation.id, currentUser.id, supabase, messages.length]);
 
-    updateLastRead();
-  }, [conversation.id, currentUser.id, supabase]);
-
-  // Sending goes through the sendMessage server action (rate limit, DM safety
-  // tiers, attachment checks). Throws on failure so the input keeps the
-  // unsent text and shows the reason (for a blocked message, a plain
-  // explanation of why).
-  const handleSendMessage = async (
-    content: string | null,
-    messageType: string,
-    mediaUrl: string | null = null,
-  ) => {
+  // Sent through the server (rate limit, DM safety tiers, attachment
+  // checks). Throws with the reason so the box keeps the text and explains.
+  const handleSend = async (content: string | null, messageType: string, mediaUrl: string | null = null) => {
     if (!content && !mediaUrl) return;
-
-    const result = await sendMessage(conversation.id, {
-      content,
-      messageType,
-      mediaUrl,
-    });
-
-    if (result.showCrisisResources) {
-      setCrisis(result.success ? "sent" : "blocked");
-    }
-
-    if (!result.success || !result.data) {
-      throw new Error(result.error || "Failed to send message");
-    }
-
+    const result = await sendMessage(conversation.id, { content, messageType, mediaUrl });
+    if (result.showCrisisResources) setCrisis(result.success ? "sent" : "blocked");
+    if (!result.success || !result.data) throw new Error(result.error || "Your message wasn't sent. Try again.");
     const sent = result.data as MessageType;
-    setMessages((prev) =>
-      prev.some((m) => m.id === sent.id) ? prev : [...prev, sent],
-    );
+    stickToBottom.current = true;
+    setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
   };
 
-  const loadMoreMessages = async () => {
-    if (loadingMoreMessages || messages.length === 0) return;
-
-    setLoadingMoreMessages(true);
-
-    try {
-      // Get the oldest message we have
-      const oldestMessage = messages.reduce((prev, current) => {
-        return new Date(prev.created_at) < new Date(current.created_at)
-          ? prev
-          : current;
-      });
-
-      // Load messages older than this one
-      const { data, error } = await supabase
-        .from("messages")
-        .select("*")
-        .eq("conversation_id", conversation.id)
-        .lt("created_at", oldestMessage.created_at)
-        .order("created_at", { ascending: false })
-        .limit(20);
-
-      if (error) throw error;
-
-      if (data.length > 0) {
-        // Add older messages to the beginning of the list
-        setMessages((prev) => [...data.reverse(), ...prev]);
-      }
-    } catch (error) {
-      console.error("Error loading more messages:", error);
-    } finally {
-      setLoadingMoreMessages(false);
-    }
-  };
-
-  // Delete a message
-  const handleDeleteMessage = async (messageId: string) => {
-    const result = await deleteMessage(messageId);
-    if (!result.success) {
-      toast({
-        title: result.error || "Failed to delete message",
-        variant: "destructive",
-      });
+  const loadOlder = async () => {
+    if (loadingOlder || messages.length === 0) return;
+    setLoadingOlder(true);
+    const oldest = messages[0];
+    const { data, error } = await supabase
+      .from("messages")
+      .select("*")
+      .eq("conversation_id", conversation.id)
+      .lt("created_at", oldest.created_at)
+      .order("created_at", { ascending: false })
+      .limit(MESSAGE_PAGE_SIZE);
+    setLoadingOlder(false);
+    if (error) {
+      toast({ title: "Couldn't load older messages", variant: "destructive" });
       return;
     }
-    setMessages((prev) =>
-      prev.map((msg) =>
-        msg.id === messageId ? { ...msg, is_deleted: true } : msg,
-      ),
-    );
-  };
-
-  const handleToggleMute = async () => {
-    const wasMuted = isMuted;
-    setIsMuted(!wasMuted);
-
-    const result = wasMuted
-      ? await unmuteConversation(conversation.id)
-      : await muteConversation(conversation.id);
-
-    if (!result.success) {
-      setIsMuted(wasMuted);
+    const older = ((data ?? []) as MessageType[]).reverse();
+    setMoreToLoad(older.length === MESSAGE_PAGE_SIZE);
+    if (older.length === 0) return;
+    setMessages((prev) => [...older, ...prev]);
+    const { data: rows } = await supabase
+      .from("message_reactions")
+      .select("message_id, user_id, emojis")
+      .in("message_id", older.map((m) => m.id));
+    if (rows?.length) {
+      setReactions((prev) => ({ ...summariseMessageReactions(rows, currentUser.id), ...prev }));
     }
   };
 
-  const handleToggleReaction = async (messageId: string, emoji: string) => {
-    // Optimistic update
-    setReactionsMap((prev) => {
-      const current = prev[messageId] || [];
-      const existingIdx = current.findIndex((r) => r.emoji === emoji);
-
-      if (existingIdx >= 0) {
-        const existing = current[existingIdx];
-        if (existing.userReacted) {
-          // Remove our reaction
-          const newCount = existing.count - 1;
-          if (newCount === 0) {
-            return { ...prev, [messageId]: current.filter((_, i) => i !== existingIdx) };
-          }
-          const updated = [...current];
-          updated[existingIdx] = { ...existing, count: newCount, userReacted: false };
-          return { ...prev, [messageId]: updated };
-        } else {
-          // Add our reaction
-          const updated = [...current];
-          updated[existingIdx] = { ...existing, count: existing.count + 1, userReacted: true };
-          return { ...prev, [messageId]: updated };
-        }
-      } else {
-        // New emoji
-        return {
-          ...prev,
-          [messageId]: [...current, { emoji, count: 1, userReacted: true }],
-        };
-      }
-    });
-
-    await toggleMessageReaction(messageId, emoji);
+  const handleDelete = async (id: string) => {
+    const result = await deleteMessage(id);
+    if (!result.success) {
+      toast({ title: result.error || "Couldn't delete that message", variant: "destructive" });
+      return;
+    }
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, is_deleted: true } : m)));
   };
 
-  // Group messages by date
-  const groupedMessages = messages.reduce(
-    (groups: Record<string, MessageType[]>, message) => {
-      const date = formatDateForGrouping(new Date(message.created_at));
-      if (!groups[date]) {
-        groups[date] = [];
-      }
-      groups[date].push(message);
-      return groups;
-    },
-    {},
-  );
+  const toggleMute = async () => {
+    const was = isMuted;
+    setIsMuted(!was);
+    const result = was ? await unmuteConversation(conversation.id) : await muteConversation(conversation.id);
+    if (!result.success) {
+      setIsMuted(was);
+      toast({ title: "Couldn't change that. Try again.", variant: "destructive" });
+      return;
+    }
+    toast({ title: was ? "Notifications on for this conversation" : "Conversation muted" });
+  };
 
-  // Go back to messages list
-  const handleBack = () => {
+  const react = async (messageId: string, key: MessageReactionKey) => {
+    const before = reactions[messageId] ?? [];
+    setReactions((prev) => ({ ...prev, [messageId]: applyReactionToggle(prev[messageId] ?? [], key) }));
+    const result = await toggleMessageReaction(messageId, key);
+    if (!result.success) {
+      setReactions((prev) => ({ ...prev, [messageId]: before }));
+      toast({ title: result.error || "Couldn't react", variant: "destructive" });
+    }
+  };
+
+  const block = async () => {
+    if (!person) return;
+    const result = await blockUser(person.id);
+    if (!result.success) {
+      toast({ title: result.error || "Couldn't block them", variant: "destructive" });
+      return;
+    }
+    toast({ title: `Blocked ${handle}` });
     router.push("/messages");
+    router.refresh();
   };
+
+  // Messages by day.
+  const days: { label: string; items: MessageType[] }[] = [];
+  for (const m of messages) {
+    const label = formatDateForGrouping(new Date(m.created_at));
+    const last = days[days.length - 1];
+    if (last && last.label === label) last.items.push(m);
+    else days.push({ label, items: [m] });
+  }
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="p-3 border-b border-dark/10 dark:border-light/10 flex items-center">
-        <button
-          onClick={handleBack}
-          className="mr-2 p-1 rounded-full hover:bg-dark/10 dark:hover:bg-light/10"
+    <div className="flex h-[calc(100dvh-4.5rem-6.5rem-env(safe-area-inset-bottom))] min-h-[22rem] flex-col overflow-hidden rounded-card-lg border border-rule bg-paper lg:h-full lg:rounded-none lg:border-0">
+      <header className="flex shrink-0 items-center gap-2 border-b border-rule bg-sheet px-2.5 py-2">
+        <Link
+          href="/messages"
+          aria-label="Back to messages"
+          className="press grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-sand lg:hidden"
         >
-          <IconArrowLeft size={24} />
-        </button>
-
-        <div className="flex items-center flex-grow">
-          {conversation.is_group ? (
-            <div className="w-10 h-10 rounded-full bg-dark/10 dark:bg-light/10 flex items-center justify-center">
-              <span className="text-xl font-bold">
-                {conversation.name.charAt(0)}
+          <IconChevronLeft size={22} aria-hidden="true" />
+        </Link>
+        {person ? (
+          <Link
+            href={`/profile/${person.username}`}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-pill pr-2 lg:pl-1.5"
+          >
+            <Avatar src={person.avatar_url} name={person.username} className="size-[38px]" />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-ui-lg font-semibold">
+                {person.display_name?.trim() || conversation.name}
               </span>
-            </div>
-          ) : (
-            <UserAvatar
-              username={conversation.participants[0]?.username || "Unknown"}
-              avatar_url={conversation.participants[0]?.avatar_url || ""}
-              avatarSize="w-10 h-10"
-              textSize="text-lg"
-            />
-          )}
-
-          <div className="ml-3">
-            <h2 className="font-semibold">{conversation.name}</h2>
-            {conversation.is_group && (
-              <p className="text-xs text-dark/60 dark:text-light/60">
-                {conversation.participants.length + 1} members
-              </p>
-            )}
-          </div>
-        </div>
-
-        <button
-          onClick={handleToggleMute}
-          className="p-2 rounded-full hover:bg-dark/10 dark:hover:bg-light/10 transition-colors"
-          title={isMuted ? "Unmute conversation" : "Mute conversation"}
-        >
-          {isMuted ? (
-            <IconBellOff size={20} className="text-dark/60 dark:text-light/60" />
-          ) : (
-            <IconBell size={20} className="text-dark/60 dark:text-light/60" />
-          )}
-        </button>
-      </div>
-
-      {/* Messages */}
-      <div className="flex-grow overflow-y-auto p-4">
-        {messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-dark/60 dark:text-light/60">
-            <p>No messages yet</p>
-            <p className="text-sm mt-2">
-              Send a message to start the conversation
-            </p>
-          </div>
+              <span className="truncate text-ui-xs text-pencil">@{person.username}</span>
+            </span>
+          </Link>
         ) : (
-          <div>
-            {loadingMoreMessages && (
-              <div className="text-center py-2 text-dark/60 dark:text-light/60">
-                <p>Loading older messages...</p>
-              </div>
-            )}
-
-            <button
-              onClick={loadMoreMessages}
-              className="w-full py-2 text-primary hover:underline"
-            >
-              Load older messages
-            </button>
-
-            {Object.entries(groupedMessages).map(([date, dateMessages]) => (
-              <div key={date}>
-                <div className="flex justify-center my-4">
-                  <div className="px-3 py-1 rounded-full bg-dark/10 dark:bg-light/10 text-sm">
-                    {date}
-                  </div>
-                </div>
-
-                {dateMessages.map((message) => (
-                  <MessageBubble
-                    key={message.id}
-                    message={message}
-                    isOwnMessage={message.sender_id === currentUser.id}
-                    senderProfile={
-                      message.sender_id === currentUser.id
-                        ? currentUserProfile
-                        : conversation.participants.find(
-                            (p) => p.id === message.sender_id,
-                          )
-                    }
-                    showSender={conversation.is_group}
-                    onDelete={() => handleDeleteMessage(message.id)}
-                    onReport={() => setReportingMessage(message)}
-                    reactions={reactionsMap[message.id] || []}
-                    onToggleReaction={(emoji) => handleToggleReaction(message.id, emoji)}
-                  />
-                ))}
-              </div>
-            ))}
-
-            <div ref={messagesEndRef} />
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:pl-1.5">
+            <Avatar name={conversation.name} className="size-[38px]" />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-ui-lg font-semibold">{conversation.name}</span>
+              <span className="truncate text-ui-xs text-pencil">
+                {conversation.participants.length + 1} people
+              </span>
+            </span>
           </div>
         )}
-      </div>
+        {isMuted && <IconBellOff size={18} className="shrink-0 text-pencil" aria-label="Muted" role="img" />}
+        <Menu>
+          <MenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="Conversation options">
+              <IconDots aria-hidden="true" />
+            </Button>
+          </MenuTrigger>
+          <MenuContent align="end">
+            <MenuItem icon={isMuted ? <IconBell /> : <IconBellOff />} onSelect={toggleMute}>
+              {isMuted ? "Unmute conversation" : "Mute conversation"}
+            </MenuItem>
+            {person && (
+              <>
+                <MenuItem icon={<IconUser />} onSelect={() => router.push(`/profile/${person.username}`)}>
+                  View profile
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem icon={<IconFlag />} onSelect={() => setReportPerson(true)}>
+                  Report {handle}
+                </MenuItem>
+                <MenuItem icon={<IconBan />} danger onSelect={() => setConfirmBlock(true)}>
+                  Block {handle}
+                </MenuItem>
+              </>
+            )}
+          </MenuContent>
+        </Menu>
+      </header>
 
-      <ReportMessageDialog
-        key={reportingMessage?.id ?? "none"}
-        message={reportingMessage}
-        senderName={
-          conversation.participants.find(
-            (p) => p.id === reportingMessage?.sender_id,
-          )?.username
-        }
-        onClose={() => setReportingMessage(null)}
-      />
+      <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-4" aria-live="polite" aria-relevant="additions">
+        {messages.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
+            <p className="font-reading text-title">No messages yet</p>
+            <p className="text-ui text-pencil">Say hello. Take your time.</p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {moreToLoad && (
+              <Button variant="ghost" size="sm" className="self-center text-pencil" onClick={loadOlder} loading={loadingOlder}>
+                Load older messages
+              </Button>
+            )}
+            {days.map((day) => (
+              <section key={day.label} aria-label={day.label} className="flex flex-col gap-2">
+                <span className="self-center py-1 text-ui-xs text-pencil">{day.label}</span>
+                {day.items.map((m, i) => {
+                  const mine = m.sender_id === currentUser.id;
+                  const sender = mine ? null : m.sender_id ? byId.get(m.sender_id) : undefined;
+                  const prev = day.items[i - 1];
+                  return (
+                    <MessageBubble
+                      key={m.id}
+                      message={m}
+                      mine={mine}
+                      senderName={
+                        conversation.is_group && !mine && prev?.sender_id !== m.sender_id
+                          ? sender?.display_name?.trim() || (sender ? `@${sender.username}` : "Someone")
+                          : null
+                      }
+                      reactions={reactions[m.id] ?? []}
+                      onReact={(key) => react(m.id, key)}
+                      onReport={() => setReporting(m)}
+                      onDelete={() => handleDelete(m.id)}
+                    />
+                  );
+                })}
+              </section>
+            ))}
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
 
       {crisis && (
-        <CrisisResources
-          sent={crisis === "sent"}
-          onDismiss={() => setCrisis(null)}
-        />
+        <CrisisResources sent={crisis === "sent"} onDismiss={() => setCrisis(null)} className="mx-2.5 mb-2 shrink-0" />
       )}
 
-      {/* Input */}
-      <div className="border-t border-dark/10 dark:border-light/10 p-2">
-        <MessageInput
-          onSendMessage={handleSendMessage}
-          conversationId={conversation.id}
-          currentUser={currentUser}
-        />
-      </div>
+      <MessageInput
+        onSendMessage={handleSend}
+        conversationId={conversation.id}
+        currentUser={currentUser}
+        username={currentUserProfile.username}
+        avatarUrl={currentUserProfile.avatar_url}
+      />
+
+      <ReportMessageDialog
+        key={reporting?.id ?? "none"}
+        message={reporting}
+        senderName={(() => {
+          const s = reporting?.sender_id ? byId.get(reporting.sender_id) : null;
+          return s ? `@${s.username}` : undefined;
+        })()}
+        onClose={() => setReporting(null)}
+      />
+      {person && (
+        <>
+          <ReportButton
+            type="profile"
+            targetId={person.id}
+            currentUser={currentUser}
+            open={reportPerson}
+            onOpenChange={setReportPerson}
+            hideTrigger
+          />
+          <ConfirmDialog
+            open={confirmBlock}
+            onOpenChange={setConfirmBlock}
+            title={`Block ${handle}?`}
+            description="They can't message you or see your posts. You can unblock them in Settings."
+            confirmLabel="Block"
+            variant="destructive"
+            onConfirm={block}
+          />
+        </>
+      )}
     </div>
   );
 }
 
 function MessageBubble({
   message,
-  isOwnMessage,
-  senderProfile,
-  showSender,
-  onDelete,
-  onReport,
+  mine,
+  senderName,
   reactions,
-  onToggleReaction,
+  onReact,
+  onReport,
+  onDelete,
 }: {
   message: MessageType;
-  isOwnMessage: boolean;
-  senderProfile: UserType | undefined;
-  showSender: boolean | null;
-  onDelete: () => void;
+  mine: boolean;
+  senderName: string | null;
+  reactions: MessageReactionCount[];
+  onReact: (key: MessageReactionKey) => void;
   onReport: () => void;
-  reactions: ReactionInfo[];
-  onToggleReaction: (emoji: string) => void;
+  onDelete: () => void;
 }) {
-  const [showOptions, setShowOptions] = useState(false);
-  const longPressTimer = useRef<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const pressTimer = useRef<number | null>(null);
+  const deleted = !!message.is_deleted;
+  const time = formatMessageTime(new Date(message.created_at)).toLowerCase();
 
-  // Long-press (touch) opens the same actions the hover shows on desktop.
-  const startLongPress = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse") return;
-    cancelLongPress();
-    longPressTimer.current = window.setTimeout(() => {
-      setShowOptions(true);
-      longPressTimer.current = null;
-    }, 500);
+  // A long press (touch) or right click opens the message's menu.
+  const cancelPress = () => {
+    if (pressTimer.current) window.clearTimeout(pressTimer.current);
+    pressTimer.current = null;
   };
-  const cancelLongPress = () => {
-    if (longPressTimer.current) {
-      window.clearTimeout(longPressTimer.current);
-      longPressTimer.current = null;
-    }
+  useEffect(() => cancelPress, []);
+  const startPress = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" || deleted) return;
+    cancelPress();
+    pressTimer.current = window.setTimeout(() => setMenuOpen(true), 500);
   };
-  useEffect(() => cancelLongPress, []);
 
-  const messageTime = formatMessageTime(new Date(message.created_at));
-
-  // Handle message content based on message type
-  const renderMessageContent = () => {
-    if (message.is_deleted) {
-      return (
-        <div className="italic text-dark/60 dark:text-light/60">
-          This message was deleted
-        </div>
-      );
-    }
-
+  const body = (() => {
+    if (deleted) return <span className="italic text-pencil">Message deleted</span>;
+    const caption = message.content ? <p className="mt-1.5 whitespace-pre-wrap break-words">{message.content}</p> : null;
     switch (message.message_type) {
-      case "text":
-        return <div>{message.content}</div>;
-
       case "image":
-        return (
-          <div className="max-w-[240px]">
-            <Image
-              src={message.media_url || ""}
-              alt="Shared image"
-              width={240}
-              height={300}
-              className="rounded-lg max-h-[300px] object-contain"
-              unoptimized
-            />
-            {message.content && <div className="mt-1">{message.content}</div>}
-          </div>
-        );
-
       case "gif":
         return (
-          <div className="max-w-[240px]">
+          <>
             <Image
               src={message.media_url || ""}
-              alt="GIF"
+              alt={message.message_type === "gif" ? "GIF" : "Photo"}
               width={240}
-              height={200}
-              className="rounded-lg max-h-[200px] object-contain"
+              height={message.message_type === "gif" ? 200 : 300}
+              className="max-h-[300px] w-auto max-w-full rounded-[12px] object-contain"
               unoptimized
             />
-            {message.content && <div className="mt-1">{message.content}</div>}
-          </div>
+            {caption}
+          </>
         );
-
       case "voice":
         return (
-          <div>
-            <audio controls className="max-w-[240px]">
+          <>
+            <audio controls className="max-w-[240px]" aria-label="Voice message">
               <source src={message.media_url || ""} type="audio/mpeg" />
-              Your browser does not support the audio element.
             </audio>
-            {message.content && <div className="mt-1">{message.content}</div>}
-          </div>
+            {caption}
+          </>
         );
-
       default:
-        return <div>{message.content}</div>;
+        return <p className="whitespace-pre-wrap break-words">{message.content}</p>;
     }
-  };
+  })();
 
   return (
-    <div
-      className={`mb-3 flex ${isOwnMessage ? "justify-end" : "justify-start"}`}
-      onMouseEnter={() => setShowOptions(true)}
-      onMouseLeave={() => setShowOptions(false)}
-      onPointerDown={startLongPress}
-      onPointerUp={cancelLongPress}
-      onPointerCancel={cancelLongPress}
-      onPointerMove={cancelLongPress}
-      onContextMenu={(e) => {
-        if (message.is_deleted) return;
-        e.preventDefault();
-        setShowOptions(true);
-      }}
-    >
-      <div
-        className={`flex ${
-          isOwnMessage ? "flex-row-reverse" : "flex-row"
-        } items-end max-w-[80%]`}
-      >
-        {!isOwnMessage && (
-          <div className="mx-2 flex-shrink-0">
-            <UserAvatar
-              username={senderProfile?.username || "Unknown"}
-              avatar_url={senderProfile?.avatar_url || ""}
-              avatarSize="w-8 h-8"
-              textSize="text-xs"
-            />
-          </div>
-        )}
-
-        <div className="flex flex-col">
-          <div
-            className={`rounded-2xl px-3 py-2 ${
-              isOwnMessage
-                ? "bg-primary text-white rounded-br-none"
-                : "bg-dark/10 dark:bg-light/10 rounded-bl-none"
-            } relative`}
-          >
-            {showSender && !isOwnMessage && senderProfile && (
-              <div className="text-xs font-semibold mb-1">
-                {senderProfile.username}
-              </div>
-            )}
-
-            {renderMessageContent()}
-
-            {!message.is_deleted && (
+    <div className={cn("flex max-w-[80%] flex-col gap-0.5", mine ? "items-end self-end" : "items-start self-start")}>
+      {senderName && <span className="px-1.5 text-ui-xs font-medium text-pencil">{senderName}</span>}
+      <div className={cn("group/msg flex items-center gap-1", mine && "flex-row-reverse")}>
+        <div
+          className={cn(
+            "select-text border px-3.5 py-2.5 text-ui-lg leading-[1.45]",
+            mine
+              ? "rounded-[18px_18px_6px_18px] border-coral/50 bg-coral-tint"
+              : "rounded-[18px_18px_18px_6px] border-rule bg-sheet",
+          )}
+          onPointerDown={startPress}
+          onPointerUp={cancelPress}
+          onPointerLeave={cancelPress}
+          onPointerCancel={cancelPress}
+          onContextMenu={(e) => {
+            if (deleted) return;
+            e.preventDefault();
+            setMenuOpen(true);
+          }}
+        >
+          {body}
+        </div>
+        {!deleted && (
+          <Menu open={menuOpen} onOpenChange={setMenuOpen}>
+            <MenuTrigger asChild>
               <button
                 type="button"
-                onClick={() => setShowOptions((v) => !v)}
-                className={`absolute top-1 ${
-                  isOwnMessage ? "-left-7" : "-right-7"
-                } p-1 rounded-full text-dark/40 dark:text-light/40 hover:bg-dark/10 dark:hover:bg-light/10`}
                 aria-label="Message options"
-                title="Message options"
+                className="press tap-extend grid size-8 shrink-0 place-items-center rounded-full text-pencil opacity-0 transition-opacity hover:bg-sand hover:text-ink focus-visible:opacity-100 group-hover/msg:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-60"
               >
-                <IconDotsVertical size={14} />
+                <IconDots size={18} aria-hidden="true" />
               </button>
-            )}
-
-            <div
-              className={`text-xs ${
-                isOwnMessage ? "text-white/80" : "text-dark/60 dark:text-light/60"
-              } mt-1 text-right`}
-            >
-              {messageTime}
-            </div>
-
-            {/* Action buttons on hover */}
-            {showOptions && !message.is_deleted && (
-              <div className={`absolute -top-7 ${isOwnMessage ? "right-0" : "left-0"} flex gap-1`}>
-                {isOwnMessage ? (
-                  <button
-                    onClick={onDelete}
-                    className="px-2 py-0.5 bg-red-500 text-white text-xs rounded"
+            </MenuTrigger>
+            <MenuContent align={mine ? "end" : "start"}>
+              <MenuLabel>React</MenuLabel>
+              {MESSAGE_REACTIONS.map((r) => {
+                const picked = reactions.some((x) => x.key === r.key && x.mine);
+                return (
+                  <MenuItem
+                    key={r.key}
+                    icon={<ReactionIcon icon={r.icon} active={picked} className={picked ? "!text-coral-ink" : undefined} />}
+                    onSelect={() => onReact(r.key)}
                   >
-                    Delete
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => {
-                      setShowOptions(false);
-                      onReport();
-                    }}
-                    className="flex items-center gap-1 px-2 py-0.5 bg-white dark:bg-dark text-red-600 dark:text-red-400 text-xs rounded shadow"
-                    title="Report message"
-                  >
-                    <IconFlag size={12} />
-                    Report
-                  </button>
-                )}
-                <div className="flex gap-0.5 bg-white dark:bg-dark rounded-full shadow px-1 py-0.5">
-                  {PRESET_EMOJIS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      onClick={() => onToggleReaction(emoji)}
-                      className="text-sm hover:scale-125 transition-transform px-0.5"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Reaction pills */}
-          {reactions.length > 0 && (
-            <div className={`flex flex-wrap gap-1 mt-1 ${isOwnMessage ? "justify-end" : "justify-start"}`}>
-              {reactions.map((r) => (
-                <button
-                  key={r.emoji}
-                  onClick={() => onToggleReaction(r.emoji)}
-                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-xs border transition-colors ${
-                    r.userReacted
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-dark/20 dark:border-light/20 hover:bg-dark/5 dark:hover:bg-light/5"
-                  }`}
-                >
-                  <span>{r.emoji}</span>
-                  <span>{r.count}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+                    {r.label}
+                    {picked && <span className="ml-1 text-ui-sm text-pencil">(picked)</span>}
+                  </MenuItem>
+                );
+              })}
+              <MenuSeparator />
+              {mine ? (
+                <MenuItem icon={<IconTrash />} danger onSelect={onDelete}>
+                  Delete message
+                </MenuItem>
+              ) : (
+                <MenuItem icon={<IconMessageReport />} danger onSelect={onReport}>
+                  Report message
+                </MenuItem>
+              )}
+            </MenuContent>
+          </Menu>
+        )}
       </div>
+
+      {reactions.length > 0 && (
+        <div className={cn("flex flex-wrap gap-1", mine ? "justify-end" : "justify-start")}>
+          {reactions.map((r) => {
+            const def = messageReactionByKey(r.key);
+            if (!def) return null;
+            return (
+              <button
+                key={r.key}
+                type="button"
+                aria-pressed={r.mine}
+                aria-label={`${def.label}, ${r.count}${r.mine ? ", you reacted" : ""}`}
+                onClick={() => onReact(r.key)}
+                className={cn(
+                  "press-reaction tap-extend inline-flex h-7 items-center gap-1 rounded-pill border px-2 text-ui-xs font-medium tabular-nums",
+                  r.mine ? "border-coral bg-coral-tint text-ink" : "border-rule bg-sheet text-pencil hover:text-ink",
+                )}
+              >
+                <ReactionIcon icon={def.icon} active={r.mine} size={14} />
+                <span key={r.count} className="tick">
+                  {r.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <span className="px-1.5 text-[11px] text-pencil">{time}</span>
     </div>
   );
 }
