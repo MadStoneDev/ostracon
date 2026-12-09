@@ -46,6 +46,8 @@ import { useSession } from "@/state/accounts";
 import { draftStore } from "@/state/draft";
 import { useColors } from "@/theme/theme";
 import { FONTS, SPACE } from "@/theme/tokens";
+import { closeScreen } from "@/lib/nav";
+import { useSwipeDown } from "@/components/useSwipeDown";
 
 type Community = { id: string; name: string; display_name: string | null };
 
@@ -121,7 +123,7 @@ export default function Write() {
 
   function close() {
     draftStore.clear();
-    router.back();
+    closeScreen();
   }
 
   async function submit() {
@@ -140,7 +142,7 @@ export default function Write() {
       draftStore.clear();
       if (scheduled) {
         toast(`Scheduled for ${scheduled.toLocaleString()}`);
-        router.back();
+        closeScreen();
       } else if (res.showCrisisResources) {
         setCrisis(res.id);
       } else {
@@ -153,9 +155,15 @@ export default function Write() {
     }
   }
 
+  // Android has no swipe-down for modal screens; iOS closes them natively.
+  const swipe = useSwipeDown(crisis ? closeScreen : close, Platform.OS === "android");
+
   if (crisis) {
     return (
       <Screen edges={["top", "bottom"]}>
+        <View {...swipe.panHandlers} style={{ flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 8, height: 56 }}>
+          <IconButton icon={IconX} label="Close" onPress={() => closeScreen()} />
+        </View>
         <View style={{ padding: SPACE.screen, gap: 16, flex: 1, justifyContent: "center" }}>
           <CrisisPanel context="post" />
           <Button label="See your post" kind="secondary" onPress={() => router.replace(`/post/${crisis}`)} />
@@ -166,7 +174,10 @@ export default function Write() {
 
   return (
     <Screen edges={["top", "bottom"]}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, height: 56, borderBottomWidth: 1, borderBottomColor: c.rule }}>
+      <View
+        {...swipe.panHandlers}
+        style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, height: 56, borderBottomWidth: 1, borderBottomColor: c.rule }}
+      >
         <IconButton icon={IconX} label="Close" onPress={close} />
         <Txt variant="uiStrong" style={{ flex: 1, textAlign: "center" }} accessibilityRole="header">
           Write

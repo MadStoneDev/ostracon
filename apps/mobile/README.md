@@ -68,7 +68,8 @@ Icons and the splash mark are made from the web's `apps/web/public/ostracon-symb
 npm run typecheck
 npm run lint
 npm test               # node --test on src/**/*.test.ts (pure logic only)
-npm run check          # all three
+npm run check:native   # every imported package and native module is in package.json and autolinked
+npm run check          # all four
 npx expo export --platform ios --platform android   # both bundles, into dist/
 ```
 

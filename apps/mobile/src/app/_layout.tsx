@@ -24,6 +24,7 @@ import { PushManager } from "@/push/PushManager";
 import { UnreadProvider } from "@/state/unread";
 import { ThemeProvider, useTheme } from "@/theme/theme";
 import type { Gate } from "@/lib/gate";
+import { GATED_SCREENS, gateHref } from "@/lib/root-stack";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -79,6 +80,7 @@ function Shell() {
   }, [prompt, gateScreen, settlePrompt]);
 
   if (!g) return null;
+  const home = gateHref(g);
 
   return (
     <>
@@ -91,30 +93,13 @@ function Shell() {
           animation: reduceMotion ? "fade" : "default",
         }}
       >
-        <Stack.Protected guard={g === "sign-in"}>
-          <Stack.Screen name="sign-in" />
-        </Stack.Protected>
-        <Stack.Protected guard={g === "mfa"}>
-          <Stack.Screen name="mfa" />
-        </Stack.Protected>
-        <Stack.Protected guard={g === "lock"}>
-          <Stack.Screen name="lock" options={{ animation: "fade" }} />
-        </Stack.Protected>
-        <Stack.Protected guard={g === "setup"}>
-          <Stack.Screen name="setup" />
-        </Stack.Protected>
-        <Stack.Protected guard={g === "age-restricted"}>
-          <Stack.Screen name="age-restricted" />
-        </Stack.Protected>
-        <Stack.Protected guard={g === "restricted"}>
-          <Stack.Screen name="restricted" />
-        </Stack.Protected>
-        <Stack.Protected guard={g === "accept-terms"}>
-          <Stack.Screen name="accept-terms" />
-        </Stack.Protected>
-        <Stack.Protected guard={g === "app"}>
-          <Stack.Screen name="(app)" />
-        </Stack.Protected>
+        {/* A guarded route (the launch URL "/" before sign-in) goes to the
+            gate's own screen, never to "help" (src/lib/root-stack.ts). */}
+        {GATED_SCREENS.map(({ gate, screen }) => (
+          <Stack.Protected key={gate} guard={g === gate} redirectTo={home}>
+            <Stack.Screen name={screen} options={gate === "lock" ? { animation: "fade" } : undefined} />
+          </Stack.Protected>
+        ))}
         <Stack.Screen name="help" options={{ presentation: "modal" }} />
       </Stack>
       {gateScreen ? null : <RefusalPrompt />}

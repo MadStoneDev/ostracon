@@ -39,7 +39,7 @@ code). It's also why `packages/shared` must never import React.
 npm test                              # unit tests: web, app and packages/shared
 npm run test:db                       # database tests (Docker): baseline + migrations + supabase/tests
 npm run build:web                     # next build (type-checks too)
-npm run check:mobile                  # app typecheck, lint and unit tests
+npm run check:mobile                  # app typecheck, lint, unit tests and native modules (check:native)
 (cd apps/mobile && npx expo export --platform ios --platform android)   # both bundles
 npm run check:bundle --workspace apps/mobile   # after the export: no DM word lists in the app
 ```

@@ -656,6 +656,53 @@ Decide:
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
 
+### F.17: release build opened on "Need help now?" (2026-12-09)
+
+Cause: the root layout's guarded screens had no `redirectTo`, so at launch
+(signed out, or locked) Expo Router replaced the guarded feed with the first
+open root route in its own order (shortest name first): `help`. Nothing was
+under it, so its X (`router.back()`) did nothing. It was in every build since
+F.1, not only release, and not from a missing native module (prebuild links
+all 28). Now every guarded screen redirects to the current gate's screen,
+and every modal and sheet closes with its X, Android's back button and a
+swipe down (sheets on both platforms; modal screens swipe natively on iOS).
+
+Build it: from `apps/mobile`, `npx expo prebuild -p android --clean`, then
+`cd android && ./gradlew assembleRelease`; install
+`android/app/build/outputs/apk/release/app-release.apk` (uninstall the old
+one first: `adb uninstall app.ostracon`). Release APKs from Gradle are signed
+with the debug key: fine to sideload, not for the Play Store (use EAS).
+
+- [ ] **Launch, signed out**: the app opens on "Welcome to Ostracon" (sign
+      in), not "Need help now?". "Need help now?" isn't reachable from there
+      unless you ask for it.
+- [ ] **Launch, signed in, no PIN**: opens on the feed. Kill the app and
+      reopen: the feed again.
+- [ ] **Launch, signed in, with a PIN**: opens on the PIN screen; its "Need
+      help now?" opens the crisis panel, and its X, Android's back button
+      and a swipe down on its top bar each return to the PIN screen.
+- [ ] **Lock while open** (PIN set, background the app past the timeout):
+      the PIN screen shows, not "Need help now?".
+- [ ] **"Need help now?" from the avatar menu and from Settings**: opens,
+      and closes with the X, Android's back button and a swipe down on the
+      top bar.
+- [ ] **Sheets close three ways** (X at the top right, back button, drag the
+      handle down; a short slow drag springs back): the account menu (tap
+      your avatar), a post's ⋯ menu, "Post as", the composer's "Who can see
+      it", "Post in" and "Schedule", Settings > Security > Set a PIN, and in
+      a chat the GIF and voice sheets.
+- [ ] **Modal screens close** with the X, back button and (Android) a swipe
+      down on the top bar: Write (the draft is cleared), Report (also its
+      "Done" after sending), Add account.
+- [ ] **Composer crisis panel**: write a post with self-harm language; the
+      panel shows with an X at the top that closes the composer, and "See
+      your post" still works.
+- [ ] **Two-step and Terms prompts** (a request refused mid-session): the
+      prompt has an X at the top; it, "Not now", the back button and a swipe
+      down all close it.
+- [ ] **Cold-start links**: with the app closed, open a post link and a
+      push for a message: Back goes to the feed, not nowhere.
+
 ### F.16: comment likes through the route, shared modules (2026-12-09)
 
 The app likes and unlikes comments with `PUT`/`DELETE

@@ -29,7 +29,9 @@ Read `README.md` first.
   generated (Continuous Native Generation) and never committed.
 - **Checks before you're done** (from the root): `npm test`,
   `npm run build:web` (or `npx tsc --noEmit` in `apps/web`),
-  `npm run check:mobile`, and `npm run test:db` when SQL changes. After
+  `npm run check:mobile` (includes `check:native`: every package the app
+  imports, and every native module, is in `apps/mobile/package.json` and
+  autolinked), and `npm run test:db` when SQL changes. After
   `npx expo export --platform ios --platform android` in `apps/mobile`,
   `npm run check:bundle --workspace apps/mobile` checks the word lists
   aren't in the app's bundles.

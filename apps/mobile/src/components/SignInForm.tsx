@@ -11,6 +11,8 @@ import { useAccounts } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
 import { IconChevronLeft, IconX } from "./icons";
 import { Button, Field, IconButton, Logo, Txt } from "./ui";
+import { closeScreen } from "@/lib/nav";
+import { useSwipeDown } from "./useSwipeDown";
 
 /** Email, then the one-time code. Used to sign in and to add an account. */
 export function SignInForm({ mode }: { mode: "first" | "add" }) {
@@ -23,6 +25,9 @@ export function SignInForm({ mode }: { mode: "first" | "add" }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   const full = mode === "add" && list.accounts.length >= MAX_ACCOUNTS;
+  // Adding an account opens as a modal: Android has no swipe-down for
+  // those (iOS closes them natively).
+  const swipe = useSwipeDown(closeScreen, mode === "add" && Platform.OS === "android");
 
   async function send() {
     setError(null);
@@ -71,13 +76,16 @@ export function SignInForm({ mode }: { mode: "first" | "add" }) {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 20, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 44 }}>
+        <View
+          {...swipe.panHandlers}
+          style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 44 }}
+        >
           {step === "code" ? (
             <IconButton icon={IconChevronLeft} label="Use a different email" onPress={() => setStep("email")} />
           ) : (
             <View />
           )}
-          {mode === "add" ? <IconButton icon={IconX} label="Close" onPress={() => router.back()} /> : null}
+          {mode === "add" ? <IconButton icon={IconX} label="Close" onPress={() => closeScreen()} /> : null}
         </View>
         <View style={{ alignItems: "center", gap: 14, marginTop: 12 }}>
           <Logo size={64} />

@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { ApiError, friendlyError } from "@/api/http";
@@ -11,6 +11,8 @@ import { minDetailWords } from "@ostracon/shared/reports";
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { RADII, SPACE } from "@/theme/tokens";
+import { closeScreen } from "@/lib/nav";
+import { useSwipeDown } from "@/components/useSwipeDown";
 
 /** Report a post, comment, person, message or community (POST /api/reports). */
 export default function Report() {
@@ -22,9 +24,18 @@ export default function Report() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<null | { crisis: boolean }>(null);
+  // Android has no swipe-down for modal screens; iOS closes them natively.
+  const swipe = useSwipeDown(closeScreen, Platform.OS === "android");
 
   if (!isReportType(params.type) || !params.targetId) {
-    return null;
+    // A bad link: still a modal that closes.
+    return (
+      <Screen edges={["top", "bottom"]}>
+        <View {...swipe.panHandlers} style={{ flexDirection: "row", paddingHorizontal: 8, height: 56 }}>
+          <IconButton icon={IconX} label="Close" onPress={() => closeScreen()} />
+        </View>
+      </Screen>
+    );
   }
   const type = params.type;
   const reasons = reasonsFor(type);
@@ -52,8 +63,11 @@ export default function Report() {
 
   return (
     <Screen edges={["top", "bottom"]}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, height: 56, borderBottomWidth: 1, borderBottomColor: c.rule }}>
-        <IconButton icon={IconX} label="Close" onPress={() => router.back()} />
+      <View
+        {...swipe.panHandlers}
+        style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, height: 56, borderBottomWidth: 1, borderBottomColor: c.rule }}
+      >
+        <IconButton icon={IconX} label="Close" onPress={() => closeScreen()} />
         <Txt variant="uiStrong" style={{ flex: 1, textAlign: "center" }} accessibilityRole="header">
           {reportTitle(type, params.label)}
         </Txt>
@@ -64,7 +78,7 @@ export default function Report() {
           <Txt variant="title">Thanks for telling us</Txt>
           <Txt variant="body">Staff review every report, usually within 24 hours. We won't tell them who reported it.</Txt>
           {done.crisis ? <CrisisPanel context="report" /> : null}
-          <Button label="Done" onPress={() => router.back()} />
+          <Button label="Done" onPress={() => closeScreen()} />
         </ScrollView>
       ) : (
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>

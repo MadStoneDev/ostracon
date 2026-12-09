@@ -31,3 +31,7 @@ export default function AppLayout() {
     </Stack>
   );
 }
+
+// The tabs sit under any screen opened first (a cold-start link to a post,
+// the composer or a report), so Back and the modals' X have somewhere to go.
+export const unstable_settings = { anchor: "(tabs)" };

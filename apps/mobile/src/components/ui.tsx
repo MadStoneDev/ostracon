@@ -24,6 +24,8 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptics } from "@/lib/haptics";
+import { IconX } from "./icons";
+import { useSwipeDown } from "./useSwipeDown";
 import { useColors, useTheme } from "@/theme/theme";
 import { FONTS, MOTION, RADII, SPACE, TOUCH } from "@/theme/tokens";
 
@@ -675,6 +677,9 @@ export function Sheet({
   const c = useColors();
   const { reduceMotion } = useTheme();
   const insets = useSafeAreaInsets();
+  // Closes with the X, the scrim, Android's back button (onRequestClose)
+  // and a swipe down on the top.
+  const swipe = useSwipeDown(onClose, open);
   return (
     <Modal
       visible={open}
@@ -685,7 +690,7 @@ export function Sheet({
       navigationBarTranslucent
     >
       <Pressable style={{ flex: 1, backgroundColor: c.scrim }} onPress={onClose} accessibilityLabel="Close" />
-      <View
+      <Animated.View
         accessibilityViewIsModal
         style={{
           backgroundColor: c.sheet,
@@ -694,18 +699,26 @@ export function Sheet({
           paddingBottom: insets.bottom + 12,
           paddingTop: 8,
           maxHeight: "88%",
+          transform: [{ translateY: swipe.translateY }],
         }}
       >
-        <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: c.rule, marginBottom: 8 }} />
-        {title ? (
-          <Txt variant="heading" style={{ paddingHorizontal: SPACE.screen, paddingVertical: 8 }} accessibilityRole="header">
-            {title}
-          </Txt>
-        ) : null}
+        <View {...swipe.panHandlers}>
+          <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: c.rule }} />
+          <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: SPACE.screen, paddingRight: 4 }}>
+            <View style={{ flex: 1 }}>
+              {title ? (
+                <Txt variant="heading" style={{ paddingVertical: 8 }} accessibilityRole="header">
+                  {title}
+                </Txt>
+              ) : null}
+            </View>
+            <IconButton icon={IconX} label="Close" tone="pencil" size={20} onPress={onClose} />
+          </View>
+        </View>
         <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
           {children}
         </ScrollView>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }
