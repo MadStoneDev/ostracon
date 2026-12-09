@@ -1,16 +1,17 @@
 # Web changes needed for the app
 
 What the web app (server) had to add or change so the native app works
-fully. **All sixteen are done** (web F.9, F.10 and E.7; see "Native app
-changes" in the web repo's `docs/api.md`), and since F.11 the app uses the
-real routes everywhere: the development stand-ins and
-`EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS` are gone.
+fully. **#1–#18 are done** (web F.9, F.10, E.7 and F.12; see "Native app
+changes" in the web repo's `docs/api.md`); #19 is planned for Phase H.
+Since F.11 the app uses the real routes everywhere: the development
+stand-ins and `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS` are gone. Since F.13
+requests, invites and conversation mutes go through their routes too.
 
 Numbers are stable: the web's api.md and older commits refer to them. Each
 item keeps its original request below a **Status** line saying what the web
 did and what the app does now.
 
-| # | Item | Web | App (F.11) |
+| # | Item | Web | App (F.11, F.13) |
 | --- | --- | --- | --- |
 | 1 | `POST /api/auth/otp` | Done (F.9) | Sends and checks codes through the route (`client: "app"`); no Supabase-email fallback |
 | 2 | Bearer on the cookie-only routes | Done (F.9, F.10) | Uploads, push, join, export and delete use the routes; the "isn't ready yet" fallbacks are gone |
@@ -28,6 +29,9 @@ did and what the app does now.
 | 14 | NSFW in the apps | Done (F.10, `APP_NSFW`) | Sends `X-Ostracon-Client`; nothing else needed |
 | 15 | Export and delete with Bearer | Done (F.9) | Delete in the app (owned communities listed); export by email |
 | 16 | App Review sign-in | Done (F.10) | Works through #1; nothing in the app |
+| 17 | Request and mute routes | Done (F.12) | F.13: Accept, Decline and Block-and-decline call `POST /api/conversations/:id/accept` / `decline`; the mute toggle `PUT`/`DELETE …/mute`; toasts follow `group`; 400, 403 and 404 explained |
+| 18 | `supporter` in search | Done (F.12) | F.13: the supporter badge on people in search results |
+| 19 | App Attest / Play Integrity | Planned (Phase H) | Nothing yet |
 
 Also since F.11, every request to the web (and to Supabase) carries
 `X-Ostracon-Client: ios|android`, and every API call handles the account
@@ -221,7 +225,9 @@ Without the route the app would skip the rate limit and invite pushes.
 ready yet. Start it on the website, then carry on here." Development
 builds with `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=true` follow the action's
 steps as the account (RLS applies). Accepting, declining, muting and
-reacting use the same direct writes the web's actions make.
+reacting use the same direct writes the web's actions make. (Since F.11
+reacting, and since F.13 accepting, declining and muting, use routes: #11,
+#17.)
 
 ### 11. Message reactions in Realtime
 
@@ -376,6 +382,8 @@ placeholder.
 
 ### 17. JSON routes for message requests and muting a conversation
 
+**Status: Done (web F.12; app F.13). The inbox's Accept, Decline and Block-and-decline call `POST /api/conversations/:id/accept` and `…/decline`; the conversation menu's mute toggle calls `PUT`/`DELETE …/mute`. The toast says "Joined the group" / "Left the group invite" from the answer's `group`. A 404 drops the request ("isn't here any more"), a 400 on Decline opens the chat ("already accepted"), a 403 explains that the sender can't accept their own request.**
+
 **What.** `POST /api/conversations/:id/accept`, `.../decline` and
 `PUT`/`DELETE /api/conversations/:id/mute`, running the web's
 `acceptMessageRequest`, `declineMessageRequest` and mute actions.
@@ -385,9 +393,11 @@ placeholder.
 the way the web's actions do. They work under RLS, but a route would keep
 rate limits and any future checks in one place, as with follows (#7).
 
-**Until then.** Direct writes as the account, unchanged.
+**Until then.** Direct writes as the account (until F.13).
 
 ### 18. Supporter flag in search results
+
+**Status: Done (web F.12; app F.13). People in search results show the supporter badge from `supporter`.**
 
 **What.** `supporter: boolean` on `people` in `GET /api/search`.
 
@@ -395,7 +405,7 @@ rate limits and any future checks in one place, as with follows (#7).
 calling `supporter_ids()`; search results would need a second call per
 search.
 
-**Until then.** Search results show no badge.
+**Until then.** Search results showed no badge (until F.13).
 
 ### 19. App Attest / Play Integrity on sign-in
 

@@ -110,7 +110,7 @@ export default function Search() {
           <>
             {show("people") ? heading("people", "People", results.people.length) : null}
             {show("people")
-              ? results.people.map((p) => <PersonRow key={p.id} person={{ id: p.id, username: p.username, displayName: p.displayName, avatarUrl: p.avatarUrl, bio: p.bio }} showFollow={false} />)
+              ? results.people.map((p) => <PersonRow key={p.id} person={{ id: p.id, username: p.username, displayName: p.displayName, avatarUrl: p.avatarUrl, bio: p.bio, supporter: p.supporter }} showFollow={false} />)
               : null}
             {show("posts") ? heading("posts", "Posts", results.posts.length) : null}
             {show("posts")

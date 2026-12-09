@@ -29,6 +29,7 @@ import { useToast } from "@/components/toast";
 import { ActionMenu, EmptyState, IconButton, Loading, Screen, Txt, type MenuItem } from "@/components/ui";
 import { addMessage, chatRows, mergeOlder } from "@/lib/chat";
 import { haptics } from "@/lib/haptics";
+import { conversationRefusal } from "@/lib/requests";
 import { conversationName, inboxTime } from "@/lib/shared/inbox";
 import { applyReactionToggle, MESSAGE_REACTIONS, type MessageReactionKey } from "@/lib/shared/message-reactions";
 import { MAX_MESSAGE_LENGTH } from "@/lib/shared/message-rules";
@@ -245,13 +246,13 @@ export default function Conversation() {
       label: muted ? "Unmute conversation" : "Mute conversation",
       icon: IconVolumeOff,
       onPress: () =>
-        setConversationMuted(supabase, userId, id, !muted)
-          .then(() => {
+        setConversationMuted(api, id, !muted)
+          .then((now) => {
             haptics.selection();
-            setMuted(!muted);
-            toast(muted ? "Unmuted" : "Muted. You won't be notified about this chat.");
+            setMuted(now);
+            toast(now ? "Muted. You won't be notified about this chat." : "Unmuted");
           })
-          .catch(() => toast("Couldn't update that. Try again.")),
+          .catch((e) => toast((e instanceof ApiError && conversationRefusal(muted ? "unmute" : "mute", e.status, e.body)?.message) || friendlyError(e))),
     },
     ...(person
       ? [

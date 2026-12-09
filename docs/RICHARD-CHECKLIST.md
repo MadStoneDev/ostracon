@@ -368,3 +368,32 @@ Run these against a web deploy with F.10 and E.7.
 - [ ] **Header**: the web's logs (or `app_sessions`) show app requests with
       `X-Ostracon-Client: ios` / `android`.
 
+## F.13 Requests, mutes and search badges through the routes
+
+Run these against a web deploy with F.12.
+
+- [ ] **Accept a 1:1 request**: from a second account you don't follow,
+      message this one. In Messages › Requests tap Accept: the toast says
+      "Accepted" and the chat opens. The other account can now see read
+      state.
+- [ ] **Accept a group invite**: from an account you don't follow, start a
+      group with this one in it. Accept: the toast says "Joined the group"
+      and the group opens.
+- [ ] **Decline**: a 1:1 request says "Request declined" and disappears
+      (the sender's chat is gone too); a group invite says "Left the group
+      invite" and the group carries on for the others.
+- [ ] **Block and decline**: Block on a request: "Blocked @name", the
+      request goes, and the person shows under Settings › People › Blocked.
+- [ ] **Request already gone (404)**: open Requests on the phone, then
+      decline the same request on the website. Tap Accept on the phone:
+      "This request isn't here any more…" and the card goes.
+- [ ] **Already accepted (400)**: open a request on the phone, accept it on
+      the website, then tap Decline on the phone: "You've already accepted
+      this chat…" and the chat opens.
+- [ ] **Mute**: in a chat, ⋯ › Mute conversation: "Muted. You won't be
+      notified about this chat." Send a message to it from the other
+      account: no push. ⋯ › Unmute conversation: "Unmuted", and pushes come
+      again. The website's mute toggle shows the same state.
+- [ ] **Supporter badge in search**: search for an Ostracon+ account by
+      name: its row under People (in All and in the People tab) has the
+      coral rosette; a non-supporter's row has none.

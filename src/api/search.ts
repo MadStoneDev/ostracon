@@ -4,7 +4,15 @@ import { appSafeTags } from "@/lib/tags";
 import type { Api } from "./http";
 
 /** The web's search result shapes (src/lib/server/search.ts). */
-export type PersonResult = { id: string; username: string; displayName: string | null; avatarUrl: string | null; bio: string | null };
+export type PersonResult = {
+  id: string;
+  username: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  /** The public Ostracon+ badge (as supporter_ids()). */
+  supporter?: boolean;
+};
 export type PostResult = {
   id: string;
   author: { username: string; displayName: string | null } | null;
@@ -43,7 +51,7 @@ export type SearchResults = {
 export async function search(api: Api, query: string, tab: SearchTab): Promise<SearchResults> {
   const results = await api.get<SearchResults>(`/api/search?q=${encodeURIComponent(query)}&tab=${tab}&client=app`);
   return {
-    people: results.people ?? [],
+    people: (results.people ?? []).map((p) => ({ ...p, supporter: p.supporter === true })),
     posts: results.posts ?? [],
     stories: results.stories ?? [],
     communities: results.communities ?? [],

@@ -1,9 +1,11 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, View } from "react-native";
+import { ApiError, friendlyError } from "@/api/http";
 import { acceptRequest, declineRequest, type InboxRequest } from "@/api/messages";
 import { block } from "@/api/people";
 import { haptics } from "@/lib/haptics";
+import { acceptedMessage, conversationRefusal, declinedMessage } from "@/lib/requests";
 import { inboxTime, messagePreview, personName, requestKindLine } from "@/lib/shared/inbox";
 import { useSession } from "@/state/accounts";
 import { useToast } from "../toast";
@@ -11,20 +13,29 @@ import { Avatar, Button, Card, Txt } from "../ui";
 
 /** A message request or group invite: Accept, Decline, Report, Block. */
 export function RequestCard({ request, onDone }: { request: InboxRequest; onDone: (accepted: boolean) => void }) {
-  const { supabase, api, userId } = useSession();
+  const { api } = useSession();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const from = request.from;
 
-  async function run(fn: () => Promise<void>, accepted: boolean, message: string) {
+  /**
+   * Run Accept, Decline or Block-and-decline. `fn` answers with the toast
+   * (from the route's `group`). A refusal that means the request is gone
+   * drops the card; "already accepted" opens the chat.
+   */
+  async function run(fn: () => Promise<string>, accepted: boolean, action: "accept" | "decline" | "block") {
     setBusy(true);
     try {
-      await fn();
+      const message = await fn();
       haptics.success();
       toast(message);
       onDone(accepted);
-    } catch {
-      toast("Couldn't do that. Try again.");
+    } catch (e) {
+      // Block's own refusals (from /api/users/:id/block) keep the general wording.
+      const refusal = e instanceof ApiError && action !== "block" ? conversationRefusal(action, e.status, e.body) : null;
+      toast(refusal ? refusal.message : friendlyError(e));
+      if (refusal?.settle === "gone") onDone(false);
+      else if (refusal?.settle === "accepted") onDone(true);
     } finally {
       setBusy(false);
     }
@@ -49,9 +60,15 @@ export function RequestCard({ request, onDone }: { request: InboxRequest; onDone
           label="Accept"
           size="sm"
           disabled={busy}
-          onPress={() => run(() => acceptRequest(supabase, userId, request.id), true, request.group ? "Joined the group" : "Accepted")}
+          onPress={() => run(async () => acceptedMessage((await acceptRequest(api, request.id)).group), true, "accept")}
         />
-        <Button label="Decline" size="sm" kind="secondary" disabled={busy} onPress={() => run(() => declineRequest(supabase, userId, request.id), false, "Declined")} />
+        <Button
+          label="Decline"
+          size="sm"
+          kind="secondary"
+          disabled={busy}
+          onPress={() => run(async () => declinedMessage((await declineRequest(api, request.id)).group), false, "decline")}
+        />
         {from ? (
           <>
             <Button
@@ -78,10 +95,12 @@ export function RequestCard({ request, onDone }: { request: InboxRequest; onDone
                       run(
                         async () => {
                           await block(api, from.id);
-                          await declineRequest(supabase, userId, request.id).catch(() => {});
+                          // Blocking is what matters; the request may already be gone (404).
+                          await declineRequest(api, request.id).catch(() => undefined);
+                          return `Blocked @${from.username}`;
                         },
                         false,
-                        `Blocked @${from.username}`,
+                        "block",
                       ),
                   },
                 ])

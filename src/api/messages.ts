@@ -240,35 +240,31 @@ export async function setMessageReaction(api: Api, messageId: string, key: Messa
   return r.reactions ?? [];
 }
 
-/** Accept a request or group invite, as the web's acceptMessageRequest does. */
-export async function acceptRequest(supabase: SupabaseClient, userId: string, conversationId: string) {
-  const { data: m } = await supabase.from("conversation_participants").select("status").eq("conversation_id", conversationId).eq("user_id", userId).maybeSingle();
-  if (!m) throw new Error("Not a participant");
-  if ((m as { status: string | null }).status === "pending") {
-    const { error } = await supabase.from("conversation_participants").update({ status: "accepted" }).eq("conversation_id", conversationId).eq("user_id", userId).eq("status", "pending");
-    if (error) throw error;
-    return;
-  }
-  const { error } = await supabase.from("conversations").update({ is_accepted: true }).eq("id", conversationId);
-  if (error) throw error;
+export type RequestAnswer = { group: boolean };
+
+/**
+ * Accept a message request or group invite: POST /api/conversations/:id/accept
+ * (the web's acceptMessageRequest code). `group` says which kind it was.
+ */
+export async function acceptRequest(api: Api, conversationId: string): Promise<RequestAnswer> {
+  const r = await api.post<{ accepted?: boolean; group?: boolean }>(`/api/conversations/${encodeURIComponent(conversationId)}/accept`);
+  return { group: r.group === true };
 }
 
-/** Decline: leave a group invite, or delete a 1:1 request. */
-export async function declineRequest(supabase: SupabaseClient, userId: string, conversationId: string) {
-  const { data: m } = await supabase.from("conversation_participants").select("status").eq("conversation_id", conversationId).eq("user_id", userId).maybeSingle();
-  if (!m) throw new Error("Not a participant");
-  const { error } =
-    (m as { status: string | null }).status === "pending"
-      ? await supabase.from("conversation_participants").delete().eq("conversation_id", conversationId).eq("user_id", userId)
-      : await supabase.from("conversations").delete().eq("id", conversationId);
-  if (error) throw error;
+/**
+ * Decline: POST /api/conversations/:id/decline. A group invite leaves the
+ * group; a 1:1 request is deleted with its messages.
+ */
+export async function declineRequest(api: Api, conversationId: string): Promise<RequestAnswer> {
+  const r = await api.post<{ declined?: boolean; group?: boolean }>(`/api/conversations/${encodeURIComponent(conversationId)}/decline`);
+  return { group: r.group === true };
 }
 
-export async function setConversationMuted(supabase: SupabaseClient, userId: string, conversationId: string, muted: boolean) {
-  const { error } = muted
-    ? await supabase.from("muted_conversations").upsert({ user_id: userId, conversation_id: conversationId, muted_until: null }, { onConflict: "user_id,conversation_id" })
-    : await supabase.from("muted_conversations").delete().eq("user_id", userId).eq("conversation_id", conversationId);
-  if (error) throw error;
+/** Mute until unmuted (PUT …/mute), or unmute (DELETE …/mute). Both idempotent. */
+export async function setConversationMuted(api: Api, conversationId: string, muted: boolean): Promise<boolean> {
+  const path = `/api/conversations/${encodeURIComponent(conversationId)}/mute`;
+  const r = muted ? await api.put<{ muted?: boolean }>(path) : await api.del<{ muted?: boolean }>(path);
+  return typeof r.muted === "boolean" ? r.muted : muted;
 }
 
 export class ConversationError extends Error {}
