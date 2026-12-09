@@ -1,0 +1,140 @@
+import { router } from "expo-router";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { Alert, FlatList, Pressable, RefreshControl, View } from "react-native";
+import { friendlyError } from "@/api/http";
+import { IconDots } from "@/components/icons";
+import { useToast } from "@/components/toast";
+import { EmptyState, ErrorNote, IconButton, Loading, Txt } from "@/components/ui";
+import { useSession } from "@/state/accounts";
+import { useColors } from "@/theme/theme";
+import { FONTS, SPACE } from "@/theme/tokens";
+import { formatTimeAgo } from "@ostracon/shared/format-time";
+import { draftContext, type DraftSummary, type DraftsPage } from "@ostracon/shared/profile-tabs";
+
+/**
+ * Your drafts (GET /api/me/drafts): posts and story chapters saved from
+ * Write, here and on the web. Tap one to carry on with it; the menu throws
+ * it away. Only you see this tab.
+ */
+export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloadKey?: number }) {
+  const c = useColors();
+  const { api } = useSession();
+  const toast = useToast();
+  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const busy = useRef(false);
+
+  const load = useCallback(
+    async (refresh: boolean) => {
+      if (refresh) setRefreshing(true);
+      setError(null);
+      try {
+        const r = await api.get<DraftsPage>("/api/me/drafts?limit=20");
+        setDrafts(r.drafts);
+        setCursor(r.nextCursor);
+      } catch (e) {
+        setError(friendlyError(e));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [api],
+  );
+
+  // Quietly again when the profile comes back into view (a draft saved or
+  // published meanwhile): the list stays on screen while it loads.
+  useEffect(() => {
+    load(false);
+  }, [load, reloadKey]);
+
+  async function more() {
+    if (!cursor || busy.current) return;
+    busy.current = true;
+    try {
+      const r = await api.get<DraftsPage>(`/api/me/drafts?limit=20&cursor=${encodeURIComponent(cursor)}`);
+      setDrafts((d) => [...d, ...r.drafts.filter((x) => !d.some((y) => y.id === x.id))]);
+      setCursor(r.nextCursor);
+    } catch {
+      // Try again on the next scroll.
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  function confirmDelete(d: DraftSummary) {
+    Alert.alert("Delete this draft?", "It's gone for good, here and on the website.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () =>
+          api
+            .del(`/api/me/drafts/${d.id}`)
+            .then(() => {
+              setDrafts((list) => list.filter((x) => x.id !== d.id));
+              toast("Draft deleted");
+            })
+            .catch((e) => toast(friendlyError(e))),
+      },
+    ]);
+  }
+
+  return (
+    <FlatList
+      data={drafts}
+      keyExtractor={(d) => d.id}
+      renderItem={({ item }) => (
+        <Pressable
+          onPress={() => router.push(`/write?draft=${item.id}`)}
+          onLongPress={() => confirmDelete(item)}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.title || "Untitled"}, ${draftContext(item)}. Opens it in Write`}
+          accessibilityActions={[{ name: "delete", label: "Delete draft" }]}
+          onAccessibilityAction={(e) => e.nativeEvent.actionName === "delete" && confirmDelete(item)}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            gap: 8,
+            paddingLeft: SPACE.screen,
+            paddingRight: 4,
+            paddingVertical: 14,
+            backgroundColor: pressed ? c.sand : "transparent",
+          })}
+        >
+          <View style={{ flex: 1, gap: 4 }}>
+            <Txt style={{ fontFamily: FONTS.serifMedium, fontSize: 18 }} numberOfLines={1}>
+              {item.title || "Untitled"}
+            </Txt>
+            <Txt variant="meta">
+              {draftContext(item)} · saved {formatTimeAgo(new Date(item.updatedAt))}
+            </Txt>
+            {item.excerpt ? (
+              <Txt variant="small" tone="pencil" numberOfLines={2}>
+                {item.excerpt}
+              </Txt>
+            ) : null}
+          </View>
+          <IconButton icon={IconDots} label={`Delete ${item.title || "this draft"}`} tone="pencil" onPress={() => confirmDelete(item)} />
+        </Pressable>
+      )}
+      ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.rule }} />}
+      ListHeaderComponent={header}
+      ListEmptyComponent={
+        loading ? (
+          <Loading />
+        ) : error ? (
+          <ErrorNote message={error} onRetry={() => load(false)} />
+        ) : (
+          <EmptyState title="No drafts" body="Save a draft from Write and it waits here, on the website too." />
+        )
+      }
+      onEndReached={more}
+      onEndReachedThreshold={0.6}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={c.pencil} />}
+      contentContainerStyle={{ paddingBottom: 40 }}
+    />
+  );
+}

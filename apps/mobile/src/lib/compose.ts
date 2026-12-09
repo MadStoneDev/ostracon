@@ -2,7 +2,8 @@
  * The Write screen's rules: what can be posted, and the request body for
  * POST /api/posts or POST /api/stories/:id/chapters (api.md). Pure.
  */
-import { textToHtml } from "./html.ts";
+import { htmlToText, textToHtml } from "./html.ts";
+import type { DraftDetail } from "@ostracon/shared/profile-tabs";
 import { anonymousConflict, normaliseContentWarning } from "@ostracon/shared/post-rules";
 import { checkCustomTag } from "@ostracon/shared/blocked-tags";
 import type { WriteMode } from "@ostracon/shared/story-rules";
@@ -144,6 +145,50 @@ export function buildRequest(draft: Draft): { path: string; body: Record<string,
   if (draft.mode === "thread") body.seriesTitle = draft.threadTitle.trim();
   if (draft.mode === "vent" && draft.anonymous) body.isAnonymous = true;
   return { path: "/api/posts", body };
+}
+
+/**
+ * Saving or publishing a draft that's already on the server: PATCH
+ * /api/posts/:id. Every field is sent, so clearing one clears it; tags and
+ * the story stay as they were (the route doesn't change them).
+ */
+export function buildDraftUpdate(draft: Draft, id: string, isDraft: boolean): { path: string; body: Record<string, unknown> } {
+  const { body } = buildRequest({ ...draft, scheduledFor: isDraft ? null : draft.scheduledFor });
+  delete body.customTags;
+  const out: Record<string, unknown> = { ...body, title: draft.title.trim(), isDraft };
+  if (draft.mode !== "story") {
+    out.communityId = draft.communityId ?? null;
+    out.seriesTitle = draft.mode === "thread" ? draft.threadTitle.trim() : null;
+    out.isAnonymous = draft.mode === "vent" && draft.anonymous;
+  }
+  return { path: `/api/posts/${id}`, body: out };
+}
+
+/** A new draft on the server: the usual request, saved as a draft (never scheduled). */
+export function buildDraftCreate(draft: Draft): { path: string; body: Record<string, unknown> } {
+  const { path, body } = buildRequest({ ...draft, scheduledFor: null });
+  return { path, body: { ...body, isDraft: true } };
+}
+
+/** A saved draft (GET /api/me/drafts/:id) back in the Write screen. */
+export function draftFromServer(d: DraftDetail): Draft {
+  const mode: WriteMode = d.kind === "chapter" ? "story" : d.kind === "thread" ? "thread" : "vent";
+  return {
+    ...EMPTY_DRAFT,
+    mode,
+    title: d.title ?? "",
+    text: htmlToText(d.content),
+    anonymous: mode === "vent" && d.isAnonymous,
+    commentsOpen: d.commentsOpen,
+    contentWarning: d.contentWarning ?? "",
+    isNsfw: d.isNsfw,
+    visibility: d.visibility,
+    communityId: mode === "story" ? null : d.communityId,
+    threadTitle: mode === "thread" ? (d.seriesTitle ?? "") : "",
+    storyId: mode === "story" ? d.storyId : null,
+    tags: d.tags,
+    scheduledFor: null,
+  };
 }
 
 /** Preset times for "Schedule" (DESIGN.md PlusSchedule): later today, tonight, tomorrow morning. */

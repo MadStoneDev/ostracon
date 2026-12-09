@@ -1,41 +1,38 @@
 /**
- * Split one of our R2 public URLs (`<publicBase>/<bucket>/<key>`, as built by
- * uploadToR2) into bucket and key. Returns null for anything else, so an
- * arbitrary URL can never name an object to delete. Pure, for `node --test`.
+ * Where uploads are served, from the environment, and the URL rules in
+ * packages/shared/src/r2-urls.ts. R2 gives each bucket its own public
+ * address (an r2.dev URL or a custom domain): set
+ * NEXT_PUBLIC_R2_AVATARS_URL and NEXT_PUBLIC_R2_IMAGES_URL. The older
+ * NEXT_PUBLIC_R2_PUBLIC_URL is a shared base that names the bucket in the
+ * path (`<base>/<bucket>/<key>`), for a proxy that routes by bucket; it's
+ * used for a bucket with no address of its own. Pure, for `node --test`.
  */
-export const R2_BUCKETS = ["ostracon-avatars", "ostracon-images"] as const;
-export type R2BucketName = (typeof R2_BUCKETS)[number];
+import type { R2PublicBases } from "@ostracon/shared/r2-urls";
 
-export function parseR2PublicUrl(
-  url: string,
-  publicBase: string,
-): { bucket: R2BucketName; key: string } | null {
-  if (typeof url !== "string" || !publicBase) return null;
-  const base = publicBase.replace(/\/+$/, "");
-  if (!url.startsWith(`${base}/`)) return null;
+export { R2_BUCKETS, parseR2PublicUrl, r2PublicUrl, type R2BucketName } from "@ostracon/shared/r2-urls";
 
-  let rest = url.slice(base.length + 1);
-  const cut = rest.search(/[?#]/);
-  if (cut !== -1) rest = rest.slice(0, cut);
+type Env = Record<string, string | undefined>;
 
-  const slash = rest.indexOf("/");
-  if (slash <= 0) return null;
-  const bucket = rest.slice(0, slash);
-  const key = rest.slice(slash + 1);
-  if (!(R2_BUCKETS as readonly string[]).includes(bucket)) return null;
+export function r2PublicBases(env: Env = process.env): R2PublicBases {
+  return {
+    shared: env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "",
+    buckets: {
+      "ostracon-avatars": env.NEXT_PUBLIC_R2_AVATARS_URL ?? "",
+      "ostracon-images": env.NEXT_PUBLIC_R2_IMAGES_URL ?? "",
+    },
+  };
+}
 
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(key);
-  } catch {
-    return null;
+/** The hosts uploads are served from (for the Content-Security-Policy). */
+export function r2PublicHosts(env: Env = process.env): string[] {
+  const hosts = new Set<string>();
+  for (const raw of [env.NEXT_PUBLIC_R2_PUBLIC_URL, env.NEXT_PUBLIC_R2_AVATARS_URL, env.NEXT_PUBLIC_R2_IMAGES_URL]) {
+    if (!raw) continue;
+    try {
+      hosts.add(new URL(raw).host);
+    } catch {
+      // Not a URL: nothing to allow.
+    }
   }
-  if (
-    !decoded ||
-    decoded.startsWith("/") ||
-    decoded.split("/").some((part) => part === "" || part === "." || part === "..")
-  ) {
-    return null;
-  }
-  return { bucket: bucket as R2BucketName, key: decoded };
+  return [...hosts];
 }

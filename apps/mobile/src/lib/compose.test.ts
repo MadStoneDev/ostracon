@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildRequest, canBeAnonymous, checkDraft, parseTags, schedulePresets, withAnonymous, withMode } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildRequest, canBeAnonymous, draftFromServer, checkDraft, parseTags, schedulePresets, withAnonymous, withMode } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -62,4 +62,49 @@ test("scheduling needs a future time", () => {
   assert.equal(checkDraft({ ...draft, scheduledFor: "2026-12-08T09:00:00Z" }, now).ok, false);
   assert.equal(checkDraft({ ...draft, scheduledFor: "2026-12-08T12:00:00Z" }, now).ok, true);
   for (const p of schedulePresets(now)) assert.ok(p.at.getTime() > now.getTime());
+});
+
+test("drafts: saved new as a draft, never scheduled", () => {
+  const r = buildDraftCreate({ ...draft, scheduledFor: "2027-01-01T00:00:00Z", tags: ["night"] });
+  assert.equal(r.path, "/api/posts");
+  assert.equal(r.body.isDraft, true);
+  assert.equal(r.body.scheduledFor, undefined);
+  assert.deepEqual(r.body.customTags, ["night"]);
+  const chapter = buildDraftCreate({ ...draft, mode: "story", storyId: "s1" });
+  assert.equal(chapter.path, "/api/stories/s1/chapters");
+  assert.equal(chapter.body.isDraft, true);
+});
+
+test("drafts: continuing one PATCHes it, clearing what was cleared", () => {
+  const save = buildDraftUpdate({ ...draft, title: "", communityId: null }, "p1", true);
+  assert.equal(save.path, "/api/posts/p1");
+  assert.equal(save.body.isDraft, true);
+  assert.equal(save.body.title, "");
+  assert.equal(save.body.communityId, null);
+  assert.equal(save.body.seriesTitle, null);
+  assert.equal(save.body.isAnonymous, false);
+  assert.equal(save.body.customTags, undefined);
+  const publish = buildDraftUpdate({ ...draft, mode: "thread", threadTitle: " Nights " }, "p1", false);
+  assert.equal(publish.body.isDraft, false);
+  assert.equal(publish.body.seriesTitle, "Nights");
+});
+
+test("drafts: a saved one comes back into the form", () => {
+  const base = {
+    id: "p1", title: "Ch 3", excerpt: "", storyId: "s1", storyTitle: "Salt", seriesTitle: null, communityId: "c1",
+    createdAt: "", updatedAt: "", content: "<p>One</p><p>Two</p>", commentsOpen: false, reactionsOpen: true,
+    isNsfw: false, isAnonymous: true, visibility: "followers" as const, contentWarning: null, seriesPosition: null, tags: ["sea"],
+  };
+  const ch = draftFromServer({ ...base, kind: "chapter" });
+  assert.equal(ch.mode, "story");
+  assert.equal(ch.storyId, "s1");
+  assert.equal(ch.communityId, null);
+  assert.equal(ch.anonymous, false);
+  assert.equal(ch.commentsOpen, false);
+  assert.match(ch.text, /One\n+Two/);
+  assert.deepEqual(ch.tags, ["sea"]);
+  const thread = draftFromServer({ ...base, kind: "thread", storyId: null, seriesTitle: "Nights" });
+  assert.equal(thread.mode, "thread");
+  assert.equal(thread.threadTitle, "Nights");
+  assert.equal(draftFromServer({ ...base, kind: "post", storyId: null }).anonymous, true);
 });

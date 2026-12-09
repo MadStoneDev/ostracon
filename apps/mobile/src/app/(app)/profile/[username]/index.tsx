@@ -1,13 +1,15 @@
 import { Image } from "expo-image";
-import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { block, follow, mute, unblock, unfollow, unmute } from "@/api/people";
 import { profileByUsername, profilePostIds, relationship, type PublicProfile, type Relationship } from "@/api/profiles";
 import { storiesApi, type StoryListItem } from "@/api/stories";
-import { IconBan, IconDots, IconFlag, IconMessage, IconVolumeOff } from "@/components/icons";
+import { IconBan, IconDots, IconFlag, IconMessage, IconPencil, IconVolumeOff } from "@/components/icons";
 import { NameBadges } from "@/components/Badges";
+import { BioText } from "@/components/BioText";
+import { DraftsList } from "@/components/DraftsList";
 import { PostList } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
@@ -15,13 +17,24 @@ import { ActionMenu, Avatar, Button, EmptyState, IconButton, Loading, Screen, Se
 import { haptics } from "@/lib/haptics";
 import { formatCount } from "@ostracon/shared/format-count";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
+import { PROFILE_TAB_LABELS, profileTabs, type ProfileTab, type ReactedPage } from "@ostracon/shared/profile-tabs";
 import { useSession } from "@/state/accounts";
+import { profileUpdates } from "@/state/profile-updates";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
 
-type Tab = "posts" | "stories";
+/** The app has no communities list on profiles yet: Posts, Stories, and your own Reacted and Drafts. */
+type Tab = Exclude<ProfileTab, "communities">;
 
-/** A profile: cover, avatar, name, bio, counts, follow, posts and stories. */
+const PAGE = 20;
+
+/**
+ * A profile (PlusProfile.dc.html): banner, avatar, name, bio, counts,
+ * follow, and tabs. Each tab keeps what it loaded while you switch (every
+ * visited tab stays mounted, the others hidden), so switching back is
+ * instant. Reloads when the screen comes back into view, and shows your
+ * own edits as soon as they're saved (src/state/profile-updates.ts).
+ */
 export default function Profile() {
   const c = useColors();
   const { username } = useLocalSearchParams<{ username: string }>();
@@ -30,25 +43,74 @@ export default function Profile() {
   const [profile, setProfile] = useState<PublicProfile | null | undefined>(undefined);
   const [rel, setRel] = useState<Relationship | null>(null);
   const [tab, setTab] = useState<Tab>("posts");
+  const [visited, setVisited] = useState<Tab[]>(["posts"]);
   const [stories, setStories] = useState<StoryListItem[] | null>(null);
   const [menu, setMenu] = useState(false);
+  const [focusCount, setFocusCount] = useState(0);
+
+  // Every time the screen comes into view: the profile as it is now.
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      profileByUsername(supabase, username)
+        .then(async (p) => {
+          if (!live) return;
+          setProfile(p);
+          if (p) {
+            const r = await relationship(supabase, userId, p.id);
+            if (live) setRel(r);
+          }
+        })
+        .catch(() => setProfile((old) => (old === undefined ? null : old)));
+      setFocusCount((n) => n + 1);
+      return () => {
+        live = false;
+      };
+    }, [supabase, username, userId]),
+  );
+
+  // Your own edits, the moment they're saved.
+  useEffect(
+    () =>
+      profileUpdates.subscribe((saved) =>
+        setProfile((p) =>
+          p && p.id === saved.id
+            ? { ...p, display_name: saved.displayName, bio: saved.bio, avatar_url: saved.avatarUrl, cover_url: saved.coverUrl }
+            : p,
+        ),
+      ),
+    [],
+  );
+
+  function switchTab(t: Tab) {
+    setTab(t);
+    setVisited((v) => (v.includes(t) ? v : [...v, t]));
+  }
+
+  // Reacted: keyset pages from GET /api/me/reacted, loaded in order.
+  const reactedCursor = useRef<string | null>(null);
+  const fetchReacted = useCallback(
+    async (page: number) => {
+      if (page === 0) reactedCursor.current = null;
+      else if (!reactedCursor.current) return [];
+      const q = reactedCursor.current ? `&cursor=${encodeURIComponent(reactedCursor.current)}` : "";
+      const r = await api.get<ReactedPage>(`/api/me/reacted?limit=${PAGE}${q}`);
+      reactedCursor.current = r.nextCursor;
+      return r.items.map((i) => i.postId);
+    },
+    [api],
+  );
 
   useEffect(() => {
-    profileByUsername(supabase, username).then(async (p) => {
-      setProfile(p);
-      if (p) setRel(await relationship(supabase, userId, p.id));
-    });
-  }, [supabase, username, userId]);
-
-  useEffect(() => {
-    if (tab !== "stories" || !profile || stories) return;
+    if (!visited.includes("stories") || !profile || stories) return;
     storiesApi
       .byUser(api, profile.id)
       .then((r) => setStories(r.stories.filter((s) => privateProfile?.show_nsfw || !s.isNsfw)))
       .catch(() => setStories([]));
-  }, [tab, profile, stories, api, privateProfile?.show_nsfw]);
+  }, [visited, profile, stories, api, privateProfile?.show_nsfw]);
 
-  const fetchIds = useCallback((page: number) => (profile ? profilePostIds(supabase, profile.id, page) : Promise.resolve([])), [supabase, profile]);
+  const profileId = profile?.id;
+  const fetchIds = useCallback((page: number) => (profileId ? profilePostIds(supabase, profileId, page) : Promise.resolve([])), [supabase, profileId]);
 
   if (profile === undefined) {
     return (
@@ -68,6 +130,7 @@ export default function Profile() {
   }
 
   const self = profile.id === userId;
+  const tabs = profileTabs(self).filter((t): t is Tab => t !== "communities");
   const name = profile.display_name?.trim() || `@${profile.username}`;
 
   async function toggleFollow() {
@@ -127,17 +190,26 @@ export default function Profile() {
   const header = (
     <View>
       {profile.cover_url ? (
-        <Image source={{ uri: profile.cover_url }} style={{ height: 120, backgroundColor: c.sand }} contentFit="cover" accessibilityIgnoresInvertColors />
+        <Image
+          source={{ uri: profile.cover_url }}
+          style={{ height: 150, backgroundColor: c.sand }}
+          contentFit="cover"
+          transition={160}
+          accessibilityIgnoresInvertColors
+          accessibilityLabel={`@${profile.username}'s banner`}
+        />
       ) : (
         <View style={{ height: 72, backgroundColor: c.sand }} />
       )}
-      <View style={{ paddingHorizontal: SPACE.screen, gap: 10, marginTop: -32, paddingBottom: 14 }}>
+      <View style={{ paddingHorizontal: SPACE.screen, gap: 10, marginTop: -40, paddingBottom: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
-          <View style={{ borderWidth: 3, borderColor: c.paper, borderRadius: 999 }}>
-            <Avatar uri={profile.avatar_url} name={profile.username} size={72} />
+          <View style={{ borderWidth: 4, borderColor: c.paper, borderRadius: 999 }}>
+            <Avatar uri={profile.avatar_url} name={profile.username} size={80} />
           </View>
           {self ? (
-            <Button label="Edit profile" kind="secondary" size="sm" onPress={() => router.push("/settings/profile")} />
+            <View style={{ borderWidth: 1, borderColor: c.ruleStrong, borderRadius: 999, backgroundColor: c.sheet }}>
+              <IconButton icon={IconPencil} label="Edit profile" onPress={() => router.push("/settings/profile")} />
+            </View>
           ) : rel && !rel.blocked ? (
             <View style={{ flexDirection: "row", gap: 8 }}>
               <IconButton icon={IconMessage} label={`Message @${profile.username}`} onPress={() => router.push(`/messages/new?to=${profile.username}`)} />
@@ -157,7 +229,7 @@ export default function Profile() {
           {rel?.muted ? " · Muted" : ""}
           {rel?.blocked ? " · Blocked" : ""}
         </Txt>
-        {profile.bio ? <Txt variant="bodySmall">{profile.bio}</Txt> : null}
+        <BioText bio={profile.bio} />
         {rel ? (
           <View style={{ flexDirection: "row", gap: 18 }}>
             <Pressable onPress={() => router.push(`/profile/${profile.username}/followers?tab=followers`)} accessibilityRole="link" hitSlop={8}>
@@ -172,16 +244,46 @@ export default function Profile() {
             </Pressable>
           </View>
         ) : null}
-        <Segmented
-          options={[
-            { value: "posts", label: "Posts" },
-            { value: "stories", label: "Stories" },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
+        <Segmented options={tabs.map((t) => ({ value: t, label: PROFILE_TAB_LABELS[t] }))} value={tab} onChange={switchTab} />
       </View>
     </View>
+  );
+
+  const storiesTab = (
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      {header}
+      {stories === null ? (
+        <Loading />
+      ) : stories.length === 0 ? (
+        <EmptyState title="No stories yet" />
+      ) : (
+        stories.map((s) => (
+          <Pressable
+            key={s.id}
+            onPress={() => router.push(`/story/${s.id}`)}
+            accessibilityRole="link"
+            style={({ pressed }) => ({ flexDirection: "row", gap: 14, padding: SPACE.screen, backgroundColor: pressed ? c.sand : "transparent", borderTopWidth: 1, borderTopColor: c.rule })}
+          >
+            {s.coverUrl ? (
+              <Image source={{ uri: s.coverUrl }} style={{ width: 56, height: 80, borderRadius: RADII.cover, backgroundColor: c.sand }} />
+            ) : (
+              <View style={{ width: 56, height: 80, borderRadius: RADII.cover, backgroundColor: c.sand }} />
+            )}
+            <View style={{ flex: 1, gap: 4 }}>
+              <Txt style={{ fontFamily: FONTS.serifMedium, fontSize: 18 }}>{s.title}</Txt>
+              <Txt variant="meta">
+                {isStoryStatus(s.status) ? STORY_STATUS_LABELS[s.status] : s.status} · {s.chapterCount} {s.chapterCount === 1 ? "chapter" : "chapters"}
+              </Txt>
+              {s.blurb ? (
+                <Txt variant="small" numberOfLines={2}>
+                  {s.blurb}
+                </Txt>
+              ) : null}
+            </View>
+          </Pressable>
+        ))
+      )}
+    </ScrollView>
   );
 
   return (
@@ -197,43 +299,22 @@ export default function Profile() {
           {header}
           <EmptyState title={`You've blocked @${profile.username}`} body="Unblock them from the menu to see their posts." />
         </ScrollView>
-      ) : tab === "posts" ? (
-        <PostList fetchIds={fetchIds} header={header} empty={{ title: self ? "You haven't posted yet" : "No posts yet" }} />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-          {header}
-          {stories === null ? (
-            <Loading />
-          ) : stories.length === 0 ? (
-            <EmptyState title="No stories yet" />
-          ) : (
-            stories.map((s) => (
-              <Pressable
-                key={s.id}
-                onPress={() => router.push(`/story/${s.id}`)}
-                accessibilityRole="link"
-                style={({ pressed }) => ({ flexDirection: "row", gap: 14, padding: SPACE.screen, backgroundColor: pressed ? c.sand : "transparent", borderTopWidth: 1, borderTopColor: c.rule })}
-              >
-                {s.coverUrl ? (
-                  <Image source={{ uri: s.coverUrl }} style={{ width: 56, height: 80, borderRadius: RADII.cover, backgroundColor: c.sand }} />
-                ) : (
-                  <View style={{ width: 56, height: 80, borderRadius: RADII.cover, backgroundColor: c.sand }} />
-                )}
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Txt style={{ fontFamily: FONTS.serifMedium, fontSize: 18 }}>{s.title}</Txt>
-                  <Txt variant="meta">
-                    {isStoryStatus(s.status) ? STORY_STATUS_LABELS[s.status] : s.status} · {s.chapterCount} {s.chapterCount === 1 ? "chapter" : "chapters"}
-                  </Txt>
-                  {s.blurb ? (
-                    <Txt variant="small" numberOfLines={2}>
-                      {s.blurb}
-                    </Txt>
-                  ) : null}
-                </View>
-              </Pressable>
-            ))
-          )}
-        </ScrollView>
+        tabs
+          .filter((t) => visited.includes(t))
+          .map((t) => (
+            <View key={t} style={{ flex: 1, display: t === tab ? "flex" : "none" }}>
+              {t === "posts" ? (
+                <PostList fetchIds={fetchIds} header={header} empty={{ title: self ? "You haven't posted yet" : "No posts yet" }} />
+              ) : t === "reacted" ? (
+                <PostList fetchIds={fetchReacted} header={header} empty={{ title: "Nothing yet", body: "Posts you react to show here, newest first. Only you can see this." }} />
+              ) : t === "drafts" ? (
+                <DraftsList header={header} reloadKey={focusCount} />
+              ) : (
+                storiesTab
+              )}
+            </View>
+          ))
       )}
       <ActionMenu
         open={menu}

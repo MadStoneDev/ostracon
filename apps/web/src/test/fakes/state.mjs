@@ -18,6 +18,8 @@ export function resetFake() {
     redis: { counts: new Map(), down: false },
     emails: [],
     uploads: [],
+    /** Set to make the next R2 write throw. */
+    r2Fails: false,
     privateObjects: [],
     pushes: [],
     afters: [],

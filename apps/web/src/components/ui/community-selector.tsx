@@ -7,8 +7,8 @@ import type { Database } from "../../../database.types";
 type Community = Database["public"]["Tables"]["communities"]["Row"];
 
 interface CommunitySelectorProps {
-  selectedCommunity: Community | null | "public" | "draft";
-  onChange: (community: Community | null | "public" | "draft") => void;
+  selectedCommunity: Community | null | "public";
+  onChange: (community: Community | null | "public") => void;
   communities: Community[];
 }
 
@@ -66,7 +66,7 @@ export default function CommunitySelector({
     setIsSearchMode(false);
   };
 
-  const handleSpecialSelect = (type: "public" | "draft") => {
+  const handleSpecialSelect = (type: "public") => {
     onChange(type);
     setSearchQuery("");
   };
@@ -103,7 +103,7 @@ export default function CommunitySelector({
   // Determine the display name for a selected community
   const getSelectedCommunityName = () => {
     if (typeof selectedCommunity === "string") {
-      return selectedCommunity === "draft" ? "Save as Draft" : "Public";
+      return "Public";
     }
     return (
       selectedCommunity?.display_name || selectedCommunity?.name || "Community"
@@ -136,21 +136,6 @@ export default function CommunitySelector({
           Public
         </button>
 
-        {/* Draft Pill */}
-        <button
-          onClick={() => handleSpecialSelect("draft")}
-          className={`
-            press min-h-tap px-4 rounded-pill border font-medium
-            ${
-              selectedCommunity === "draft"
-                ? "bg-coral text-on-coral border-coral"
-                : "bg-sand text-ink border-rule hover:bg-coral-tint"
-            }
-          `}
-        >
-          Save as Draft
-        </button>
-
         {/* Specific Community Pill */}
         {selectedCommunity && typeof selectedCommunity !== "string" && (
           <div
@@ -175,7 +160,7 @@ export default function CommunitySelector({
 
         {/* Select Community Button */}
         {communities.length > 0 &&
-          (selectedCommunity === "public" || selectedCommunity === "draft") &&
+          selectedCommunity === "public" &&
           !isSearchMode && (
             <button
               onClick={() => setIsSearchMode(true)}

@@ -67,12 +67,20 @@ test("setup: an account that's already set up gets 409", async () => {
 
 test("edit with Bearer: display name, bio, own avatar; null clears", async () => {
   const avatar = `https://cdn.test/ostracon-avatars/avatars/${ALICE}/1-x.png`;
-  let res = await edit({ displayName: "  Alice  B ", bio: "<script>x</script>quiet", avatarUrl: avatar }, { as: "bearer:alice" });
+  let res = await edit(
+    { displayName: "  Alice  B ", bio: "<script>x</script>**quiet**\n\n\n![me](https://e.test/a.png)", avatarUrl: avatar },
+    { as: "bearer:alice" },
+  );
   assert.equal(res.status, 200);
-  assert.deepEqual(await json(res), { updated: ["displayName", "bio", "avatarUrl"] });
+  const body = await json(res);
+  assert.deepEqual(body.updated, ["displayName", "bio", "avatarUrl"]);
+  // The saved profile comes back, so the app and web show it straight away.
+  assert.equal(body.profile.bio, "**quiet**\n\nme");
+  assert.equal(body.profile.avatarUrl, avatar);
+  assert.equal(body.profile.displayName, "Alice B");
   const row = fake.db.profiles.find((p) => p.id === ALICE);
   assert.equal(row.display_name, "Alice B");
-  assert.equal(row.bio, "quiet");
+  assert.equal(row.bio, "**quiet**\n\nme");
   assert.equal(row.avatar_url, avatar);
 
   res = await edit({ displayName: null, avatarUrl: null }, { as: "bearer:alice" });
@@ -107,12 +115,22 @@ test("edit: the avatar already on the profile counts as unchanged, wherever it's
   assert.equal(row.avatar_url, "https://lh3.googleusercontent.com/a/old-oauth-avatar");
 });
 
-test("edit: nothing to change, long bio, rejected image", async () => {
+test("edit: nothing to change, long bio", async () => {
   assert.equal((await edit({}, { as: "bearer:alice" })).status, 400);
   assert.equal((await edit({ bio: "x".repeat(501) }, { as: "bearer:alice" })).status, 400);
-  fake.imageVerdict = { blocked: true, flagged: true, unchecked: false, reasons: ["gore"] };
-  const res = await edit({ coverUrl: `https://cdn.test/ostracon-images/covers/${ALICE}/1.png` }, { as: "bearer:alice" });
-  assert.equal(res.status, 422);
+  assert.equal((await edit({ bio: "x".repeat(500) }, { as: "bearer:alice" })).status, 200);
+});
+
+test("edit: a banner is your own upload (checked by /api/upload before it was stored)", async () => {
+  const cover = `https://cdn.test/ostracon-images/covers/${ALICE}/1.png`;
+  let res = await edit({ coverUrl: cover }, { as: "bearer:alice" });
+  assert.equal(res.status, 200);
+  assert.equal((await json(res)).profile.coverUrl, cover);
+  res = await edit({ coverUrl: `https://cdn.test/ostracon-images/covers/${BOB}/1.png` }, { as: "bearer:alice" });
+  assert.equal(res.status, 400);
+  assert.match((await json(res)).error, /Banner must be an image you uploaded/);
+  res = await edit({ coverUrl: null }, { as: "bearer:alice" });
+  assert.equal((await json(res)).profile.coverUrl, null);
 });
 
 test("suspended: 403 for edits and setup", async () => {

@@ -18,6 +18,7 @@ import SlaTimer from "@/components/admin/sla-timer";
 import ModerationActions from "@/components/admin/moderation-actions";
 import UserHistoryPanel from "@/components/admin/user-history-panel";
 import IssueAgeWarningButton from "@/components/admin/issue-age-warning-button";
+import { parseR2PublicUrl, r2PublicBases } from "@/lib/r2-url";
 import { KindLabel, Pill } from "@/components/admin/admin-ui";
 
 export const dynamic = "force-dynamic";
@@ -72,8 +73,7 @@ export default async function QueueItemPage({
     item.subject.id ? loadUserHistory(item.subject.id) : Promise.resolve(null),
   ]);
 
-  const r2Base = (process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "").replace(/\/+$/, "");
-  const canRemoveImage = !!item.imageUrl && !!r2Base && item.imageUrl.startsWith(`${r2Base}/`);
+  const canRemoveImage = !!item.imageUrl && !!parseR2PublicUrl(item.imageUrl, r2PublicBases());
 
   // Remove content only while it's still up.
   const targetComment = thread.find((c) => c.isTarget);

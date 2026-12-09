@@ -4,6 +4,7 @@ import { pushNewMessage, pushStaffPriorityReport } from "@/lib/push/events";
 import { messageRateLimiter } from "@/utils/rate-limit";
 import { moderateText } from "@/utils/text-moderation";
 import { validateOutgoingMessage } from "@ostracon/shared/message-rules";
+import { r2PublicBases } from "@/lib/r2-url";
 import { createDmClassifier } from "@/lib/messages/dm-safety";
 import {
   BLOCK_EXPLANATIONS,
@@ -85,7 +86,7 @@ export async function sendDirectMessage(
 
   const validated = validateOutgoingMessage(input ?? { content: null, messageType: "" }, {
     userId: user.id,
-    r2PublicUrl: process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "",
+    r2PublicUrl: r2PublicBases(),
   });
   if (!validated.ok) return failure(validated.error, 400);
   const msg = validated.message;

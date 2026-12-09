@@ -1,7 +1,9 @@
 /**
- * Pure rules for direct messages. No imports, so `node --test` can run the
- * tests in packages/shared/test/message-rules.test.mjs without the Next.js toolchain.
+ * Pure rules for direct messages, for both apps and `node --test`
+ * (packages/shared/test/message-rules.test.mjs).
  */
+
+import { parseR2PublicUrl, type R2BucketName, type R2PublicBases } from "./r2-urls.ts";
 
 export const MAX_MESSAGE_LENGTH = 4000;
 export const MAX_REPORT_DETAILS_LENGTH = 1000;
@@ -76,42 +78,22 @@ export function isAllowedUploadPrefix(prefix: string): boolean {
 }
 
 /**
- * True when `url` is one of this user's own uploads under
- * `<r2PublicUrl>/<bucket>/<prefix>/<userId>/` (bucket defaults to
- * ostracon-images).
+ * True when `url` is one of this user's own uploads: object
+ * `<prefix>/<userId>/…` in `bucket` (default ostracon-images), at the
+ * bucket's public URL (src/r2-urls.ts). No query string or fragment.
  */
 export function isOwnUpload(
   url: string,
-  r2PublicUrl: string,
+  r2PublicUrl: R2PublicBases,
   prefix: string,
   userId: string,
-  bucket: string = "ostracon-images",
+  bucket: R2BucketName = "ostracon-images",
 ): boolean {
-  if (!r2PublicUrl || !userId) return false;
-  let parsed: URL;
-  let base: URL;
-  try {
-    parsed = new URL(url);
-    base = new URL(r2PublicUrl);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
-  if (parsed.origin !== base.origin) return false;
-  if (parsed.search || parsed.hash || parsed.username || parsed.password) {
-    return false;
-  }
-  // Compare decoded paths so %2e%2e and similar can't climb out of the prefix.
-  let path: string;
-  try {
-    path = decodeURIComponent(parsed.pathname);
-  } catch {
-    return false;
-  }
-  if (path.includes("..") || path.includes("\\")) return false;
-  const basePath = base.pathname.replace(/\/+$/, "");
-  const expected = `${basePath}/${bucket}/${prefix}/${userId}/`;
-  return path.startsWith(expected) && path.length > expected.length;
+  if (!userId || !prefix) return false;
+  const parsed = parseR2PublicUrl(url, r2PublicUrl, { allowQuery: false });
+  if (!parsed || parsed.bucket !== bucket) return false;
+  const expected = `${prefix}/${userId}/`;
+  return parsed.key.startsWith(expected) && parsed.key.length > expected.length;
 }
 
 /**
@@ -120,7 +102,7 @@ export function isOwnUpload(
  */
 export function isOwnProfileImageUpload(
   url: string,
-  r2PublicUrl: string,
+  r2PublicUrl: R2PublicBases,
   userId: string,
 ): boolean {
   return (["ostracon-avatars", "ostracon-images"] as const).some((bucket) =>
@@ -150,7 +132,7 @@ export function isGiphyUrl(url: string): boolean {
  */
 export function validateOutgoingMessage(
   input: OutgoingMessageInput,
-  ctx: { userId: string; r2PublicUrl: string },
+  ctx: { userId: string; r2PublicUrl: R2PublicBases },
 ): ValidationResult {
   const type = input.messageType;
   if (type !== "text" && type !== "image" && type !== "gif" && type !== "voice") {

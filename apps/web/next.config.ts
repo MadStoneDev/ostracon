@@ -1,5 +1,19 @@
 import type { NextConfig } from "next";
 
+/** Hosts serving uploads (src/lib/r2-url.ts), for img-src and media-src. */
+const r2Hosts = [
+  process.env.NEXT_PUBLIC_R2_PUBLIC_URL,
+  process.env.NEXT_PUBLIC_R2_AVATARS_URL,
+  process.env.NEXT_PUBLIC_R2_IMAGES_URL,
+].flatMap((raw) => {
+  try {
+    return raw ? [new URL(raw).host] : [];
+  } catch {
+    return [];
+  }
+});
+const r2Sources = [...new Set(r2Hosts)].join(" ");
+
 const nextConfig: NextConfig = {
   // Rules and types shared with the app (packages/shared, plain TypeScript).
   transpilePackages: ["@ostracon/shared"],
@@ -77,7 +91,8 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval' js.stripe.com challenges.cloudflare.com",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' *.supabase.co *.supabase.in *.ostracon.app data: blob: *.stripe.com media*.giphy.com i.giphy.com",
+              `img-src 'self' *.supabase.co *.supabase.in *.ostracon.app data: blob: *.stripe.com media*.giphy.com i.giphy.com ${r2Sources}`.trim(),
+              `media-src 'self' blob: *.ostracon.app ${r2Sources}`.trim(),
               "font-src 'self'",
               "connect-src 'self' *.supabase.co *.supabase.in *.ostracon.app wss://*.supabase.co wss://*.ostracon.app api.stripe.com api.giphy.com",
               "frame-src 'self' js.stripe.com hooks.stripe.com challenges.cloudflare.com",

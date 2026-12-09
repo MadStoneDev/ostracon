@@ -87,10 +87,3 @@ export function formatDuration(ms: number): string {
 /** Voice messages are short: the web records up to 2 minutes. */
 export const MAX_VOICE_MS = 120_000;
 
-/** Upload file names: one extension per kind, as the web sends them. */
-export function uploadName(kind: "image" | "voice", mime: string | null | undefined): { name: string; type: string } {
-  if (kind === "voice") return { name: "voice.m4a", type: "audio/mp4" };
-  const type = mime && /^image\/(jpeg|png|webp|gif|heic)$/.test(mime) ? mime : "image/jpeg";
-  const ext = type.split("/")[1].replace("jpeg", "jpg");
-  return { name: `photo.${ext}`, type };
-}

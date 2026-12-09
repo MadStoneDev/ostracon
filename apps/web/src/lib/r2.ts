@@ -5,6 +5,7 @@ import {
   GetObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { r2PublicBases, r2PublicUrl } from "@/lib/r2-url";
 
 let _client: S3Client | null = null;
 
@@ -22,12 +23,12 @@ function getR2Client(): S3Client {
   return _client;
 }
 
-const R2_PUBLIC_URL = process.env.NEXT_PUBLIC_R2_PUBLIC_URL || "";
-
 export type R2Bucket = "ostracon-avatars" | "ostracon-images";
 
 /**
- * Upload a file to R2 and return the public URL.
+ * Upload a file to R2 and return its public URL (src/lib/r2-url.ts). Throws
+ * when the bucket has no public address configured, before writing, so an
+ * object is never stored that nobody could load.
  */
 export async function uploadToR2(
   bucket: R2Bucket,
@@ -35,6 +36,10 @@ export async function uploadToR2(
   body: Buffer | Uint8Array | Blob,
   contentType: string,
 ): Promise<{ url: string; key: string }> {
+  const url = r2PublicUrl(r2PublicBases(), bucket, key);
+  if (!url) {
+    throw new Error(`No public URL configured for R2 bucket ${bucket} (NEXT_PUBLIC_R2_AVATARS_URL / NEXT_PUBLIC_R2_IMAGES_URL)`);
+  }
   const client = getR2Client();
 
   await client.send(
@@ -43,10 +48,11 @@ export async function uploadToR2(
       Key: key,
       Body: body,
       ContentType: contentType,
+      // Keys are unique per upload, so the object never changes.
+      CacheControl: "public, max-age=31536000, immutable",
     }),
   );
 
-  const url = `${R2_PUBLIC_URL}/${bucket}/${key}`;
   return { url, key };
 }
 
@@ -75,7 +81,7 @@ export function generateFileKey(
   filename: string,
   prefix = "",
 ): string {
-  const ext = filename.split(".").pop() || "jpg";
+  const ext = (filename.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "bin";
   const timestamp = Date.now();
   const random = Math.random().toString(36).slice(2, 8);
   const path = prefix ? `${prefix}/` : "";

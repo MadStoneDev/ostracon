@@ -1,0 +1,178 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  decodeProfileCursor,
+  draftKind,
+  encodeProfileCursor,
+  type DraftDetail,
+  type DraftSummary,
+  type DraftsPage,
+  type ReactedPage,
+} from "@ostracon/shared/profile-tabs";
+
+/**
+ * The two private profile tabs (migration 020), read as the caller so
+ * row-level security applies: Drafts (your fragments with is_draft, posts
+ * and story chapters, most recently changed first) and Reacted (posts you
+ * reacted to, newest reaction first, my_reacted_posts). Used by the web's
+ * profile page and GET /api/me/drafts, /api/me/drafts/:id and
+ * /api/me/reacted (docs/api.md). Server only.
+ */
+
+const DRAFT_COLUMNS =
+  "id, title, content, story_id, series_slug, series_title, community_id, created_at, updated_at";
+
+type DraftRow = {
+  id: string;
+  title: string | null;
+  content: string | null;
+  story_id: string | null;
+  series_slug: string | null;
+  series_title: string | null;
+  community_id: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
+
+/** The start of a post's text without markup (posts are stored as HTML). */
+export function draftExcerpt(html: string | null | undefined, max = 200): string {
+  const text = (html ?? "")
+    .replace(/<(br|\/p|\/h\d|\/li|\/blockquote)\b[^>]*>/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#39|[a-z]+);/gi, (m, e: string) => ENTITIES[e.toLowerCase()] ?? m)
+    .replace(/\s+/g, " ")
+    .trim();
+  if (text.length <= max) return text;
+  return `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+async function storyTitles(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map();
+  const { data } = await supabase.from("stories").select("id, title").in("id", unique);
+  return new Map(((data ?? []) as { id: string; title: string }[]).map((s) => [s.id, s.title]));
+}
+
+function summary(row: DraftRow, stories: Map<string, string>): DraftSummary {
+  const created = row.created_at ?? new Date(0).toISOString();
+  return {
+    id: row.id,
+    kind: draftKind(row),
+    title: row.title?.trim() || null,
+    excerpt: draftExcerpt(row.content),
+    storyId: row.story_id,
+    storyTitle: row.story_id ? (stories.get(row.story_id) ?? null) : null,
+    seriesTitle: row.series_title,
+    communityId: row.community_id,
+    createdAt: created,
+    updatedAt: row.updated_at ?? created,
+  };
+}
+
+/** Your drafts, most recently changed first, keyset-paged. */
+export async function listDrafts(
+  supabase: SupabaseClient,
+  userId: string,
+  options: { cursor?: string | null; limit?: number } = {},
+): Promise<DraftsPage> {
+  const limit = options.limit ?? 20;
+  let query = supabase
+    .from("fragments")
+    .select(DRAFT_COLUMNS)
+    .eq("user_id", userId)
+    .eq("is_draft", true)
+    .is("deleted_at", null)
+    .order("updated_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(limit + 1);
+  const cursor = decodeProfileCursor(options.cursor);
+  if (cursor) {
+    query = query.or(`updated_at.lt."${cursor.at}",and(updated_at.eq."${cursor.at}",id.lt.${cursor.id})`);
+  }
+  const { data, error } = await query;
+  if (error) throw new Error(`drafts: ${error.message}`);
+  const rows = (data ?? []) as DraftRow[];
+  const page = rows.slice(0, limit);
+  const stories = await storyTitles(supabase, page.map((r) => r.story_id).filter((id): id is string => !!id));
+  const drafts = page.map((r) => summary(r, stories));
+  const last = drafts[drafts.length - 1];
+  return {
+    drafts,
+    nextCursor: rows.length > limit && last ? encodeProfileCursor({ at: last.updatedAt, id: last.id }) : null,
+  };
+}
+
+/** One of your drafts with everything the composer needs, or null. */
+export async function getDraft(supabase: SupabaseClient, userId: string, id: string): Promise<DraftDetail | null> {
+  const { data } = await supabase
+    .from("fragments")
+    .select(
+      `${DRAFT_COLUMNS}, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, series_position, user_id, is_draft, deleted_at`,
+    )
+    .eq("id", id)
+    .maybeSingle();
+  const row = data as
+    | (DraftRow & {
+        comments_open: boolean | null;
+        reactions_open: boolean | null;
+        is_nsfw: boolean | null;
+        is_anonymous: boolean | null;
+        visibility: DraftDetail["visibility"] | null;
+        content_warning: string | null;
+        series_position: number | null;
+        user_id: string;
+        is_draft: boolean | null;
+        deleted_at: string | null;
+      })
+    | null;
+  if (!row || row.user_id !== userId || !row.is_draft || row.deleted_at) return null;
+
+  const [stories, tags] = await Promise.all([
+    storyTitles(supabase, row.story_id ? [row.story_id] : []),
+    supabase.from("fragments_tags").select("tags:tag_id (name)").eq("fragment_id", id),
+  ]);
+  const tagNames = ((tags.data ?? []) as { tags: { name: string } | { name: string }[] | null }[])
+    .flatMap((t) => (Array.isArray(t.tags) ? t.tags : t.tags ? [t.tags] : []))
+    .map((t) => t.name)
+    .filter(Boolean);
+
+  return {
+    ...summary(row, stories),
+    content: row.content ?? "",
+    commentsOpen: row.comments_open ?? true,
+    reactionsOpen: row.reactions_open ?? true,
+    isNsfw: !!row.is_nsfw,
+    isAnonymous: !!row.is_anonymous,
+    visibility: row.visibility ?? "public",
+    contentWarning: row.content_warning,
+    seriesPosition: row.series_position,
+    tags: tagNames,
+  };
+}
+
+/** Posts you reacted to, newest reaction first, keyset-paged. */
+export async function listReacted(
+  supabase: SupabaseClient,
+  options: { cursor?: string | null; limit?: number } = {},
+): Promise<ReactedPage> {
+  const limit = options.limit ?? 20;
+  const cursor = decodeProfileCursor(options.cursor);
+  const { data, error } = await supabase.rpc("my_reacted_posts", {
+    p_before_at: cursor?.at ?? null,
+    p_before_id: cursor?.id ?? null,
+    p_limit: limit + 1,
+  });
+  if (error) throw new Error(`reacted: ${error.message}`);
+  const rows = ((data ?? []) as { fragment_id: string; reaction_key: string; reacted_at: string }[]).map((r) => ({
+    postId: r.fragment_id,
+    reaction: r.reaction_key,
+    reactedAt: r.reacted_at,
+  }));
+  const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
+  return {
+    items,
+    nextCursor: rows.length > limit && last ? encodeProfileCursor({ at: last.reactedAt, id: last.postId }) : null,
+  };
+}

@@ -974,7 +974,7 @@ rate limit (20 a minute).
 | `username` | string | Required. 3–30 letters, numbers and `_`. Reserved names ("admin"…) are refused here, on the server, whatever the app checked. Case doesn't matter for uniqueness. |
 | `displayName` | string | Optional, up to 40 characters, text-moderated. |
 | `dateOfBirth` | string | Required, `YYYY-MM-DD`. Must be 21 or over. Can't be changed later. |
-| `bio` | string | Optional, up to 500 characters; HTML is stripped. |
+| `bio` | string | Optional, up to 500 characters; see [Bios](#bios). |
 | `acceptedTerms` | boolean | Must be `true`: "I'm 21 or older, and I accept the Terms and Privacy Policy". Records the current versions. |
 
 `201`:
@@ -997,15 +997,103 @@ clears one. Session cookie or Bearer; account rules; write rate limit.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `displayName` | string \| null | Up to 40 characters, text-moderated. |
-| `bio` | string \| null | Up to 500 characters; HTML stripped. |
-| `avatarUrl` | string \| null | Your own upload: `POST /api/upload` with `bucket: ostracon-avatars`, `prefix: avatars`. Checked by Sightengine. |
-| `coverUrl` | string \| null | Your own upload: `bucket: ostracon-images`, `prefix: covers`. Checked by Sightengine. |
+| `bio` | string \| null | Up to 500 characters as typed; see [Bios](#bios). |
+| `avatarUrl` | string \| null | Your own upload: `POST /api/upload` with `prefix: avatars`. Checked by Sightengine before it was stored. |
+| `coverUrl` | string \| null | The profile banner. Your own upload: `prefix: covers`. Checked by Sightengine before it was stored. |
 
-`200`: `{ "updated": ["displayName", "bio"] }`
+`200`: what changed, and the profile as it is now, so the client can show
+it straight away (no refetch, nothing cached in between):
+
+```json
+{
+  "updated": ["displayName", "bio"],
+  "profile": { "id": "uuid", "username": "sal", "displayName": "Sal", "bio": "**Hi**", "avatarUrl": "https://…", "coverUrl": null }
+}
+```
 
 `400` for nothing to change, a refused display name, a long bio, or an
-image URL that isn't your own upload; `422` for an image the check refuses.
-Usernames and dates of birth can't be changed here.
+image URL that isn't your own upload (`"Avatar must be an image you
+uploaded"`, `"Banner must be an image you uploaded"`). Usernames and dates
+of birth can't be changed here. Profile reads (`profiles` through
+Supabase, the web's pages) are never cached, so other people see the
+change on their next load.
+
+### Bios
+
+Up to 500 characters as typed, in a small Markdown subset, parsed by one
+shared parser (`packages/shared/src/bio.ts`, `parseBio`) on the web and in
+the app:
+
+| Write | Shows |
+| --- | --- |
+| `**bold**` | **bold** |
+| `*italic*` or `_italic_` | *italic* |
+| `~~gone~~` | ~~gone~~ |
+| `[label](https://…)` or a bare `https://…` | a link |
+| a line break, an empty line | a new line, an empty line (at most one in a row) |
+
+The server sanitises before saving (`sanitiseBio`): HTML is removed,
+images become their alt text, heading, quote and rule marks are dropped,
+control characters and extra empty lines go. Links are http(s) only and
+open outside the app with `rel="nofollow ugc noopener"`. Clients render
+the parsed tree as text, never as HTML. The table also refuses a bio over
+500 characters (migration 020). For one-line places (lists, search) use
+`bioPlainText`.
+
+### Your drafts and reactions
+
+Only the signed-in account can read these; they're the Drafts and Reacted
+tabs on your own profile. Session cookie or Bearer; account rules; reading
+rate limit (60 a minute). Both lists are keyset-paged: pass the response's
+`nextCursor` back as `?cursor=` (URL-encode it), `null` means the end.
+`?limit=` is 1–40, default 20. `Cache-Control: private, no-store`.
+
+#### `GET /api/me/drafts`
+
+Your drafts (posts, threads and story chapters saved with `isDraft: true`),
+most recently changed first.
+
+```json
+{
+  "drafts": [
+    {
+      "id": "uuid", "kind": "chapter", "title": "Chapter 3", "excerpt": "The lighthouse…",
+      "storyId": "uuid", "storyTitle": "Salt Letters", "seriesTitle": null, "communityId": null,
+      "createdAt": "…", "updatedAt": "…"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+`kind` is `post`, `thread` or `chapter`.
+
+#### `GET /api/me/drafts/:id` and `DELETE /api/me/drafts/:id`
+
+`GET`: `{ "draft": { …the summary…, "content": "<p>…</p>", "commentsOpen": true,
+"reactionsOpen": true, "isNsfw": false, "isAnonymous": false, "visibility": "public",
+"contentWarning": null, "seriesPosition": null, "tags": ["grief"] } }`, what
+the composer needs to carry on. `404` for someone else's draft or a post
+that's published. `DELETE` throws the draft away (`200 { "deleted": true }`,
+write rate limit); published posts are deleted with `DELETE /api/posts/:id`.
+
+The composer saves a draft with `POST /api/posts` `{ …, "isDraft": true }`,
+saves it again with `PATCH /api/posts/:id` `{ …, "isDraft": true }`, and
+publishes it with `PATCH /api/posts/:id` `{ "isDraft": false }`. A
+published draft leaves the list. Drafts sync between the web and the app
+because they live on the server.
+
+#### `GET /api/me/reacted`
+
+The posts you reacted to, newest reaction first (changing your reaction
+counts as reacting again), from `my_reacted_posts()` (migration 020). Only
+posts you can still see; never drafts or deleted posts.
+
+```json
+{ "items": [{ "postId": "uuid", "reaction": "vent.hug", "reactedAt": "2026-12-10T01:02:03.123456+00:00" }], "nextCursor": "…" }
+```
+
+Load the posts themselves as you would any list of ids.
 
 ### Followers and following
 
@@ -1113,21 +1201,44 @@ says which kinds have more than "All" shows (open that tab).
 
 ### `POST /api/upload`
 
-`multipart/form-data` with `file`, `bucket` (`ostracon-images`, default, or
-`ostracon-avatars`) and `prefix`. Session cookie or Bearer; account rules;
-20 a minute. Up to 10 MB; JPEG, PNG, GIF, WebP, MP3 or WebM audio.
+`multipart/form-data` with `file` and `prefix`; `bucket` is optional (the
+prefix decides it). Session cookie or Bearer; account rules; 20 a minute.
+Up to 10 MB. Images must be JPEG, PNG, GIF or WebP, recognised from the
+file's bytes (not its name or declared type, so an iPhone HEIC photo is
+refused clearly); audio MP3, WebM or AAC/M4A (`audio/mp4`, the app's voice
+notes).
 
-| `prefix` | For |
-| --- | --- |
-| `messages` | DM images (images only; checked by Sightengine first) |
-| `voice` | Voice messages (audio only) |
-| `story-covers` | Story covers (images only; checked first) |
-| `avatars`, `covers`, `photos` | Profile images (then `PATCH /api/profile`) |
+| `prefix` | Bucket | For |
+| --- | --- | --- |
+| `avatars` | `ostracon-avatars` | Profile photo (then `PATCH /api/profile` `avatarUrl`) |
+| `covers` | `ostracon-images` | Profile banner (then `PATCH /api/profile` `coverUrl`) |
+| `photos` | `ostracon-images` | Profile photos |
+| `messages` | `ostracon-images` | DM images |
+| `voice` | `ostracon-images` | Voice messages (audio only) |
+| `story-covers` | `ostracon-images` | Story covers |
 
-`200`: `{ "url": "https://…", "key": "messages/<your id>/…", "bucket": "ostracon-images" }`.
-Files are always stored under your own user id. `400` bad file, type, bucket
-or prefix; `422` image refused by the check (`rejected: true`, not stored);
-`503` the image check is unavailable.
+Every image is checked by Sightengine **before** it's stored: a refused or
+uncheckable image never reaches R2; a flagged one is stored and queued for
+moderators. Files are always stored under your own user id.
+
+`200`: `{ "url": "https://…", "key": "avatars/<your id>/…", "bucket": "ostracon-avatars", "checked": true }`.
+The URL is the bucket's public address followed by the key (each bucket has
+its own: `NEXT_PUBLIC_R2_AVATARS_URL`, `NEXT_PUBLIC_R2_IMAGES_URL`).
+
+Refusals carry a `code` and a message saying what went wrong; the apps use
+`uploadFailureMessage()` (`packages/shared/src/uploads.ts`) to word them:
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 400 | `bad_request` | No file, an empty file, an unknown prefix or bucket, not multipart |
+| 413 | `too_large` | Over 10 MB |
+| 415 | `wrong_type` | Not one of the image or audio types above |
+| 422 | `rejected` | Refused by the image check (`rejected: true`, `reasons: [...]`); not stored |
+| 503 | `unchecked` | The image check couldn't run; try again |
+| 502 | `storage` | Storing the file failed |
+
+On the web the proxy no longer runs for `/api/*`, so request bodies aren't
+buffered (and cut off) at its 10 MB limit.
 
 ## Push
 

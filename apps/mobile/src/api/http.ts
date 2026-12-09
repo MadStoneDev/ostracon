@@ -1,5 +1,6 @@
 import { API_URL } from "@/config";
 import { refusalOf, type Refusal } from "@/lib/refusal";
+import { UploadError } from "@/lib/upload";
 import { CLIENT_HEADERS } from "./client";
 
 /**
@@ -35,6 +36,8 @@ export type Api = {
 };
 
 export function friendlyError(error: unknown): string {
+  // Uploads already say what went wrong (src/api/upload.ts).
+  if (error instanceof UploadError) return error.message;
   if (error instanceof ApiError) {
     if (error.status === 429) return "That's a lot at once. Give it a minute and try again.";
     if (error.status === 401) return "You've been signed out. Sign in again to carry on.";

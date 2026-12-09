@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { IconPhoto, IconTrash } from "@tabler/icons-react";
 import { createStory, updateStory } from "@/actions/story-actions";
 import { uploadFile } from "@/utils/upload";
-import { STORY_COVER_PREFIX } from "@ostracon/shared/message-rules";
 import StoryCover from "@/components/story/story-cover";
 import {
   MAX_STORY_BLURB_LENGTH,
@@ -62,7 +61,7 @@ export default function StoryForm({
     setUploading(true);
     try {
       // Checked by Sightengine before it is stored (src/app/api/upload).
-      const { url } = await uploadFile(file, "ostracon-images", STORY_COVER_PREFIX);
+      const { url } = await uploadFile(file, "story-cover");
       setCoverUrl(url);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't upload that image");

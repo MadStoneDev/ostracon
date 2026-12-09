@@ -115,7 +115,7 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
     setIsUploading(true);
     setNotice(null);
     try {
-      const { url } = await uploadFile(file, "ostracon-images", "messages");
+      const { url } = await uploadFile(file, "message-image");
       setAttachment({ url, type: "image" });
     } catch (error) {
       // Photos are checked before they're stored; say why one was refused.
@@ -145,10 +145,10 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
         setIsUploading(true);
         try {
           const blob = new Blob(chunksRef.current, { type: "audio/mpeg" });
-          const { url } = await uploadFile(new File([blob], "voice.mp3", { type: "audio/mpeg" }), "ostracon-images", "voice");
+          const { url } = await uploadFile(new File([blob], "voice.mp3", { type: "audio/mpeg" }), "voice");
           setAttachment({ url, type: "voice" });
-        } catch {
-          setNotice("Your voice message couldn't be uploaded. Try again.");
+        } catch (error) {
+          setNotice(error instanceof Error && error.message ? error.message : "Your voice message couldn't be uploaded. Try again.");
         } finally {
           setIsUploading(false);
         }

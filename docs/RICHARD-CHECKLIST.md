@@ -57,6 +57,61 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.19: profiles: uploads, banner, bio, drafts, reacted (2026-12-10)
+
+Why avatar uploads failed: the app sent the photo as React Native's
+`{ uri }` form part, which Expo SDK 58's `fetch` can't send ("Unsupported
+FormDataPart implementation"), shown as "Something went wrong". On the
+server, `NEXT_PUBLIC_R2_PUBLIC_URL` is the **avatars bucket's own r2.dev
+address**, but URLs were built as `<that>/<bucket>/<key>`, so no stored
+image could ever load (both buckets are empty in Cloudflare today, so no
+upload has been stored yet either). Uploads are now checked by their bytes,
+moderated before storing, and every refusal says what went wrong.
+
+- [ ] **Set two build-time environment variables in Coolify** (the website),
+      then redeploy (they're `NEXT_PUBLIC_`, so they're read at build):
+      - `NEXT_PUBLIC_R2_AVATARS_URL=https://pub-09f05aa059e545b7a2c79d6cd1635647.r2.dev`
+        (bucket `ostracon-avatars`)
+      - `NEXT_PUBLIC_R2_IMAGES_URL=https://pub-1509cd21b88a488ca706d1079741c4fd.r2.dev`
+        (bucket `ostracon-images`)
+      - Then **empty `NEXT_PUBLIC_R2_PUBLIC_URL`** (it's only for a proxy in
+        front of both buckets that takes the bucket name in the path).
+        Uploads to a bucket with no address are refused rather than stored
+        unreachable.
+- [ ] **Check the R2 and Sightengine secrets in Coolify**: `R2_ENDPOINT`,
+      `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (a token with write access to
+      both buckets), `SIGHTENGINE_API_USER`, `SIGHTENGINE_API_SECRET`. In
+      production an image that can't be checked is refused ("We couldn't
+      check this image right now"); a failed R2 write says "We couldn't save
+      your photo" and logs `[upload] R2 write failed` in Coolify's logs.
+- [ ] **Later, for production**: give both buckets a custom domain (R2 →
+      bucket → Settings → Custom Domains, e.g. `avatars.ostracon.app`,
+      `images.ostracon.app`); r2.dev addresses are rate-limited and meant for
+      development. Then change the two variables and redeploy. Images
+      uploaded before keep their r2.dev URLs (they keep working while r2.dev
+      access stays on).
+- [ ] **Run the migration**: paste and run
+      `supabase/migrations/020_profile_tabs.sql` (after 019) in Supabase
+      Studio. One transaction, safe to run twice. It adds the bio limit (500
+      characters, new writes only), an index for drafts, and
+      `my_reacted_posts()` for the Reacted tab. Deploy the web after it.
+- [ ] **Regenerate the types** after 020 (`database.types.ts`), as after 018.
+- [ ] **Try it on the web**: change your photo, add a banner, try a
+      HEIC photo and a file over 10 MB (both refused, saying why), write a
+      bio with **bold**, *italic*, ~~strike~~, a link and an empty line;
+      save and see it on your profile at once. Save a post as a draft, open
+      it from the Drafts tab, publish it (it leaves Drafts). React to a post
+      and find it first in Reacted.
+
+Why the bio took hours to show: nothing on the server caches profiles
+(the live site sends `private, no-store`, and there's no CDN in front). The
+copies were in the clients. The app's profile screen loaded once and kept
+its copy while it stayed in the navigation stack, and the edit screen never
+told it about a change. The web revalidated `/profile` (the redirect)
+instead of `/profile/<username>`. Saving now returns the saved profile:
+the app updates the open screen at once and reloads on focus, and the web
+revalidates the right page and refreshes it.
+
 ### Phase F.18: one reaction per post, who reacted, one name (2026-12-10)
 
 Migration **019_one_reaction_per_post.sql**: one reaction per person per post
@@ -690,6 +745,24 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.19: profiles: uploads, banner, bio, drafts, reacted (2026-12-10)
+
+Photo uploads (avatars, banners, DM photos, voice notes) now send the file's
+bytes with `expo-file-system`, a **new native module**, so they need a new
+build: an OTA update isn't enough. Voice notes from the app (M4A) were also
+refused by the server before; they're accepted now.
+
+- [ ] **Do the web's F.19 steps first** (Coolify variables, migration 020).
+- [ ] **Build** from `apps/mobile`: `npx expo prebuild -p android --clean`
+      and `-p ios --clean` (or `eas build --profile development` / your
+      release profile). `npm run check:native` lists `expo-file-system` as
+      autolinked.
+- [ ] **Try it on a phone**: change your photo and banner, try a big or
+      unsupported image (the message says why), edit your bio and see it on
+      your profile straight away, switch tabs back and forth (no reload),
+      save a draft in the composer, finish it from the Drafts tab on the web
+      (drafts sync), and send a DM photo and a voice note.
 
 ### F.17: release build opened on "Need help now?" (2026-12-09)
 

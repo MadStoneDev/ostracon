@@ -1,26 +1,41 @@
+import {
+  UPLOAD_TARGETS,
+  uploadFailureMessage,
+  uploadProblem,
+  type UploadKind,
+} from "@ostracon/shared/uploads";
+
 /**
- * Client-side upload helper.
- * Sends files to /api/upload which handles R2 storage.
+ * Client-side upload helper: sends a file to /api/upload (which checks
+ * images with Sightengine and stores them in R2). Refuses early when the
+ * file is too big or the wrong type, and on failure throws an Error whose
+ * message says what went wrong (packages/shared/src/uploads.ts).
  */
-export async function uploadFile(
-  file: File,
-  bucket: "ostracon-avatars" | "ostracon-images" = "ostracon-images",
-  prefix = "",
-): Promise<{ url: string; key: string }> {
+export async function uploadFile(file: File, kind: UploadKind): Promise<{ url: string; key: string }> {
+  const early = uploadProblem({ size: file.size, type: file.type }, kind);
+  if (early) throw new Error(early.message);
+
+  const { bucket, prefix } = UPLOAD_TARGETS[kind];
   const formData = new FormData();
   formData.append("file", file);
   formData.append("bucket", bucket);
-  if (prefix) formData.append("prefix", prefix);
+  formData.append("prefix", prefix);
 
-  const response = await fetch("/api/upload", {
-    method: "POST",
-    body: formData,
-  });
-
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Upload failed");
+  let response: Response;
+  try {
+    response = await fetch("/api/upload", { method: "POST", body: formData });
+  } catch {
+    throw new Error(uploadFailureMessage(0, null, kind));
   }
 
-  return response.json();
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = (await response.json()) as Record<string, unknown>;
+  } catch {
+    body = null;
+  }
+
+  if (!response.ok) throw new Error(uploadFailureMessage(response.status, body, kind));
+  if (!body || typeof body.url !== "string") throw new Error(uploadFailureMessage(500, body, kind));
+  return { url: body.url, key: typeof body.key === "string" ? body.key : "" };
 }

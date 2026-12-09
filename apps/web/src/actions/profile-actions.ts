@@ -3,11 +3,13 @@
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { revalidatePath } from "next/cache";
 import { cookieWriteContext } from "@/lib/server/write-auth";
-import { editProfile } from "@/lib/server/profile";
+import { editProfile, type SavedProfile } from "@/lib/server/profile";
 
 type ActionResult = {
   success: boolean;
   error?: string;
+  /** The profile as saved (what to show straight away). */
+  profile?: SavedProfile;
 };
 
 /** Profile edits (src/lib/server/profile.ts; PATCH /api/profile runs the same code). */
@@ -34,6 +36,11 @@ export async function updateProfile(data: {
   });
   if (!result.success) return { success: false, error: result.error };
 
-  revalidatePath(`/profile`);
-  return { success: true };
+  // The profile page itself (F.19: only /profile, the redirect, was
+  // revalidated, so /profile/<username> could show the old bio), and the
+  // layout, whose menus show the avatar.
+  revalidatePath("/profile");
+  if (result.profile.username) revalidatePath(`/profile/${result.profile.username}`);
+  revalidatePath("/", "layout");
+  return { success: true, profile: result.profile };
 }

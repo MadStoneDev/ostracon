@@ -11,11 +11,11 @@ import type { Database } from "../../../../../database.types";
 import {
   fetchCurrentUser,
   fetchPostedFeedWithInteractions,
-  fetchLikedFeedWithInteractions,
   fetchUserSettings,
   fetchUserProfilesByIds,
-  fetchDraftFeedWithInteractions,
 } from "@/utils/supabase/fetch-supabase";
+import { listDrafts } from "@/lib/server/profile-tabs";
+import { loadReactedPage } from "@/actions/profile-tab-actions";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 
@@ -40,10 +40,13 @@ export async function generateMetadata({
 /** Someone's profile, or your own (Profile.dc.html). */
 export default async function ProfilePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ username: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const username = (await params).username;
+  const tabParam = (await searchParams).tab;
   const currentUser = await fetchCurrentUser();
   if (!currentUser) notFound();
 
@@ -56,18 +59,28 @@ export default async function ProfilePage({
   const settingsRow = await fetchUserSettings();
   const showNsfw = !!(settingsRow?.settings as { show_nsfw?: boolean } | undefined)?.show_nsfw;
 
-  const [postedFeed, likedFeed, draftFeed, stories, communities, { data: profileRow }] =
+  const [postedFeed, reacted, drafts, stories, communities, { data: profileRow }] =
     await Promise.all([
       fetchPostedFeedWithInteractions(header.id, currentUser.id, 0),
-      // Reacted and Drafts are on your own profile only.
-      own ? fetchLikedFeedWithInteractions(header.id, currentUser.id, 0) : Promise.resolve(null),
-      own ? fetchDraftFeedWithInteractions(header.id, currentUser.id, 0) : Promise.resolve(null),
+      // Reacted and Drafts are on your own profile only (migration 020).
+      own
+        ? loadReactedPage(null).catch((error) => {
+            console.error("[profile] reacted:", error);
+            return { posts: [], userProfiles: {}, nextCursor: null };
+          })
+        : Promise.resolve(null),
+      own
+        ? listDrafts(supabase, currentUser.id, { limit: 20 }).catch((error) => {
+            console.error("[profile] drafts:", error);
+            return { drafts: [], nextCursor: null };
+          })
+        : Promise.resolve(null),
       listUserStories(supabase, header.id),
       listUserCommunities(supabase, header.id, { includeNsfw: own || showNsfw }),
       supabase.from("profiles").select("*").eq("id", header.id).maybeSingle(),
     ]);
 
-  const authorIds = [...(postedFeed ?? []), ...(likedFeed ?? [])]
+  const authorIds = [...(postedFeed ?? [])]
     .map((post) => post.user_id)
     .filter((id): id is string => !!id);
   const userProfiles = await fetchUserProfilesByIds([...new Set(authorIds)]);
@@ -78,8 +91,9 @@ export default async function ProfilePage({
       header={header}
       profile={(profileRow ?? { id: header.id, username: header.username }) as Profile}
       postedFeed={postedFeed}
-      likedFeed={likedFeed}
-      draftsFeed={draftFeed}
+      reacted={reacted}
+      drafts={drafts}
+      initialTab={typeof tabParam === "string" ? tabParam : null}
       settings={settingsRow}
       userProfiles={userProfiles}
       stories={stories}

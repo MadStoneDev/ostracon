@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GIPHY_KEY } from "@/config";
-import { uploadName } from "@/lib/chat";
+import { uploadFile } from "./upload";
 import { groupMemberCount, MESSAGE_PAGE_SIZE, type InboxMessage, type InboxPerson } from "@ostracon/shared/inbox";
 import { summariseMessageReactions, type MessageReactionCount, type MessageReactionKey, type MessageReactionRow } from "@ostracon/shared/message-reactions";
 import type { Api } from "./http";
@@ -218,15 +218,9 @@ export const messagesApi = {
   remove: (api: Api, id: string) => api.del<{ deleted: boolean }>(`/api/messages/${id}`),
 };
 
-/** A photo or voice note into our storage (POST /api/upload). */
+/** A photo or voice note into our storage (POST /api/upload, src/api/upload.ts). */
 export async function uploadMedia(api: Api, uri: string, kind: "image" | "voice", mime?: string | null): Promise<string> {
-  const { name, type } = uploadName(kind, mime);
-  const form = new FormData();
-  form.append("file", { uri, name, type } as unknown as Blob);
-  form.append("bucket", "ostracon-images");
-  form.append("prefix", kind === "voice" ? "voice" : "messages");
-  const r = await api.upload<{ url: string }>("/api/upload", form);
-  return r.url;
+  return uploadFile(api, uri, kind === "voice" ? "voice" : "message-image", mime);
 }
 
 /**

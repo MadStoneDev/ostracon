@@ -32,6 +32,7 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import ReportButton from "@/components/report-button";
 import ModerationLink from "@/components/moderation-link";
 import FollowButton from "@/components/profile/follow-button";
+import BioText from "@/components/profile/bio-text";
 import type { ProfileHeader as ProfileHeaderData } from "@/lib/server/profiles";
 
 /**
@@ -39,7 +40,8 @@ import type { ProfileHeader as ProfileHeaderData } from "@/lib/server/profiles";
  * cover, avatar, display name and @handle with the supporter and verified
  * badges, "Follows you", bio, follower and following counts (links to the
  * lists), Follow / Message, and the "more" menu (mute, block, report). On
- * your own profile: Edit profile instead.
+ * your own profile: an Edit profile (pencil) button instead. The banner is
+ * 150px with the photo overlapping it (PlusProfile.dc.html).
  */
 export default function ProfileHeader({
   profile,
@@ -85,7 +87,7 @@ export default function ProfileHeader({
       <div
         className={
           profile.cover_url
-            ? "relative -mx-gutter -mt-2 h-[120px] overflow-hidden md:-mx-6 lg:mx-0 lg:mt-0 lg:rounded-card-lg"
+            ? "relative -mx-gutter -mt-2 h-[150px] overflow-hidden bg-sand md:-mx-6 lg:mx-0 lg:mt-0 lg:rounded-card-lg"
             : "flex justify-between"
         }
       >
@@ -133,14 +135,13 @@ export default function ProfileHeader({
             src={profile.avatar_url}
             name={profile.username}
             size="xl"
-            className={profile.cover_url ? "ring-4 ring-paper" : undefined}
+            className="ring-4 ring-paper"
           />
           {profile.isOwn && (
             <div className="flex gap-2">
-              <Button asChild variant="secondary" size="sm">
+              <Button asChild variant="secondary" size="icon-sm" aria-label="Edit profile" title="Edit profile" className="bg-sheet">
                 <Link href="/profile/edit">
                   <IconPencil aria-hidden="true" />
-                  Edit profile
                 </Link>
               </Button>
               <Button asChild variant="ghost" size="icon-sm" aria-label="Settings">
@@ -164,7 +165,7 @@ export default function ProfileHeader({
           </div>
         </div>
 
-        {profile.bio && <p className="whitespace-pre-line text-ui-lg leading-normal">{profile.bio}</p>}
+        <BioText bio={profile.bio} />
 
         <div className="flex gap-[18px] text-ui">
           <Link href={`${base}/followers`} className="hover:text-coral-ink">

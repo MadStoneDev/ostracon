@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-import Image from "next/image";
 import { updateProfile } from "@/actions/profile-actions";
 import { MAX_DISPLAY_NAME_LENGTH, personName } from "@ostracon/shared/display-name";
+import { BIO_FORMAT_HINT, MAX_BIO_LENGTH } from "@ostracon/shared/bio";
 import { uploadFile } from "@/utils/upload";
-import UserAvatar from "@/components/ui/user-avatar";
-import { IconCamera, IconCheck } from "@tabler/icons-react";
+import { Avatar } from "@/components/ui/avatar";
+import BioText from "@/components/profile/bio-text";
+import { IconCamera, IconCheck, IconTrash } from "@tabler/icons-react";
 
 type Profile = {
   id: string;
@@ -19,6 +20,18 @@ type Profile = {
   cover_url: string | null;
 };
 
+const fieldClass =
+  "w-full bg-sheet text-ink text-ui-lg placeholder:text-pencil rounded-field border border-rule-strong transition-colors duration-160 ease-out focus-visible:outline-none focus-visible:border-coral-ink focus-visible:ring-2 focus-visible:ring-coral/50";
+
+const cameraClass =
+  "grid place-content-center bg-ink/80 text-paper rounded-pill cursor-pointer hover:bg-ink transition-colors duration-200 ease-out focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-coral-ink";
+
+/**
+ * Edit profile: banner, photo, display name and bio (PlusProfile.dc.html:
+ * a 150px banner with the 80px photo overlapping it). Images are checked by
+ * /api/upload before they're stored; the upload error says what went wrong.
+ * After saving, the profile page opens with the saved values.
+ */
 export default function ProfileEditForm({ profile }: { profile: Profile }) {
   const router = useRouter();
 
@@ -31,77 +44,30 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
   const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [preview, setPreview] = useState(false);
 
-  const moderateUploadedImage = async (
-    url: string,
-    context: string,
-  ): Promise<{ ok: boolean; message?: string }> => {
-    try {
-      const res = await fetch("/api/moderation/check-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageUrl: url, context }),
-      });
-      const mod = await res.json();
-      if (mod.blocked) {
-        return {
-          ok: false,
-          message: `Image rejected: ${mod.reasons?.join(", ") || "Not allowed"}`,
-        };
-      }
-      return { ok: true };
-    } catch {
-      // Moderation call failed — err on the side of allowing (logged server-side)
-      return { ok: true };
-    }
-  };
+  const bioLength = [...bio].length;
 
-  const handleAvatarUpload = async (
+  const handleUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
+    kind: "avatar" | "cover",
   ) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
-
-    setIsUploadingAvatar(true);
+    const setBusy = kind === "avatar" ? setIsUploadingAvatar : setIsUploadingCover;
+    setBusy(true);
     setError(null);
-
     try {
-      const { url } = await uploadFile(file, "ostracon-avatars", "avatars");
-      const check = await moderateUploadedImage(url, "avatar");
-      if (!check.ok) {
-        setError(check.message || "Image rejected by moderation");
-      } else {
-        setAvatarUrl(url);
-      }
-    } catch {
-      setError("Failed to upload avatar");
+      const { url } = await uploadFile(file, kind);
+      if (kind === "avatar") setAvatarUrl(url);
+      else setCoverUrl(url);
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "That image couldn't be uploaded. Please try again.");
+    } finally {
+      setBusy(false);
+      input.value = "";
     }
-
-    setIsUploadingAvatar(false);
-  };
-
-  const handleCoverUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setIsUploadingCover(true);
-    setError(null);
-
-    try {
-      const { url } = await uploadFile(file, "ostracon-images", "covers");
-      const check = await moderateUploadedImage(url, "cover_photo");
-      if (!check.ok) {
-        setError(check.message || "Image rejected by moderation");
-      } else {
-        setCoverUrl(url);
-      }
-    } catch {
-      setError("Failed to upload cover photo");
-    }
-
-    setIsUploadingCover(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -110,95 +76,101 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
     setError(null);
     setSuccess(false);
 
-    const result = await updateProfile({
-      displayName,
-      bio,
-      avatar_url: avatarUrl,
-      cover_url: coverUrl,
-    });
+    try {
+      const result = await updateProfile({
+        displayName,
+        bio,
+        avatar_url: avatarUrl,
+        cover_url: coverUrl,
+      });
 
-    if (result.success) {
-      setSuccess(true);
-      setTimeout(() => {
-        router.push(`/profile/${profile.username}`);
+      if (result.success) {
+        setSuccess(true);
+        const username = result.profile?.username || profile.username;
+        router.replace(`/profile/${username}`);
         router.refresh();
-      }, 1000);
-    } else {
-      setError(result.error || "Failed to update profile");
+      } else {
+        setError(result.error || "Your profile couldn't be saved. Please try again.");
+      }
+    } catch {
+      setError("Couldn't reach Ostracon. Check your connection and try again.");
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setIsSubmitting(false);
   };
 
   return (
     <form onSubmit={handleSubmit} className="grid gap-6">
-      {/* Cover Photo */}
-      <div className="relative">
-        <div className="relative w-full h-32 md:h-48 bg-sand rounded-card overflow-hidden">
-          {coverUrl && (
-            <Image
-              src={coverUrl}
-              alt="Cover"
-              fill
-              className="object-cover"
-              unoptimized
+      {/* Banner (optional) */}
+      <div className="grid gap-2">
+        <div className="relative">
+          <div className="relative h-[150px] w-full overflow-hidden rounded-card bg-sand">
+            {coverUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            )}
+          </div>
+          <label className={`absolute bottom-2 right-2 size-11 ${cameraClass} ${isUploadingCover ? "opacity-50 pointer-events-none" : ""}`}>
+            <IconCamera size={20} stroke={1.5} aria-hidden="true" />
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/gif,image/webp"
+              onChange={(e) => handleUpload(e, "cover")}
+              aria-label={coverUrl ? "Change banner" : "Add a banner"}
+              className="sr-only"
+              disabled={isUploadingCover}
             />
+          </label>
+          {isUploadingCover && (
+            <div className="absolute inset-0 grid place-content-center rounded-card bg-ink/60">
+              <span className="text-ui text-paper">Uploading…</span>
+            </div>
           )}
         </div>
-        <label
-          className={`absolute bottom-2 right-2 size-11 grid place-content-center bg-ink/80 text-paper rounded-pill cursor-pointer hover:bg-ink transition-colors duration-200 ease-out focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-coral-ink ${
-            isUploadingCover ? "opacity-50 pointer-events-none" : ""
-          }`}
-        >
-          <IconCamera size={20} stroke={1.5} aria-hidden="true" />
-          <input
-            type="file"
-            accept="image/*"
-            onChange={handleCoverUpload}
-            aria-label="Change cover photo"
-            className="sr-only"
-            disabled={isUploadingCover}
-          />
-        </label>
-        {isUploadingCover && (
-          <div className="absolute inset-0 bg-ink/60 grid place-content-center rounded-card">
-            <span className="text-paper text-ui">Uploading...</span>
-          </div>
+        {coverUrl && (
+          <button
+            type="button"
+            onClick={() => setCoverUrl("")}
+            className="press inline-flex min-h-tap items-center gap-1.5 self-start text-ui-sm text-pencil hover:text-destructive"
+          >
+            <IconTrash size={16} aria-hidden="true" />
+            Remove banner
+          </button>
         )}
       </div>
 
-      {/* Avatar */}
-      <div className="flex items-center gap-4 -mt-12 ml-4">
+      {/* Photo, overlapping the banner */}
+      <div className="-mt-[72px] ml-4 flex items-end gap-4">
         <div className="relative">
-          <UserAvatar
-            username={profile.username}
-            avatar_url={avatarUrl}
-            avatarSize="w-20 h-20"
-            textSize="text-3xl"
-          />
-          <label
-            className={`tap-extend absolute -bottom-1 -right-1 size-9 grid place-content-center bg-ink/80 text-paper rounded-pill cursor-pointer hover:bg-ink transition-colors duration-200 ease-out focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-coral-ink ${
-              isUploadingAvatar ? "opacity-50 pointer-events-none" : ""
-            }`}
-          >
+          <Avatar src={avatarUrl || null} name={profile.username} size="xl" className="ring-4 ring-paper" />
+          <label className={`tap-extend absolute -bottom-1 -right-1 size-9 ${cameraClass} ${isUploadingAvatar ? "opacity-50 pointer-events-none" : ""}`}>
             <IconCamera size={16} stroke={1.5} aria-hidden="true" />
             <input
               type="file"
-              accept="image/*"
-              onChange={handleAvatarUpload}
-              aria-label="Change avatar"
+              accept="image/jpeg,image/png,image/gif,image/webp"
+              onChange={(e) => handleUpload(e, "avatar")}
+              aria-label="Change photo"
               className="sr-only"
               disabled={isUploadingAvatar}
             />
           </label>
           {isUploadingAvatar && (
-            <div className="absolute inset-0 bg-ink/60 grid place-content-center rounded-full">
-              <span className="text-paper text-ui-xs">...</span>
+            <div className="absolute inset-0 grid place-content-center rounded-full bg-ink/60">
+              <span className="text-ui-xs text-paper">…</span>
             </div>
           )}
         </div>
-        <div>
-          <h2 className="font-sans font-bold text-ui-lg text-ink">@{profile.username}</h2>
+        <div className="flex flex-col gap-1 pb-1">
+          <h2 className="font-sans text-ui-lg font-bold text-ink">@{profile.username}</h2>
+          {avatarUrl && (
+            <button
+              type="button"
+              onClick={() => setAvatarUrl("")}
+              className="press self-start text-ui-sm text-pencil hover:text-destructive"
+            >
+              Remove photo
+            </button>
+          )}
         </div>
       </div>
 
@@ -215,7 +187,7 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
           placeholder="Optional"
           autoComplete="nickname"
           aria-describedby="display-name-hint"
-          className="w-full h-11 px-3 bg-sheet text-ink text-ui-lg placeholder:text-pencil rounded-field border border-rule-strong transition-colors duration-160 ease-out focus-visible:outline-none focus-visible:border-coral-ink focus-visible:ring-2 focus-visible:ring-coral/50"
+          className={`h-11 px-3 ${fieldClass}`}
         />
         <p id="display-name-hint" className="text-ui-xs text-pencil">
           Shows as “{personName(displayName, profile.username)}”. Never shown on anonymous posts.
@@ -224,31 +196,51 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
 
       {/* Bio */}
       <div className="grid gap-2">
-        <label className="text-label uppercase text-pencil">
-          Bio ({bio.length}/500)
-        </label>
-        <textarea
-          value={bio}
-          onChange={(e) => {
-            if (e.target.value.length <= 500) setBio(e.target.value);
-          }}
-          placeholder="Tell people about yourself..."
-          maxLength={500}
-          rows={4}
-          className="w-full p-3 bg-sheet text-ink text-ui-lg placeholder:text-pencil rounded-field border border-rule-strong focus-visible:outline-none focus-visible:border-coral-ink focus-visible:ring-2 focus-visible:ring-coral/50 resize-none transition-colors duration-160 ease-out"
-        />
+        <div className="flex items-center justify-between">
+          <label htmlFor="bio" className="text-label uppercase text-pencil">
+            Bio ({bioLength}/{MAX_BIO_LENGTH})
+          </label>
+          <button
+            type="button"
+            onClick={() => setPreview(!preview)}
+            aria-pressed={preview}
+            className="press text-ui-sm text-pencil hover:text-coral-ink"
+          >
+            {preview ? "Edit" : "Preview"}
+          </button>
+        </div>
+        {preview ? (
+          <div className="min-h-[120px] rounded-field border border-rule-strong bg-sheet p-3">
+            {bio.trim() ? <BioText bio={bio} /> : <p className="text-ui-lg text-pencil">Nothing yet.</p>}
+          </div>
+        ) : (
+          <textarea
+            id="bio"
+            value={bio}
+            onChange={(e) => {
+              if ([...e.target.value].length <= MAX_BIO_LENGTH) setBio(e.target.value);
+            }}
+            placeholder="Tell people about yourself..."
+            rows={5}
+            aria-describedby="bio-hint"
+            className={`resize-none p-3 ${fieldClass}`}
+          />
+        )}
+        <p id="bio-hint" className="text-ui-xs text-pencil">
+          {BIO_FORMAT_HINT}. Links open in a new tab.
+        </p>
       </div>
 
       {/* Error/Success Messages */}
       {error && (
-        <div role="alert" className="p-3 text-ui bg-destructive/10 text-destructive rounded-field">
+        <div role="alert" className="rounded-field bg-destructive/10 p-3 text-ui text-destructive">
           {error}
         </div>
       )}
       {success && (
-        <div role="status" className="p-3 text-ui text-ink border border-rule-strong rounded-field flex items-center gap-2">
+        <div role="status" className="flex items-center gap-2 rounded-field border border-rule-strong p-3 text-ui text-ink">
           <IconCheck size={16} stroke={1.5} aria-hidden="true" />
-          Profile updated! Redirecting...
+          Profile saved
         </div>
       )}
 
@@ -256,7 +248,7 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
       <button
         type="submit"
         disabled={isSubmitting || isUploadingAvatar || isUploadingCover}
-        className="press min-h-tap py-3 bg-coral text-on-coral text-ui-lg font-bold rounded-pill hover:bg-coral/90 disabled:opacity-50"
+        className="press min-h-tap rounded-pill bg-coral py-3 text-ui-lg font-bold text-on-coral hover:bg-coral/90 disabled:opacity-50"
       >
         {isSubmitting ? "Saving..." : "Save Changes"}
       </button>

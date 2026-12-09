@@ -37,3 +37,25 @@ test("refuses other hosts, buckets and odd keys", () => {
 test("no base configured: nothing parses", () => {
   assert.equal(parseR2PublicUrl(`${BASE}/ostracon-images/a/b.jpg`, ""), null);
 });
+
+test("per-bucket addresses from the environment win over the shared base", async () => {
+  const { r2PublicBases, r2PublicUrl, r2PublicHosts } = await import("./r2-url.ts");
+  const env = {
+    NEXT_PUBLIC_R2_PUBLIC_URL: "https://pub-avatars.r2.dev",
+    NEXT_PUBLIC_R2_AVATARS_URL: "https://pub-avatars.r2.dev",
+    NEXT_PUBLIC_R2_IMAGES_URL: "https://pub-images.r2.dev/",
+  };
+  const bases = r2PublicBases(env);
+  assert.equal(r2PublicUrl(bases, "ostracon-avatars", "avatars/u1/a.jpg"), "https://pub-avatars.r2.dev/avatars/u1/a.jpg");
+  assert.equal(r2PublicUrl(bases, "ostracon-images", "covers/u1/a.jpg"), "https://pub-images.r2.dev/covers/u1/a.jpg");
+  assert.deepEqual(parseR2PublicUrl("https://pub-images.r2.dev/covers/u1/a.jpg", bases), {
+    bucket: "ostracon-images",
+    key: "covers/u1/a.jpg",
+  });
+  assert.deepEqual(r2PublicHosts(env).sort(), ["pub-avatars.r2.dev", "pub-images.r2.dev"]);
+  // Only the shared base: the bucket goes in the path, as before.
+  assert.equal(
+    r2PublicUrl(r2PublicBases({ NEXT_PUBLIC_R2_PUBLIC_URL: "https://cdn.example.com" }), "ostracon-images", "a/b.jpg"),
+    "https://cdn.example.com/ostracon-images/a/b.jpg",
+  );
+});

@@ -29,6 +29,8 @@ export type Profile = {
   id: string;
   username: string | null;
   avatar_url: string | null;
+  /** The profile banner (F.19). */
+  cover_url?: string | null;
   display_name: string | null;
   bio: string | null;
   account_status: string | null;

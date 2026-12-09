@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { postsApi } from "@/api/posts";
 import { storiesApi, type StoryListItem } from "@/api/stories";
@@ -26,7 +26,10 @@ import {
 import {
   EMPTY_DRAFT,
   VISIBILITY_OPTIONS,
+  buildDraftCreate,
+  buildDraftUpdate,
   buildRequest,
+  draftFromServer,
   canBeAnonymous,
   checkDraft,
   parseTags,
@@ -42,6 +45,7 @@ import { haptics } from "@/lib/haptics";
 import { postAsLabel } from "@ostracon/shared/posting-as";
 import { MAX_CONTENT_WARNING_LENGTH } from "@ostracon/shared/post-rules";
 import { WRITE_MODES, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared/story-rules";
+import type { DraftDetail } from "@ostracon/shared/profile-tabs";
 import { useSession } from "@/state/accounts";
 import { draftStore } from "@/state/draft";
 import { useColors } from "@/theme/theme";
@@ -55,10 +59,15 @@ type Community = { id: string; name: string; display_name: string | null };
  * Write: Vent, Thread or Story; anonymous, comments, content warning, NSFW,
  * who can see it, a community, tags and scheduling. Posting as the current
  * account (the chip at the top), or anonymously.
+ *
+ * "Save draft" keeps it on the server (your profile's Drafts tab, here and
+ * on the website). `?draft=<id>` carries on with a saved draft: saving
+ * updates it, posting publishes it (so it leaves Drafts), and it can be
+ * deleted from here.
  */
 export default function Write() {
   const c = useColors();
-  const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string }>();
+  const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string; draft?: string }>();
   const { api, supabase, userId, account } = useSession();
   const toast = useToast();
   const entitlements = useEntitlements();
@@ -77,11 +86,36 @@ export default function Write() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [crisis, setCrisis] = useState<string | null>(null);
+  // The server draft being carried on with, if any.
+  const [serverDraftId, setServerDraftId] = useState<string | null>(null);
+  const [loadingDraft, setLoadingDraft] = useState(!!params.draft);
+  const [savingDraft, setSavingDraft] = useState(false);
 
   const setDraft = (d: Draft) => {
     setDraftState(d);
     draftStore.set(d);
   };
+
+  useEffect(() => {
+    const id = params.draft;
+    if (!id) return;
+    let live = true;
+    api
+      .get<{ draft: DraftDetail }>(`/api/me/drafts/${encodeURIComponent(id)}`)
+      .then((r) => {
+        if (!live) return;
+        const loaded = draftFromServer(r.draft);
+        setDraftState(loaded);
+        draftStore.set(loaded);
+        setTagText(loaded.tags.join(", "));
+        setServerDraftId(r.draft.id);
+      })
+      .catch((e) => live && setError(friendlyError(e)))
+      .finally(() => live && setLoadingDraft(false));
+    return () => {
+      live = false;
+    };
+  }, [api, params.draft]);
 
   useEffect(() => {
     supabase
@@ -136,8 +170,16 @@ export default function Write() {
     setError(null);
     setBusy(true);
     try {
-      const { path, body } = buildRequest(withTags);
-      const res = await postsApi.create(api, path, body);
+      // A saved draft is published in place (it leaves Drafts); otherwise a new post.
+      const res = serverDraftId
+        ? await (() => {
+            const { path, body } = buildDraftUpdate(withTags, serverDraftId, false);
+            return api.patch<{ id: string; showCrisisResources?: boolean }>(path, body);
+          })()
+        : await (() => {
+            const { path, body } = buildRequest(withTags);
+            return postsApi.create(api, path, body);
+          })();
       haptics.light();
       draftStore.clear();
       if (scheduled) {
@@ -153,6 +195,51 @@ export default function Write() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function saveDraft() {
+    const withTags = { ...draft, tags: parseTags(tagText), scheduledFor: null };
+    const check = checkDraft(withTags);
+    if (!check.ok) {
+      setError(check.error);
+      return;
+    }
+    setError(null);
+    setSavingDraft(true);
+    try {
+      const { path, body } = serverDraftId ? buildDraftUpdate(withTags, serverDraftId, true) : buildDraftCreate(withTags);
+      const res = serverDraftId ? await api.patch<{ id: string }>(path, body) : await postsApi.create(api, path, body);
+      setServerDraftId(res.id ?? serverDraftId);
+      haptics.light();
+      draftStore.clear();
+      toast("Saved to your drafts");
+      closeScreen();
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setSavingDraft(false);
+    }
+  }
+
+  function deleteDraft() {
+    const id = serverDraftId;
+    if (!id) return;
+    Alert.alert("Delete this draft?", "It's gone for good, here and on the website.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () =>
+          api
+            .del(`/api/me/drafts/${id}`)
+            .then(() => {
+              draftStore.clear();
+              toast("Draft deleted");
+              closeScreen();
+            })
+            .catch((e) => setError(friendlyError(e))),
+      },
+    ]);
   }
 
   // Android has no swipe-down for modal screens; iOS closes them natively.
@@ -180,13 +267,22 @@ export default function Write() {
       >
         <IconButton icon={IconX} label="Close" onPress={close} />
         <Txt variant="uiStrong" style={{ flex: 1, textAlign: "center" }} accessibilityRole="header">
-          Write
+          {serverDraftId ? "Draft" : "Write"}
         </Txt>
+        <Button
+          label="Save draft"
+          kind="ghost"
+          size="sm"
+          loading={savingDraft}
+          disabled={busy || loadingDraft}
+          onPress={saveDraft}
+        />
         <Button
           label={verb}
           kind="coral"
           size="sm"
           loading={busy}
+          disabled={savingDraft || loadingDraft}
           accessibilityLabel={postAsLabel(account.username, anonymous, verb)}
           onPress={submit}
           style={{ marginRight: 6 }}
@@ -306,9 +402,18 @@ export default function Write() {
               />
             ) : null}
             <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
-              <Field label="Tags" value={tagText} onChangeText={setTagText} placeholder="grief, night shift" autoCapitalize="none" hint="Separate with commas. Explicit sexual tags aren't allowed." />
+              <Field
+                label="Tags"
+                value={tagText}
+                onChangeText={setTagText}
+                placeholder="grief, night shift"
+                autoCapitalize="none"
+                editable={!serverDraftId}
+                hint={serverDraftId ? "A saved draft keeps the tags it was saved with." : "Separate with commas. Explicit sexual tags aren't allowed."}
+              />
             </View>
           </Section>
+          {serverDraftId ? <Button label="Delete draft" kind="danger" onPress={deleteDraft} /> : null}
         </ScrollView>
       </KeyboardAvoidingView>
 

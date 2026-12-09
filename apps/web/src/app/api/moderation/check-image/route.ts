@@ -4,6 +4,7 @@ import { moderateImage } from "@/utils/sightengine";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { logImageModeration } from "@/utils/image-moderation-log";
 import { isOwnProfileImageUpload } from "@ostracon/shared/message-rules";
+import { r2PublicBases } from "@/lib/r2-url";
 
 /**
  * Check a just-uploaded avatar, cover or profile photo with Sightengine.
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
     if (
       !isOwnProfileImageUpload(
         imageUrl,
-        process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "",
+        r2PublicBases(),
         user.id,
       )
     ) {

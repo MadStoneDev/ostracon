@@ -9,8 +9,16 @@ import type { ProfileCommunity, ProfileHeader as ProfileHeaderData } from "@/lib
 import { Tabs, tabId, tabPanelId, type TabItem } from "@/components/ui/tabs";
 import ProfileHeader from "@/components/profile/profile-header";
 import PostedFeed from "@/components/profile/posted-feed";
-import LikedFeed from "@/components/profile/liked-feed";
+import ReactedFeed from "@/components/profile/reacted-feed";
 import DraftsFeed from "@/components/profile/drafts-feed";
+import type { ReactedFeedPage } from "@/actions/profile-tab-actions";
+import {
+  PROFILE_TAB_LABELS,
+  isProfileTab,
+  profileTabs,
+  type DraftsPage,
+  type ProfileTab,
+} from "@ostracon/shared/profile-tabs";
 import StoriesFeed, { type ProfileStory } from "@/components/profile/stories-feed";
 import CommunitiesList from "@/components/profile/communities-list";
 
@@ -21,69 +29,70 @@ type Fragment = Database["public"]["Tables"]["fragments"]["Row"] & {
   userCommented?: boolean;
 };
 
-type Tab = "posts" | "stories" | "communities" | "reacted" | "drafts";
+type Tab = ProfileTab;
 
 /**
  * A profile (Profile.dc.html): the header, then tabs for Posts, Stories and
- * Communities; on your own profile also Reacted and Drafts.
+ * Communities; on your own profile also Reacted and Drafts (only you see
+ * those). Tabs switch instantly: each tab, once opened, stays mounted (just
+ * hidden), so what it loaded and how far it paged are kept. `?tab=` opens
+ * one (the composer's "Save draft" lands on Drafts).
  */
 export default function ProfileContent({
   currentUser,
   header,
   profile,
   postedFeed,
-  likedFeed,
-  draftsFeed,
+  reacted,
+  drafts,
   settings,
   userProfiles,
   stories = [],
   communities = [],
+  initialTab,
 }: {
   currentUser: User;
   header: ProfileHeaderData;
   /** The profile row, for the feeds. */
   profile: Profile;
   postedFeed: Fragment[] | null;
-  likedFeed: Fragment[] | null;
-  draftsFeed: Fragment[] | null;
+  /** Own profile only: the first page of Reacted. */
+  reacted: ReactedFeedPage | null;
+  /** Own profile only: the first page of Drafts. */
+  drafts: DraftsPage | null;
   settings: unknown;
   userProfiles: Record<string, Profile>;
   stories?: ProfileStory[];
   communities?: ProfileCommunity[];
+  /** From `?tab=`; ignored unless it's a tab this viewer has. */
+  initialTab?: string | null;
 }) {
-  const [tab, setTab] = useState<Tab>("posts");
   const own = header.isOwn;
+  const available = profileTabs(own);
+  const [tab, setTab] = useState<Tab>(() =>
+    isProfileTab(initialTab) && available.includes(initialTab) ? initialTab : "posts",
+  );
+  // Tabs opened so far: they stay mounted.
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set([tab]));
 
-  const items: TabItem<Tab>[] = [
-    { value: "posts", label: "Posts" },
-    { value: "stories", label: "Stories" },
-    { value: "communities", label: "Communities" },
-    ...(own
-      ? ([
-          { value: "reacted", label: "Reacted" },
-          { value: "drafts", label: "Drafts" },
-        ] as TabItem<Tab>[])
-      : []),
-  ];
+  const choose = (next: Tab) => {
+    setTab(next);
+    setVisited((prev) => (prev.has(next) ? prev : new Set(prev).add(next)));
+  };
 
-  const panel = () => {
-    switch (tab) {
+  const items: TabItem<Tab>[] = available.map((value) => ({ value, label: PROFILE_TAB_LABELS[value] }));
+  const blurSensitive = !!(settings as { blur_sensitive_content?: boolean } | null)?.blur_sensitive_content;
+
+  const panel = (which: Tab) => {
+    switch (which) {
       case "stories":
         return <StoriesFeed stories={stories} isOwnProfile={own} username={header.username} />;
       case "communities":
         return <CommunitiesList communities={communities} isOwnProfile={own} username={header.username} />;
       case "reacted":
-        return (
-          <LikedFeed
-            currentUser={currentUser}
-            user={profile}
-            initialLikedFeed={likedFeed}
-            settings={settings}
-            userProfiles={userProfiles}
-          />
-        );
+        return reacted ? <ReactedFeed initial={reacted} blurSensitive={blurSensitive} /> : null;
       case "drafts":
-        return <DraftsFeed currentUser={currentUser} user={profile} initialDraftsFeed={draftsFeed} />;
+        return drafts ? <DraftsFeed initial={drafts} /> : null;
       case "posts":
       default:
         return (
@@ -104,19 +113,25 @@ export default function ProfileContent({
       <Tabs
         items={items}
         value={tab}
-        onChange={setTab}
+        onChange={choose}
         ariaLabel="Profile sections"
         idBase="profile"
         className="-mx-gutter mt-4 px-gutter md:-mx-6 md:px-6 lg:mx-0 lg:px-1"
       />
-      <div
-        role="tabpanel"
-        id={tabPanelId("profile", tab)}
-        aria-labelledby={tabId("profile", tab)}
-        className="pt-1"
-      >
-        {panel()}
-      </div>
+      {available
+        .filter((which) => visited.has(which))
+        .map((which) => (
+          <div
+            key={which}
+            role="tabpanel"
+            id={tabPanelId("profile", which)}
+            aria-labelledby={tabId("profile", which)}
+            hidden={which !== tab}
+            className="pt-1"
+          >
+            {panel(which)}
+          </div>
+        ))}
     </div>
   );
 }

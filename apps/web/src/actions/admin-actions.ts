@@ -5,7 +5,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { requireAdminContext, logAdminAction, type AdminContext } from "@/utils/admin";
 import { revalidatePath } from "next/cache";
 import { deleteFromR2 } from "@/lib/r2";
-import { parseR2PublicUrl } from "@/lib/r2-url";
+import { parseR2PublicUrl, r2PublicBases } from "@/lib/r2-url";
 import { isQueueKind, isSuspensionHours, type QueueKind } from "@/lib/admin/queue-policy";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { anonymousAuthors, anonymousCommentAuthors } from "@/lib/server/post-owner";
@@ -405,7 +405,7 @@ export async function removeFlaggedImage(
 
   const target = parseR2PublicUrl(
     flag.image_url as string,
-    process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "",
+    r2PublicBases(),
   );
   if (!target) {
     return {

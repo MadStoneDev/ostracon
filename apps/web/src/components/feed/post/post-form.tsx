@@ -106,8 +106,10 @@ export default function PostForm({
   const [storyId, setStoryId] = useState<string | null>(
     post?.story_id ?? (isEditing ? null : searchParams.get("story")),
   );
-  const [story, setStory] = useState<PickedStory | null>(null);
-  const [saveAsDraft, setSaveAsDraft] = useState(isEditing ? !!post?.is_draft : false);
+  const [, setStory] = useState<PickedStory | null>(null);
+  // Editing a draft: it can be saved again as a draft, or published.
+  const editingDraft = isEditing && !!post?.is_draft;
+  const [savingDraft, setSavingDraft] = useState(false);
 
   // States
   const [postTitle, setPostTitle] = useState(post?.title || "");
@@ -129,10 +131,13 @@ export default function PostForm({
   // The content warning switch: off sends none (the text is kept while editing).
   const [cwOn, setCwOn] = useState(!!post?.content_warning);
   const accountCtx = useCurrentAccount();
+  const draftsHref = accountCtx.account?.username
+    ? `/profile/${accountCtx.account.username}?tab=drafts`
+    : "/profile";
   const [customTags, setCustomTags] = useState<string[]>([]);
 
   const [selectedCommunity, setSelectedCommunity] = useState<
-    Community | null | "public" | "draft"
+    Community | null | "public"
   >("public");
 
   const [isCommunityValidated, setIsCommunityValidated] = useState(true);
@@ -211,12 +216,17 @@ export default function PostForm({
   };
 
   const handleCommunityChange = (
-    community: Community | null | "public" | "draft",
+    community: Community | null | "public",
   ) => {
     setSelectedCommunity(community);
   };
 
-  const submitPost = async () => {
+  /**
+   * Publish (or save the edit), or with `asDraft` keep it as a draft on the
+   * server: it shows in your profile's Drafts tab on the web and in the app.
+   * Publishing a draft takes it off that list.
+   */
+  const submitPost = async (asDraft = false) => {
     if (postContent.trim().length === 0) {
       return;
     }
@@ -247,11 +257,11 @@ export default function PostForm({
     }
 
     setIsSubmitting(true);
+    setSavingDraft(asDraft);
     setError(null);
 
     const communityId =
       !isStory &&
-      selectedCommunity !== "draft" &&
       selectedCommunity !== "public" &&
       selectedCommunity !== null &&
       typeof selectedCommunity === "object"
@@ -266,7 +276,8 @@ export default function PostForm({
           commentsOpen: allowComments,
           reactionsOpen: allowReactions,
           isNsfw: postNSFW,
-          isDraft: isStory ? saveAsDraft : selectedCommunity === "draft",
+          // A published post stays published; a draft stays one only when saved as one.
+          isDraft: editingDraft && asDraft,
           communityId,
           publishedAt: post?.published_at ?? null,
           seriesTitle: threadTitle,
@@ -279,6 +290,12 @@ export default function PostForm({
 
         if (!result.success) {
           throw new Error(result.error || "Failed to update post");
+        }
+
+        if (asDraft) {
+          router.push(draftsHref);
+          router.refresh();
+          return;
         }
 
         // Self-harm language: the post is up; show the author crisis
@@ -312,7 +329,7 @@ export default function PostForm({
           commentsOpen: allowComments,
           reactionsOpen: allowReactions,
           isNsfw: postNSFW,
-          isDraft: isStory ? saveAsDraft : selectedCommunity === "draft",
+          isDraft: asDraft,
           communityId,
           tagIds: selectedTags.map((tag) => tag.id),
           customTags,
@@ -327,6 +344,12 @@ export default function PostForm({
 
         if (!result.success) {
           throw new Error(result.error || "Failed to create post");
+        }
+
+        if (asDraft) {
+          router.push(draftsHref);
+          router.refresh();
+          return;
         }
 
         if (result.showCrisisResources && result.data?.id) {
@@ -362,6 +385,7 @@ export default function PostForm({
       );
     } finally {
       setIsSubmitting(false);
+      setSavingDraft(false);
     }
   };
 
@@ -378,8 +402,8 @@ export default function PostForm({
         throw new Error(result.error || "Failed to delete post");
       }
 
-      // Redirect to explore page
-      router.push("/explore");
+      // A deleted draft: back to the Drafts tab; a post: to Explore.
+      router.push(editingDraft ? draftsHref : "/explore");
       router.refresh();
     } catch (error) {
       console.error("Failed to delete post:", error);
@@ -519,7 +543,8 @@ export default function PostForm({
 
         setAvailableCommunities(communityData ?? []);
         // "Post to [community]" from a community page: ?community=<id>.
-        const wanted = isEditing ? null : searchParams.get("community");
+        // Editing: keep the post's (or draft's) community.
+        const wanted = isEditing ? (post?.community_id ?? null) : searchParams.get("community");
         const match = wanted ? (communityData ?? []).find((c) => c.id === wanted) : null;
         if (match) setSelectedCommunity(match);
       } catch (error) {
@@ -534,7 +559,9 @@ export default function PostForm({
 
   // Who this posts as: the Post button's accessible name and the chip.
   const postsAnonymously = anonymous && mode === "vent";
-  const verb = isEditing ? "Save" : scheduledFor ? "Schedule" : "Post";
+  const verb = isEditing && !editingDraft ? "Save" : scheduledFor ? "Schedule" : "Post";
+  // "Save draft": new posts, and drafts being carried on (not published posts).
+  const canSaveDraft = !isEditing || editingDraft;
   const postLabel = postAsLabel(accountCtx.account?.username ?? null, postsAnonymously, verb);
   const words = wordCount(postContent);
   const ready =
@@ -578,17 +605,31 @@ export default function PostForm({
             <span className="text-ui font-medium">{WRITE_MODE_LABELS[mode]}</span>
           )}
 
-          <Button
-            onClick={() => ready && submitPost()}
-            variant={ready ? "accent" : "secondary"}
-            size="sm"
-            disabled={!ready}
-            loading={isSubmitting}
-            aria-label={postLabel}
-            className={cn("px-[18px]", !ready && "border-transparent bg-sand text-pencil")}
-          >
-            {verb}
-          </Button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {canSaveDraft && (
+              <Button
+                onClick={() => ready && submitPost(true)}
+                variant="ghost"
+                size="sm"
+                disabled={!ready}
+                loading={isSubmitting && savingDraft}
+                className="px-3"
+              >
+                Save draft
+              </Button>
+            )}
+            <Button
+              onClick={() => ready && submitPost(false)}
+              variant={ready ? "accent" : "secondary"}
+              size="sm"
+              disabled={!ready}
+              loading={isSubmitting && !savingDraft}
+              aria-label={postLabel}
+              className={cn("px-[18px]", !ready && "border-transparent bg-sand text-pencil")}
+            >
+              {verb}
+            </Button>
+          </div>
         </header>
 
         <div className="flex flex-grow flex-col gap-3.5 px-gutter pb-3 pt-5 sm:px-[22px]">
@@ -754,19 +795,6 @@ export default function PostForm({
               />
             </>
           )}
-          {mode === "story" && (
-            <OptionRow
-              id="opt-draft"
-              label="Save as a draft"
-              hint={
-                story?.community_id
-                  ? "Only you can see it. Chapters post under your name in the story's community."
-                  : "Only you can see it until you publish"
-              }
-              checked={saveAsDraft}
-              onChange={() => setSaveAsDraft(!saveAsDraft)}
-            />
-          )}
 
           {error && (
             <p role="alert" className="px-1 pt-2 text-ui text-destructive">
@@ -783,7 +811,7 @@ export default function PostForm({
               disabled={isSubmitting || isDeleting}
             >
               <IconTrash aria-hidden="true" />
-              Delete post
+              {editingDraft ? "Delete draft" : "Delete post"}
             </Button>
           )}
         </section>
@@ -792,8 +820,12 @@ export default function PostForm({
       <ConfirmDialog
         open={showDeleteConfirm}
         onOpenChange={setShowDeleteConfirm}
-        title="Delete this post?"
-        description="It's removed for everyone. This can't be undone."
+        title={editingDraft ? "Delete this draft?" : "Delete this post?"}
+        description={
+          editingDraft
+            ? "It's gone from the web and the app. This can't be undone."
+            : "It's removed for everyone. This can't be undone."
+        }
         confirmLabel="Delete"
         variant="destructive"
         isLoading={isDeleting}

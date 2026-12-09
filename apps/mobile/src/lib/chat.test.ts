@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addMessage, chatRows, dayLabel, formatDuration, mergeOlder, uploadName } from "./chat.ts";
+import { addMessage, chatRows, dayLabel, formatDuration, mergeOlder } from "./chat.ts";
 import { applyReactionToggle, setStoredReaction, summariseMessageReactions, toggleStoredReaction } from "@ostracon/shared/message-reactions";
 import { chatRowPreview, conversationName, isConversationUnread, requestKindLine } from "@ostracon/shared/inbox";
 
@@ -45,9 +45,6 @@ test("older pages and realtime inserts don't duplicate", () => {
 test("durations and upload names", () => {
   assert.equal(formatDuration(7_400), "0:07");
   assert.equal(formatDuration(92_000), "1:32");
-  assert.deepEqual(uploadName("voice", null), { name: "voice.m4a", type: "audio/mp4" });
-  assert.deepEqual(uploadName("image", "image/png"), { name: "photo.png", type: "image/png" });
-  assert.deepEqual(uploadName("image", "application/x-evil"), { name: "photo.jpg", type: "image/jpeg" });
 });
 
 test("message reactions: icon keys, one per person, toggles off old emoji too", () => {

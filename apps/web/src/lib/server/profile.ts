@@ -2,7 +2,6 @@ import {
   isValidUsername,
   getUsernameError,
   isReservedUsername,
-  stripHtml,
   calculateAge,
 } from "@/utils/validation";
 import { MIN_AGE } from "@ostracon/shared/age";
@@ -12,8 +11,8 @@ import { saveDisplayName } from "@/lib/server/display-name";
 // Usernames match whatever the case: "Nora" and "nora" are one name.
 import { likeExactly } from "@ostracon/shared/usernames";
 import { isOwnProfileImageUpload } from "@ostracon/shared/message-rules";
-import { moderateImage } from "@/utils/sightengine";
-import { logImageModeration } from "@/utils/image-moderation-log";
+import { checkBio, MAX_BIO_LENGTH } from "@ostracon/shared/bio";
+import { r2PublicBases } from "@/lib/r2-url";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 
 /**
@@ -26,7 +25,7 @@ import { failure, type WriteContext, type WriteFailure } from "@/lib/server/writ
  * check (migration 011). Server only.
  */
 
-export const MAX_BIO_LENGTH = 500;
+export { MAX_BIO_LENGTH };
 
 export type ProfileSetupInput = {
   username: unknown;
@@ -89,14 +88,10 @@ export async function setUpProfile(
     return { ...failure(`Ostracon is for people ${MIN_AGE} and over.`, 403), underAge: true, code: "age_restricted" };
   }
 
-  let sanitisedBio: string | null = null;
-  if (input.bio !== undefined && input.bio !== null && input.bio !== "") {
-    if (typeof input.bio !== "string") return failure("Bio must be text", 400);
-    if (input.bio.length > MAX_BIO_LENGTH) {
-      return failure(`Bio must be ${MAX_BIO_LENGTH} characters or less`, 400);
-    }
-    sanitisedBio = stripHtml(input.bio).trim() || null;
-  }
+  // Formatting kept, HTML, images and headings taken out (packages/shared/src/bio.ts).
+  const bioCheck = checkBio(input.bio);
+  if (!bioCheck.ok) return failure(bioCheck.error, 400);
+  const sanitisedBio = bioCheck.value;
 
   const { error } = await supabase.from("profiles").upsert({ id: userId, username, bio: sanitisedBio });
   if (error) {
@@ -155,50 +150,45 @@ export type ProfileEditInput = {
 /**
  * An avatar or cover: your own profile image upload, or empty to clear. The
  * one already on the profile counts as unchanged (the web form sends both
- * every time, and older avatars may be hosted elsewhere).
+ * every time, and older avatars may be hosted elsewhere). Uploads are
+ * checked with Sightengine by /api/upload before they're stored, so only
+ * ownership is checked here.
  */
-async function checkedImage(
+function checkedImage(
   ctx: WriteContext,
   raw: unknown,
-  label: "Avatar" | "Cover",
+  label: "Avatar" | "Banner",
   current: string | null,
-): Promise<{ ok: true; value: string | null } | { ok: false; failure: WriteFailure }> {
+): { ok: true; value: string | null } | { ok: false; failure: WriteFailure } {
   if (raw === null || raw === "") return { ok: true, value: null };
   if (typeof raw !== "string") return { ok: false, failure: failure(`${label} must be a URL`, 400) };
   if (current && raw === current) return { ok: true, value: raw };
-  const r2 = process.env.NEXT_PUBLIC_R2_PUBLIC_URL || "";
-  if (!isOwnProfileImageUpload(raw, r2, ctx.userId)) {
+  if (!isOwnProfileImageUpload(raw, r2PublicBases(), ctx.userId)) {
     return { ok: false, failure: failure(`${label} must be an image you uploaded`, 400) };
-  }
-  const mod = await moderateImage(raw);
-  if (mod.blocked) {
-    return { ok: false, failure: failure("Image rejected: " + mod.reasons.join(", "), 422) };
-  }
-  if (mod.flagged) {
-    // Log to moderation queue (service role) but still allow
-    await logImageModeration({
-      image_url: raw,
-      uploaded_by: ctx.userId,
-      reason: `${label}: ${mod.reasons.join(", ")}`,
-      risk_level: mod.riskLevel,
-      sightengine_data: mod.rawData,
-      status: "pending",
-    });
   }
   return { ok: true, value: raw };
 }
 
+/** A profile as it is after an edit: what clients show straight away. */
+export type SavedProfile = {
+  id: string;
+  username: string;
+  displayName: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  coverUrl: string | null;
+};
+
 export async function editProfile(
   ctx: WriteContext,
   input: ProfileEditInput,
-): Promise<{ success: true; updated: string[] } | WriteFailure> {
+): Promise<{ success: true; updated: string[]; profile: SavedProfile } | WriteFailure> {
   const updateData: Record<string, string | null> = {};
 
   if (input.bio !== undefined) {
-    if (input.bio !== null && typeof input.bio !== "string") return failure("Bio must be text", 400);
-    const bio = input.bio ?? "";
-    if (bio.length > MAX_BIO_LENGTH) return failure(`Bio must be ${MAX_BIO_LENGTH} characters or less`, 400);
-    updateData.bio = stripHtml(bio).trim() || null;
+    const bio = checkBio(input.bio);
+    if (!bio.ok) return failure(bio.error, 400);
+    updateData.bio = bio.value;
   }
 
   type CurrentImages = { avatar_url?: string | null; cover_url?: string | null };
@@ -213,13 +203,13 @@ export async function editProfile(
   }
 
   if (input.avatarUrl !== undefined) {
-    const checked = await checkedImage(ctx, input.avatarUrl, "Avatar", current?.avatar_url ?? null);
+    const checked = checkedImage(ctx, input.avatarUrl, "Avatar", current?.avatar_url ?? null);
     if (!checked.ok) return checked.failure;
     updateData.avatar_url = checked.value;
   }
 
   if (input.coverUrl !== undefined) {
-    const checked = await checkedImage(ctx, input.coverUrl, "Cover", current?.cover_url ?? null);
+    const checked = checkedImage(ctx, input.coverUrl, "Banner", current?.cover_url ?? null);
     if (!checked.ok) return checked.failure;
     updateData.cover_url = checked.value;
   }
@@ -248,5 +238,24 @@ export async function editProfile(
     if ("cover_url" in updateData) updated.push("coverUrl");
   }
 
-  return { success: true, updated };
+  // Read back what's stored now, so clients can show it without another
+  // round trip (and without a cached copy getting in the way).
+  const { data: row } = await ctx.supabase
+    .from("profiles")
+    .select("id, username, display_name, bio, avatar_url, cover_url")
+    .eq("id", ctx.userId)
+    .maybeSingle();
+  const r = (row ?? {}) as Record<string, string | null>;
+  return {
+    success: true,
+    updated,
+    profile: {
+      id: ctx.userId,
+      username: r.username ?? "",
+      displayName: r.display_name ?? null,
+      bio: r.bio ?? null,
+      avatarUrl: r.avatar_url ?? null,
+      coverUrl: r.cover_url ?? null,
+    },
+  };
 }

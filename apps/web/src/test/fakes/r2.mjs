@@ -1,5 +1,6 @@
 import fake from "./state.mjs";
 export async function uploadToR2(bucket, key, _body, contentType) {
+  if (fake.r2Fails) throw new Error("R2 is down");
   fake.uploads.push({ bucket, key, contentType });
   return { url: `${process.env.NEXT_PUBLIC_R2_PUBLIC_URL}/${bucket}/${key}`, key };
 }

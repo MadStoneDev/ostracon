@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { bioPlainText } from "@ostracon/shared/bio";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { friendlyError } from "@/api/http";
@@ -73,7 +74,7 @@ export function PersonRow({ person, showFollow = true }: { person: Person; showF
         ) : null}
         {person.bio ? (
           <Txt variant="small" numberOfLines={1}>
-            {person.bio}
+            {bioPlainText(person.bio)}
           </Txt>
         ) : null}
       </View>

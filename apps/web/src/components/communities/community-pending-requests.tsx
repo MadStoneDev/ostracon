@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useState } from "react";
+import { bioPlainText } from "@ostracon/shared/bio";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "@/hooks/use-toast";
@@ -108,7 +109,7 @@ export function CommunityPendingRequests({
                   </p>
                   {request.profiles.bio && (
                     <p className="text-ui-sm text-pencil mt-1 line-clamp-2">
-                      {request.profiles.bio}
+                      {bioPlainText(request.profiles.bio)}
                     </p>
                   )}
                 </div>

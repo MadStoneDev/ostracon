@@ -6,6 +6,7 @@ import { moderateText } from "@/utils/text-moderation";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { checkCommunityPosting } from "@/lib/server/posts";
 import { isOwnUpload, STORY_COVER_PREFIX } from "@ostracon/shared/message-rules";
+import { r2PublicBases } from "@/lib/r2-url";
 import {
   READ_THRESHOLD,
   clampPosition,
@@ -88,8 +89,7 @@ async function checkFields(
     }
     // Only the writer's own upload through /api/upload (checked by
     // Sightengine before it was stored).
-    const base = process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "";
-    if (!isOwnUpload(fields.coverUrl, base, STORY_COVER_PREFIX, ctx.userId)) {
+    if (!isOwnUpload(fields.coverUrl, r2PublicBases(), STORY_COVER_PREFIX, ctx.userId)) {
       return failure("Upload the cover through the story form", 400);
     }
   }

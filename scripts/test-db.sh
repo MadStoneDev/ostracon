@@ -113,4 +113,9 @@ run migrations/019_one_reaction_per_post.sql
 echo "== re-running 019 (must be a no-op)"
 run migrations/019_one_reaction_per_post.sql
 run tests/019_one_reaction_per_post.test.sql
+run tests/020_profile_tabs.pre.sql
+run migrations/020_profile_tabs.sql
+echo "== re-running 020 (must be a no-op)"
+run migrations/020_profile_tabs.sql
+run tests/020_profile_tabs.test.sql
 echo "All database tests passed."

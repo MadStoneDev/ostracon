@@ -22,6 +22,7 @@ import type {
   TagResult,
 } from "@/lib/server/search";
 import { personName } from "@ostracon/shared/display-name";
+import { bioPlainText } from "@ostracon/shared/bio";
 
 const href = (q: string, tab: SearchTab) => {
   const params = new URLSearchParams();
@@ -288,7 +289,7 @@ function PersonRow({ person, query }: { person: PersonResult; query: string }) {
           <span className="truncate text-ui-lg font-medium">
             <Highlight text={personName(person.displayName, person.username)} query={query} />
           </span>
-          {person.bio ? <span className="truncate text-ui-sm text-pencil">{person.bio}</span> : null}
+          {person.bio ? <span className="truncate text-ui-sm text-pencil">{bioPlainText(person.bio)}</span> : null}
         </span>
       </Link>
     </li>

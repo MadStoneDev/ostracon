@@ -204,51 +204,6 @@ export async function fetchPostedFeedWithInteractions(
   return enhancedPosts;
 }
 
-// Enhanced version of the liked feed function
-export async function fetchLikedFeedWithInteractions(
-  userId: string,
-  currentUserId?: string,
-  page: number = 0,
-  pageSize: number = 25,
-): Promise<EnhancedFragment[]> {
-  const supabase = await createClient();
-  const offset = page * pageSize;
-
-  // The posts the user has reacted to, newest reaction first
-  const { data: reactions } = await supabase
-    .from("fragment_reactions")
-    .select("fragment_id")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .range(offset, offset + pageSize - 1);
-
-  if (!reactions || reactions.length === 0) return [];
-  const fragmentIds = reactions.map((reaction) => reaction.fragment_id);
-
-  // Fetch the basic posts
-  const { data: fragments } = await supabase
-    .from("fragments")
-    .select()
-    .in("id", fragmentIds)
-    .order("published_at", { ascending: false });
-
-  if (!fragments || fragments.length === 0) return [];
-
-  // Get interaction data (reuse existing method)
-  const { reactionMap, commentCountMap, userCommentedMap } =
-    await fetchInteractionData(fragmentIds, currentUserId);
-
-  // Combine all the data
-  const enhancedPosts: EnhancedFragment[] = fragments.map((post) => ({
-    ...post,
-    reactions: reactionsFor(reactionMap, post),
-    commentCount: commentCountMap[post.id] || 0,
-    userCommented: userCommentedMap[post.id] || false,
-  }));
-
-  return enhancedPosts;
-}
-
 export async function fetchSavedFeedWithInteractions(
   userId: string,
   currentUserId?: string,
@@ -450,40 +405,38 @@ export async function fetchSinglePostWithInteractions(
   return enhancedPost;
 }
 
-export async function fetchDraftFeedWithInteractions(
-  userId: string,
+/**
+ * Posts by id, in the order given, with reactions and comment counts. Read
+ * as the viewer, so posts they can't see (row-level security) are left out.
+ * The Reacted tab uses it to keep newest-reaction-first order.
+ */
+export async function fetchPostsByIdsWithInteractions(
+  postIds: string[],
   currentUserId?: string,
-  page: number = 0,
-  pageSize: number = 25,
 ): Promise<EnhancedFragment[]> {
+  const ids = [...new Set(postIds)].filter(Boolean);
+  if (!ids.length) return [];
   const supabase = await createClient();
-  const offset = page * pageSize;
-
-  // Fetch the basic drafts first
-  const { data: drafts } = await supabase
+  const { data: fragments } = await supabase
     .from("fragments")
     .select()
-    .eq("user_id", userId)
-    .eq("is_draft", true)
-    .order("created_at", { ascending: false })
-    .range(offset, offset + pageSize - 1);
+    .in("id", ids)
+    .eq("is_draft", false)
+    .is("deleted_at", null);
+  if (!fragments || fragments.length === 0) return [];
 
-  if (!drafts || drafts.length === 0) return [];
-
-  // Get all draft IDs
-  const draftIds = drafts.map((draft) => draft.id);
-
-  // Get interaction data (for drafts that were previously published)
-  const { reactionMap, commentCountMap, userCommentedMap } =
-    await fetchInteractionData(draftIds, currentUserId);
-
-  // Combine all the data
-  const enhancedDrafts: EnhancedFragment[] = drafts.map((draft) => ({
-    ...draft,
-    reactions: reactionsFor(reactionMap, draft),
-    commentCount: commentCountMap[draft.id] || 0,
-    userCommented: userCommentedMap[draft.id] || false,
-  }));
-
-  return enhancedDrafts;
+  const { reactionMap, commentCountMap, userCommentedMap } = await fetchInteractionData(
+    fragments.map((f) => f.id),
+    currentUserId,
+  );
+  const byId = new Map(fragments.map((f) => [f.id, f]));
+  return ids
+    .map((id) => byId.get(id))
+    .filter((post): post is Fragment => !!post)
+    .map((post) => ({
+      ...post,
+      reactions: reactionsFor(reactionMap, post),
+      commentCount: commentCountMap[post.id] || 0,
+      userCommented: userCommentedMap[post.id] || false,
+    }));
 }

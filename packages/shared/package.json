@@ -9,6 +9,7 @@
     "./age": "./src/age.ts",
     "./anonymous": "./src/anonymous.ts",
     "./api": "./src/api.ts",
+    "./bio": "./src/bio.ts",
     "./blocked-tags": "./src/blocked-tags.ts",
     "./comment-threads": "./src/comment-threads.ts",
     "./community-rules": "./src/community-rules.ts",
@@ -28,6 +29,8 @@
     "./post-rules": "./src/post-rules.ts",
     "./posting-as": "./src/posting-as.ts",
     "./profile-colours": "./src/profile-colours.ts",
+    "./profile-tabs": "./src/profile-tabs.ts",
+    "./r2-urls": "./src/r2-urls.ts",
     "./reactions": "./src/reactions.ts",
     "./reader-text-size": "./src/reader-text-size.ts",
     "./reading": "./src/reading.ts",
@@ -36,6 +39,7 @@
     "./settings-server-only": "./src/settings-server-only.ts",
     "./story-rules": "./src/story-rules.ts",
     "./unread-counts": "./src/unread-counts.ts",
+    "./uploads": "./src/uploads.ts",
     "./usernames": "./src/usernames.ts"
   },
   "scripts": {

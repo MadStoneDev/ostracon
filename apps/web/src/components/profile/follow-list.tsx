@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { bioPlainText } from "@ostracon/shared/bio";
 import Link from "next/link";
 import { IconSearch } from "@tabler/icons-react";
 
@@ -29,7 +30,7 @@ export default function FollowList({
       (p) =>
         p.username.toLowerCase().includes(q) ||
         (p.display_name ?? "").toLowerCase().includes(q) ||
-        (p.bio ?? "").toLowerCase().includes(q),
+        bioPlainText(p.bio).toLowerCase().includes(q),
     );
   }, [people, query]);
 
@@ -65,7 +66,7 @@ export default function FollowList({
                     {p.supporter && <SupporterBadge size={18} />}
                     {p.is_verified && <VerifiedBadge size={18} />}
                   </span>
-                  {p.bio ? <span className="truncate text-ui-sm text-pencil">{p.bio}</span> : null}
+                  {p.bio ? <span className="truncate text-ui-sm text-pencil">{bioPlainText(p.bio)}</span> : null}
                 </Link>
                 {!p.isViewer && (
                   <FollowButton
