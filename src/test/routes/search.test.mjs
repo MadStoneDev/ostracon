@@ -104,3 +104,17 @@ test("rate limit: 429, and 503 when Valkey is down", async () => {
   fake.redis.down = true;
   assert.equal((await search("q=night", { as: "bearer:bob" })).status, 503);
 });
+
+test("people carry the public supporter flag", async () => {
+  fake.db.blocked_users = [];
+  fake.db.muted_users = [];
+  fake.db.profiles.find((p) => p.id === ALICE).username = "nightalice";
+  fake.db.profiles.find((p) => p.id === BOB).username = "nightbob";
+  fake.db.subscriptions = [
+    { profile_id: BOB, status: "active", current_period_end: new Date(Date.now() + 864e5).toISOString() },
+    { profile_id: ALICE, status: "canceled", current_period_end: null },
+  ];
+  const body = await json(await search("q=night&tab=people", { as: "bearer:bob" }));
+  const flags = Object.fromEntries(body.people.map((p) => [p.username, p.supporter]));
+  assert.deepEqual(flags, { nightalice: false, nightbob: true });
+});

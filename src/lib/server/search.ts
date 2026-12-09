@@ -13,13 +13,15 @@ import { getSocialFilter } from "@/utils/social-filter";
 import { canViewByVisibility, getVisibilityContext } from "@/utils/visibility";
 import { resolveTagFilters } from "@/utils/tag-filter";
 import { isBlockedTag } from "@/lib/tags/blocked-tags";
+import { supporterIds } from "@/lib/server/profiles";
 
 /**
  * Search (Search.dc.html), read as the user so RLS applies (visibility,
  * removed posts, NSFW opt-in). On top of that it leaves out people you've
  * muted or blocked (and who blocked you), posts with your blocked tags,
  * and NSFW posts, stories, communities and adult tags unless you've opted
- * in. "All" takes the top few of each kind. Server only.
+ * in. "All" takes the top few of each kind. People carry the public
+ * supporter flag (src/lib/server/profiles.ts). Server only.
  */
 
 export type PersonResult = {
@@ -28,6 +30,8 @@ export type PersonResult = {
   displayName: string | null;
   avatarUrl: string | null;
   bio: string | null;
+  /** Ostracon+ supporter (the public badge). */
+  supporter: boolean;
 };
 
 export type PostResult = {
@@ -161,16 +165,16 @@ async function searchPeople(ctx: Ctx): Promise<PersonResult[]> {
     .order("username")
     .limit(ctx.limit + ctx.hidden.size);
   if (error) console.error("[search] people:", error);
-  return ((data ?? []) as any[])
-    .filter((p) => !ctx.hidden.has(p.id))
-    .slice(0, ctx.limit)
-    .map((p) => ({
-      id: p.id,
-      username: p.username,
-      displayName: p.display_name ?? null,
-      avatarUrl: p.avatar_url ?? null,
-      bio: p.bio ?? null,
-    }));
+  const people = ((data ?? []) as any[]).filter((p) => !ctx.hidden.has(p.id)).slice(0, ctx.limit);
+  const supporters = await supporterIds(people.map((p) => p.id as string));
+  return people.map((p) => ({
+    id: p.id,
+    username: p.username,
+    displayName: p.display_name ?? null,
+    avatarUrl: p.avatar_url ?? null,
+    bio: p.bio ?? null,
+    supporter: supporters.has(p.id),
+  }));
 }
 
 async function searchPosts(ctx: Ctx): Promise<PostResult[]> {

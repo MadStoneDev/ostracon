@@ -19,9 +19,10 @@ const OWNER = {
   notifications: "user_id",
   saved_fragments: "user_id",
   fragment_reactions: "user_id",
+  muted_conversations: "user_id",
 };
 /** Tables only the owner can read. */
-const PRIVATE = new Set(["push_tokens", "profile_private", "blocked_users", "muted_users", "notifications", "saved_fragments"]);
+const PRIVATE = new Set(["muted_conversations", "push_tokens", "profile_private", "blocked_users", "muted_users", "notifications", "saved_fragments"]);
 const UNIQUE = {
   follows: ["follower_id", "following_id"],
   blocked_users: ["blocker_id", "blocked_id"],
@@ -97,6 +98,17 @@ class Query {
   }
   mayWrite(row) {
     if (this.client.role === "service") return true;
+    if (this.name === "conversations" && (this.op === "update" || this.op === "delete")) {
+      // As the real policies (migrations 002, 003): accepted members update;
+      // the creator deletes, and so does the person asked while it's a request.
+      const uid = this.uid();
+      const member = table("conversation_participants").some(
+        (p) => p.conversation_id === row.id && p.user_id === uid && (p.status ?? "accepted") === "accepted",
+      );
+      if (row.initiated_by === uid) return true;
+      if (this.op === "update") return member;
+      return member && row.is_accepted === false;
+    }
     const owner = OWNER[this.name];
     return !owner || row[owner] === this.uid();
   }
@@ -131,7 +143,7 @@ class Query {
           Object.assign(existing, row);
           out.push(existing);
         } else {
-          if (!("id" in row) && !["follows", "blocked_users", "muted_users", "profile_private", "community_members"].includes(this.name)) row.id = randomUUID();
+          if (!("id" in row) && !["follows", "blocked_users", "muted_users", "muted_conversations", "profile_private", "community_members"].includes(this.name)) row.id = randomUUID();
           rows.push(row);
           out.push(row);
         }

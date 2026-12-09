@@ -207,7 +207,7 @@ is written to the audit log (`auth.review_sign_in`, with the client and IP).
 With either variable unset it is off entirely, and the address signs in
 like any other. Unset them after review.
 
-> **TODO (later):** verify App Attest (iOS) and Play Integrity (Android)
+> **Planned for Phase H (WEB-CHANGES #19):** verify App Attest (iOS) and Play Integrity (Android)
 > tokens on app requests (e.g. an `X-App-Attest` / `X-Play-Integrity`
 > header), and relax the per-IP limit for verified installs. Until then the
 > limits above are the only bot protection for app sign-in.
@@ -742,6 +742,50 @@ Not sent by the DM safety check, `422`:
 }
 ```
 
+### `POST /api/conversations/:id/accept` and `POST /api/conversations/:id/decline`
+
+Accept or decline a message request or a group invite (`:id` is the
+conversation). No body. Session cookie or Bearer; account rules; the write
+rate limit (20 a minute, shared with posting). They run the web's code
+(`src/lib/server/conversation-requests.ts`), so the inbox's Accept and
+Decline buttons and these routes behave the same.
+
+| Request | What happens | `200` |
+| --- | --- | --- |
+| `POST …/accept`, group invite | Your membership goes from `pending` to `accepted` | `{ "accepted": true, "group": true }` |
+| `POST …/accept`, 1:1 request | The conversation becomes accepted | `{ "accepted": true, "group": false }` |
+| `POST …/decline`, group invite | You leave the group; it carries on for everyone else | `{ "declined": true, "group": true }` |
+| `POST …/decline`, 1:1 request | The conversation is deleted, its messages with it | `{ "declined": true, "group": false }` |
+
+Accepting what's already accepted is `200`. Neither sends a notification or
+a push (as on the web).
+
+| Status | When |
+| --- | --- |
+| 400 | Decline: the conversation isn't a request (already accepted) |
+| 403 | You sent the request (the sender can't accept or decline it); a suspended or banned account |
+| 404 | You aren't in the conversation, it doesn't exist, or `:id` isn't a uuid |
+| 429 / 503 | Rate limit / Valkey unavailable |
+
+### `PUT /api/conversations/:id/mute` and `DELETE /api/conversations/:id/mute`
+
+Mute a conversation you're in (no pushes for it), or unmute it. Same auth and
+limit as above; the web's mute toggle runs the same code. Both are
+idempotent.
+
+| Request | `200` |
+| --- | --- |
+| `PUT …/mute`, optional body `{ "hours": 24 }` | `{ "muted": true, "mutedUntil": "ISO time or null" }` (null: until unmuted; muting again replaces the earlier mute) |
+| `DELETE …/mute` | `{ "muted": false }` (removes only your own mute; unmuting what isn't muted is fine) |
+
+`400` for `hours` that isn't a number from 1 to 8760, `415` for a body that
+isn't JSON, `404` from `PUT` if you aren't in the conversation.
+
+Write requests and mutes through these routes rather than straight to
+`conversation_participants`, `conversations` and `muted_conversations`, so
+the rate limit and any later checks apply. (Direct writes still work under
+row-level security.)
+
 ### `DELETE /api/messages/:id`
 
 Delete (hide) a message you sent. `200`: `{ "deleted": true }`
@@ -958,7 +1002,7 @@ Bearer; account rules; 60 a minute.
 {
   "query": "lighthouse",
   "tab": "all",
-  "people": [{ "id": "uuid", "username": "ada", "displayName": "Ada", "avatarUrl": null, "bio": null }],
+  "people": [{ "id": "uuid", "username": "ada", "displayName": "Ada", "avatarUrl": null, "bio": null, "supporter": false }],
   "posts": [{ "id": "uuid", "author": { "username": "ada", "displayName": null }, "title": null, "excerpt": "…the lighthouse…", "publishedAt": "ISO time", "postType": "vent", "contentWarning": null, "isNsfw": false }],
   "stories": [{ "id": "uuid", "title": "The Lighthouse Keeper", "blurb": null, "coverUrl": null, "status": "ongoing", "author": { "username": "ada", "displayName": null }, "chapters": 3 }],
   "communities": [{ "id": "uuid", "name": "night", "displayName": "Night", "description": null, "avatarUrl": null, "memberCount": 12 }],
@@ -967,8 +1011,9 @@ Bearer; account rules; 60 a minute.
 }
 ```
 
-`author` is `null` on anonymous posts. `more` says which kinds have more than
-"All" shows (open that tab).
+`author` is `null` on anonymous posts. `supporter` on people is the public
+Ostracon+ badge (as `supporter_ids()`), so search needs no second call. `more`
+says which kinds have more than "All" shows (open that tab).
 
 - **Explicit tags are never returned** by this route, whatever the account's
   NSFW opt-in: tags in category `kink`, and tags matching the blocked-tag
@@ -1213,7 +1258,7 @@ What the web side has done from the app's list
 
 | # | Item | Status |
 | --- | --- | --- |
-| 1 | `POST /api/auth/otp` (request and check a code; code in the email; app limits instead of Turnstile) | Done (F.9). App Attest / Play Integrity is a later TODO (see Sign-in). |
+| 1 | `POST /api/auth/otp` (request and check a code; code in the email; app limits instead of Turnstile) | Done (F.9). App Attest / Play Integrity is #19, planned for Phase H. |
 | 2 | Bearer on `/api/upload`, `/api/push/subscribe`, `/api/communities/:name/join`, `/api/account/delete`, `/api/account/export` | Done (F.9); every other signed-in route takes Bearer too since F.10 |
 | 3 | `POST /api/profile/setup`, `PATCH /api/profile` (display names, reserved usernames on the server) | Done (F.9) |
 | 4 | PIN lock per device in the app | Decision, no change |
@@ -1229,6 +1274,9 @@ What the web side has done from the app's list
 | 14 | NSFW in the apps | Decided and done (F.10): `APP_NSFW` (`follow_web` default, or `off`), enforced in the API and in row-level security (migration 015) |
 | 15 | Account delete and export with Bearer, emailed export link | Done (F.9) |
 | 16 | A sign-in App Review can use | Done (F.10): `REVIEW_ACCOUNT_EMAIL` + `REVIEW_ACCOUNT_CODE` |
+| 17 | `POST /api/conversations/:id/accept`, `.../decline`, `PUT`/`DELETE /api/conversations/:id/mute` | Done (F.12): the web's actions run the same code (see Messages) |
+| 18 | `supporter` on people in `GET /api/search` | Done (F.12). Search is the only API route that lists people; follower lists are read directly (badges via `supporter_ids()`) |
+| 19 | App Attest / Play Integrity on `POST /api/auth/otp` | Planned for Phase H (see Sign-in) |
 
 **E.7: message reaction removals (app change needed).** Removing a
 reaction no longer deletes the row, so removals stop going to every
@@ -1246,6 +1294,11 @@ signed-in subscriber (migration 017). For the app:
 - Realtime: a removal now arrives as an `UPDATE` (`removed_at` set) and only
   for members. Ignore `DELETE` events on `message_reactions`: the only ones
   left carry just a random `id`.
+
+F.12 for the app: switch the inbox's Accept, Decline and Block-and-decline
+and the conversation's mute toggle to the routes above (`group` in the answer
+says which kind it was), and read `supporter` from search results instead of
+leaving the badge off.
 
 Other F.10 changes: two-factor (`mfa_required`) and the current Terms
 (`terms_required`, accepted with `/api/account/terms`) are checked on every
@@ -1265,4 +1318,6 @@ Apart from the feeds, stories and search, reads still go straight to
 Supabase with the user's token (row-level security decides what they can
 see). Saves and comment likes are unchanged: they aren't locked down yet.
 Follows, blocks and mutes can still be written directly under RLS, but
-should go through `/api/users/:id/…` so the push and rate limits apply.
+should go through `/api/users/:id/…` so the push and rate limits apply;
+message requests and conversation mutes likewise through
+`/api/conversations/:id/…`.

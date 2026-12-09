@@ -1,9 +1,9 @@
 "use server";
 
-import { createClient } from "@/utils/supabase/server";
 import { messageRateLimiter } from "@/utils/rate-limit";
 import { cookieWriteContext } from "@/lib/server/write-auth";
 import { startConversation } from "@/lib/server/conversations";
+import { acceptRequest, declineRequest } from "@/lib/server/conversation-requests";
 
 type ActionResult<T = null> = {
   success: boolean;
@@ -33,98 +33,30 @@ export async function createConversation(
 
 /**
  * Accept a pending request: a group invite (your own membership) or a 1:1
- * request (the conversation; only a participant other than the initiator).
+ * request. src/lib/server/conversation-requests.ts (POST
+ * /api/conversations/:id/accept runs the same code).
  */
 export async function acceptMessageRequest(
   conversationId: string,
 ): Promise<ActionResult> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated" };
-
-  // Participant check
-  const { data: membership } = await supabase
-    .from("conversation_participants")
-    .select("user_id, status")
-    .eq("conversation_id", conversationId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (!membership) return { success: false, error: "Not a participant" };
-
-  if (membership.status === "pending") {
-    const { data, error } = await supabase
-      .from("conversation_participants")
-      .update({ status: "accepted" })
-      .eq("conversation_id", conversationId)
-      .eq("user_id", user.id)
-      .eq("status", "pending")
-      .select("user_id");
-    if (error) {
-      console.error("Error accepting group invite:", error);
-      return { success: false, error: "Failed to accept the invite" };
-    }
-    if (!data || data.length === 0) {
-      return { success: false, error: "Invite not found" };
-    }
-    return { success: true };
-  }
-
-  const { data: conversation } = await supabase
-    .from("conversations")
-    .select("initiated_by")
-    .eq("id", conversationId)
-    .single();
-  if (conversation?.initiated_by === user.id) {
-    return { success: false, error: "The sender can't accept their own request" };
-  }
-
-  const { error } = await supabase
-    .from("conversations")
-    .update({ is_accepted: true })
-    .eq("id", conversationId);
-  if (error) return { success: false, error: error.message };
-
+  const ctx = await cookieWriteContext();
+  if (!ctx) return { success: false, error: "Not authenticated" };
+  const result = await acceptRequest(ctx, conversationId);
+  if (!result.success) return { success: false, error: result.error };
   return { success: true };
 }
 
 /**
- * Decline a pending request. A group invite removes you from the group (the
- * group carries on for everyone else). A 1:1 request deletes the
- * conversation; any sent messages cascade via FK.
+ * Decline a pending request: a group invite removes you from the group, a
+ * 1:1 request is deleted. src/lib/server/conversation-requests.ts (POST
+ * /api/conversations/:id/decline runs the same code).
  */
 export async function declineMessageRequest(
   conversationId: string,
 ): Promise<ActionResult> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated" };
-
-  const { data: membership } = await supabase
-    .from("conversation_participants")
-    .select("user_id, status")
-    .eq("conversation_id", conversationId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (!membership) return { success: false, error: "Not a participant" };
-
-  if (membership.status === "pending") {
-    const { error } = await supabase
-      .from("conversation_participants")
-      .delete()
-      .eq("conversation_id", conversationId)
-      .eq("user_id", user.id);
-    if (error) {
-      console.error("Error declining group invite:", error);
-      return { success: false, error: "Failed to decline the invite" };
-    }
-    return { success: true };
-  }
-
-  const { error } = await supabase
-    .from("conversations")
-    .delete()
-    .eq("id", conversationId);
-  if (error) return { success: false, error: error.message };
-
+  const ctx = await cookieWriteContext();
+  if (!ctx) return { success: false, error: "Not authenticated" };
+  const result = await declineRequest(ctx, conversationId);
+  if (!result.success) return { success: false, error: result.error };
   return { success: true };
 }
