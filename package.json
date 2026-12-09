@@ -6,6 +6,8 @@
     "packages/*"
   ],
   "scripts": {
+    "build": "npm run build --workspace apps/web",
+    "start": "npm run start --workspace apps/web",
     "dev:web": "npm run dev --workspace apps/web",
     "build:web": "npm run build --workspace apps/web",
     "start:web": "npm run start --workspace apps/web",

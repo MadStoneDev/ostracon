@@ -29,6 +29,10 @@ root. One `npm ci` at the root installs everything (npm workspaces).
   - Watch Paths (one per line):
     `apps/web/**`, `packages/shared/**`, `package.json`,
     `package-lock.json`, `.npmrc`
+  - The root `package.json` also has `build` and `start` scripts that run
+    the web's, so Coolify's defaults (`npm ci`, `npm run build`,
+    `npm run start` at the root) still deploy the site if a field is left
+    empty; they just install the app's packages too (slower).
   - Leave the port (3000) and every environment variable as they are. If
     any environment variable or file is set with a path (none should be),
     it is now under `apps/web/`.
