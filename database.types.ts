@@ -3185,6 +3185,12 @@ export type Database = {
         }
         Returns: string
       }
+      settings_key_is_server_only: {
+        Args: {
+          p_key: string
+        }
+        Returns: boolean
+      }
       supporter_ids: {
         Args: {
           p_ids: string[]
