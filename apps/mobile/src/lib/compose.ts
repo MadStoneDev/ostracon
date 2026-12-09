@@ -1,0 +1,163 @@
+/**
+ * The Write screen's rules: what can be posted, and the request body for
+ * POST /api/posts or POST /api/stories/:id/chapters (api.md). Pure.
+ */
+import { textToHtml } from "./html.ts";
+import { anonymousConflict, normaliseContentWarning } from "./shared/post-rules.ts";
+import { checkCustomTag } from "./shared/blocked-tags.ts";
+import type { WriteMode } from "./shared/story-rules.ts";
+
+export type Visibility = "public" | "followers" | "mutuals" | "ghost";
+
+export const VISIBILITY_OPTIONS: { value: Visibility; label: string; detail: string }[] = [
+  { value: "public", label: "Everyone", detail: "Anyone on Ostracon" },
+  { value: "followers", label: "Followers", detail: "People who follow you" },
+  { value: "mutuals", label: "Mutuals", detail: "People you follow who follow you back" },
+  { value: "ghost", label: "Link only", detail: "Not in feeds; anyone with the link" },
+];
+
+export const MAX_POST_TITLE = 300;
+export const MAX_POST_TEXT = 50_000;
+export const MAX_TAGS = 20;
+
+export type Draft = {
+  mode: WriteMode;
+  title: string;
+  text: string;
+  anonymous: boolean;
+  commentsOpen: boolean;
+  contentWarning: string;
+  isNsfw: boolean;
+  visibility: Visibility;
+  communityId: string | null;
+  /** Thread mode: the thread's name. */
+  threadTitle: string;
+  /** Story mode: the story the chapter goes in. */
+  storyId: string | null;
+  tags: string[];
+  /** ISO time to publish later, or null for now. */
+  scheduledFor: string | null;
+};
+
+export const EMPTY_DRAFT: Draft = {
+  mode: "vent",
+  title: "",
+  text: "",
+  anonymous: false,
+  commentsOpen: true,
+  contentWarning: "",
+  isNsfw: false,
+  visibility: "public",
+  communityId: null,
+  threadTitle: "",
+  storyId: null,
+  tags: [],
+  scheduledFor: null,
+};
+
+export type DraftCheck = { ok: true } | { ok: false; error: string; field?: keyof Draft };
+
+/** Anonymous is only for vents (not threads or stories), public or link-only. */
+export function canBeAnonymous(draft: Pick<Draft, "mode" | "visibility">): boolean {
+  return draft.mode === "vent" && (draft.visibility === "public" || draft.visibility === "ghost");
+}
+
+/** Switching mode clears what the new mode can't have. */
+export function withMode(draft: Draft, mode: WriteMode): Draft {
+  return {
+    ...draft,
+    mode,
+    anonymous: mode === "vent" ? draft.anonymous : false,
+    threadTitle: mode === "thread" ? draft.threadTitle : "",
+    storyId: mode === "story" ? draft.storyId : null,
+  };
+}
+
+/** Turning anonymous on narrows visibility to one it allows. */
+export function withAnonymous(draft: Draft, anonymous: boolean): Draft {
+  if (!anonymous) return { ...draft, anonymous };
+  if (draft.mode !== "vent") return draft;
+  const visibility = draft.visibility === "ghost" ? "ghost" : "public";
+  return { ...draft, anonymous: true, visibility };
+}
+
+export function checkDraft(draft: Draft, now: Date = new Date()): DraftCheck {
+  if (!draft.text.trim()) return { ok: false, error: "Write something first.", field: "text" };
+  if (draft.text.length > MAX_POST_TEXT) return { ok: false, error: "That's longer than a post can be.", field: "text" };
+  if ([...draft.title].length > MAX_POST_TITLE) return { ok: false, error: `Titles are up to ${MAX_POST_TITLE} characters.`, field: "title" };
+  const cw = normaliseContentWarning(draft.contentWarning);
+  if (!cw.ok) return { ok: false, error: cw.error, field: "contentWarning" };
+  if (draft.mode === "thread" && !draft.threadTitle.trim()) return { ok: false, error: "Name the thread.", field: "threadTitle" };
+  if (draft.mode === "story" && !draft.storyId) return { ok: false, error: "Pick a story for this chapter.", field: "storyId" };
+  const conflict = anonymousConflict({
+    isAnonymous: draft.anonymous,
+    visibility: draft.visibility,
+    seriesTitle: draft.mode === "thread" ? draft.threadTitle : null,
+    storyId: draft.mode === "story" ? draft.storyId : null,
+  });
+  if (conflict) return { ok: false, error: conflict, field: "anonymous" };
+  if (draft.tags.length > MAX_TAGS) return { ok: false, error: `Up to ${MAX_TAGS} tags.`, field: "tags" };
+  for (const t of draft.tags) {
+    const c = checkCustomTag(t);
+    if (!c.ok) return { ok: false, error: c.error, field: "tags" };
+  }
+  if (draft.scheduledFor) {
+    const at = new Date(draft.scheduledFor);
+    if (Number.isNaN(at.getTime())) return { ok: false, error: "Pick a time to post.", field: "scheduledFor" };
+    if (at.getTime() < now.getTime() + 60_000) return { ok: false, error: "Pick a time at least a minute from now.", field: "scheduledFor" };
+  }
+  return { ok: true };
+}
+
+/** Tags typed as "grief, night shift" → cleaned, unique. */
+export function parseTags(input: string): string[] {
+  const out: string[] = [];
+  for (const raw of input.split(",")) {
+    const t = raw.trim().replace(/^#+/, "").replace(/\s+/g, " ");
+    if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out;
+}
+
+/** The request: where to send it and the JSON body. */
+export function buildRequest(draft: Draft): { path: string; body: Record<string, unknown> } {
+  const cw = normaliseContentWarning(draft.contentWarning);
+  const common: Record<string, unknown> = {
+    content: textToHtml(draft.text),
+    commentsOpen: draft.commentsOpen,
+    visibility: draft.visibility,
+  };
+  if (draft.title.trim()) common.title = draft.title.trim();
+  if (draft.tags.length) common.customTags = draft.tags;
+  if (draft.scheduledFor) common.scheduledFor = draft.scheduledFor;
+
+  if (draft.mode === "story" && draft.storyId) {
+    // NSFW, CW, community and anonymity come from the story.
+    return { path: `/api/stories/${draft.storyId}/chapters`, body: common };
+  }
+  const body: Record<string, unknown> = {
+    ...common,
+    isNsfw: draft.isNsfw,
+    contentWarning: cw.ok ? cw.value : null,
+  };
+  if (draft.communityId) body.communityId = draft.communityId;
+  if (draft.mode === "thread") body.seriesTitle = draft.threadTitle.trim();
+  if (draft.mode === "vent" && draft.anonymous) body.isAnonymous = true;
+  return { path: "/api/posts", body };
+}
+
+/** Preset times for "Schedule" (DESIGN.md PlusSchedule): later today, tonight, tomorrow morning. */
+export function schedulePresets(now: Date = new Date()): { label: string; at: Date }[] {
+  const inOneHour = new Date(now.getTime() + 60 * 60_000);
+  inOneHour.setMinutes(0, 0, 0);
+  if (inOneHour.getTime() - now.getTime() < 30 * 60_000) inOneHour.setHours(inOneHour.getHours() + 1);
+  const tonight = new Date(now);
+  tonight.setHours(20, 0, 0, 0);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(9, 0, 0, 0);
+  const presets = [{ label: "In about an hour", at: inOneHour }];
+  if (tonight.getTime() - now.getTime() > 60 * 60_000) presets.push({ label: "Tonight, 8 pm", at: tonight });
+  presets.push({ label: "Tomorrow, 9 am", at: tomorrow });
+  return presets;
+}

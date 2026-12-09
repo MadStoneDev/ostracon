@@ -1,0 +1,15 @@
+/**
+ * Which client is calling (api.md › Which client): the native apps send
+ * `X-Ostracon-Client: ios` or `android` on every request, so the server
+ * applies the app rules (NSFW in the apps, the app's sign-in limits).
+ * Pure, for `node --test`.
+ */
+
+export const CLIENT_HEADER = "X-Ostracon-Client";
+
+export type ClientName = "ios" | "android";
+
+/** The header's value for a React Native Platform.OS. */
+export function clientName(os: string): ClientName {
+  return os === "ios" ? "ios" : "android";
+}

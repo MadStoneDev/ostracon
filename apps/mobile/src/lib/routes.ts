@@ -1,0 +1,50 @@
+/**
+ * Web paths (notificationHref, push payload URLs, shared links) to app
+ * routes. Anything the app doesn't have opens on the website. Pure.
+ */
+
+export type Destination = { kind: "app"; href: string } | { kind: "web"; path: string };
+
+const UUID = "[0-9a-f-]{36}";
+
+export function destinationFor(webPath: string | null | undefined): Destination {
+  const raw = (webPath ?? "").trim();
+  let path = raw;
+  // Full URLs on our site: keep the path.
+  const m = /^https?:\/\/[^/]+(\/.*)?$/i.exec(raw);
+  if (m) path = m[1] ?? "/";
+  if (!path.startsWith("/")) return { kind: "app", href: "/" };
+  const [pathname, hash = ""] = path.split("#");
+  const clean = pathname.split("?")[0].replace(/\/+$/, "") || "/";
+
+  let r: RegExpExecArray | null;
+  if ((r = new RegExp(`^/post/(${UUID})$`, "i").exec(clean))) {
+    const comment = /^comment-(.+)$/.exec(hash)?.[1];
+    return { kind: "app", href: comment ? `/post/${r[1]}?comment=${comment}` : `/post/${r[1]}` };
+  }
+  if ((r = new RegExp(`^/messages/(${UUID})$`, "i").exec(clean))) return { kind: "app", href: `/messages/${r[1]}` };
+  if ((r = new RegExp(`^/(?:story|stories)/(${UUID})(?:/(${UUID}))?$`, "i").exec(clean))) {
+    return { kind: "app", href: r[2] ? `/story/${r[1]}/${r[2]}` : `/story/${r[1]}` };
+  }
+  if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})$/.exec(clean))) return { kind: "app", href: `/profile/${r[1]}` };
+  if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})\/(followers|following)$/.exec(clean))) {
+    return { kind: "app", href: `/profile/${r[1]}/followers?tab=${r[2]}` };
+  }
+  if ((r = /^\/connect\/([A-Za-z0-9_-]{1,60})$/.exec(clean))) return { kind: "app", href: `/community/${r[1]}` };
+  switch (clean) {
+    case "/":
+    case "/explore":
+      return { kind: "app", href: "/" };
+    case "/connect":
+      return { kind: "app", href: "/connect" };
+    case "/messages":
+      return { kind: "app", href: "/messages" };
+    case "/notifications":
+      return { kind: "app", href: "/notifications" };
+    case "/search":
+      return { kind: "app", href: "/search" };
+    case "/settings":
+      return { kind: "app", href: "/settings" };
+  }
+  return { kind: "web", path: clean };
+}

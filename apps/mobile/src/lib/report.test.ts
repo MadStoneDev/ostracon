@@ -1,0 +1,32 @@
+/// <reference types="node" />
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { isReportType, reasonsFor, reportBody, reportProblem, reportShowsCrisis } from "./report.ts";
+
+const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
+
+test("posts and comments pick a flag reason and explain in 15 words", () => {
+  assert.ok(reasonsFor("post")?.some((r) => r.value === "worried"));
+  assert.equal(reportProblem("post", "", ""), "Pick a reason.");
+  assert.match(reportProblem("post", "spam", words(5)) ?? "", /15 words/);
+  assert.equal(reportProblem("post", "spam", words(15)), null);
+});
+
+test("worried and self-harm reports need no essay and show the crisis panel", () => {
+  assert.equal(reportProblem("comment", "worried", ""), null);
+  assert.equal(reportProblem("post", "self_harm", ""), null);
+  assert.equal(reportShowsCrisis("post", "worried"), true);
+  assert.equal(reportShowsCrisis("message", "self_harm"), true);
+  assert.equal(reportShowsCrisis("post", "spam"), false);
+});
+
+test("messages use the message reasons; people and communities are free text", () => {
+  assert.ok(reasonsFor("message")?.some((r) => r.value === "underage"));
+  assert.equal(reportProblem("message", "harassment", ""), null);
+  assert.equal(reasonsFor("user"), null);
+  assert.equal(reportProblem("user", "  ", ""), "Tell us what's wrong.");
+  assert.equal(reportProblem("community", "x".repeat(301), ""), "Keep it under 300 characters.");
+  assert.deepEqual(reportBody("user", "u1", " spam account ", ""), { type: "user", targetId: "u1", reason: "spam account" });
+  assert.equal(isReportType("post"), true);
+  assert.equal(isReportType("story"), false);
+});

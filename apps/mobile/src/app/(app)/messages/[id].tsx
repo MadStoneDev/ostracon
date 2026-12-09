@@ -1,0 +1,384 @@
+import * as ImagePicker from "expo-image-picker";
+import { router, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
+import { ApiError, friendlyError } from "@/api/http";
+import {
+  loadConversation,
+  loadReactions,
+  markConversationRead,
+  messagesApi,
+  olderMessages,
+  setConversationMuted,
+  setMessageReaction,
+  uploadMedia,
+  type ConversationData,
+  type Message,
+} from "@/api/messages";
+import { block } from "@/api/people";
+import { CrisisPanel } from "@/components/CrisisPanel";
+import { IconBan, IconDots, IconFlag, IconGif, IconMicrophone, IconPhoto, IconPlus, IconTrash, IconVolumeOff } from "@/components/icons";
+import { GifSheet } from "@/components/messages/GifSheet";
+import { MessageBubble } from "@/components/messages/MessageBubble";
+import { RequestCard } from "@/components/messages/RequestCard";
+import { VoiceSheet } from "@/components/messages/VoiceSheet";
+import { REACTION_ICONS } from "@/components/ReactionBar";
+import { ReplyBox } from "@/components/ReplyBox";
+import { TopBar } from "@/components/TopBar";
+import { useToast } from "@/components/toast";
+import { ActionMenu, EmptyState, IconButton, Loading, Screen, Txt, type MenuItem } from "@/components/ui";
+import { addMessage, chatRows, mergeOlder } from "@/lib/chat";
+import { haptics } from "@/lib/haptics";
+import { conversationRefusal } from "@/lib/requests";
+import { conversationName, inboxTime } from "@/lib/shared/inbox";
+import { applyReactionToggle, MESSAGE_REACTIONS, type MessageReactionKey } from "@/lib/shared/message-reactions";
+import { MAX_MESSAGE_LENGTH } from "@/lib/shared/message-rules";
+import { messageAsLabel } from "@/lib/shared/posting-as";
+import { useSession } from "@/state/accounts";
+import { useUnread } from "@/state/unread";
+import { useColors } from "@/theme/theme";
+import { SPACE } from "@/theme/tokens";
+
+type Chat = Extract<ConversationData, { kind: "chat" }>;
+
+/** A conversation: live messages, photos, GIFs, voice, reactions, report. */
+export default function Conversation() {
+  const c = useColors();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { supabase, api, userId, account } = useSession();
+  const unread = useUnread();
+  const toast = useToast();
+  const [data, setData] = useState<ConversationData | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [reactions, setReactions] = useState<Chat["reactions"]>({});
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [crisis, setCrisis] = useState<null | "sent" | "blocked">(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Message | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [attach, setAttach] = useState(false);
+  const [gifs, setGifs] = useState(false);
+  const [voice, setVoice] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const idsRef = useRef<Set<string>>(new Set());
+
+  const load = useCallback(async () => {
+    const d = await loadConversation(supabase, userId, id);
+    setData(d);
+    if (d.kind === "chat") {
+      setMessages(d.messages);
+      setReactions(d.reactions);
+      setHasOlder(d.hasOlder);
+      setMuted(d.muted);
+      unread.refresh();
+    }
+  }, [supabase, userId, id, unread]);
+
+  useEffect(() => {
+    load().catch(() => setData({ kind: "missing" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per conversation; unread.refresh changes identity
+  }, [supabase, userId, id]);
+
+  useEffect(() => {
+    idsRef.current = new Set(messages.map((m) => m.id));
+  }, [messages]);
+
+  // Live: new, edited and removed messages, and reactions on these messages.
+  useEffect(() => {
+    if (data?.kind !== "chat") return;
+    const filter = `conversation_id=eq.${id}`;
+    const reactionChanged = (row: unknown) => {
+      const mid = (row as { message_id?: string } | null)?.message_id;
+      if (mid && idsRef.current.has(mid)) loadReactions(supabase, userId, [mid]).then((r) => setReactions((all) => ({ ...all, [mid]: r[mid] ?? [] })));
+    };
+    const ch = supabase
+      .channel(`conversation:${id}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter }, (p) => {
+        setMessages((list) => addMessage(list, p.new as Message));
+        markConversationRead(supabase, userId, id).then(unread.refresh);
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter }, (p) => {
+        const m = p.new as Message;
+        setMessages((list) => list.map((x) => (x.id === m.id ? m : x)));
+      })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "messages", filter }, (p) => {
+        const gone = (p.old as { id?: string }).id;
+        setMessages((list) => list.filter((x) => x.id !== gone));
+      })
+      // Reactions: INSERT and UPDATE only (a removal is an UPDATE with
+      // removed_at set, migration 017). DELETE events carry nothing but a
+      // random row id, so they're ignored.
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "message_reactions" }, (p) => reactionChanged(p.new))
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "message_reactions" }, (p) => reactionChanged(p.new))
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [data?.kind, supabase, userId, id, unread.refresh]);
+
+  const chat = data?.kind === "chat" ? data : null;
+  const people = useMemo(() => new Map((chat?.others ?? []).map((p) => [p.id, p])), [chat?.others]);
+  const rows = useMemo(() => [...chatRows(messages, userId)].reverse(), [messages, userId]);
+
+  if (!data) {
+    return (
+      <Screen>
+        <TopBar back search={false} />
+        <Loading />
+      </Screen>
+    );
+  }
+  if (data.kind === "missing") {
+    return (
+      <Screen>
+        <TopBar back search={false} />
+        <EmptyState title="This conversation isn't available" />
+      </Screen>
+    );
+  }
+  if (data.kind === "invite") {
+    return (
+      <Screen>
+        <TopBar back title="Group invite" search={false} />
+        <View style={{ padding: SPACE.screen }}>
+          <RequestCard request={data.request} onDone={(accepted) => (accepted ? load() : router.back())} />
+        </View>
+      </Screen>
+    );
+  }
+
+  const c2 = data;
+  const person = c2.isGroup ? null : (c2.others[0] ?? null);
+  const name = conversationName(c2.title, c2.isGroup, c2.others);
+  const waitingOnMe = !c2.isAccepted && c2.initiatedBy !== userId;
+
+  async function send(body: { content: string | null; messageType: "text" | "image" | "gif" | "voice"; mediaUrl?: string | null }): Promise<boolean> {
+    setNotice(null);
+    try {
+      const r = await messagesApi.send(api, id, body);
+      haptics.light();
+      setMessages((list) => addMessage(list, r.message));
+      if (r.showCrisisResources) setCrisis("sent");
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 422) {
+        setNotice(e.message);
+        if (e.body.showCrisisResources) setCrisis("blocked");
+      } else toast(friendlyError(e));
+      return false;
+    }
+  }
+
+  async function sendUpload(uri: string, kind: "image" | "voice", mime?: string | null) {
+    setUploading(true);
+    try {
+      const url = await uploadMedia(api, uri, kind, mime);
+      await send({ content: null, messageType: kind, mediaUrl: url });
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function pickPhoto() {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8, exif: false });
+    if (r.canceled || !r.assets[0]) return;
+    await sendUpload(r.assets[0].uri, "image", r.assets[0].mimeType);
+  }
+
+  async function react(m: Message, key: MessageReactionKey) {
+    haptics.light();
+    const before = reactions[m.id] ?? [];
+    setReactions((all) => ({ ...all, [m.id]: applyReactionToggle(before, key) }));
+    const on = !before.some((r) => r.key === key && r.mine);
+    try {
+      const after = await setMessageReaction(api, m.id, key, on);
+      setReactions((all) => ({ ...all, [m.id]: after }));
+    } catch {
+      setReactions((all) => ({ ...all, [m.id]: before }));
+      toast("Couldn't react. Try again.");
+    }
+  }
+
+  async function loadOlder() {
+    if (!hasOlder || loadingOlder || !messages.length) return;
+    setLoadingOlder(true);
+    try {
+      const older = await olderMessages(supabase, id, messages[0].created_at);
+      setMessages((list) => mergeOlder(older, list));
+      setHasOlder(older.length > 0 && older.length >= 50);
+      const r = await loadReactions(supabase, userId, older.map((m) => m.id));
+      setReactions((all) => ({ ...all, ...r }));
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
+  function messageMenu(m: Message): MenuItem[] {
+    const items: MenuItem[] = MESSAGE_REACTIONS.map((r) => ({
+      label: (reactions[m.id] ?? []).some((x) => x.key === r.key && x.mine) ? `Remove ${r.label}` : r.label,
+      icon: REACTION_ICONS[r.icon],
+      onPress: () => react(m, r.key),
+    }));
+    if (m.sender_id === userId) {
+      items.push({
+        label: "Delete message",
+        icon: IconTrash,
+        destructive: true,
+        onPress: () =>
+          messagesApi
+            .remove(api, m.id)
+            .then(() => setMessages((list) => list.map((x) => (x.id === m.id ? { ...x, is_deleted: true } : x))))
+            .catch((e) => toast(friendlyError(e))),
+      });
+    } else {
+      items.push({ label: "Report message", icon: IconFlag, destructive: true, onPress: () => router.push({ pathname: "/report", params: { type: "message", targetId: m.id } }) });
+    }
+    return items;
+  }
+
+  const convoMenu: MenuItem[] = [
+    ...(person ? [{ label: `View @${person.username}`, onPress: () => router.push(`/profile/${person.username}`) }] : []),
+    {
+      label: muted ? "Unmute conversation" : "Mute conversation",
+      icon: IconVolumeOff,
+      onPress: () =>
+        setConversationMuted(api, id, !muted)
+          .then((now) => {
+            haptics.selection();
+            setMuted(now);
+            toast(now ? "Muted. You won't be notified about this chat." : "Unmuted");
+          })
+          .catch((e) => toast((e instanceof ApiError && conversationRefusal(muted ? "unmute" : "mute", e.status, e.body)?.message) || friendlyError(e))),
+    },
+    ...(person
+      ? [
+          { label: `Report @${person.username}`, icon: IconFlag, destructive: true, onPress: () => router.push({ pathname: "/report", params: { type: "user", targetId: person.id, label: `@${person.username}` } }) },
+          {
+            label: `Block @${person.username}`,
+            icon: IconBan,
+            destructive: true,
+            onPress: () =>
+              Alert.alert(`Block @${person.username}?`, "They won't be able to message you or see your posts.", [
+                { text: "Cancel", style: "cancel" },
+                {
+                  text: "Block",
+                  style: "destructive",
+                  onPress: () =>
+                    block(api, person.id)
+                      .then(() => {
+                        toast(`Blocked @${person.username}`);
+                        router.back();
+                      })
+                      .catch(() => toast("Couldn't block. Try again.")),
+                },
+              ]),
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <Screen edges={["top", "bottom"]}>
+      <TopBar back title={name} search={false} right={<IconButton icon={IconDots} label="Conversation options" onPress={() => setMenu(true)} />} />
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+        <FlatList
+          inverted
+          data={rows}
+          keyExtractor={(r) => r.id}
+          onEndReached={loadOlder}
+          onEndReachedThreshold={0.3}
+          contentContainerStyle={{ paddingVertical: 12 }}
+          keyboardShouldPersistTaps="handled"
+          ListFooterComponent={loadingOlder ? <Loading label="Loading older messages" /> : undefined}
+          ListHeaderComponent={
+            crisis || notice ? (
+              <View style={{ padding: SPACE.screen, gap: 10 }}>
+                {notice ? (
+                  <Txt variant="small" tone="pencil" accessibilityRole="alert">
+                    {notice}
+                  </Txt>
+                ) : null}
+                {crisis ? <CrisisPanel context="message" sent={crisis === "sent"} onDismiss={() => setCrisis(null)} /> : null}
+              </View>
+            ) : undefined
+          }
+          renderItem={({ item }) => {
+            if (item.kind === "day") {
+              return (
+                <Txt variant="meta" style={{ textAlign: "center", paddingVertical: 10 }}>
+                  {item.label}
+                </Txt>
+              );
+            }
+            const p = item.message.sender_id ? people.get(item.message.sender_id) : null;
+            return (
+              <MessageBubble
+                message={item.message}
+                mine={item.mine}
+                sender={p ? { username: p.username, avatarUrl: p.avatar_url } : null}
+                showSender={c2.isGroup && item.firstOfRun}
+                showAvatar={item.lastOfRun}
+                reactions={reactions[item.message.id] ?? []}
+                onLongPress={() => {
+                  haptics.selection();
+                  setSelected(item.message);
+                }}
+                onReact={(k) => react(item.message, k)}
+                time={item.lastOfRun ? inboxTime(item.message.created_at) : null}
+              />
+            );
+          }}
+          ListEmptyComponent={
+            <Txt variant="meta" style={{ textAlign: "center", padding: 24, transform: [{ scaleY: -1 }] }}>
+              {person ? `Say hello to @${person.username}.` : "Say hello."}
+            </Txt>
+          }
+        />
+        {waitingOnMe ? (
+          <View style={{ padding: SPACE.screen, borderTopWidth: 1, borderTopColor: c.rule }}>
+            <RequestCard
+              request={{ id, from: person, group: null, message: messages[messages.length - 1] ?? null, createdAt: null }}
+              onDone={(accepted) => (accepted ? load() : router.back())}
+            />
+          </View>
+        ) : (
+          <ReplyBox
+            placeholder={messageAsLabel(account.username)}
+            maxLength={MAX_MESSAGE_LENGTH}
+            onSend={(text) => send({ content: text, messageType: "text" })}
+            leading={
+              <View style={{ paddingBottom: 6 }}>
+                <IconButton icon={IconPlus} label="Add a photo, GIF or voice message" onPress={() => setAttach(true)} tone={uploading ? "pencil" : "ink"} />
+              </View>
+            }
+          />
+        )}
+      </KeyboardAvoidingView>
+      <ActionMenu
+        open={attach}
+        onClose={() => setAttach(false)}
+        items={[
+          // After the menu has closed: iOS won't present a sheet over one that's still dismissing.
+          { label: "Photo", icon: IconPhoto, onPress: () => setTimeout(pickPhoto, 400) },
+          { label: "GIF", icon: IconGif, onPress: () => setTimeout(() => setGifs(true), 400) },
+          { label: "Voice message", icon: IconMicrophone, onPress: () => setTimeout(() => setVoice(true), 400) },
+        ]}
+      />
+      <ActionMenu open={!!selected} onClose={() => setSelected(null)} items={selected ? messageMenu(selected) : []} />
+      <ActionMenu open={menu} onClose={() => setMenu(false)} title={name} items={convoMenu} />
+      <GifSheet
+        open={gifs}
+        onClose={() => setGifs(false)}
+        onPick={(g) => {
+          setGifs(false);
+          send({ content: null, messageType: "gif", mediaUrl: g.url });
+        }}
+      />
+      <VoiceSheet open={voice} onClose={() => setVoice(false)} onSend={(uri) => sendUpload(uri, "voice")} />
+    </Screen>
+  );
+}
