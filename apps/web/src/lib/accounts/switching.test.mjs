@@ -11,7 +11,7 @@ import {
   signOutLabel,
   unreadBadge,
 } from "./switching.ts";
-import { countUnreadConversations, switcherUnread } from "../unread-counts.ts";
+import { countUnreadConversations, switcherUnread } from "@ostracon/shared/unread-counts";
 
 test("switching lands on the home feed; adding opens SignIn in add mode", () => {
   assert.equal(AFTER_SWITCH_PATH, "/explore");

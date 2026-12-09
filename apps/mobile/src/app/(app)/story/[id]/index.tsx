@@ -10,7 +10,7 @@ import { useToast } from "@/components/toast";
 import { Avatar, Button, Card, Divider, EmptyState, ErrorNote, Icon, Loading, Screen, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
 import { chapterLabel, minutesLabel, resumeLabel } from "@/lib/reading";
-import { STORY_STATUS_LABELS, isStoryStatus } from "@/lib/shared/story-rules";
+import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";

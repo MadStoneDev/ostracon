@@ -5,13 +5,13 @@ import {
   stripHtml,
   calculateAge,
 } from "@/utils/validation";
-import { MIN_AGE } from "@/utils/age";
-import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
-import { checkDisplayName } from "@/lib/display-name";
+import { MIN_AGE } from "@ostracon/shared/age";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
+import { checkDisplayName } from "@ostracon/shared/display-name";
 import { saveDisplayName } from "@/lib/server/display-name";
 // Usernames match whatever the case: "Nora" and "nora" are one name.
 import { likeExactly } from "@ostracon/shared/usernames";
-import { isOwnProfileImageUpload } from "@/lib/messages/message-rules";
+import { isOwnProfileImageUpload } from "@ostracon/shared/message-rules";
 import { moderateImage } from "@/utils/sightengine";
 import { logImageModeration } from "@/utils/image-moderation-log";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";

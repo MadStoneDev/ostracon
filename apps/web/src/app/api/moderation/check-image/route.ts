@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { moderateImage } from "@/utils/sightengine";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { logImageModeration } from "@/utils/image-moderation-log";
-import { isOwnProfileImageUpload } from "@/lib/messages/message-rules";
+import { isOwnProfileImageUpload } from "@ostracon/shared/message-rules";
 
 /**
  * Check a just-uploaded avatar, cover or profile photo with Sightengine.

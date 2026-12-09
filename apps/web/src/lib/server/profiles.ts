@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 
 /**
  * Profiles, follower lists and the communities someone is in, read as the

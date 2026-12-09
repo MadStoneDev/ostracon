@@ -1,8 +1,9 @@
 # Web changes needed for the app
 
 What the web app (server) had to add or change so the native app works
-fully. **#1–#18 are done** (web F.9, F.10, E.7 and F.12; see "Native app
-changes" in `docs/api.md`); #19 is planned for Phase H.
+fully. **#1–#18, #20 and #21 are done** (web F.9, F.10, E.7, F.12 and F.14;
+app F.11, F.13 and F.16; see "Native app changes" in `docs/api.md`); #19 is
+planned for Phase H.
 Since F.11 the app uses the real routes everywhere: the development
 stand-ins and `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS` are gone. Since F.13
 requests, invites and conversation mutes go through their routes too.
@@ -11,7 +12,7 @@ Numbers are stable: the web's api.md and older commits refer to them. Each
 item keeps its original request below a **Status** line saying what the web
 did and what the app does now.
 
-| # | Item | Web | App (F.11, F.13) |
+| # | Item | Web | App (F.11, F.13, F.16) |
 | --- | --- | --- | --- |
 | 1 | `POST /api/auth/otp` | Done (F.9) | Sends and checks codes through the route (`client: "app"`); no Supabase-email fallback |
 | 2 | Bearer on the cookie-only routes | Done (F.9, F.10) | Uploads, push, join, export and delete use the routes; the "isn't ready yet" fallbacks are gone |
@@ -32,6 +33,8 @@ did and what the app does now.
 | 17 | Request and mute routes | Done (F.12) | F.13: Accept, Decline and Block-and-decline call `POST /api/conversations/:id/accept` / `decline`; the mute toggle `PUT`/`DELETE …/mute`; toasts follow `group`; 400, 403 and 404 explained |
 | 18 | `supporter` in search | Done (F.12) | F.13: the supporter badge on people in search results |
 | 19 | App Attest / Play Integrity | Planned (Phase H) | Nothing yet |
+| 20 | Comment likes through the server | Done (F.14) | F.16: `PUT`/`DELETE /api/comments/:id/reactions`, the count and heart from `{ liked, likeCount }`; 403 (blocked) and 404 (gone) explained |
+| 21 | Server-only keys in settings | Done (F.14) | F.16: saves leave out every server-only key (`packages/shared/src/settings-server-only.ts`, the web's list) |
 
 Also since F.11, every request to the web (and to Supabase) carries
 `X-Ostracon-Client: ios|android`, and every API call handles the account
@@ -419,3 +422,33 @@ app sign-in today; people behind one IP (a workplace, a carrier NAT) share
 
 **Until then.** Nothing in the app.
 
+## Found in F.14 (web changes the app had to follow)
+
+### 20. Comment likes through the server
+
+**Status: Done (web F.14; app F.16). The app likes with `PUT /api/comments/:id/reactions` and unlikes with `DELETE` (Bearer, no body) and shows the `{ liked, likeCount }` the route answers. A 403 without an account code says one of them has blocked the other; a 404 says the comment isn't there any more; both put the heart back. Likes are still read directly (`comment_reactions`).**
+
+**What.** Migration 018 refuses direct inserts and deletes on
+`comment_reactions`; likes go through the route, which checks the comment
+and post are visible, refuses a like across a block (not on an anonymous
+author's comment), rate limits and notifies once.
+
+**Why.** The same rules and notification for the web and the app, in one
+place (`apps/web/src/lib/server/comment-reactions.ts`).
+
+**Until then.** Liking a comment in the app failed with `42501` (from
+migration 018 until F.16).
+
+### 21. Server-only keys in `profile_private.settings`
+
+**Status: Done (web F.14; app F.16). The app's saves drop every server-only key with `withoutServerOnlySettings` from `packages/shared/src/settings-server-only.ts`, the list the web and the database use.**
+
+**What.** The database refuses a client that adds or changes a
+server-only settings key (NSFW opt-in, date of birth and age, moderation,
+billing, Ostracon+). Preferences are unchanged and still written directly.
+
+**Why.** None of these is read from `settings`; the names are reserved so a
+copy can never be taken for the real value.
+
+**Until then.** The app left out `allow_sensitive_content`, `show_nsfw` and
+`date_of_birth`, which was enough: it never writes the others.

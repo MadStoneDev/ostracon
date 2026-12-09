@@ -3,7 +3,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { cookieWriteContext } from "@/lib/server/write-auth";
 import { createComment, removeOwnComment, updateComment } from "@/lib/server/comments";
-import { anonymousCommentLabel } from "@/lib/anonymous";
+import { anonymousCommentLabel } from "@ostracon/shared/anonymous";
 
 export async function fetchPostComments(postId: string, currentUserId?: string) {
   if (!postId) return [];

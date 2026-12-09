@@ -18,7 +18,7 @@ import {
   IconVolume3,
 } from "@tabler/icons-react";
 
-import { formatCount } from "@/utils/format-count";
+import { formatCount } from "@ostracon/shared/format-count";
 import { createConversation } from "@/actions/conversation-actions";
 import { muteUser, unmuteUser } from "@/actions/mute-actions";
 import { blockUser } from "@/actions/block-actions";

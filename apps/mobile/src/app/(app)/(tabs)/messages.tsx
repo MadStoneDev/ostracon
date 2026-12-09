@@ -7,7 +7,7 @@ import { IconMessage, IconPencil, IconVolumeOff } from "@/components/icons";
 import { RequestCard } from "@/components/messages/RequestCard";
 import { TopBar } from "@/components/TopBar";
 import { Avatar, EmptyState, ErrorNote, Icon, IconButton, Loading, Screen, Segmented, Txt } from "@/components/ui";
-import { chatRowPreview, conversationName, inboxTime, isConversationUnread } from "@/lib/shared/inbox";
+import { chatRowPreview, conversationName, inboxTime, isConversationUnread } from "@ostracon/shared/inbox";
 import { useSession } from "@/state/accounts";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";

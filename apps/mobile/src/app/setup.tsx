@@ -6,7 +6,7 @@ import { useToast } from "@/components/toast";
 import { ApiError, friendlyError } from "@/api/http";
 import { parseDateOfBirth, usernameError } from "@/lib/gate";
 import { displayNameError, MAX_BIO, MAX_DISPLAY_NAME, setupBody, setupErrorField, type SetupErrorField } from "@/lib/profile-form";
-import { MIN_AGE } from "@/lib/shared/age";
+import { MIN_AGE } from "@ostracon/shared/age";
 import { useAccounts } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
 

@@ -22,7 +22,7 @@ import {
   nextReaderTextSize,
   parseReaderTextSize,
   type ReaderTextSize,
-} from "@/lib/shared/reader-text-size";
+} from "@ostracon/shared/reader-text-size";
 import { useSession } from "@/state/accounts";
 import { useColors, useTheme } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";

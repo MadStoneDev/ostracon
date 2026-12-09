@@ -1,5 +1,5 @@
 import { Txt } from "@/components/ui";
-import { highlightParts } from "@/lib/shared/search";
+import { highlightParts } from "@ostracon/shared/search";
 import { useColors } from "@/theme/theme";
 import type { ComponentProps } from "react";
 

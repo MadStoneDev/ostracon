@@ -28,9 +28,9 @@ import {
   MAX_CONTENT_WARNING_LENGTH,
   anonymousConflict,
   normaliseContentWarning,
-} from "@/lib/post-rules";
-import { WRITE_MODES, WRITE_MODE_LABELS, isWriteMode, type WriteMode } from "@/lib/story-rules";
-import { wordCount } from "@/utils/reading";
+} from "@ostracon/shared/post-rules";
+import { WRITE_MODES, WRITE_MODE_LABELS, isWriteMode, type WriteMode } from "@ostracon/shared/story-rules";
+import { wordCount } from "@ostracon/shared/reading";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";

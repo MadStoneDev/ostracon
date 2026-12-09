@@ -6,7 +6,7 @@ import { IconChevronLeft } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
 import ConversationContent from "@/components/messages/conversation-content";
 import RequestCard from "@/components/messages/request-card";
-import { MESSAGE_PAGE_SIZE, conversationName, groupMemberCount } from "@/lib/messages/inbox";
+import { MESSAGE_PAGE_SIZE, conversationName, groupMemberCount } from "@ostracon/shared/inbox";
 import { summariseMessageReactions } from "@ostracon/shared/message-reactions";
 
 type Person = { id: string; username: string; display_name: string | null; avatar_url: string | null };

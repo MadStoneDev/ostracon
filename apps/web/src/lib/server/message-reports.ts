@@ -3,7 +3,7 @@ import { writeRateLimiter } from "@/utils/rate-limit";
 import {
   MAX_REPORT_DETAILS_LENGTH,
   isMessageReportReason,
-} from "@/lib/messages/message-rules";
+} from "@ostracon/shared/message-rules";
 import { pushStaffPriorityReport } from "@/lib/push/events";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 

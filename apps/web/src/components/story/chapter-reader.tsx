@@ -5,8 +5,8 @@ import Link from "next/link";
 import { IconArrowLeft } from "@tabler/icons-react";
 import HtmlContent from "@/components/feed/html-content-renderer";
 import { saveStoryProgress } from "@/actions/story-actions";
-import { READ_THRESHOLD } from "@/lib/story-rules";
-import { READER_TEXT_LABELS, READER_TEXT_PX, nextReaderTextSize } from "@/lib/reader-text-size";
+import { READ_THRESHOLD } from "@ostracon/shared/story-rules";
+import { READER_TEXT_LABELS, READER_TEXT_PX, nextReaderTextSize } from "@ostracon/shared/reader-text-size";
 import { useReaderTextSize } from "@/hooks/use-reader-text-size";
 
 /** The nearest scrolling ancestor, or null for the window. */

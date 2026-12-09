@@ -4,7 +4,7 @@ import SignOutButton from "@/components/auth/sign-out-button";
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import { calculateAge } from "@/utils/validation";
-import { MIN_AGE } from "@/utils/age";
+import { MIN_AGE } from "@ostracon/shared/age";
 
 export const metadata = {
   title: "Set up your profile | Ostracon",

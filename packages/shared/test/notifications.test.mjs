@@ -1,0 +1,87 @@
+// Run with: npm test
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  actorsLine,
+  excerpt,
+  groupNotifications,
+  notificationAction,
+  notificationHref,
+  notificationMatches,
+  notificationTime,
+} from "../src/notifications.ts";
+
+let seq = 0;
+const n = (over = {}) => ({
+  id: `n${++seq}`,
+  type: "reaction",
+  actor_id: `a${seq}`,
+  actorName: `@a${seq}`,
+  fragment_id: "p1",
+  comment_id: null,
+  reaction_key: "vent.heard",
+  read: true,
+  created_at: new Date(Date.UTC(2026, 11, 8, 12, 0) - seq * 60_000).toISOString(),
+  ...over,
+});
+
+test("repeated reactions to one post group: 'Nora and 11 others'", () => {
+  const items = Array.from({ length: 12 }, (_, i) =>
+    n({ actorName: i === 0 ? "Nora" : `@p${i}`, read: i !== 5 }),
+  );
+  const groups = groupNotifications(items);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].ids.length, 12);
+  assert.equal(groups[0].unread, true);
+  assert.equal(actorsLine(groups[0].actors.map((a) => a.name)), "Nora and 11 others");
+  assert.equal(`${actorsLine(["Nora"])} ${notificationAction("reaction", "Heard")}`, "Nora reacted Heard to your post");
+});
+
+test("different reactions, posts and kinds stay apart; order is newest first", () => {
+  const items = [
+    n({ reaction_key: "vent.hug" }),
+    n({ reaction_key: "vent.heard" }),
+    n({ fragment_id: "p2" }),
+    n({ type: "comment", comment_id: "c1" }),
+    n({ type: "comment", comment_id: "c2" }),
+  ];
+  const groups = groupNotifications(items);
+  assert.equal(groups.length, 5);
+  assert.deepEqual(groups.map((g) => g.id), items.map((i) => i.id));
+});
+
+test("the same person twice counts once", () => {
+  const items = [n({ actor_id: "x", actorName: "Nora" }), n({ actor_id: "x", actorName: "Nora" }), n({ actorName: "Juno" })];
+  const g = groupNotifications(items)[0];
+  assert.equal(actorsLine(g.actors.map((a) => a.name)), "Nora and Juno");
+});
+
+test("filters: replies & mentions; stories", () => {
+  assert.equal(notificationMatches(n({ type: "reply" }), "mentions"), true);
+  assert.equal(notificationMatches(n({ type: "mention" }), "mentions"), true);
+  assert.equal(notificationMatches(n({ type: "comment" }), "mentions"), true);
+  assert.equal(notificationMatches(n({ type: "follow" }), "mentions"), false);
+  assert.equal(notificationMatches(n({ post: { postType: "story", storyId: "s", excerpt: null } }), "stories"), true);
+  assert.equal(notificationMatches(n({ post: { postType: "thread", storyId: null, excerpt: null } }), "stories"), true);
+  assert.equal(notificationMatches(n({ post: { postType: "vent", storyId: null, excerpt: null } }), "stories"), false);
+  assert.equal(notificationMatches(n({ type: "follow" }), "all"), true);
+});
+
+test("each kind links to its target", () => {
+  assert.equal(notificationHref(n({ type: "follow", actor: { username: "ivy", avatar_url: null } })), "/profile/ivy");
+  assert.equal(notificationHref(n({ type: "message", conversation_id: "c9", fragment_id: null })), "/messages/c9");
+  assert.equal(notificationHref(n({ type: "reply", comment_id: "c1" })), "/post/p1#comment-c1");
+  assert.equal(notificationHref(n()), "/post/p1");
+  assert.equal(notificationHref(n({ type: "community_join_approved", fragment_id: null })), "/connect");
+});
+
+test("short times and excerpts", () => {
+  const now = new Date(2026, 11, 8, 15, 0);
+  assert.equal(notificationTime(new Date(2026, 11, 8, 14, 48).toISOString(), now), "12m");
+  assert.equal(notificationTime(new Date(2026, 11, 8, 14, 0).toISOString(), now), "1h");
+  assert.equal(notificationTime(new Date(2026, 11, 7, 14, 0).toISOString(), now), "Yesterday");
+  assert.equal(excerpt("Some days the kindest thing you can do is nothing at all, honestly", 30), "Some days the kindest thing…");
+  assert.equal(excerpt("  short  "), "short");
+  assert.equal(excerpt(""), null);
+});

@@ -8,10 +8,10 @@ import {
   isTopPriorityFlagReason,
   minDetailWords,
   postFlagReasonLabel,
-} from "@/lib/reports";
+} from "@ostracon/shared/reports";
 import { pushStaffPriorityReport } from "@/lib/push/events";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 
 /**
  * User reports. Users can't write to report tables (migration 006), so every
@@ -36,7 +36,7 @@ async function limited(userId: string): Promise<WriteFailure | null> {
 function checkFlag(reason: string, details: string | null | undefined):
   | { ok: true; details: string }
   | { ok: false; failure: WriteFailure } {
-  // Reasons are a fixed list (src/lib/reports.ts). "worried" and "self_harm"
+  // Reasons are a fixed list (packages/shared/src/reports.ts). "worried" and "self_harm"
   // go to the top of the admin queue and don't need a written explanation.
   if (!isPostFlagReason(reason)) return { ok: false, failure: failure("Choose a reason", 400) };
   const trimmed = (details ?? "").trim();

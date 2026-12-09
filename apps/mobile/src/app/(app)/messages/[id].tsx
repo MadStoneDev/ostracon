@@ -30,10 +30,10 @@ import { ActionMenu, EmptyState, IconButton, Loading, Screen, Txt, type MenuItem
 import { addMessage, chatRows, mergeOlder } from "@/lib/chat";
 import { haptics } from "@/lib/haptics";
 import { conversationRefusal } from "@/lib/requests";
-import { conversationName, inboxTime } from "@/lib/shared/inbox";
+import { conversationName, inboxTime } from "@ostracon/shared/inbox";
 import { applyReactionToggle, MESSAGE_REACTIONS, type MessageReactionKey } from "@ostracon/shared/message-reactions";
-import { MAX_MESSAGE_LENGTH } from "@/lib/shared/message-rules";
-import { messageAsLabel } from "@/lib/shared/posting-as";
+import { MAX_MESSAGE_LENGTH } from "@ostracon/shared/message-rules";
+import { messageAsLabel } from "@ostracon/shared/posting-as";
 import { useSession } from "@/state/accounts";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";

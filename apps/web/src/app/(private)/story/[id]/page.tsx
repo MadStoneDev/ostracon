@@ -5,9 +5,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/utils/supabase/server";
 import { getStoryView, isHiddenNsfwStory } from "@/lib/server/stories";
-import { STORY_STATUS_LABELS, readTimeLabel } from "@/lib/story-rules";
+import { STORY_STATUS_LABELS, readTimeLabel } from "@ostracon/shared/story-rules";
 import { cn } from "@/lib/utils";
-import { formatCount } from "@/utils/format-count";
+import { formatCount } from "@ostracon/shared/format-count";
 import StoryCover from "@/components/story/story-cover";
 import FollowStoryButton from "@/components/story/follow-story-button";
 import NsfwStoryNotice from "@/components/story/nsfw-story-notice";

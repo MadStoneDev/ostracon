@@ -13,7 +13,7 @@ import { reportMessage } from "@/actions/message-actions";
 import {
   MAX_REPORT_DETAILS_LENGTH,
   MESSAGE_REPORT_REASONS,
-} from "@/lib/messages/message-rules";
+} from "@ostracon/shared/message-rules";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";

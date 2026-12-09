@@ -1,8 +1,8 @@
 /**
  * What a report needs, by type (api.md › Reports). Pure.
  */
-import { MESSAGE_REPORT_REASONS } from "./shared/message-rules.ts";
-import { MAX_FLAG_DETAILS_LENGTH, POST_FLAG_REASONS, countWords, isTopPriorityFlagReason, minDetailWords } from "./shared/reports.ts";
+import { MESSAGE_REPORT_REASONS } from "@ostracon/shared/message-rules";
+import { MAX_FLAG_DETAILS_LENGTH, POST_FLAG_REASONS, countWords, isTopPriorityFlagReason, minDetailWords } from "@ostracon/shared/reports";
 
 export type ReportType = "post" | "comment" | "user" | "message" | "image" | "community";
 

@@ -12,7 +12,7 @@ import { formatEnd, restrictionReason } from "@/lib/system-pages";
 export const metadata: Metadata = { title: "Ostracon" };
 
 /**
- * Where the proxy sends restricted accounts (src/lib/account-access.ts), as
+ * Where the proxy sends restricted accounts (packages/shared/src/account-access.ts), as
  * in System.dc.html: "Your account is paused." (who, until when, the rule,
  * the moderator's note), banned and deactivated, each with "Appeal this
  * decision" (not for deactivated), Contact support and Sign out. Any other

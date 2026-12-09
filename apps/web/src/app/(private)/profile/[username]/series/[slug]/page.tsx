@@ -4,7 +4,7 @@ import { IconBookmarks, IconArrowLeft, IconBook2 } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
 import { getSeriesByUser, getStoryFollowState } from "@/actions/series-actions";
 import FollowThreadButton from "@/components/feed/post/follow-thread-button";
-import { readingTimeMinutes, stripHtml } from "@/utils/reading";
+import { readingTimeMinutes, stripHtml } from "@ostracon/shared/reading";
 
 interface PageProps {
   params: Promise<{ username: string; slug: string }>;

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { IconBookmark, IconArrowLeft } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
-import { stripHtml, readingTimeMinutes } from "@/utils/reading";
+import { stripHtml, readingTimeMinutes } from "@ostracon/shared/reading";
 
 export const metadata = {
   title: "Saved | Ostracon",

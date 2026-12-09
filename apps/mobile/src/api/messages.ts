@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GIPHY_KEY } from "@/config";
 import { uploadName } from "@/lib/chat";
-import { groupMemberCount, MESSAGE_PAGE_SIZE, type InboxMessage, type InboxPerson } from "@/lib/shared/inbox";
+import { groupMemberCount, MESSAGE_PAGE_SIZE, type InboxMessage, type InboxPerson } from "@ostracon/shared/inbox";
 import { summariseMessageReactions, type MessageReactionCount, type MessageReactionKey, type MessageReactionRow } from "@ostracon/shared/message-reactions";
 import type { Api } from "./http";
 

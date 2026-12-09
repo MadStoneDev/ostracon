@@ -7,7 +7,7 @@ import {
   nextReaderTextSize,
   parseReaderTextSize,
   type ReaderTextSize,
-} from "@/lib/reader-text-size";
+} from "@ostracon/shared/reader-text-size";
 
 // Same-tab changes (the storage event only fires in other tabs).
 const listeners = new Set<() => void>();

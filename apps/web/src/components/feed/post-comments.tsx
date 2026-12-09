@@ -7,9 +7,9 @@ import { IconArrowUp, IconX } from "@tabler/icons-react";
 
 import { createClient } from "@/utils/supabase/client";
 import { addComment } from "@/utils/supabase/comment-actions";
-import { plainTextToHtml } from "@/utils/plain-text";
-import { ANONYMOUS_AUTHOR_LABEL, anonymousCommentLabel } from "@/lib/anonymous";
-import { threadComments } from "@/lib/comment-threads";
+import { plainTextToHtml } from "@ostracon/shared/plain-text";
+import { ANONYMOUS_AUTHOR_LABEL, anonymousCommentLabel } from "@ostracon/shared/anonymous";
+import { threadComments } from "@ostracon/shared/comment-threads";
 import { Avatar } from "@/components/ui/avatar";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { replyAsLabel, useCurrentAccount } from "@/components/account/current-account";

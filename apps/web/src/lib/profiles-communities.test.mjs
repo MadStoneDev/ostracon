@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { checkDisplayName, nameAndHandle, MAX_DISPLAY_NAME_LENGTH } from "./display-name.ts";
+import { checkDisplayName, nameAndHandle, MAX_DISPLAY_NAME_LENGTH } from "@ostracon/shared/display-name";
 import {
   connectFilter,
   joinState,
@@ -11,9 +11,9 @@ import {
   parseCommunityRules,
   isCommunityCategory,
   isModeratorRole,
-} from "./community-rules.ts";
-import { threadComments, commentTotal } from "./comment-threads.ts";
-import { wordCount, minutesToRead, readTimeLabel, WORDS_PER_MINUTE } from "./story-rules.ts";
+} from "@ostracon/shared/community-rules";
+import { threadComments, commentTotal } from "@ostracon/shared/comment-threads";
+import { wordCount, minutesToRead, readTimeLabel, WORDS_PER_MINUTE } from "@ostracon/shared/story-rules";
 
 test("display names: optional, trimmed, one line, at most 40 characters", () => {
   assert.deepEqual(checkDisplayName(undefined), { ok: true, value: null });

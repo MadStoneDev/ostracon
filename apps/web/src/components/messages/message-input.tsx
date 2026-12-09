@@ -20,8 +20,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import GifPicker from "@/components/messages/gif-picker";
-import { MAX_MESSAGE_LENGTH } from "@/lib/messages/message-rules";
-import { messageAsLabel } from "@/lib/posting-as";
+import { MAX_MESSAGE_LENGTH } from "@ostracon/shared/message-rules";
+import { messageAsLabel } from "@ostracon/shared/posting-as";
 import { useCurrentAccount } from "@/components/account/current-account";
 
 type MessageInputProps = {

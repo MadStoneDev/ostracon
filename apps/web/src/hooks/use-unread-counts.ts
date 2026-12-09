@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
-import { countUnreadConversations } from "@/lib/unread-counts";
+import { countUnreadConversations } from "@ostracon/shared/unread-counts";
 
 export type UnreadCounts = { notifications: number; messages: number };
 

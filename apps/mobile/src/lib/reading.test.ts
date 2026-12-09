@@ -12,7 +12,7 @@ import {
   scrollPosition,
   shouldSendProgress,
 } from "./reading.ts";
-import { READER_TEXT_PX, nextReaderTextSize, parseReaderTextSize } from "./shared/reader-text-size.ts";
+import { READER_TEXT_PX, nextReaderTextSize, parseReaderTextSize } from "@ostracon/shared/reader-text-size";
 
 test("scroll position runs 0 to 1 and round-trips to an offset", () => {
   assert.equal(scrollPosition(0, 2000, 800), 0);

@@ -3,7 +3,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { pushNewMessage, pushStaffPriorityReport } from "@/lib/push/events";
 import { messageRateLimiter } from "@/utils/rate-limit";
 import { moderateText } from "@/utils/text-moderation";
-import { validateOutgoingMessage } from "@/lib/messages/message-rules";
+import { validateOutgoingMessage } from "@ostracon/shared/message-rules";
 import { createDmClassifier } from "@/lib/messages/dm-safety";
 import {
   BLOCK_EXPLANATIONS,

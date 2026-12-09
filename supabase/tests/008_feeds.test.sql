@@ -351,7 +351,7 @@ SELECT FROM pg_temp.ok(
 SELECT FROM pg_temp.ok(
   abs(discover_score(2, 1, now() - interval '2 hours', now()) - 12 / power(4::float8, 1.5)) < 1e-12
   AND abs(discover_score(0, 0, now() + interval '1 hour', now()) - 1 / power(2::float8, 1.5)) < 1e-12,
-  'discover: score formula matches src/lib/feeds.ts');
+  'discover: score formula matches packages/shared/src/feeds.ts');
 
 CREATE TEMP TABLE paged_discover (n serial, id uuid);
 DO $$

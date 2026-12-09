@@ -6,7 +6,7 @@ import { acceptRequest, declineRequest, type InboxRequest } from "@/api/messages
 import { block } from "@/api/people";
 import { haptics } from "@/lib/haptics";
 import { acceptedMessage, conversationRefusal, declinedMessage } from "@/lib/requests";
-import { inboxTime, messagePreview, personName, requestKindLine } from "@/lib/shared/inbox";
+import { inboxTime, messagePreview, personName, requestKindLine } from "@ostracon/shared/inbox";
 import { useSession } from "@/state/accounts";
 import { useToast } from "../toast";
 import { Avatar, Button, Card, Txt } from "../ui";

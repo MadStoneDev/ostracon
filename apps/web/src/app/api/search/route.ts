@@ -3,7 +3,7 @@ import { searchRateLimiter } from "@/utils/rate-limit";
 import { apiAuth } from "@/lib/server/api-auth";
 import { appHidesNsfw } from "@/lib/server/app-sessions";
 import { loadSearch } from "@/lib/server/search";
-import { normaliseQuery, parseSearchTab } from "@/lib/search";
+import { normaliseQuery, parseSearchTab } from "@ostracon/shared/search";
 
 /**
  * GET /api/search?q=&tab=all|people|posts|stories|communities|tags

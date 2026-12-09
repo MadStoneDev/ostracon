@@ -5,7 +5,7 @@ import "../register.mjs";
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { ALICE, NEW, fake, seed, cookieAs, req, json, withTwoFactor, jwtWith } from "../helpers.mjs";
-import { PRIVACY_VERSION, TERMS_VERSION } from "../../lib/legal.ts";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
 
 const search = await import("../../app/api/search/route.ts");
 const stories = await import("../../app/api/stories/route.ts");

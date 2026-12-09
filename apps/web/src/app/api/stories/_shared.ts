@@ -1,5 +1,5 @@
 import type { StoryListItem, StoryRow, StoryView } from "@/lib/server/stories";
-import { minutesToRead, type StoryFieldsInput } from "@/lib/story-rules";
+import { minutesToRead, type StoryFieldsInput } from "@ostracon/shared/story-rules";
 
 /** JSON shapes for the stories API (docs/api.md). Server only. */
 

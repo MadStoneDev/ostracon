@@ -76,4 +76,4 @@ export function canSwitchAccounts(value: CurrentAccountValue): boolean {
   return !!value.switchAccount && (value.otherAccounts.length > 0 || !!value.addAccount);
 }
 
-export { postAsLabel, replyAsLabel, postingAsLine } from "@/lib/posting-as";
+export { postAsLabel, replyAsLabel, postingAsLine } from "@ostracon/shared/posting-as";

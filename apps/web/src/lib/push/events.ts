@@ -2,7 +2,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { queuePushes, type PushEvent } from "@/lib/push/dispatch";
 import { clip } from "@/lib/push/push-policy";
 import { emailStaffPriorityAlert } from "@/lib/admin/alerts";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { reactionNotificationText } from "@ostracon/shared/reactions";
 
 /**

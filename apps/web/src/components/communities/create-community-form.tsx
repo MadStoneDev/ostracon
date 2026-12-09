@@ -7,7 +7,7 @@ import {
   getCommunityNameError,
   isReservedCommunityName,
 } from "@/utils/validation";
-import { COMMUNITY_CATEGORIES, COMMUNITY_CATEGORY_LABELS } from "@/lib/community-rules";
+import { COMMUNITY_CATEGORIES, COMMUNITY_CATEGORY_LABELS } from "@ostracon/shared/community-rules";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 

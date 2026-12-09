@@ -6,7 +6,7 @@ import { isEmail, requestCode, verifyCode } from "@/api/auth";
 import { WEBSITE_URL } from "@/config";
 import { haptics } from "@/lib/haptics";
 import { MAX_ACCOUNTS } from "@/lib/accounts";
-import { MIN_AGE } from "@/lib/shared/age";
+import { MIN_AGE } from "@ostracon/shared/age";
 import { useAccounts } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
 import { IconChevronLeft, IconX } from "./icons";

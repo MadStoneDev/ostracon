@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { IconPlus } from "@tabler/icons-react";
 import StoryCover from "@/components/story/story-cover";
-import { STORY_STATUS_LABELS, type StoryStatus } from "@/lib/story-rules";
+import { STORY_STATUS_LABELS, type StoryStatus } from "@ostracon/shared/story-rules";
 
 export type ProfileStory = {
   id: string;

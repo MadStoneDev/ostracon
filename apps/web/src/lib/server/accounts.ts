@@ -21,7 +21,7 @@ import {
   withoutAccount,
   type Vault,
 } from "@/lib/accounts/vault";
-import { countUnreadConversations, switcherUnread } from "@/lib/unread-counts";
+import { countUnreadConversations, switcherUnread } from "@ostracon/shared/unread-counts";
 
 /**
  * Multiple accounts and device linking, on the server (see

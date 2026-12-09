@@ -1,12 +1,13 @@
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
-import { friendlyError } from "@/api/http";
+import { ApiError, friendlyError } from "@/api/http";
 import { postsApi, setCommentLike, type CommentRow } from "@/api/posts";
+import { commentLikeRefusal } from "@/lib/comment-likes";
 import { parseHtml } from "@/lib/html";
 import { haptics } from "@/lib/haptics";
-import { ANONYMOUS_AUTHOR_LABEL, isAnonymousAuthor } from "@/lib/shared/anonymous";
-import { formatTimeAgo } from "@/lib/shared/format-time";
+import { ANONYMOUS_AUTHOR_LABEL, isAnonymousAuthor } from "@ostracon/shared/anonymous";
+import { formatTimeAgo } from "@ostracon/shared/format-time";
 import { useAccounts } from "@/state/accounts";
 import { FONTS } from "@/theme/tokens";
 import { HtmlContent } from "./HtmlContent";
@@ -32,26 +33,32 @@ export function CommentItem({
   onReply?: () => void;
   onDeleted: () => void;
 }) {
-  const { api, supabase, current } = useAccounts();
+  const { api, current } = useAccounts();
   const toast = useToast();
   const [liked, setLiked] = useState(comment.likedByMe);
   const [count, setCount] = useState(comment.likeCount);
   const [menu, setMenu] = useState(false);
+  const saving = useRef(false);
   const blocks = useMemo(() => parseHtml(comment.content), [comment.content]);
   const anonymous = isAnonymousAuthor(comment.user_id);
 
   async function toggleLike() {
-    if (!supabase || !current) return;
+    if (!current || saving.current) return;
+    saving.current = true;
     haptics.light();
     const next = !liked;
     setLiked(next);
-    setCount((n) => n + (next ? 1 : -1));
+    setCount((n) => Math.max(0, n + (next ? 1 : -1)));
     try {
-      await setCommentLike(supabase, comment.id, current.userId, next);
-    } catch {
+      const like = await setCommentLike(api, comment.id, next);
+      setLiked(like.liked);
+      setCount(like.likeCount);
+    } catch (e) {
       setLiked(!next);
-      setCount((n) => n + (next ? -1 : 1));
-      toast("Couldn't save that.");
+      setCount((n) => Math.max(0, n + (next ? -1 : 1)));
+      toast((e instanceof ApiError ? commentLikeRefusal(next, e.status, e.body) : null) ?? friendlyError(e));
+    } finally {
+      saving.current = false;
     }
   }
 

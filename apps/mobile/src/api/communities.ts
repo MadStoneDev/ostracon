@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ConnectFilter } from "@/lib/shared/community-rules";
+import type { ConnectFilter } from "@ostracon/shared/community-rules";
 import type { Api } from "./http";
 
 export type Community = {

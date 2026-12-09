@@ -33,7 +33,7 @@ import {
   type NotificationFilter,
   type NotificationGroup,
   type NotificationItem,
-} from "@/lib/notifications";
+} from "@ostracon/shared/notifications";
 
 /**
  * Notifications (Notifications.dc.html): All, Replies & mentions and

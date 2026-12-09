@@ -8,7 +8,7 @@ import { sanitizePostHtml } from "@/utils/sanitize-html";
 import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
 import { pushCommentReply, pushReply } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 
 /**
  * Comment writes, shared by the server actions

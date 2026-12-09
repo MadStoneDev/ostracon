@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import type { ProfileCommunity } from "@/lib/server/profiles";
-import { memberCountLabel } from "@/lib/community-rules";
+import { memberCountLabel } from "@ostracon/shared/community-rules";
 import { Avatar } from "@/components/ui/avatar";
 import { NsfwChip } from "@/components/ui/chip";
 

@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
-import { MIN_AGE } from "@/utils/age";
-import { SUPPORT_EMAIL, TERMS_LAST_UPDATED } from "@/lib/legal";
+import { MIN_AGE } from "@ostracon/shared/age";
+import { SUPPORT_EMAIL, TERMS_LAST_UPDATED } from "@ostracon/shared/legal";
 
 
 /** A marketing page: indexed (src/lib/marketing.ts). */

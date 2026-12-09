@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import ExploreFeed from "@/components/feed/explore-feed";
 import { createClient } from "@/utils/supabase/server";
 import { feedTabFor } from "@/lib/server/feeds";
-import { isFeedTab } from "@/lib/feeds";
+import { isFeedTab } from "@ostracon/shared/feeds";
 
 export const metadata = {
   title: "Home | Ostracon",

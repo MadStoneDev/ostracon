@@ -11,7 +11,7 @@ import {
   memberCountLabel,
   needsApproval,
   type ConnectFilter,
-} from "@/lib/community-rules";
+} from "@ostracon/shared/community-rules";
 import { cn } from "@/lib/utils";
 import { CreateCommunityModal } from "@/components/communities/create-community-modal";
 import CommunitySearchBar from "@/components/communities/community-search-bar";

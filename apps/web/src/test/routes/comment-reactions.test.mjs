@@ -3,7 +3,7 @@ import "../register.mjs";
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { ALICE, BOB, SAM, fake, seed, cookieAs, exhaust, req, params, json } from "../helpers.mjs";
-import { ANONYMOUS_USER_ID } from "../../lib/anonymous.ts";
+import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import { LIKE_REACTION_TYPE_ID } from "@ostracon/shared/reactions";
 
 const route = await import("../../app/api/comments/[id]/reactions/route.ts");

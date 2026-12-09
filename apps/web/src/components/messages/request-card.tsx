@@ -18,7 +18,7 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import ReportButton from "@/components/report-button";
 import ReportMessageDialog from "@/components/messages/report-message-dialog";
 import { toast } from "@/hooks/use-toast";
-import { messagePreview, personName, requestKindLine } from "@/lib/messages/inbox";
+import { messagePreview, personName, requestKindLine } from "@ostracon/shared/inbox";
 import type { InboxRequest } from "@/lib/server/inbox";
 
 /**

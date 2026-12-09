@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { API_MIN_AGE, ageOn, apiAccessDenial, isAppRequest } from "./api-access.ts";
-import { MIN_AGE } from "../utils/age.ts";
+import { MIN_AGE } from "@ostracon/shared/age";
 
 const now = new Date("2026-12-09T12:00:00Z");
 const active = { username: "nora", account_status: "active", suspended_until: null };

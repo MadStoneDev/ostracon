@@ -3,8 +3,8 @@
  * profile setup, the 21+ age gate, account status, then the current Terms.
  * Pure, for `node --test`.
  */
-import { MIN_AGE, calculateAge } from "./shared/age.ts";
-import { isCurrentlyRestricted } from "./shared/account-access.ts";
+import { MIN_AGE, calculateAge } from "@ostracon/shared/age";
+import { isCurrentlyRestricted } from "@ostracon/shared/account-access";
 import { isReservedName, USERNAME_CHARACTERS, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@ostracon/shared/usernames";
 
 export type GateInput = {

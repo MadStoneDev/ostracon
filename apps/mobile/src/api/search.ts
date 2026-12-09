@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { SearchTab } from "@/lib/shared/search";
+import type { SearchTab } from "@ostracon/shared/search";
 import { appSafeTags } from "@/lib/tags";
 import type { Api } from "./http";
 

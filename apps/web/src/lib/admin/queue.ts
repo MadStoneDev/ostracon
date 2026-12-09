@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped Supabase queries */
 import { createAdminClient } from "@/utils/supabase/admin";
-import { MESSAGE_REPORT_REASONS } from "@/lib/messages/message-rules";
-import { postFlagReasonLabel } from "@/lib/reports";
+import { MESSAGE_REPORT_REASONS } from "@ostracon/shared/message-rules";
+import { postFlagReasonLabel } from "@ostracon/shared/reports";
 import { htmlToPlainText } from "@/lib/content-safety";
 import { anonymousAuthors, anonymousCommentAuthors } from "@/lib/server/post-owner";
 import {

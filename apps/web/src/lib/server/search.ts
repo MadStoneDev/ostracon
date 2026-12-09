@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped embeds */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ANONYMOUS_USER_ID, isAnonymousAuthor } from "@/lib/anonymous";
+import { ANONYMOUS_USER_ID, isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import {
   SEARCH_ALL_LIMIT,
   SEARCH_TAB_LIMIT,
@@ -8,7 +8,7 @@ import {
   htmlToPlainText,
   ilikePattern,
   type SearchTab,
-} from "@/lib/search";
+} from "@ostracon/shared/search";
 import { getSocialFilter } from "@/utils/social-filter";
 import { canViewByVisibility, getVisibilityContext } from "@/utils/visibility";
 import { resolveTagFilters } from "@/utils/tag-filter";

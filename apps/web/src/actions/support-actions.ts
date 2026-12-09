@@ -5,7 +5,7 @@ import { getResend } from "@/lib/resend";
 import { createClient } from "@/utils/supabase/server";
 import { supportRateLimiter } from "@/utils/rate-limit";
 import { clientIpFrom, verifyTurnstile } from "@/utils/turnstile";
-import { SUPPORT_EMAIL } from "@/lib/legal";
+import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
 import {
   escapeHtml,
   validateSupportMessage,

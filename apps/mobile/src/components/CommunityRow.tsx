@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { Pressable, View } from "react-native";
 import { Avatar, Txt } from "@/components/ui";
-import { memberCountLabel } from "@/lib/shared/community-rules";
+import { memberCountLabel } from "@ostracon/shared/community-rules";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 

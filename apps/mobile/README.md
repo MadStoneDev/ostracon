@@ -10,10 +10,12 @@ The native app for [Ostracon](https://ostracon.app), Phase F (v0.6.0). Expo
 - **Design** follows `docs/design/DESIGN.md` (repo root): the tokens
   are in `src/theme/tokens.ts`, the shared components in `src/components/`.
 - **Rules shared with the web** come from `packages/shared` (`@ostracon/shared`:
-  reaction sets, message reactions, blocked tags, crisis resources, username
-  rules, API types). Other web modules are still copied into
-  `src/lib/shared/`, each with a header naming its source in `apps/web/`;
-  keep those in step with the web.
+  reaction sets, feeds, notifications, post, story, community and message
+  rules, legal versions, search, inbox wording, settings keys, username
+  rules, API types and more). Nothing is copied from the web any more: change
+  a rule there and run both apps' checks. Never import
+  `@ostracon/shared/dm-safety-terms` (server only; the app uses
+  `crisis-resources`).
 
 ## Setup
 
@@ -86,7 +88,6 @@ In the repo's `docs/`:
 src/app/            routes (Expo Router). (app)/ is everything behind sign-in.
 src/components/     shared UI (ui.tsx mirrors the web's components/ui)
 src/lib/            pure logic (tested) and small native wrappers
-src/lib/shared/     modules still copied from the web app (the rest: packages/shared)
 src/api/            Supabase clients (one per account) and the JSON API
 src/state/          accounts, unread counts, pending links
 src/push/           push registration, taps, device id

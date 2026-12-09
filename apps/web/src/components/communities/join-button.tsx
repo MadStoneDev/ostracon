@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { cn } from "@/lib/utils";
-import { JOIN_STATE_LABELS, type JoinState } from "@/lib/community-rules";
+import { JOIN_STATE_LABELS, type JoinState } from "@ostracon/shared/community-rules";
 import { toast } from "@/hooks/use-toast";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 

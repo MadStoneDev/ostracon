@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { otherAccounts } from "@/lib/accounts";
 import { haptics } from "@/lib/haptics";
-import { postingAsLine } from "@/lib/shared/posting-as";
+import { postingAsLine } from "@ostracon/shared/posting-as";
 import { useAccounts } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { RADII } from "@/theme/tokens";

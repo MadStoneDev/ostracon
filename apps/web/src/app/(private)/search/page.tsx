@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import SearchResults from "@/components/search/search-results";
 import { loadSearch } from "@/lib/server/search";
-import { normaliseQuery, parseSearchTab } from "@/lib/search";
+import { normaliseQuery, parseSearchTab } from "@ostracon/shared/search";
 
 export const metadata = { title: "Search | Ostracon" };
 

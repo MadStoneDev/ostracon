@@ -2,7 +2,7 @@ import * as WebBrowser from "expo-web-browser";
 import { View } from "react-native";
 import { Button, Logo, Screen, Txt } from "@/components/ui";
 import { WEBSITE_URL } from "@/config";
-import { SUPPORT_EMAIL } from "@/lib/shared/legal";
+import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
 import { useAccounts } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
 

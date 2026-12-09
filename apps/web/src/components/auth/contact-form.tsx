@@ -17,7 +17,7 @@ import {
   validateSupportMessage,
   type SupportFieldErrors,
 } from "@/lib/support";
-import { SUPPORT_EMAIL } from "@/lib/legal";
+import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
 
 type Status =
   | { state: "idle" }

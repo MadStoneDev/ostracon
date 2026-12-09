@@ -2,7 +2,7 @@ import Link from "next/link";
 import { IconMask } from "@tabler/icons-react";
 
 import { formatTimestamp } from "@/lib/fragments";
-import { ANONYMOUS_LABEL } from "@/lib/anonymous";
+import { ANONYMOUS_LABEL } from "@ostracon/shared/anonymous";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/chip";
 

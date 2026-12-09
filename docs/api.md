@@ -875,7 +875,7 @@ the person, so ignore them. Signed-out (`anon`) sockets get nothing.
 | --- | --- | --- |
 | `type` | string | `post`, `comment`, `user`, `message`, `image` or `community`. |
 | `targetId` | string | The post, comment, user, message or community id; for `image`, the image URL. |
-| `reason` | string | Posts and comments: one of the flag reasons in `apps/web/src/lib/reports.ts` (`worried`, `self_harm`, `nsfw`, `violence`, `harassment`, `personal_info`, `impersonation`, `illegal_content`, `spam`). Messages: one of `MESSAGE_REPORT_REASONS` in `apps/web/src/lib/messages/message-rules.ts`. Users, images and communities: free text, up to 300 characters. |
+| `reason` | string | Posts and comments: one of the flag reasons in `packages/shared/src/reports.ts` (`worried`, `self_harm`, `nsfw`, `violence`, `harassment`, `personal_info`, `impersonation`, `illegal_content`, `spam`). Messages: one of `MESSAGE_REPORT_REASONS` in `packages/shared/src/message-rules.ts`. Users, images and communities: free text, up to 300 characters. |
 | `details` | string | Posts and comments: at least 15 words, except `worried` and `self_harm` (optional). Up to 2,000 characters. |
 
 `201`: `{ "reported": true }`
@@ -1207,7 +1207,7 @@ settings; `profile_private.date_of_birth`, set once at setup;
 are reserved so a copy in `settings` can never be taken for the real thing.
 Sending a stored server-only key back **unchanged** is fine, and so is
 dropping it, so saving the whole object you read keeps working; still, leave
-them out (the web strips them: `apps/web/src/lib/settings/server-only.ts`, which
+them out (the web and the app strip them: `packages/shared/src/settings-server-only.ts`, which
 matches `settings_key_is_server_only()` in the database). `settings` must be
 a JSON object (`22023` otherwise). Nothing moved: no stored value changed.
 
@@ -1358,8 +1358,8 @@ What the web side has done from the app's list
 | 17 | `POST /api/conversations/:id/accept`, `.../decline`, `PUT`/`DELETE /api/conversations/:id/mute` | Done (F.12): the web's actions run the same code (see Messages) |
 | 18 | `supporter` on people in `GET /api/search` | Done (F.12). Search is the only API route that lists people; follower lists are read directly (badges via `supporter_ids()`) |
 | 19 | App Attest / Play Integrity on `POST /api/auth/otp` | Planned for Phase H (see Sign-in) |
-| 20 | Comment likes through the server | Done (F.14): `PUT`/`DELETE /api/comments/:id/reactions`; direct writes to `comment_reactions` refused (migration 018). **App change needed** (below) |
-| 21 | Server-only keys in `profile_private.settings` | Done (F.14): the database refuses adding or changing the NSFW, age, moderation, billing and Ostracon+ keys (migration 018; see Settings). Preferences unchanged; read markers stay direct |
+| 20 | Comment likes through the server | Done (F.14): `PUT`/`DELETE /api/comments/:id/reactions`; direct writes to `comment_reactions` refused (migration 018). The app uses the route since F.16 |
+| 21 | Server-only keys in `profile_private.settings` | Done (F.14): the database refuses adding or changing the NSFW, age, moderation, billing and Ostracon+ keys (migration 018; see Settings). Preferences unchanged; read markers stay direct. The app strips the full list since F.16 |
 
 **E.7: message reaction removals (app change needed).** Removing a
 reaction no longer deletes the row, so removals stop going to every
@@ -1378,15 +1378,14 @@ signed-in subscriber (migration 017). For the app:
   for members. Ignore `DELETE` events on `message_reactions`: the only ones
   left carry just a random `id`.
 
-**F.14: comment likes (app change needed).** Migration 018 refuses direct
-inserts and deletes on `comment_reactions`, so the app's
-`setCommentLike` (`apps/mobile/src/api/posts.ts`) must call
+**F.14: comment likes (done in the app, F.16).** Migration 018 refuses
+direct inserts and deletes on `comment_reactions`, so the app's
+`setCommentLike` (`apps/mobile/src/api/posts.ts`) calls
 `PUT /api/comments/:id/reactions` to like and `DELETE` to unlike (Bearer;
-no body; `{ liked, likeCount }` back). Reading likes is unchanged. Until the
-app ships this, liking a comment in the app fails with `42501`. Settings
-need no change: the app already leaves out `allow_sensitive_content`,
-`show_nsfw` and `date_of_birth` (`NEVER_WRITTEN`); it could use the full
-list in Settings.
+no body; `{ liked, likeCount }` back) and explains a 403 (blocked) or 404
+(gone). Reading likes is unchanged. Settings: the app's saves drop every
+server-only key with the shared list
+(`packages/shared/src/settings-server-only.ts`).
 
 F.12 for the app: switch the inbox's Accept, Decline and Block-and-decline
 and the conversation's mute toggle to the routes above (`group` in the answer

@@ -3,7 +3,7 @@ import { IconBook2, IconEye } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import HtmlContent from "@/components/feed/html-content-renderer";
-import { readingTimeMinutes, wordCount } from "@/utils/reading";
+import { readingTimeMinutes, wordCount } from "@ostracon/shared/reading";
 
 const LONGFORM_WORD_THRESHOLD = 120;
 

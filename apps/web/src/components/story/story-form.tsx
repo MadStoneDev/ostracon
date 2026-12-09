@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { IconPhoto, IconTrash } from "@tabler/icons-react";
 import { createStory, updateStory } from "@/actions/story-actions";
 import { uploadFile } from "@/utils/upload";
-import { STORY_COVER_PREFIX } from "@/lib/messages/message-rules";
+import { STORY_COVER_PREFIX } from "@ostracon/shared/message-rules";
 import StoryCover from "@/components/story/story-cover";
 import {
   MAX_STORY_BLURB_LENGTH,
@@ -15,7 +15,7 @@ import {
   STORY_STATUS_LABELS,
   normaliseStoryFields,
   type StoryStatus,
-} from "@/lib/story-rules";
+} from "@ostracon/shared/story-rules";
 
 export type StoryFormValues = {
   id?: string;

@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { deleteFromR2 } from "@/lib/r2";
 import { parseR2PublicUrl } from "@/lib/r2-url";
 import { isQueueKind, isSuspensionHours, type QueueKind } from "@/lib/admin/queue-policy";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { anonymousAuthors, anonymousCommentAuthors } from "@/lib/server/post-owner";
 import { communityRuleTitles, siteRuleTitle } from "@/lib/site-rules";
 

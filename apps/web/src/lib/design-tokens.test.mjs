@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { PROFILE_COLOURS, profileColour } from "./profile-colours.ts";
+import { PROFILE_COLOURS, profileColour } from "@ostracon/shared/profile-colours";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 

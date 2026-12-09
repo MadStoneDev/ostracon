@@ -41,15 +41,23 @@ npm run test:db                       # database tests (Docker): baseline + migr
 npm run build:web                     # next build (type-checks too)
 npm run check:mobile                  # app typecheck, lint and unit tests
 (cd apps/mobile && npx expo export --platform ios --platform android)   # both bundles
+npm run check:bundle --workspace apps/mobile   # after the export: no DM word lists in the app
 ```
 
 ## Shared code
 
 `packages/shared` is imported as `@ostracon/shared/<module>` by both apps
 (Next transpiles it; Metro reads the TypeScript directly; `node --test`
-runs it with type stripping). Modules: `reactions`, `message-reactions`,
-`blocked-tags`, `dm-safety-terms` (server only: the app imports
-`crisis-resources`), `crisis-resources`, `usernames`, `api`. Keep it plain
+runs it with type stripping). It holds every pure rule both apps use:
+reactions and message reactions, feeds, notifications, post, story,
+community and message rules, reports, search, inbox wording, legal
+versions, age, anonymous posts, display names, settings keys, usernames,
+formatting helpers and the API types (one file each in
+`packages/shared/src/`, listed in its `package.json` `exports`). Code only
+one app uses stays in that app. `dm-safety-terms` is server only: the app
+imports `crisis-resources`, so the word lists never ship in the app
+(`npm run check:bundle --workspace apps/mobile` checks the exported
+bundle). Keep it plain
 TypeScript with no dependencies, and use `.ts` extensions in its own
 imports. Its tests: `npm test --workspace packages/shared`.
 

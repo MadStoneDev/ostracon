@@ -12,7 +12,7 @@ import {
 } from "@tabler/icons-react";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { deleteStory, reorderStoryChapters } from "@/actions/story-actions";
-import { isChapterLive, moveItem } from "@/lib/story-rules";
+import { isChapterLive, moveItem } from "@ostracon/shared/story-rules";
 
 export type ManagedChapter = {
   id: string;

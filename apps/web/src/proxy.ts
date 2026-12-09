@@ -3,9 +3,9 @@ import { createClient } from "@/utils/supabase/server";
 import { updateSession } from "@/utils/supabase/middleware";
 import { getPinLockState } from "@/utils/redis/pin-lock";
 import { calculateAge } from "@/utils/validation";
-import { MIN_AGE } from "@/utils/age";
-import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
-import { restrictedAccountRedirect } from "@/lib/account-access";
+import { MIN_AGE } from "@ostracon/shared/age";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
+import { restrictedAccountRedirect } from "@ostracon/shared/account-access";
 import { recordDeviceFromProxy } from "@/lib/server/accounts";
 
 export async function proxy(request: NextRequest) {
@@ -146,7 +146,7 @@ export async function proxy(request: NextRequest) {
     // Account status. Suspended and banned users can still reach /appeal
     // (and /support, which is public) and sign out; every other protected
     // route sends them to /error, which links to those. They stay signed in
-    // so an appeal can be tied to their account. See src/lib/account-access.ts.
+    // so an appeal can be tied to their account. See packages/shared/src/account-access.ts.
     const statusRedirect = restrictedAccountRedirect(
       profile.account_status,
       path,

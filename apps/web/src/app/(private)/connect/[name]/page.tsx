@@ -13,8 +13,8 @@ import {
   memberCountLabel,
   needsApproval,
   parseCommunityRules,
-} from "@/lib/community-rules";
-import { nameAndHandle } from "@/lib/display-name";
+} from "@ostracon/shared/community-rules";
+import { nameAndHandle } from "@ostracon/shared/display-name";
 import CommunityFeed from "@/components/communities/community-feed";
 import CommunityComposerEntry from "@/components/communities/community-composer-entry";
 import JoinButton from "@/components/communities/join-button";

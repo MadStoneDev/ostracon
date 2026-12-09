@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { checkCanWrite, failure, type WriteFailure } from "@/lib/server/write-auth";
 import { blockedEitherWay } from "@/lib/server/relationships";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { LIKE_REACTION_TYPE_ID } from "@ostracon/shared/reactions";
 import {
   commentLikeRefusal,

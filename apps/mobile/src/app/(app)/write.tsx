@@ -39,9 +39,9 @@ import {
 import { useEntitlements } from "@/hooks/useEntitlements";
 import { canUse } from "@/lib/entitlements";
 import { haptics } from "@/lib/haptics";
-import { postAsLabel } from "@/lib/shared/posting-as";
-import { MAX_CONTENT_WARNING_LENGTH } from "@/lib/shared/post-rules";
-import { WRITE_MODES, WRITE_MODE_LABELS, type WriteMode } from "@/lib/shared/story-rules";
+import { postAsLabel } from "@ostracon/shared/posting-as";
+import { MAX_CONTENT_WARNING_LENGTH } from "@ostracon/shared/post-rules";
+import { WRITE_MODES, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared/story-rules";
 import { useSession } from "@/state/accounts";
 import { draftStore } from "@/state/draft";
 import { useColors } from "@/theme/theme";

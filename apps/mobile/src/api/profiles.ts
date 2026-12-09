@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ANONYMOUS_USER_ID } from "@/lib/shared/anonymous";
+import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 
 export type PublicProfile = {
   id: string;

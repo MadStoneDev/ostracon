@@ -26,7 +26,7 @@ import { CwChip, NsfwChip } from "@/components/ui/chip";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { useReaderPrefs } from "@/hooks/use-reader-prefs";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import {
   applyViewerReaction,

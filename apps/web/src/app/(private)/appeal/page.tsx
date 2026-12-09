@@ -6,7 +6,7 @@ import SignOutButton from "@/components/auth/sign-out-button";
 
 /**
  * Decisions the signed-in user can appeal. Suspended and banned users can
- * reach this page (src/lib/account-access.ts); a suspension or ban that
+ * reach this page (packages/shared/src/account-access.ts); a suspension or ban that
  * didn't come from a report is appealed through support.
  */
 export default async function AppealIndexPage() {

@@ -11,7 +11,7 @@ import { useToast } from "@/components/toast";
 import { ActionMenu, Avatar, Button, EmptyState, IconButton, Loading, Screen, Segmented, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
 import { openWebsite } from "@/lib/open";
-import { COMMUNITY_CATEGORY_LABELS, JOIN_STATE_LABELS, isCommunityCategory, joinState, memberCountLabel, parseCommunityRules } from "@/lib/shared/community-rules";
+import { COMMUNITY_CATEGORY_LABELS, JOIN_STATE_LABELS, isCommunityCategory, joinState, memberCountLabel, parseCommunityRules } from "@ostracon/shared/community-rules";
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";

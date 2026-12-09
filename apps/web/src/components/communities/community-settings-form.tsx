@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { COMMUNITY_CATEGORIES, COMMUNITY_CATEGORY_LABELS } from "@/lib/community-rules";
+import { COMMUNITY_CATEGORIES, COMMUNITY_CATEGORY_LABELS } from "@ostracon/shared/community-rules";
 import type { Tables } from "../../../database.types";
 import { IconCheck } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";

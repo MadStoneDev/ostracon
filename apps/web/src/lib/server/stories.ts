@@ -5,7 +5,7 @@ import { readingRateLimiter, writeRateLimiter } from "@/utils/rate-limit";
 import { moderateText } from "@/utils/text-moderation";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { checkCommunityPosting } from "@/lib/server/posts";
-import { isOwnUpload, STORY_COVER_PREFIX } from "@/lib/messages/message-rules";
+import { isOwnUpload, STORY_COVER_PREFIX } from "@ostracon/shared/message-rules";
 import {
   READ_THRESHOLD,
   clampPosition,
@@ -17,7 +17,7 @@ import {
   type StoryFields,
   type StoryFieldsInput,
   type StoryStatus,
-} from "@/lib/story-rules";
+} from "@ostracon/shared/story-rules";
 
 /**
  * Stories (migration 009). A story is a title, blurb, cover and status with

@@ -23,7 +23,7 @@ import { APP_VERSION } from "@/config";
 import { saveLabel, useSettings } from "@/hooks/useSettings";
 import { openWebsite } from "@/lib/open";
 import { nsfwRow, WHO_CAN_MESSAGE } from "@/lib/settings";
-import { SUPPORT_EMAIL } from "@/lib/shared/legal";
+import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
 import { useSession } from "@/state/accounts";
 import { useTheme, type Appearance } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";

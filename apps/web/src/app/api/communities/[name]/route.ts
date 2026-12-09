@@ -1,6 +1,6 @@
 ﻿import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextResponse } from "next/server";
-import { isCommunityCategory } from "@/lib/community-rules";
+import { isCommunityCategory } from "@ostracon/shared/community-rules";
 
 export async function PATCH(
   request: Request,

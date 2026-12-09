@@ -5,7 +5,7 @@ import ProfileContent from "@/components/ui/profile-content";
 import { createClient } from "@/utils/supabase/server";
 import { listUserStories } from "@/lib/server/stories";
 import { getProfileHeader, listUserCommunities } from "@/lib/server/profiles";
-import { nameAndHandle } from "@/lib/display-name";
+import { nameAndHandle } from "@ostracon/shared/display-name";
 import type { Database } from "../../../../../database.types";
 
 import {

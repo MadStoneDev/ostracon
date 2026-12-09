@@ -10,9 +10,9 @@ import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { CwChip, NsfwChip } from "@/components/ui/chip";
-import { STORY_STATUS_LABELS, isStoryStatus } from "@/lib/story-rules";
-import { formatCount } from "@/utils/format-count";
-import { SEARCH_TABS, highlightParts, type SearchTab } from "@/lib/search";
+import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
+import { formatCount } from "@ostracon/shared/format-count";
+import { SEARCH_TABS, highlightParts, type SearchTab } from "@ostracon/shared/search";
 import type {
   CommunityResult,
   PersonResult,

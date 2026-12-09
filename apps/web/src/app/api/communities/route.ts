@@ -5,7 +5,7 @@ import {
   getCommunityNameError,
   isReservedCommunityName,
 } from "@/utils/validation";
-import { isCommunityCategory } from "@/lib/community-rules";
+import { isCommunityCategory } from "@ostracon/shared/community-rules";
 
 export async function POST(request: Request) {
   try {

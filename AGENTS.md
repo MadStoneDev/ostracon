@@ -20,14 +20,19 @@ Read `README.md` first.
   no React, no Node or Expo APIs; import siblings with a `.ts` extension.
   Both apps import `@ostracon/shared/<module>`. Change them once there and
   run both apps' checks. The app never imports `dm-safety-terms` (the word
-  lists stay on the server); it uses `crisis-resources`.
+  lists stay on the server); it uses `crisis-resources`. Pure logic both
+  apps need goes here, not into a copy; code only one app uses stays in
+  that app.
 - **Paths** in docs and code comments are from the repo root
   (`apps/web/src/...`, `apps/mobile/src/...`, `packages/shared/src/...`).
 - **Native folders** `apps/mobile/android` and `apps/mobile/ios` are
   generated (Continuous Native Generation) and never committed.
 - **Checks before you're done** (from the root): `npm test`,
   `npm run build:web` (or `npx tsc --noEmit` in `apps/web`),
-  `npm run check:mobile`, and `npm run test:db` when SQL changes.
+  `npm run check:mobile`, and `npm run test:db` when SQL changes. After
+  `npx expo export --platform ios --platform android` in `apps/mobile`,
+  `npm run check:bundle --workspace apps/mobile` checks the word lists
+  aren't in the app's bundles.
 - **Database**: new migrations go in `supabase/migrations/` (numbered), with
   a test in `supabase/tests/` and a line in `scripts/test-db.sh`.
 - Things only Richard can do go in `docs/RICHARD-CHECKLIST.md`, under Web or

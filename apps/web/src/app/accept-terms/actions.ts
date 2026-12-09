@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { PRIVACY_VERSION, TERMS_VERSION, safeNextPath } from "@/lib/legal";
+import { PRIVACY_VERSION, TERMS_VERSION, safeNextPath } from "@ostracon/shared/legal";
 
 /**
  * Record that the signed-in user accepts the current Terms of Service and

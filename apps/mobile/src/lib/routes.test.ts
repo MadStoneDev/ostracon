@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { destinationFor } from "./routes.ts";
-import { notificationHref } from "./shared/notifications.ts";
+import { notificationHref } from "@ostracon/shared/notifications";
 
 const id = "123e4567-e89b-42d3-a456-426614174000";
 const id2 = "223e4567-e89b-42d3-a456-426614174000";

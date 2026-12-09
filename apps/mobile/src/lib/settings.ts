@@ -1,9 +1,11 @@
 /**
  * The account's settings (profile_private.settings), as the web reads and
- * writes them (src/lib/settings.ts, src/data/defaults/settings.ts). The app
- * never writes the NSFW opt-in (web only, server-side) or date of birth.
- * Pure.
+ * writes them (apps/web/src/lib/settings.ts, apps/web/src/data/defaults/settings.ts).
+ * The app never writes the server-only keys (NSFW opt-in, date of birth,
+ * moderation, billing, Ostracon+: packages/shared/src/settings-server-only.ts,
+ * refused by the database since migration 018). Pure.
  */
+import { withoutServerOnlySettings } from "@ostracon/shared/settings-server-only";
 import { isExplicitTag } from "./tags.ts";
 
 export type AllowMessages = "everyone" | "followers" | "none";
@@ -62,18 +64,13 @@ export function readSettings(stored: Record<string, unknown> | null | undefined)
   };
 }
 
-/** Keys the app must never write: server-only or set once elsewhere. */
-export const NEVER_WRITTEN = ["allow_sensitive_content", "show_nsfw", "date_of_birth"] as const;
-
 /**
  * The whole settings object to save after a change: everything already
  * stored (other keys the web keeps, like email settings and _version) plus
- * the patch, without the keys the app must not write.
+ * the patch, without the server-only keys (the web strips them the same way).
  */
 export function settingsToSave(stored: Record<string, unknown> | null | undefined, patch: Partial<AppSettings>): Record<string, unknown> {
-  const next: Record<string, unknown> = { ...(stored ?? {}), ...patch };
-  for (const k of NEVER_WRITTEN) delete next[k];
-  return next;
+  return withoutServerOnlySettings({ ...(stored ?? {}), ...patch } as Record<string, unknown>);
 }
 
 /** The NSFW row in the app: always read-only, pointing at the website. */

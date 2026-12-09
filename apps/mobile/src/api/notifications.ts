@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@/lib/shared/anonymous";
-import { excerpt, type NotificationItem } from "@/lib/shared/notifications";
-import { htmlToPlainText } from "@/lib/shared/search";
+import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@ostracon/shared/anonymous";
+import { excerpt, type NotificationItem } from "@ostracon/shared/notifications";
+import { htmlToPlainText } from "@ostracon/shared/search";
 
 export const NOTIFICATIONS_LIMIT = 100;
 

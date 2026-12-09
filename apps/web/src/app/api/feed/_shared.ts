@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiCaller, jsonError } from "@/lib/server/api";
 import { loadFeed } from "@/lib/server/feeds";
-import { feedPageSize, type FeedTab } from "@/lib/feeds";
+import { feedPageSize, type FeedTab } from "@ostracon/shared/feeds";
 import { appHidesNsfw } from "@/lib/server/app-sessions";
 
 /** GET handler for one feed tab: ?cursor=&limit=. See docs/api.md. */

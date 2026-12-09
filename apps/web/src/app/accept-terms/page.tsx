@@ -8,7 +8,7 @@ import {
   TERMS_LAST_UPDATED,
   TERMS_VERSION,
   safeNextPath,
-} from "@/lib/legal";
+} from "@ostracon/shared/legal";
 import AcceptTermsForm from "./accept-terms-form";
 
 export const metadata = {

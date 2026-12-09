@@ -14,7 +14,7 @@ import {
   postReactionSet,
   viewerSettingsFrom,
 } from "./post-view.ts";
-import { ANONYMOUS_USER_ID } from "./shared/anonymous.ts";
+import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 
 const post = { isOwn: false, isNsfw: false, contentWarning: null as string | null, mutedTags: [] as string[] };
 

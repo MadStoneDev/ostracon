@@ -8,7 +8,7 @@ import { isAuthorizedCron } from "@/lib/cron-auth";
  *
  * Schedule: every 15 minutes (Coolify Scheduled Task, see
  * docs/RICHARD-CHECKLIST.md). Until it runs, an ended suspension already
- * stops restricting the user (src/lib/account-access.ts).
+ * stops restricting the user (packages/shared/src/account-access.ts).
  */
 export const dynamic = "force-dynamic";
 

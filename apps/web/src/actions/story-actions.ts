@@ -11,7 +11,7 @@ import {
   updateStory as updateStoryService,
   type StoryListItem,
 } from "@/lib/server/stories";
-import type { StoryFieldsInput } from "@/lib/story-rules";
+import type { StoryFieldsInput } from "@ostracon/shared/story-rules";
 
 /**
  * Story writes for the web app. The work happens in src/lib/server/stories.ts

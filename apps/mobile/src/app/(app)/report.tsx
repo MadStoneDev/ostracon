@@ -7,7 +7,7 @@ import { IconCheck, IconX } from "@/components/icons";
 import { Button, Field, Icon, IconButton, Screen, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
 import { isReportType, reasonsFor, reportBody, reportProblem, reportShowsCrisis, reportTitle } from "@/lib/report";
-import { minDetailWords } from "@/lib/shared/reports";
+import { minDetailWords } from "@ostracon/shared/reports";
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { RADII, SPACE } from "@/theme/tokens";

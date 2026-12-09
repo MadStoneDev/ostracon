@@ -15,8 +15,8 @@ import {
 
 import { cn } from "@/lib/utils";
 import { formatTimestamp } from "@/lib/fragments";
-import { ANONYMOUS_LABEL } from "@/lib/anonymous";
-import { nameAndHandle } from "@/lib/display-name";
+import { ANONYMOUS_LABEL } from "@ostracon/shared/anonymous";
+import { nameAndHandle } from "@ostracon/shared/display-name";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";

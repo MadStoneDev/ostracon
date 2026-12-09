@@ -55,16 +55,6 @@ root. One `npm ci` at the root installs everything (npm workspaces).
       whole repo and installs at the root. Do one development build to check
       before the store builds.
 
-### Decide
-
-- [ ] **What else to share.** `packages/shared` has the reaction sets,
-      message reactions, blocked tags, DM safety terms (the app imports only
-      the crisis resources, so the word lists never ship in the app),
-      username rules and the API types. The app still copies about twenty
-      other pure modules from the web into `apps/mobile/src/lib/shared/`
-      (feeds, notifications, post and story rules, legal versions...). Moving
-      them is the same job again; say if you want it.
-
 ## Web (apps/web)
 
 ### Phase F.14: comment likes and settings locked down (2026-12-09)
@@ -573,9 +563,8 @@ Found, not fixed:
       13 (support@ostracon.app) need checking too.
 - [ ] **When you change the Terms or Privacy Policy materially**, bump
       `TERMS_VERSION` / `PRIVACY_VERSION` and the "last updated" dates in
-      `apps/web/src/lib/legal.ts` (and the app's copy,
-      `apps/mobile/src/lib/shared/legal.ts`). Everyone is asked to accept
-      again.
+      `packages/shared/src/legal.ts` (the website and the app both read
+      it). Everyone is asked to accept again.
 - [ ] **Test on a phone**:
   - [ ] Existing account: sign in, land on "We've updated our terms", tick,
         continue to where you were going. A row appears in
@@ -667,14 +656,43 @@ Decide:
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
 
-### F.14: comment likes through the route (app change needed)
+### F.16: comment likes through the route, shared modules (2026-12-09)
 
-- [ ] **Ask for the app change, or make it**: `setCommentLike` in
-      `apps/mobile/src/api/posts.ts` still inserts and deletes
-      `comment_reactions` directly, which migration 018 refuses. It must call
-      `PUT /api/comments/:id/reactions` to like and `DELETE` to unlike
-      (docs/api.md → "Native app changes" → "F.14"). Until then, liking a
-      comment in the app fails with `42501`. Settings need no change.
+The app likes and unlikes comments with `PUT`/`DELETE
+/api/comments/:id/reactions` (WEB-CHANGES #20) and leaves every server-only
+settings key out of its saves (#21). The modules it used to copy from the
+web now come from `packages/shared`. Needs a web deploy with F.14 (the F.15
+push) for `EXPO_PUBLIC_API_URL`; a development build is enough.
+
+- [ ] **Comment likes in the app** (A on the phone, B on the website or a
+      second account; a post with comments from both):
+  - [ ] A likes B's comment: the heart fills and the count goes up at once
+        and stays right after pulling to refresh and after reopening the
+        post. B gets "liked your comment" once (on the website's
+        notifications); liking, unliking and liking again doesn't send a
+        second one.
+  - [ ] A unlikes it: the heart empties, the count goes down, and stays so
+        after a refresh. The same like on the website matches.
+  - [ ] A likes their own comment: allowed, nobody is notified.
+  - [ ] B blocks A (or A blocks B), then A taps the like on B's comment: the
+        heart springs back and the toast says "You can't like this comment:
+        one of you has blocked the other."
+  - [ ] B deletes a comment while A has the post open; A taps its like: the
+        heart springs back and the toast says "This comment isn't here any
+        more, so it can't be liked." (Unliking a removed comment still
+        works.)
+  - [ ] An anonymous post's "Anonymous · author" comment can be liked even
+        with a block between A and its author, and the author is told only
+        that someone liked it.
+  - [ ] Tap the heart quickly many times: no error, and the count after a
+        refresh matches the heart. (More than 20 likes a minute shows "That's
+        a lot at once…".)
+- [ ] **Settings still save** (Settings: blur, who can message, a push
+      switch), and reload: they stick; no "Couldn't save".
+- [ ] **Smoke test the moved rules**: the feed, a story chapter (text size
+      Aa), search with highlights, the messages inbox, notifications, a
+      report, writing a post with a content warning, and the Terms screen
+      all look and behave as before.
 
 ### Before anything: one-time setup
 

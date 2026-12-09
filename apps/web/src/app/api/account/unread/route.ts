@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { apiCaller } from "@/lib/server/api";
-import { countUnreadConversations } from "@/lib/unread-counts";
+import { countUnreadConversations } from "@ostracon/shared/unread-counts";
 
 /**
  * GET /api/account/unread: { notifications, messages } for the caller. The

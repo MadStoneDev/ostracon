@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { writeRateLimiter } from "@/utils/rate-limit";
-import { isAgeVerifiedAdult } from "@/utils/age";
+import { isAgeVerifiedAdult } from "@ostracon/shared/age";
 
 /**
  * The NSFW opt-in. Stored server-side (profile_private.show_nsfw, migration

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { apiCaller, callerUser } from "@/lib/server/api";
 import { communityRateLimiter } from "@/utils/rate-limit";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 
 async function resolveCommunityAndRequester(
   supabase: SupabaseClient,

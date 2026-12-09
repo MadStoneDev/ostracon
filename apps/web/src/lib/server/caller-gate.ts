@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/utils/supabase/admin";
-import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
 import { assuranceDenial, termsDenial, type ApiAccessDenial } from "@/lib/api-access";
 import type { WriteContext } from "@/lib/server/write-auth";
 

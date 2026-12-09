@@ -24,6 +24,12 @@ test("the app never writes the NSFW opt-in or date of birth, and keeps the web's
   assert.ok(!("show_nsfw" in sneaky));
 });
 
+test("every server-only key is left out (migration 018), preferences kept", () => {
+  const stored = { stripe_customer_id: "cus_1", nsfw_level: 2, is_supporter: true, age_verified: true, blur_sensitive_content: false };
+  const saved = settingsToSave(stored, { make_profile_private: true });
+  assert.deepEqual(saved, { blur_sensitive_content: false, make_profile_private: true });
+});
+
 test("NSFW is read-only in the app", () => {
   assert.equal(nsfwRow(true).value, "On");
   assert.match(nsfwRow(false).hint, /website/);

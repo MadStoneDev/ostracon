@@ -5,7 +5,7 @@ import { IconArrowLeft } from "@tabler/icons-react";
 
 import { createClient } from "@/utils/supabase/server";
 import { getProfileHeader, listFollowPeople, FOLLOW_LIST_LIMIT } from "@/lib/server/profiles";
-import { formatCount } from "@/utils/format-count";
+import { formatCount } from "@ostracon/shared/format-count";
 import { Tabs } from "@/components/ui/tabs";
 import FollowList from "@/components/profile/follow-list";
 

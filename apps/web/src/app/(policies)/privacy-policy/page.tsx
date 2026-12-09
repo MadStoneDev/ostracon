@@ -1,6 +1,6 @@
 ﻿import React from "react";
 import Link from "next/link";
-import { PRIVACY_LAST_UPDATED, SUPPORT_EMAIL } from "@/lib/legal";
+import { PRIVACY_LAST_UPDATED, SUPPORT_EMAIL } from "@ostracon/shared/legal";
 
 
 /** A marketing page: indexed (src/lib/marketing.ts). */

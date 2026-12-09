@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 
 import Image from "next/image";
 import { updateProfile } from "@/actions/profile-actions";
-import { MAX_DISPLAY_NAME_LENGTH, nameAndHandle } from "@/lib/display-name";
+import { MAX_DISPLAY_NAME_LENGTH, nameAndHandle } from "@ostracon/shared/display-name";
 import { uploadFile } from "@/utils/upload";
 import UserAvatar from "@/components/ui/user-avatar";
 import { IconCamera, IconCheck } from "@tabler/icons-react";

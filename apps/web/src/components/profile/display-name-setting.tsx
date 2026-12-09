@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { updateProfile } from "@/actions/profile-actions";
-import { MAX_DISPLAY_NAME_LENGTH, nameAndHandle } from "@/lib/display-name";
+import { MAX_DISPLAY_NAME_LENGTH, nameAndHandle } from "@ostracon/shared/display-name";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";

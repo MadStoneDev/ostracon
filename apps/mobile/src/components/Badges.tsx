@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import { profileColour } from "@/lib/shared/profile-colours";
+import { profileColour } from "@ostracon/shared/profile-colours";
 import { useColors } from "@/theme/theme";
 import { IconRosetteDiscountCheckFilled, IconShieldCheckFilled } from "./icons";
 import { Icon } from "./ui";

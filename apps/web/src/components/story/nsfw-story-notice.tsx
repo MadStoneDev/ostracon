@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { NSFW_MIN_AGE } from "@/utils/age";
+import { NSFW_MIN_AGE } from "@ostracon/shared/age";
 
 /** A story hidden only because it's NSFW and the viewer hasn't opted in. */
 export default function NsfwStoryNotice() {

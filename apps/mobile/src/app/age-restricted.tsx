@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { Button, Logo, Screen, Txt } from "@/components/ui";
-import { MIN_AGE } from "@/lib/shared/age";
+import { MIN_AGE } from "@ostracon/shared/age";
 import { otherAccounts } from "@/lib/accounts";
 import { useAccounts } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";

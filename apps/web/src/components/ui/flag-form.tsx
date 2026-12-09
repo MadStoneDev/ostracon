@@ -7,7 +7,7 @@ import { IconCircleCheck } from "@tabler/icons-react";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { flagComment, flagFragment } from "@/actions/report-actions";
-import { POST_FLAG_REASONS, countWords, minDetailWords } from "@/lib/reports";
+import { POST_FLAG_REASONS, countWords, minDetailWords } from "@ostracon/shared/reports";
 import CrisisResources from "@/components/crisis/crisis-resources";
 
 export default function FlagForm({

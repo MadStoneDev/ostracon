@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import AgeWarningBanner from "@/components/age-warning-banner";
 import ModerationWarningBanner from "@/components/moderation-warning-banner";
 import { createClient } from "@/utils/supabase/server";
-import { isCurrentlyRestricted } from "@/lib/account-access";
+import { isCurrentlyRestricted } from "@ostracon/shared/account-access";
 import RestrictedAccountBar from "@/components/restricted-account-bar";
 
 export default async function PrivateLayout({

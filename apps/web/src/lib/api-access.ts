@@ -16,7 +16,7 @@
 
 import { APP_CLIENTS, TERMS_ACCEPT_PATH, type ApiAccessDenial } from "@ostracon/shared/api";
 
-/** Same as MIN_AGE in src/utils/age.ts (a test keeps them equal). */
+/** Same as MIN_AGE in packages/shared/src/age.ts (a test keeps them equal). */
 export const API_MIN_AGE = 21;
 
 export type ApiAccessProfile = {

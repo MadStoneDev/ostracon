@@ -24,7 +24,7 @@ import {
   type ReactionSetId,
   type ReactionSummary,
 } from "@ostracon/shared/reactions";
-import { PROFILE_COLOUR_IDS, PROFILE_COLOURS } from "@/lib/profile-colours";
+import { PROFILE_COLOUR_IDS, PROFILE_COLOURS } from "@ostracon/shared/profile-colours";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Field, Label } from "@/components/ui/label";

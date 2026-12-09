@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { createClient } from "@/utils/supabase/server";
 import { Avatar } from "@/components/ui/avatar";
-import { formatCount } from "@/utils/format-count";
+import { formatCount } from "@ostracon/shared/format-count";
 import HelpLinesCard from "@/components/crisis/help-lines-card";
 
 const headingClass = "text-label uppercase text-pencil";

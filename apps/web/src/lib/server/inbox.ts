@@ -4,7 +4,7 @@ import {
   groupMemberCount,
   type InboxMessage,
   type InboxPerson,
-} from "@/lib/messages/inbox";
+} from "@ostracon/shared/inbox";
 
 /**
  * The messages inbox (Inbox.dc.html), read as the user (RLS decides what

@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { ApiError, friendlyError, type Api } from "@/api/http";
 import { WEBSITE_URL } from "@/config";
 import { termsAcceptBody } from "@/lib/refusal";
-import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/shared/legal";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
 import { IconExternalLink } from "./icons";
 import { TermsCheck } from "./TermsCheck";
 import { Button, Card, Row, Txt } from "./ui";

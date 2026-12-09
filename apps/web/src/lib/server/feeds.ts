@@ -2,7 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadReactionSummaries } from "@/lib/reaction-summaries";
 import { emptyReactionSummary, reactionSetFor } from "@ostracon/shared/reactions";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { resolveTagFilters } from "@/utils/tag-filter";
 import {
   chooseFeedTab,
@@ -12,10 +12,10 @@ import {
   type FeedPage,
   type FeedPost,
   type FeedTab,
-} from "@/lib/feeds";
+} from "@ostracon/shared/feeds";
 
 /**
- * The home feeds (src/lib/feeds.ts, migration 008). Read as the user: the
+ * The home feeds (packages/shared/src/feeds.ts, migration 008). Read as the user: the
  * database functions run with their rights, so RLS decides what they can see
  * (visibility, NSFW opt-in, removed posts). Shared by the web app and the
  * JSON API (GET /api/feed/following, GET /api/feed/discover). Server only.
@@ -190,7 +190,7 @@ async function hydrate(
   return out;
 }
 
-/** The tab to open for this user (src/lib/feeds.ts chooseFeedTab). */
+/** The tab to open for this user (packages/shared/src/feeds.ts chooseFeedTab). */
 export async function feedTabFor(supabase: SupabaseClient, userId: string): Promise<FeedTab> {
   const { data: priv } = await supabase
     .from("profile_private")

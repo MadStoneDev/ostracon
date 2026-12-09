@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { clientFor } from "@/api/supabase";
 import { otherAccounts } from "@/lib/accounts";
-import { countUnreadConversations, switcherUnread } from "@/lib/shared/unread-counts";
+import { countUnreadConversations, switcherUnread } from "@ostracon/shared/unread-counts";
 import { useAccounts } from "./accounts";
 
 type Unread = {

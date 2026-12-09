@@ -4,7 +4,7 @@ import { listCommunities, type Community } from "@/api/communities";
 import { CommunityRow } from "@/components/CommunityRow";
 import { TopBar } from "@/components/TopBar";
 import { Chip, ChipRow, EmptyState, ErrorNote, Loading, Screen, Txt } from "@/components/ui";
-import { CONNECT_FILTERS, CONNECT_FILTER_LABELS, COMMUNITY_CATEGORY_LABELS, isCommunityCategory, joinTypeLabel, type ConnectFilter } from "@/lib/shared/community-rules";
+import { CONNECT_FILTERS, CONNECT_FILTER_LABELS, COMMUNITY_CATEGORY_LABELS, isCommunityCategory, joinTypeLabel, type ConnectFilter } from "@ostracon/shared/community-rules";
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";

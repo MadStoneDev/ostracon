@@ -17,7 +17,7 @@ import {
   conversationName,
   inboxTime,
   isConversationUnread,
-} from "@/lib/messages/inbox";
+} from "@ostracon/shared/inbox";
 import type { Inbox as InboxData, InboxChat } from "@/lib/server/inbox";
 
 type Tab = "chats" | "requests";

@@ -2,7 +2,7 @@ import * as React from "react";
 import { IconRosetteDiscountCheckFilled, IconShieldCheckFilled } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
-import { profileColour } from "@/lib/profile-colours";
+import { profileColour } from "@ostracon/shared/profile-colours";
 
 /**
  * Ostracon+ supporter badge: the filled rosette-discount-check in the
@@ -14,7 +14,7 @@ export function SupporterBadge({
   size = 16,
   className,
 }: {
-  /** A profile colour scheme id (src/lib/profile-colours.ts). */
+  /** A profile colour scheme id (packages/shared/src/profile-colours.ts). */
   colour?: string | null;
   size?: number;
   className?: string;

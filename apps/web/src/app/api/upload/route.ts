@@ -9,7 +9,7 @@ import {
   DM_VOICE_PREFIX,
   STORY_COVER_PREFIX,
   isAllowedUploadPrefix,
-} from "@/lib/messages/message-rules";
+} from "@ostracon/shared/message-rules";
 
 /**
  * Upload a file to R2.

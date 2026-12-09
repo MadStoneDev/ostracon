@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped Supabase queries */
 import { createAdminClient } from "@/utils/supabase/admin";
-import { anonymousCommentLabel, isAnonymousAuthor } from "@/lib/anonymous";
+import { anonymousCommentLabel, isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { communityRuleTitles } from "@/lib/site-rules";
 import { anonymousAuthors } from "@/lib/server/post-owner";
 import { htmlToPlainText } from "@/lib/content-safety";

@@ -1,7 +1,7 @@
 // Route test helpers. Import "./register.mjs" before this file, and load
 // routes with `await import(...)` so the hooks apply.
 import fake, { resetFake } from "./fakes/state.mjs";
-import { PRIVACY_VERSION, TERMS_VERSION } from "../lib/legal.ts";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
 
 export { fake };
 

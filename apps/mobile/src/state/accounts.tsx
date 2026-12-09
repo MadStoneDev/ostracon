@@ -21,7 +21,7 @@ import { gateFor, type Gate } from "@/lib/gate";
 import { hasPin } from "@/lib/pin-store";
 import { shouldLockOnResume } from "@/lib/pin";
 import { isPrompt, PromptQueue, type Prompt, type Refusal } from "@/lib/refusal";
-import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/shared/legal";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
 
 const LIST_KEY = "ostracon.accounts";
 

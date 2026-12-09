@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { pushNewFollower } from "@/lib/push/events";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 
 /**

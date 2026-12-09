@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { IconSend } from "@tabler/icons-react";
 
 import { addComment } from "@/utils/supabase/comment-actions";
-import { plainTextToHtml } from "@/utils/plain-text";
+import { plainTextToHtml } from "@ostracon/shared/plain-text";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";

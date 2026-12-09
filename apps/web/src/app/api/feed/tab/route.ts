@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiCaller, jsonError, readJsonBody } from "@/lib/server/api";
 import { feedTabFor, saveFeedTab } from "@/lib/server/feeds";
-import { isFeedTab } from "@/lib/feeds";
+import { isFeedTab } from "@ostracon/shared/feeds";
 
 /**
  * GET /api/feed/tab: the feed tab to open (last picked, or the default).

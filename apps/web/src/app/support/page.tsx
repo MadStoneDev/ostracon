@@ -3,8 +3,8 @@ import Link from "next/link";
 import { IconHeartHandshake } from "@tabler/icons-react";
 import ContactForm from "@/components/auth/contact-form";
 import { CRISIS_RESOURCES } from "@ostracon/shared/crisis-resources";
-import { SUPPORT_EMAIL } from "@/lib/legal";
-import { MIN_AGE } from "@/utils/age";
+import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
+import { MIN_AGE } from "@ostracon/shared/age";
 import { createClient } from "@/utils/supabase/server";
 
 export const metadata = {

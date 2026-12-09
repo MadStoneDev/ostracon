@@ -2,9 +2,9 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import NotificationList from "@/components/notifications/notification-list";
-import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@/lib/anonymous";
-import { excerpt, type NotificationItem } from "@/lib/notifications";
-import { htmlToPlainText } from "@/lib/search";
+import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@ostracon/shared/anonymous";
+import { excerpt, type NotificationItem } from "@ostracon/shared/notifications";
+import { htmlToPlainText } from "@ostracon/shared/search";
 
 /** How many notifications the page loads (grouped reactions count each one). */
 const NOTIFICATIONS_LIMIT = 100;

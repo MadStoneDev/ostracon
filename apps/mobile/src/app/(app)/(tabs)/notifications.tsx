@@ -18,7 +18,7 @@ import {
   type NotificationFilter,
   type NotificationGroup,
   type NotificationItem,
-} from "@/lib/shared/notifications";
+} from "@ostracon/shared/notifications";
 import { reactionByKey } from "@ostracon/shared/reactions";
 import { useSession } from "@/state/accounts";
 import { useUnread } from "@/state/unread";

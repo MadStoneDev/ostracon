@@ -13,9 +13,9 @@ import {
   fetchUserSettings,
   fetchCurrentUser,
 } from "@/utils/supabase/fetch-supabase";
-import { isAnonymousAuthor } from "@/lib/anonymous";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { fetchPostComments } from "@/utils/supabase/comment-actions";
-import { isAgeVerifiedAdult, NSFW_MIN_AGE } from "@/utils/age";
+import { isAgeVerifiedAdult, NSFW_MIN_AGE } from "@ostracon/shared/age";
 import { getVisibilityContext, canViewByVisibility } from "@/utils/visibility";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";

@@ -5,7 +5,7 @@ import type { FeedPost } from "@/api/posts";
 import { useViewerSettings } from "@/hooks/useViewer";
 import { parseHtml, previewBlocks } from "@/lib/html";
 import { authorLine, coversFor, kickerFor } from "@/lib/post-view";
-import { formatTimeAgo } from "@/lib/shared/format-time";
+import { formatTimeAgo } from "@ostracon/shared/format-time";
 import { useColors } from "@/theme/theme";
 import { FONTS, MOTION, RADII } from "@/theme/tokens";
 import { Covered } from "./Covered";

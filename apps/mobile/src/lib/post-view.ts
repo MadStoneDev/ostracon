@@ -3,7 +3,7 @@
  * anonymity, "mine". The rules from docs/api.md (Post rules).
  * Pure, for `node --test`.
  */
-import { ANONYMOUS_USER_ID } from "./shared/anonymous.ts";
+import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import { reactionSetFor, type ReactionSetId } from "@ostracon/shared/reactions";
 
 export type ViewerSettings = {

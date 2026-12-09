@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { createClient } from "@/utils/supabase/server";
 import { calculateAge } from "@/utils/validation";
-import { MIN_AGE } from "@/utils/age";
+import { MIN_AGE } from "@ostracon/shared/age";
 import SignOutButton from "@/components/auth/sign-out-button";
 import { SystemHeading, SystemPage } from "@/components/system/system-page";
 import { YOUNG_PEOPLE_HELP_LINES } from "@/lib/system-pages";

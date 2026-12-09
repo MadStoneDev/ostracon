@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { FeedPage, FeedPost, FeedTab } from "@/lib/shared/feeds";
-import { ANONYMOUS_USER_ID } from "@/lib/shared/anonymous";
+import type { FeedPage, FeedPost, FeedTab } from "@ostracon/shared/feeds";
+import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import { LIKE_REACTION_TYPE_ID, emptyReactionSummary, normaliseReactionSummary, type ReactionSummary } from "@ostracon/shared/reactions";
 import { postReactionSet } from "@/lib/post-view";
+import { readCommentLike, type CommentLike } from "@/lib/comment-likes";
 import type { Api } from "./http";
 
 /**
@@ -175,15 +176,16 @@ export async function loadComments(supabase: SupabaseClient, postId: string, vie
   }));
 }
 
-/** The comment like (unchanged on the web: a direct, RLS-checked write). */
-export async function setCommentLike(supabase: SupabaseClient, commentId: string, viewerId: string, liked: boolean) {
-  if (liked) {
-    const { error } = await supabase
-      .from("comment_reactions")
-      .insert({ comment_id: commentId, user_id: viewerId, type: LIKE_REACTION_TYPE_ID });
-    if (error && error.code !== "23505") throw error;
-  } else {
-    const { error } = await supabase.from("comment_reactions").delete().eq("comment_id", commentId).eq("user_id", viewerId);
-    if (error) throw error;
-  }
+/**
+ * Like or unlike a comment through the route (PUT/DELETE
+ * /api/comments/:id/reactions; direct writes are refused since migration
+ * 018). Both are idempotent; the answer is the like afterwards. Throws
+ * ApiError (403 blocked, 404 gone: see commentLikeRefusal).
+ */
+export async function setCommentLike(api: Api, commentId: string, liked: boolean): Promise<CommentLike> {
+  const path = `/api/comments/${encodeURIComponent(commentId)}/reactions`;
+  const body = liked ? await api.put<unknown>(path) : await api.del<unknown>(path);
+  const like = readCommentLike(body);
+  if (!like) throw new Error("Unexpected answer from the server.");
+  return like;
 }

@@ -8,9 +8,9 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { updateProfileSetup } from "@/app/(standalone)/profile/setup/actions";
-import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/display-name";
+import { MAX_DISPLAY_NAME_LENGTH } from "@ostracon/shared/display-name";
 import { usernameFormatProblem, usernameMessage, type UsernameState } from "@ostracon/shared/usernames";
-import { MIN_AGE } from "@/utils/age";
+import { MIN_AGE } from "@ostracon/shared/age";
 import { loadFresh } from "@/lib/accounts/switching";
 
 const MAX_BIO = 200;

@@ -11,7 +11,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { useCurrentAccount } from "@/components/account/current-account";
 import MutedShade from "@/components/feed/post/muted-shade";
 import { createClient } from "@/utils/supabase/client";
-import type { FeedPage, FeedPost, FeedTab } from "@/lib/feeds";
+import type { FeedPage, FeedPost, FeedTab } from "@ostracon/shared/feeds";
 
 /**
  * The home feed: Following (newest first, with a "new posts" banner) and

@@ -4,7 +4,7 @@ import { writeRateLimiter } from "@/utils/rate-limit";
 import { apiAuth } from "@/lib/server/api-auth";
 import { jsonError, readJsonBody } from "@/lib/server/api";
 import { acceptedCurrentTerms } from "@/lib/server/caller-gate";
-import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
 
 /**
  * GET /api/account/terms: the current Terms of Service and Privacy Policy

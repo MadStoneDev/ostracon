@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/utils/supabase/admin";
 import { moderateText } from "@/utils/text-moderation";
-import { checkDisplayName } from "@/lib/display-name";
+import { checkDisplayName } from "@ostracon/shared/display-name";
 
 /**
  * Set (or clear) a user's display name: tidied, checked with the text

@@ -3,9 +3,9 @@
  * POST /api/posts or POST /api/stories/:id/chapters (api.md). Pure.
  */
 import { textToHtml } from "./html.ts";
-import { anonymousConflict, normaliseContentWarning } from "./shared/post-rules.ts";
+import { anonymousConflict, normaliseContentWarning } from "@ostracon/shared/post-rules";
 import { checkCustomTag } from "@ostracon/shared/blocked-tags";
-import type { WriteMode } from "./shared/story-rules.ts";
+import type { WriteMode } from "@ostracon/shared/story-rules";
 
 export type Visibility = "public" | "followers" | "mutuals" | "ghost";
 

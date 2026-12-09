@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/utils/supabase/admin";
 import { getResend } from "@/lib/resend";
-import { SUPPORT_EMAIL } from "@/lib/legal";
+import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
 import { loadQueue } from "@/lib/admin/queue";
 import { ageMs, formatDuration, formatTarget, isOverdueForSummary } from "@/lib/admin/queue-policy";
 
