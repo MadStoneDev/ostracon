@@ -3,6 +3,39 @@
 Things only you can do: database runs, secrets, device testing and product
 decisions. Tick them off as you go and add new sections at the top.
 
+## Phase F.14: comment likes and settings locked down (2026-12-09)
+
+Migration **018_comment_likes_settings.sql**. Comment likes go only through
+the server (`PUT`/`DELETE /api/comments/:id/reactions`, and the web's like
+button, same code: blocks, anonymous authors, rate limit, notification);
+signed-in clients can't insert or delete `comment_reactions` any more. In
+`profile_private.settings`, a database trigger refuses adding or changing
+server-only keys (NSFW opt-in, date of birth/age, moderation, billing,
+Ostracon+); ordinary preferences are unchanged. No data moves.
+
+### Do
+
+- [ ] **Deploy the web first, then run the migration.** The new web code
+      works before and after 018; the old web code's like button fails once
+      018 is in. In Supabase Studio's SQL editor, paste and run
+      `supabase/migrations/018_comment_likes_settings.sql` (after 017). One
+      transaction, safe to run twice.
+- [ ] **Check nothing in prod already holds a server-only key** you'd want
+      to keep changing from a client (they'd stay as they are, but can't be
+      changed by the user any more):
+      `select user_id, settings from profile_private where exists (select 1 from jsonb_object_keys(settings) k where settings_key_is_server_only(k));`
+- [ ] **Regenerate the types** (`database.types.ts`) after 018
+      (new function `settings_key_is_server_only`).
+- [ ] **On the website**: like and unlike a comment (count and heart stay
+      right after a reload; the author gets "liked your comment" once); like
+      a comment by someone who has blocked you (refused, the heart springs
+      back); change a few settings (blur, who can message, push switches,
+      digest) and reload: they stick.
+- [ ] **App** (`ostracon-app`): switch `setCommentLike` in `src/api/posts.ts`
+      to `PUT`/`DELETE /api/comments/:id/reactions` (docs/api.md → "Native
+      app changes" → "F.14"). Until then, liking a comment in the app fails.
+      Settings in the app need no change.
+
 ## Phase E.7: the last four boards, reaction removals, v0.5.0 (2026-12-09)
 
 Migration **017_message_reaction_removals.sql**. Removing a message reaction

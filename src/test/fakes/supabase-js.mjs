@@ -21,6 +21,8 @@ const OWNER = {
   fragment_reactions: "user_id",
   muted_conversations: "user_id",
 };
+/** Tables only the server (service role) writes (comment likes: migration 018). */
+const SERVER_WRITES = new Set(["comment_reactions"]);
 /** Tables only the owner can read. */
 const PRIVATE = new Set(["muted_conversations", "push_tokens", "profile_private", "blocked_users", "muted_users", "notifications", "saved_fragments"]);
 const UNIQUE = {
@@ -64,7 +66,13 @@ class Query {
     return this;
   }
   insert(values) { this.op = "insert"; this.values = [].concat(values); return this; }
-  upsert(values, opts) { this.op = "upsert"; this.values = [].concat(values); this.onConflict = opts?.onConflict; return this; }
+  upsert(values, opts) {
+    this.op = "upsert";
+    this.values = [].concat(values);
+    this.onConflict = opts?.onConflict;
+    this.ignoreDuplicates = !!opts?.ignoreDuplicates;
+    return this;
+  }
   update(values) { this.op = "update"; this.values = values; return this; }
   delete() { this.op = "delete"; return this; }
   eq(c, v) { this.filters.push((r) => r[c] === v); return this; }
@@ -98,6 +106,7 @@ class Query {
   }
   mayWrite(row) {
     if (this.client.role === "service") return true;
+    if (SERVER_WRITES.has(this.name)) return false;
     if (this.name === "conversations" && (this.op === "update" || this.op === "delete")) {
       // As the real policies (migrations 002, 003): accepted members update;
       // the creator deletes, and so does the person asked while it's a request.
@@ -140,6 +149,7 @@ class Query {
         const existing = keys && rows.find((r) => keys.every((k) => r[k] === row[k]));
         if (existing) {
           if (this.op === "insert") return { data: null, error: { code: "23505", message: "duplicate key" } };
+          if (this.ignoreDuplicates) continue;
           Object.assign(existing, row);
           out.push(existing);
         } else {

@@ -97,6 +97,10 @@ export default function CommentItem({
     if (!result.success) {
       setLiked(wasLiked);
       setCount((prev) => (wasLiked ? prev + 1 : prev - 1));
+    } else if (result.data) {
+      // The server's answer (another tab, or a like already there).
+      setLiked(result.data.liked);
+      setCount(result.data.likeCount);
     }
     setLiking(false);
   };

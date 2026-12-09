@@ -35,7 +35,7 @@ async function targetProblem(
 }
 
 /** A block either way between the two. */
-async function blockedEitherWay(a: string, b: string): Promise<boolean> {
+export async function blockedEitherWay(a: string, b: string): Promise<boolean> {
   const { data } = await createAdminClient()
     .from("blocked_users")
     .select("blocker_id")

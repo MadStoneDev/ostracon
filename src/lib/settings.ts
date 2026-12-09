@@ -1,6 +1,7 @@
 ﻿import { createClient } from "@/utils/supabase/client";
 import { UserSettings } from "@/types/settings.types";
 import { defaultSettings } from "@/data/defaults/settings";
+import { withoutServerOnlySettings } from "@/lib/settings/server-only";
 
 export interface SettingsAPI {
   getUserSettings(): Promise<UserSettings>;
@@ -70,9 +71,11 @@ class SupabaseSettings implements SettingsAPI {
           .upsert({ user_id: user.id, date_of_birth });
       }
 
+      // Server-only keys (src/lib/settings/server-only.ts) are never sent:
+      // the database refuses adding or changing them (migration 018).
       const { error: settingsError } = await supabase
         .from("profile_private")
-        .upsert({ user_id: user.id, settings: otherSettings });
+        .upsert({ user_id: user.id, settings: withoutServerOnlySettings(otherSettings) });
       if (settingsError) throw settingsError;
     } catch (error) {
       console.error("Could not update settings:", error);

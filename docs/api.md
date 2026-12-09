@@ -315,7 +315,8 @@ migration 010).
 - The database enforces all this (a trigger refuses a reaction outside the
   post's current set, on a post you can't see, on a draft, or with reactions
   off), but write through these routes.
-- **Comments** keep a single like (`comment_reactions`, unchanged).
+- **Comments** keep a single like (`comment_reactions`): see
+  `PUT /api/comments/:id/reactions` under Comments.
 
 The `reactions` object (in these routes and in feed posts):
 
@@ -564,6 +565,38 @@ Edit your own comment. Body: `{ "content": "..." }`.
 ### `DELETE /api/comments/:id`
 
 Delete your own comment. `200`: `{ "deleted": true }`
+
+### `PUT /api/comments/:id/reactions` and `DELETE /api/comments/:id/reactions`
+
+Like (`PUT`) or unlike (`DELETE`) a comment. No body. Both are idempotent
+and answer `200` with the like afterwards:
+
+```json
+{ "liked": true, "likeCount": 3 }
+```
+
+Session cookie or Bearer, the full account rules (`apiAuth()`) and the write
+rate limit (20 a minute; `429`, or `503` when Valkey is down). The web's like
+button runs the same code (`src/lib/server/comment-reactions.ts`).
+
+- **Server only** since migration 018: signed-in clients can't insert, update
+  or delete `comment_reactions` any more (`42501`). Reading them directly is
+  unchanged (counts and "liked by me" for a list of comments: select
+  `comment_id, user_id` with `type` = the like's id,
+  `daa3148f-b839-4a06-8bb8-319bfe14a5cd`).
+- **What you can like**: a comment you can see (not removed) on a post you
+  can see (not a draft, not deleted). Otherwise `404`. Liking your own
+  comment is allowed and notifies nobody.
+- **Blocks**: a block either way with the comment's author refuses the like
+  with `403`. On an "Anonymous · author" comment the like is accepted
+  whatever the block (refusing would say who wrote it), but its author
+  isn't notified.
+- **Notifications**: a new like (not one already there) sends the comment's
+  author a `comment_reaction` notification; for an anonymous comment it
+  reaches the real author, who never learns more than "someone liked it".
+  No push, as before.
+- **Unliking always works**, even after the comment or its post is hidden or
+  removed.
 
 ### Anonymous author comments (all clients)
 
@@ -1137,6 +1170,54 @@ subscriptions is. Call the database functions (migration 014) with any key:
   200) that are supporters now.
 - `rpc("is_supporter", { p_id: "uuid" })`: `true` or `false`.
 
+## Settings
+
+`profile_private.settings` is a JSON object of preferences, read and written
+directly with the user's token (an upsert of the whole object; owner-only
+under row-level security). There is no route for it.
+
+Ordinary preferences stay writable: `blur_sensitive_content`,
+`expand_content_warnings`, `content_tag_blocklist`, `content_tag_mutelist`,
+`make_profile_private`, `allow_messages`, `email_notifications`,
+`push_notifications`, `email_digest_frequency` and `_version`, and any new
+preference key.
+
+**Server-only keys** (migration 018). Since F.14 the database refuses
+(`42501`, "The "x" setting can only be changed by Ostracon") a signed-in
+client that **adds** one of these keys to `settings` or **changes** its
+value:
+
+- the NSFW opt-in: `allow_sensitive_content`, `show_nsfw`,
+  `show_nsfw_changed_at`, `nsfw`, `app_nsfw`, any `nsfw_*`;
+- date of birth and age: `date_of_birth`, `dob`, `birth_date`, `birthday`,
+  `age`, `age_verified`, `is_adult`, any `age_*`;
+- moderation and account state: `account_status`, `suspended_until`,
+  `is_suspended`, `is_banned`, `role`, `is_admin`, `is_staff`,
+  `is_moderator`, any `moderation_*`;
+- billing and Ostracon+: `stripe_customer_id`, `subscription`,
+  `subscription_status`, `subscription_tier`, `billing`, `plus`,
+  `ostracon_plus`, `is_plus`, `supporter`, `is_supporter`, `entitlements`,
+  any `billing_*`, `stripe_*`, `subscription_*`, `plus_*`, `supporter_*`.
+
+None of these is read from `settings`: the real values live in their own
+guarded columns and tables (`profile_private.show_nsfw`, changed only in web
+settings; `profile_private.date_of_birth`, set once at setup;
+`profiles.account_status`; `subscriptions` and
+`profile_private.stripe_customer_id`, written by Stripe's webhook). The names
+are reserved so a copy in `settings` can never be taken for the real thing.
+Sending a stored server-only key back **unchanged** is fine, and so is
+dropping it, so saving the whole object you read keeps working; still, leave
+them out (the web strips them: `src/lib/settings/server-only.ts`, which
+matches `settings_key_is_server_only()` in the database). `settings` must be
+a JSON object (`22023` otherwise). Nothing moved: no stored value changed.
+
+**Read markers stay direct writes.** Marking a conversation read
+(`conversation_participants.last_read_at` on your own row) and notifications
+read (`notifications.read = true` on your own) are allowed straight to
+Supabase, as the web does. They change nothing anyone else sees, need no
+moderation or notification, and row-level security keeps them to your own
+rows; there are no routes for them.
+
 ## Your account: export and deletion
 
 Both take the session cookie or Bearer, and stay open to suspended, banned
@@ -1277,6 +1358,8 @@ What the web side has done from the app's list
 | 17 | `POST /api/conversations/:id/accept`, `.../decline`, `PUT`/`DELETE /api/conversations/:id/mute` | Done (F.12): the web's actions run the same code (see Messages) |
 | 18 | `supporter` on people in `GET /api/search` | Done (F.12). Search is the only API route that lists people; follower lists are read directly (badges via `supporter_ids()`) |
 | 19 | App Attest / Play Integrity on `POST /api/auth/otp` | Planned for Phase H (see Sign-in) |
+| 20 | Comment likes through the server | Done (F.14): `PUT`/`DELETE /api/comments/:id/reactions`; direct writes to `comment_reactions` refused (migration 018). **App change needed** (below) |
+| 21 | Server-only keys in `profile_private.settings` | Done (F.14): the database refuses adding or changing the NSFW, age, moderation, billing and Ostracon+ keys (migration 018; see Settings). Preferences unchanged; read markers stay direct |
 
 **E.7: message reaction removals (app change needed).** Removing a
 reaction no longer deletes the row, so removals stop going to every
@@ -1294,6 +1377,16 @@ signed-in subscriber (migration 017). For the app:
 - Realtime: a removal now arrives as an `UPDATE` (`removed_at` set) and only
   for members. Ignore `DELETE` events on `message_reactions`: the only ones
   left carry just a random `id`.
+
+**F.14: comment likes (app change needed).** Migration 018 refuses direct
+inserts and deletes on `comment_reactions`, so the app's
+`setCommentLike` (`src/api/posts.ts`) must call
+`PUT /api/comments/:id/reactions` to like and `DELETE` to unlike (Bearer;
+no body; `{ liked, likeCount }` back). Reading likes is unchanged. Until the
+app ships this, liking a comment in the app fails with `42501`. Settings
+need no change: the app already leaves out `allow_sensitive_content`,
+`show_nsfw` and `date_of_birth` (`NEVER_WRITTEN`); it could use the full
+list in Settings.
 
 F.12 for the app: switch the inbox's Accept, Decline and Block-and-decline
 and the conversation's mute toggle to the routes above (`group` in the answer
@@ -1316,8 +1409,8 @@ now call the same code as the routes.
 
 Apart from the feeds, stories and search, reads still go straight to
 Supabase with the user's token (row-level security decides what they can
-see). Saves and comment likes are unchanged: they aren't locked down yet.
-Follows, blocks and mutes can still be written directly under RLS, but
+see). Saves are unchanged: they aren't locked down yet. Settings and read
+markers are direct writes by design (see Settings). Follows, blocks and mutes can still be written directly under RLS, but
 should go through `/api/users/:id/…` so the push and rate limits apply;
 message requests and conversation mutes likewise through
 `/api/conversations/:id/…`.

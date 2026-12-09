@@ -103,4 +103,9 @@ run migrations/017_message_reaction_removals.sql
 echo "== re-running 017 (must be a no-op)"
 run migrations/017_message_reaction_removals.sql
 run tests/017_message_reaction_removals.test.sql
+run tests/018_comment_likes_settings.pre.sql
+run migrations/018_comment_likes_settings.sql
+echo "== re-running 018 (must be a no-op)"
+run migrations/018_comment_likes_settings.sql
+run tests/018_comment_likes_settings.test.sql
 echo "All database tests passed."
