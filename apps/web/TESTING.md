@@ -5,7 +5,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 **Prerequisites:**
 - App running locally (`npm run dev`)
 - Supabase project configured with `supabase/baseline/000_baseline.sql` and then every migration in `supabase/migrations/` applied in order (not the archived ones in `_archive/`)
-- `.env` populated with all keys from `.env.example`
+- `apps/web/.env` (or `.env.local`) populated with all keys from `apps/web/.env.example`
 - At least 2 test user accounts created
 - Supabase Auth email provider configured (or custom SMTP)
 - OAuth providers configured in Supabase dashboard (optional, for Phase 6 tests)

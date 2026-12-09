@@ -5,21 +5,32 @@ The native app for [Ostracon](https://ostracon.app), Phase F (v0.6.0). Expo
 
 - **Reads** go straight to Supabase with the signed-in account's token;
   row-level security decides what it sees (NSFW, blocks, visibility).
-- **Writes** go through the web app's JSON API (`docs/api.md` in the web
-  repo) with `Authorization: Bearer <access token>`.
-- **Design** follows `docs/design/DESIGN.md` in the web repo: the tokens
+- **Writes** go through the web app's JSON API (`docs/api.md` at the repo
+  root) with `Authorization: Bearer <access token>`.
+- **Design** follows `docs/design/DESIGN.md` (repo root): the tokens
   are in `src/theme/tokens.ts`, the shared components in `src/components/`.
-- **Rules shared with the web** (reactions, message reactions, notification
-  grouping, age, legal versions...) are copied into `src/lib/shared/`, each
-  with a header naming its source. Keep them in step with the web.
+- **Rules shared with the web** come from `packages/shared` (`@ostracon/shared`:
+  reaction sets, message reactions, blocked tags, crisis resources, username
+  rules, API types). Other web modules are still copied into
+  `src/lib/shared/`, each with a header naming its source in `apps/web/`;
+  keep those in step with the web.
 
 ## Setup
 
+This app is `apps/mobile` in the Ostracon monorepo. Install from the repo
+root (npm workspaces; the root `.npmrc` sets legacy-peer-deps for
+expo-router's peers), then work in this folder:
+
 ```bash
-npm install            # .npmrc sets legacy-peer-deps (expo-router's peers)
+npm ci                 # at the repo root: installs the web, the app and packages/shared
+cd apps/mobile
 cp .env.example .env   # fill in the Supabase URL and key
 npx expo start         # needs a development build, not Expo Go (see below)
 ```
+
+The app keeps its own React (Expo's pinned version) in
+`apps/mobile/node_modules`; the web's React is at the root. Add packages
+with `npx expo install <package>` from this folder.
 
 The app uses native modules Expo Go doesn't have the same versions of
 (SecureStore options, notifications), so use a development build.
@@ -33,6 +44,9 @@ The app uses native modules Expo Go doesn't have the same versions of
 | `preview` | Testers | Internal distribution, release build |
 | `production` | The stores | App bundle / IPA, build numbers bumped by EAS |
 
+Run EAS from `apps/mobile` (it uploads the whole repo and installs at the
+root):
+
 ```bash
 npx eas-cli@latest build --profile development --platform ios
 npx eas-cli@latest build --profile production --platform all
@@ -43,7 +57,7 @@ Set `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
 `EXPO_PUBLIC_GIPHY_API_KEY` and `EXPO_PUBLIC_EAS_PROJECT_ID` as EAS
 environment variables (`eas env:create`) for each environment.
 
-Icons and the splash mark are made from the web's `public/ostracon-symbol.svg`
+Icons and the splash mark are made from the web's `apps/web/public/ostracon-symbol.svg`
 (see the F.8 commit); `assets/logo.png` is the design package's logo.
 
 ## Checks
@@ -53,15 +67,18 @@ npm run typecheck
 npm run lint
 npm test               # node --test on src/**/*.test.ts (pure logic only)
 npm run check          # all three
+npx expo export --platform ios --platform android   # both bundles, into dist/
 ```
 
 ## Docs
 
-- `docs/WEB-CHANGES-NEEDED.md`: what the app needed from the server (all
-  shipped by the web's F.9, F.10 and E.7) and anything new.
-- `docs/RICHARD-CHECKLIST.md`: what only a person with devices and store
-  accounts can do, by step.
-- `docs/STORE.md`: store listing text, age rating, privacy answers.
+In the repo's `docs/`:
+
+- `docs/mobile/WEB-CHANGES-NEEDED.md`: what the app needed from the server
+  (all shipped by the web's F.9, F.10, E.7 and F.12) and anything new.
+- `docs/RICHARD-CHECKLIST.md` (Mobile part): what only a person with
+  devices and store accounts can do, by step.
+- `docs/mobile/STORE.md`: store listing text, age rating, privacy answers.
 
 ## Layout
 
@@ -69,7 +86,7 @@ npm run check          # all three
 src/app/            routes (Expo Router). (app)/ is everything behind sign-in.
 src/components/     shared UI (ui.tsx mirrors the web's components/ui)
 src/lib/            pure logic (tested) and small native wrappers
-src/lib/shared/     modules copied from the web app
+src/lib/shared/     modules still copied from the web app (the rest: packages/shared)
 src/api/            Supabase clients (one per account) and the JSON API
 src/state/          accounts, unread counts, pending links
 src/push/           push registration, taps, device id

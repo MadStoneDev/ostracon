@@ -4,7 +4,7 @@ Posts, comments, messages and reports are written only through the server.
 Since migration 006 the database refuses direct `INSERT`/`UPDATE` on
 `fragments`, `fragment_comments` and `messages`, and every write to a report or
 moderation table, from the anon and authenticated roles. The web app's server
-actions and these JSON routes run the same code (`src/lib/server/*`), so every
+actions and these JSON routes run the same code (`apps/web/src/lib/server/*`), so every
 write gets:
 
 - HTML sanitising (posts and comments: only the editor's tags and classes),
@@ -35,13 +35,13 @@ which also stops other sites posting forms with the cookie.
 
 Every signed-in route takes the session cookie or a Bearer token and goes
 through one of two gates, which apply the same rules to both, the rules the
-web's proxy applies to pages. `apiAuth()` (`src/lib/server/api-auth.ts`: the
+web's proxy applies to pages. `apiAuth()` (`apps/web/src/lib/server/api-auth.ts`: the
 routes added for the native apps, such as sign-in, profile, people, search,
 conversations, uploads, push, communities' join, account export and
-deletion) applies all of them. `apiCaller()` (`src/lib/server/api.ts`: posts,
+deletion) applies all of them. `apiCaller()` (`apps/web/src/lib/server/api.ts`: posts,
 comments, messages, reactions, stories, feeds, reports, communities, PIN,
 Stripe) applies two-factor and the Terms, and the write services check the
-account's status themselves. Both share `src/lib/server/caller-gate.ts`.
+account's status themselves. Both share `apps/web/src/lib/server/caller-gate.ts`.
 
 | `code` (with `403`) | When |
 | --- | --- |
@@ -229,7 +229,7 @@ Create a post.
 | `visibility` | string | `public` (default), `followers`, `mutuals` or `ghost`. |
 | `communityId` | uuid | Post in a community (you must be a member and not banned). |
 | `tagIds` | uuid[] | Existing tags. Up to 20 tags in all (with `customTags`). |
-| `customTags` | string[] | New tags by name: 2–30 characters, letters, numbers, spaces, `-` and `_`. Blocked terms (`src/lib/tags/blocked-tags.ts`) are refused with `400` and a message naming the tag. |
+| `customTags` | string[] | New tags by name: 2–30 characters, letters, numbers, spaces, `-` and `_`. Blocked terms (`packages/shared/src/blocked-tags.ts`) are refused with `400` and a message naming the tag. |
 | `isAnonymous` | boolean | Default `false`. Shown as "Anonymous" to everyone else. Only with `public` or `ghost` visibility, not in a thread or story, else `400`. |
 | `contentWarning` | string | Optional, up to 60 characters (trimmed; empty means none). Readers see the post collapsed behind it. |
 | `seriesTitle` | string | A quick thread's name (the Write screen's Thread mode): posts with the same name form the thread. |
@@ -303,7 +303,7 @@ never pick. Show them with these Tabler icons (no emoji anywhere):
 | `vent` | Everything else (`post_type` `vent`) | `vent.heard` Heard (`ear`), `vent.hug` Hug (`heart`), `vent.same` Same (`users`), `vent.strength` Strength (`shield`) |
 
 Show them in that order, each with its count. The source of truth is
-`src/lib/reactions.ts` (and `reaction_set_for()` / `is_reaction_key()` in
+`packages/shared/src/reactions.ts` (and `reaction_set_for()` / `is_reaction_key()` in
 migration 010).
 
 - **One reaction per person per post.** Tapping another reaction switches to
@@ -577,7 +577,7 @@ and answer `200` with the like afterwards:
 
 Session cookie or Bearer, the full account rules (`apiAuth()`) and the write
 rate limit (20 a minute; `429`, or `503` when Valkey is down). The web's like
-button runs the same code (`src/lib/server/comment-reactions.ts`).
+button runs the same code (`apps/web/src/lib/server/comment-reactions.ts`).
 
 - **Server only** since migration 018: signed-in clients can't insert, update
   or delete `comment_reactions` any more (`42501`). Reading them directly is
@@ -712,7 +712,7 @@ otherwise. When the user switches tabs, send
 
 Start a chat or a group. Session cookie or Bearer; account rules; the
 message rate limit (30 a minute, shared with sending). Runs the web's
-`createConversation` code (`src/lib/server/conversations.ts`).
+`createConversation` code (`apps/web/src/lib/server/conversations.ts`).
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -780,7 +780,7 @@ Not sent by the DM safety check, `422`:
 Accept or decline a message request or a group invite (`:id` is the
 conversation). No body. Session cookie or Bearer; account rules; the write
 rate limit (20 a minute, shared with posting). They run the web's code
-(`src/lib/server/conversation-requests.ts`), so the inbox's Accept and
+(`apps/web/src/lib/server/conversation-requests.ts`), so the inbox's Accept and
 Decline buttons and these routes behave the same.
 
 | Request | What happens | `200` |
@@ -829,7 +829,7 @@ Four reactions, the Vent set's icons: `heard` (ear), `hug` (heart), `same`
 (users), `strength` (shield). No emoji. They're stored by key in
 `message_reactions.emojis` (one row per person and message); older rows hold
 emoji, which read as the nearest reaction (see
-`src/lib/messages/message-reactions.ts`). Only accepted members of the
+`packages/shared/src/message-reactions.ts`). Only accepted members of the
 conversation can react (`can_react_to_message()`).
 
 **Removed reactions are marked, not deleted** (migration 017). Taking back
@@ -875,7 +875,7 @@ the person, so ignore them. Signed-out (`anon`) sockets get nothing.
 | --- | --- | --- |
 | `type` | string | `post`, `comment`, `user`, `message`, `image` or `community`. |
 | `targetId` | string | The post, comment, user, message or community id; for `image`, the image URL. |
-| `reason` | string | Posts and comments: one of the flag reasons in `src/lib/reports.ts` (`worried`, `self_harm`, `nsfw`, `violence`, `harassment`, `personal_info`, `impersonation`, `illegal_content`, `spam`). Messages: one of `MESSAGE_REPORT_REASONS` in `src/lib/messages/message-rules.ts`. Users, images and communities: free text, up to 300 characters. |
+| `reason` | string | Posts and comments: one of the flag reasons in `apps/web/src/lib/reports.ts` (`worried`, `self_harm`, `nsfw`, `violence`, `harassment`, `personal_info`, `impersonation`, `illegal_content`, `spam`). Messages: one of `MESSAGE_REPORT_REASONS` in `apps/web/src/lib/messages/message-rules.ts`. Users, images and communities: free text, up to 300 characters. |
 | `details` | string | Posts and comments: at least 15 words, except `worried` and `self_harm` (optional). Up to 2,000 characters. |
 
 `201`: `{ "reported": true }`
@@ -968,7 +968,7 @@ the subscription isn't).
 `/api/users/:id/block` and `/api/users/:id/mute` (`:id` is the other
 person's user id). Session cookie or Bearer; account rules; the write rate
 limit (20 a minute, shared with posting). All six are idempotent: doing it
-twice is fine. They run the web's code (`src/lib/server/relationships.ts`).
+twice is fine. They run the web's code (`apps/web/src/lib/server/relationships.ts`).
 
 | Request | `200` |
 | --- | --- |
@@ -1017,7 +1017,7 @@ push and the rate limit apply.
 
 ### `GET /api/search?q=&tab=`
 
-The web's search (`loadSearch()` in `src/lib/server/search.ts`), read as
+The web's search (`loadSearch()` in `apps/web/src/lib/server/search.ts`), read as
 the caller, so row-level security applies, and with the same rules: people
 you've blocked or muted (and who blocked you) left out, your blocked tags
 left out, visibility (followers, mutuals) respected. Session cookie or
@@ -1050,7 +1050,7 @@ says which kinds have more than "All" shows (open that tab).
 
 - **Explicit tags are never returned** by this route, whatever the account's
   NSFW opt-in: tags in category `kink`, and tags matching the blocked-tag
-  terms (`src/lib/tags/blocked-tags.ts`).
+  terms (`packages/shared/src/blocked-tags.ts`).
 - **NSFW.** On the web, NSFW posts, stories and communities appear only for
   21+ accounts that opted in (as the search page). For the apps
   (`X-Ostracon-Client: ios|android` or `client=app`) they are left out
@@ -1207,7 +1207,7 @@ settings; `profile_private.date_of_birth`, set once at setup;
 are reserved so a copy in `settings` can never be taken for the real thing.
 Sending a stored server-only key back **unchanged** is fine, and so is
 dropping it, so saving the whole object you read keeps working; still, leave
-them out (the web strips them: `src/lib/settings/server-only.ts`, which
+them out (the web strips them: `apps/web/src/lib/settings/server-only.ts`, which
 matches `settings_key_is_server_only()` in the database). `settings` must be
 a JSON object (`22023` otherwise). Nothing moved: no stored value changed.
 
@@ -1335,7 +1335,7 @@ on each switch and once a day.
 ## Native app changes
 
 What the web side has done from the app's list
-(`ostracon-app/docs/WEB-CHANGES-NEEDED.md`; numbers are that file's):
+(`docs/mobile/WEB-CHANGES-NEEDED.md`; numbers are that file's):
 
 | # | Item | Status |
 | --- | --- | --- |
@@ -1380,7 +1380,7 @@ signed-in subscriber (migration 017). For the app:
 
 **F.14: comment likes (app change needed).** Migration 018 refuses direct
 inserts and deletes on `comment_reactions`, so the app's
-`setCommentLike` (`src/api/posts.ts`) must call
+`setCommentLike` (`apps/mobile/src/api/posts.ts`) must call
 `PUT /api/comments/:id/reactions` to like and `DELETE` to unlike (Bearer;
 no body; `{ liked, likeCount }` back). Reading likes is unchanged. Until the
 app ships this, liking a comment in the app fails with `42501`. Settings

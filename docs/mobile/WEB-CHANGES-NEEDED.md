@@ -2,7 +2,7 @@
 
 What the web app (server) had to add or change so the native app works
 fully. **#1–#18 are done** (web F.9, F.10, E.7 and F.12; see "Native app
-changes" in the web repo's `docs/api.md`); #19 is planned for Phase H.
+changes" in `docs/api.md`); #19 is planned for Phase H.
 Since F.11 the app uses the real routes everywhere: the development
 stand-ins and `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS` are gone. Since F.13
 requests, invites and conversation mutes go through their routes too.
@@ -47,7 +47,7 @@ request is sent again; `suspended`, `banned`, `deactivated`,
 **Status: Done (web F.9). The app requests and checks codes with the route; the email shows the code; app requests get the stricter limits.**
 
 **What.** A JSON route doing what the `requestOTP` server action does
-(`src/app/(auth)/auth/actions.ts`): validate the email, rate limit by email
+(`apps/web/src/app/(auth)/auth/actions.ts`): validate the email, rate limit by email
 (`authRateLimiter`), create the user if needed, `generateLink`, and send the
 email through Resend. Body: `{ "email": "...", "client": "app" }`.
 `200 { "sent": true }`, `400` bad email, `429` rate limited.
@@ -131,7 +131,7 @@ support (#2) and the app would call `check-pin`/`unlock` instead.
 
 `POST /api/account/device` (api.md › Multiple accounts) already takes
 Bearer. The app sends its install id (32 random characters in SecureStore)
-after each sign-in, switch and launch (src/push/DeviceReporter.tsx).
+after each sign-in, switch and launch (apps/mobile/src/push/DeviceReporter.tsx).
 
 ## Feed, posts and writing (F.2)
 
@@ -177,7 +177,7 @@ web's actions make.
 
 **Status: Done (web F.9; NSFW follows `APP_NSFW` since F.10). The app's direct search is gone.**
 
-**What.** The web's `loadSearch()` (src/lib/server/search.ts) as a route,
+**What.** The web's `loadSearch()` (apps/web/src/lib/server/search.ts) as a route,
 returning `SearchResults` as it is now. With `client=app`, leave out
 explicit tags (category `kink` and the blocked-tag terms) and NSFW results
 whatever the account's opt-in (see "NSFW in the apps" below).
@@ -189,7 +189,7 @@ and tagged-post matching on the phone.
 **Until then (dev builds only, `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS=true`).** A
 simpler direct search runs as the account (RLS applies). It matches public
 posts by text only, not by tag, and gives no chapter counts. Explicit tags
-are dropped in the app either way (src/lib/tags.ts).
+are dropped in the app either way (apps/mobile/src/lib/tags.ts).
 
 ### 9. Supporter flag readable by others
 
@@ -200,7 +200,7 @@ are dropped in the app either way (src/lib/tags.ts).
 `supporter` added to a profile JSON route.
 
 **Why.** The web reads supporters with the service key
-(`supporterIds()` in src/lib/server/profiles.ts). The app only has the
+(`supporterIds()` in apps/web/src/lib/server/profiles.ts). The app only has the
 account's key, so it can't show the supporter badge.
 
 **Until then.** Verified badges show; supporter badges don't.
@@ -249,7 +249,7 @@ next time the chat is opened.
 
 **Status: Done (web F.10): `data.userId`, `channelId`, `@handle ·` on shared devices, receipts. The app's channels (`messages`, `activity`, `stories`) match the server's; `priority_report` and mixed batches land in `activity`.**
 
-**What.** In `src/lib/push/dispatch.ts`, where a summarised payload goes
+**What.** In `apps/web/src/lib/push/dispatch.ts`, where a summarised payload goes
 to the user's `push_tokens` with `platform = 'web'`, also send it to their
 `ios` and `android` tokens (`ExponentPushToken[…]`) via the Expo Push API:
 
@@ -271,7 +271,7 @@ to the user's `push_tokens` with `platform = 'web'`, also send it to their
   ```
   `channelId` by category: message and message_request → `messages`;
   reply, reaction and follow → `activity`; chapter → `stories`
-  (src/lib/push.ts `CHANNEL_FOR`). `priority_report` is staff-only:
+  (apps/mobile/src/lib/push.ts `CHANNEL_FOR`). `priority_report` is staff-only:
   `activity`. **`data.userId` is required**: one phone can be signed in to
   up to 5 accounts with the same token, and the app uses it to switch to
   the right account when the push is tapped (and ignores pushes for
@@ -345,7 +345,7 @@ everywhere (feeds, deep links, search, notifications' excerpts).
 "Show NSFW posts: On/Off · Change this on the website"), filters NSFW out
 client-side on lists it builds when the opt-in is off, and blurs NSFW
 unless the account turned blur off. Explicit tags are never shown in the
-app (src/lib/tags.ts), whatever the option.
+app (apps/mobile/src/lib/tags.ts), whatever the option.
 
 ### 15. Account deletion and export with Bearer
 

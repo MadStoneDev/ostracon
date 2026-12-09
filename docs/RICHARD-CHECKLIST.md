@@ -1,9 +1,69 @@
 # Richard's checklist
 
-Things only you can do: database runs, secrets, device testing and product
-decisions. Tick them off as you go and add new sections at the top.
+Things only you can do: database runs, secrets, devices, store accounts and
+product decisions, for the website (`apps/web`) and the app (`apps/mobile`).
+One list since F.15 (the web's and the app's checklists merged). Done items
+are taken out, not ticked: delete a line when you've done it. New sections go
+at the top of their part.
 
-## Phase F.14: comment likes and settings locked down (2026-12-09)
+What was taken out when the lists were merged (2026-12-09): everything ticked
+or struck through, the "Fixed along the way" notes, findings fixed in a later
+phase, the tags already on GitHub (v0.4.0, v0.5.0), the app's work for E.7
+(the app reads `removed_at` since F.11), and the steps already on GitHub
+`main` (E.7, `f9c2d94`) whose migrations show up in the generated
+`database.types.ts` (002–011, 013–018; regenerated in "Types after 18").
+
+## First: the monorepo (F.15)
+
+The website moved to `apps/web`, the app to `apps/mobile`, the rules and
+types both use to `packages/shared`; `supabase/` and `docs/` stay at the
+root. One `npm ci` at the root installs everything (npm workspaces).
+
+### Do, in this order
+
+- [ ] **Change Coolify before you push** (the website's application):
+  - Base Directory: `/` (the repository root; leave it at the root).
+  - Install Command: `npm ci --workspace apps/web --include-workspace-root`
+  - Build Command: `npm run build --workspace apps/web`
+  - Start Command: `npm run start --workspace apps/web`
+  - Watch Paths (one per line):
+    `apps/web/**`, `packages/shared/**`, `package.json`,
+    `package-lock.json`, `.npmrc`
+  - Leave the port (3000) and every environment variable as they are. If
+    any environment variable or file is set with a path (none should be),
+    it is now under `apps/web/`.
+- [ ] **Push** when Coolify is saved: `git push origin main --tags` (sends
+      F.12, F.14, the "Types after 18" commit, the merge and the `v0.6.0`
+      tag). Watch the first deploy's log: the install runs at the root and
+      the build in `apps/web`.
+- [ ] **After the deploy**: open the site, sign in, like a comment (F.14),
+      and check a mobile-only commit later doesn't start a deploy.
+- [ ] **Local copies**: in any other clone of `ostracon`, pull, delete the
+      old `node_modules` and `.next`, run `npm ci` at the root, and move the
+      web's `.env`, `.env.local` and `.supatypes.json` into `apps/web/`. The
+      app's `.env` goes in `apps/mobile/`. `npm run dev:web` and
+      `npm run start:mobile` work from the root.
+- [ ] **The old `ostracon-app` folder** is now only history (its last commit
+      moves everything into `apps/mobile`; it was never on GitHub). Keep it
+      until you're happy, then delete it.
+- [ ] **EAS from the monorepo**: run `npx eas-cli@latest build` from
+      `apps/mobile` (where `eas.json` and `app.json` are). EAS uploads the
+      whole repo and installs at the root. Do one development build to check
+      before the store builds.
+
+### Decide
+
+- [ ] **What else to share.** `packages/shared` has the reaction sets,
+      message reactions, blocked tags, DM safety terms (the app imports only
+      the crisis resources, so the word lists never ship in the app),
+      username rules and the API types. The app still copies about twenty
+      other pure modules from the web into `apps/mobile/src/lib/shared/`
+      (feeds, notifications, post and story rules, legal versions...). Moving
+      them is the same job again; say if you want it.
+
+## Web (apps/web)
+
+### Phase F.14: comment likes and settings locked down (2026-12-09)
 
 Migration **018_comment_likes_settings.sql**. Comment likes go only through
 the server (`PUT`/`DELETE /api/comments/:id/reactions`, and the web's like
@@ -13,48 +73,31 @@ signed-in clients can't insert or delete `comment_reactions` any more. In
 server-only keys (NSFW opt-in, date of birth/age, moderation, billing,
 Ostracon+); ordinary preferences are unchanged. No data moves.
 
-### Do
-
-- [ ] **Deploy the web first, then run the migration.** The new web code
-      works before and after 018; the old web code's like button fails once
-      018 is in. In Supabase Studio's SQL editor, paste and run
-      `supabase/migrations/018_comment_likes_settings.sql` (after 017). One
-      transaction, safe to run twice.
+- [ ] **Deploy the web (the F.15 push above), and run the migration if it
+      isn't in yet.** The new web code works before and after 018; the old
+      web code's like button fails once 018 is in. The regenerated
+      `database.types.ts` already has `settings_key_is_server_only`, so 018
+      looks to be in the database already: until F.14 is deployed, comment
+      likes on the live site fail. Otherwise, in Supabase Studio's SQL
+      editor, paste and run `supabase/migrations/018_comment_likes_settings.sql`
+      (after 017). One transaction, safe to run twice.
 - [ ] **Check nothing in prod already holds a server-only key** you'd want
       to keep changing from a client (they'd stay as they are, but can't be
       changed by the user any more):
       `select user_id, settings from profile_private where exists (select 1 from jsonb_object_keys(settings) k where settings_key_is_server_only(k));`
-- [ ] **Regenerate the types** (`database.types.ts`) after 018
-      (new function `settings_key_is_server_only`).
 - [ ] **On the website**: like and unlike a comment (count and heart stay
       right after a reload; the author gets "liked your comment" once); like
       a comment by someone who has blocked you (refused, the heart springs
       back); change a few settings (blur, who can message, push switches,
       digest) and reload: they stick.
-- [ ] **App** (`ostracon-app`): switch `setCommentLike` in `src/api/posts.ts`
-      to `PUT`/`DELETE /api/comments/:id/reactions` (docs/api.md → "Native
-      app changes" → "F.14"). Until then, liking a comment in the app fails.
-      Settings in the app need no change.
 
-## Phase E.7: the last four boards, reaction removals, v0.5.0 (2026-12-09)
+### Phase E.7: the last four boards, reaction removals (2026-12-09)
 
-Migration **017_message_reaction_removals.sql**. Removing a message reaction
-no longer deletes the row (which Realtime sent to every signed-in
-subscriber); it's marked removed (`removed_at`), so only the conversation's
-members hear about it. Sign-in, add account, profile setup, the phone account
-switcher and the system pages now follow the SignIn, Setup, Accounts and
-System boards (`docs/design/screens/`, from `ostracon-design-v2.zip`).
+Sign-in, add account, profile setup, the phone account switcher and the
+system pages follow the SignIn, Setup, Accounts and System boards
+(`docs/design/screens/`). Removing a message reaction marks the row removed
+(`removed_at`, migration 017) instead of deleting it.
 
-### Do
-
-- [ ] **Run the migration, then deploy.** In Supabase Studio's SQL editor,
-      paste and run `supabase/migrations/017_message_reaction_removals.sql`
-      (after 016). One transaction, safe to run twice. The new web code reads
-      `removed_at`, so the column must exist first; the old web code keeps
-      working against it (its deletes become removals).
-- [ ] **Regenerate the types** (`database.types.ts`) after 017. The file
-      already had uncommitted regenerated changes before E.7; they're left
-      out of the E.7 commit.
 - [ ] **Reactions in a chat** (A and B in a conversation, C not in it):
   - [ ] A adds Hug to B's message, then taps it again to take it back: both
         show on B's screen (the app updates live), and the count is right
@@ -63,21 +106,14 @@ System boards (`docs/design/screens/`, from `ostracon-design-v2.zip`).
         and `removed_at` set. Reacting again clears `removed_at`.
   - [ ] With C signed in to the app on another phone, C gets nothing when A
         takes a reaction back.
-- [ ] **App** (`ostracon-app`): make the changes in docs/api.md → "Native app
-      changes" → "E.7": read with `.is("removed_at", null)`, remove with
-      `DELETE /api/messages/:id/reactions/:key` (or an update) instead of
-      `.delete()`, and ignore `DELETE` events. Current app builds keep working
-      until then.
 - [ ] **Screens on a phone, day and night**: sign in ("Welcome in." → "Check
       your email.", one code field that fills from the email on iOS/Android),
       Add another account (the "Still signed in as" strip), profile setup
       (Continue stays in a bar at the foot), the avatar sheet in the TopBar,
       the lock screen, `/unavailable`, a suspended test account (`/error?reason=suspended`)
       and an under-21 account.
-- [ ] **Tag**: `v0.5.0` now points at the E.7 commit (moved from E.6; it
-      was never pushed). Push it when happy: `git push origin main --tags`.
 
-### Decide
+Decide:
 
 - [ ] **Setup progress bar.** The Setup board shows step 1 of 2, but setup
       has one step (it goes straight to the app), so the bar is left out. Say
@@ -93,15 +129,9 @@ System boards (`docs/design/screens/`, from `ostracon-design-v2.zip`).
       "Settings", "Help" and "Lock Ostracon" rows, now styled as the board's
       plain text links.
 
-## Phase E.6: admin restyle, push accounts, sign out everywhere, v0.5.0 (2026-12-09)
+### Phase E.6: admin restyle, push accounts, sign out everywhere (2026-12-09)
 
-No migration. The SignIn, Setup, Accounts and System boards still aren't in
-`docs/design/screens/` (nor in `ostracon-design.zip`), so the E.5 screens
-were **not** compared against them. Drop the boards in and ask for that pass.
-
-### Do
-
-- [ ] **Deploy**, then hard-refresh once: the service worker cache name
+- [ ] **Hard-refresh once** after the deploy: the service worker cache name
       changed (`ostracon-v2`), so the new tap handling installs.
 - [ ] **Pushes with two accounts** (A and B on one browser, push turned on for
       both in Settings → Notifications on each account):
@@ -118,40 +148,36 @@ were **not** compared against them. Drop the boards in and ask for that pass.
       queue shows amber at 12h and coral-ink (urgent) at 20h; on an item the
       actions bar sits above the bottom nav and every button is a thumb tap.
       On a 1280px+ screen the admin sections become a rail beside the page.
-- [ ] **Both themes**: walk the admin pages, `/admin/design` (now shows the
+- [ ] **Both themes**: walk the admin pages, `/admin/design` (shows the
       pill tones and the four timer states) and a few older screens
       (communities settings, story editor, support, 2FA setup) in day and night.
 - [ ] **Reduce motion** (OS setting): presses fade instead of scaling; pulsing
       skeletons hold still; spinners turn slowly.
-- [ ] **Tag**: `v0.5.0` is a local tag. Push it when happy:
-      `git push origin main --tags`.
 
-### Decide
+Decide:
 
-- [ ] Filter tabs in the admin (queue, subscribers, age warnings) now use the
+- [ ] Filter tabs in the admin (queue, subscribers, age warnings) use the
       shared filter chips, which *replace* the history entry instead of adding
       one (same as Notifications and Search). Say if you want back-button
       history for them.
 
-## Phase E.5: Landing, sign-in, multiple accounts, setup and system pages (2026-12-08)
+### Phase E.5: Landing, sign-in, multiple accounts, setup and system pages (2026-12-08)
 
-Migration **012_account_devices.sql** (device linking, staff only). The
-SignIn, Setup, Accounts and System boards weren't in `docs/design/screens/`
-(DESIGN.md lists them as "being designed"), so those screens follow the
-design system, Landing.dc.html and Desktop.dc.html. Check them against the
-boards when they land.
-
-### Do
+Migration **012_account_devices.sql** (device linking, staff only).
 
 - [ ] **Set `ACCOUNT_VAULT_SECRET`** in production (and preview): 32+ random
       characters, e.g. `openssl rand -base64 48`. It seals the other accounts'
       sessions (httpOnly cookie) and keys the device hashes. Without it,
       production runs with one account per browser and records no devices.
       Changing it later signs people out of their *other* accounts only.
-- [ ] **Run the migration** in Supabase Studio: `supabase/migrations/012_account_devices.sql`
-      (one transaction, safe to run twice). Then deploy.
-- [ ] **Regenerate `database.types.ts`** (new table and two functions). Your
-      uncommitted `database.types.ts` was left alone and isn't in my commit.
+- [ ] **Run migration 012** in Supabase Studio:
+      `supabase/migrations/012_account_devices.sql` (one transaction, safe to
+      run twice). The regenerated `database.types.ts` has no
+      `account_devices` table or `record_account_device()` /
+      `accounts_sharing_device()`, although it has everything from 013–018,
+      so 012 looks not to have been run. Without it, "Accounts on this
+      device" in the admin stays empty (the proxy logs the failed insert).
+      Regenerate the types afterwards.
 - [ ] **Landing** (signed out, `/`): hero, How it works, Safety, Ostracon+
       (A$2.49 / A$24.99, "Coming soon"), App Store / Google Play placeholders,
       footer. `/robots.txt` allows only `/`, `/info`, `/support`, the Terms and
@@ -178,7 +204,7 @@ boards when they land.
         "Sign out of all accounts".
   - [ ] An account with a PIN: lock it, switch away and back: the lock screen.
 - [ ] **Admin → a user**: "Accounts on this device" lists A, B and C for each
-      other (after they've signed in on one browser).
+      other (after they've signed in on one browser; needs 012).
 - [ ] **Setup** (a brand-new email): live username check (taken, reserved,
       available), display name, date of birth (private), bio, and one tick for
       "21 or older + Terms and Privacy". Under 21 → the under-21 page with
@@ -189,9 +215,9 @@ boards when they land.
       suspended page with the end time, Appeal, Support, Sign out), a 404
       (`/nope`).
 
-### Decide
+Decide:
 
-- [ ] **Suspension notes are now shown to the person.** The suspend panel
+- [ ] **Suspension notes are shown to the person.** The suspend panel
       says so ("they see it on the suspension page"). Older suspensions' notes
       were written as audit-log notes and will show too. Say if you'd rather
       keep the note staff-only and show just the rule.
@@ -199,25 +225,11 @@ boards when they land.
       and B both turned on push on this browser, both keep getting pushes.
       Fine by me for now (it's how the unread counts behave); say if pushes
       should stop for accounts that aren't active.
-- [ ] **Setup and the lock screen moved out of the app shell**
-      (`src/app/(standalone)/`): no rail or bottom nav there, so the lock screen
-      never shows account names or the switcher.
+- [ ] **Setup and the lock screen are outside the app shell**
+      (`apps/web/src/app/(standalone)/`): no rail or bottom nav there, so the
+      lock screen never shows account names or the switcher.
 
-### Fixed along the way (FYI)
-
-- `/api/check-username` was public and cached publicly; it now needs a
-  signed-in user, doesn't cache, checks reserved names, and matches case-
-  insensitively (setup does too).
-- Setup's date of birth came from `toISOString()` (could be a day off by time
-  zone, and it can't be changed later); it's now the date field's own value.
-- The account menu's sign-out used Supabase's default global scope (signed you
-  out on every device); it now signs out this browser only.
-
-## Phase E.4: Messages, notifications, search and settings (2026-12-08)
-
-No migration. Deploy as usual.
-
-### Do
+### Phase E.4: Messages, notifications, search and settings (2026-12-08)
 
 - [ ] **Messages** (accounts A and B, B doesn't follow A):
   - [ ] Phone width: `/messages` shows Chats and Requests. A messages B; B's
@@ -232,7 +244,7 @@ No migration. Deploy as usual.
   - [ ] Hover (or long-press on a phone) a message, open "…": react Heard /
         Hug / Same / Strength (icons, no emoji); pills show counts; tap a pill
         to undo. Report someone else's message; delete one of yours.
-  - [ ] Old emoji reactions from before this change show as the nearest
+  - [ ] Old emoji reactions from before E.4 show as the nearest
         icon (heart → Hug, thumbs up → Heard).
   - [ ] Send a self-harm phrase: the crisis panel (coral-tint card) shows
         above the box. Send a threat or slur: it isn't sent, the text stays,
@@ -257,40 +269,28 @@ No migration. Deploy as usual.
       Privacy & content (who can message me, Show NSFW (needs your date of
       birth), Blur NSFW, Open CWs automatically, private profile, tags,
       people), Account (Display name & profile, Notifications, Security · 2FA
-      & PIN lock, Ostracon+, Your stats, Signed-in accounts placeholder),
+      & PIN lock, Ostracon+, Your stats, Signed-in accounts),
       Your data (download, delete). Switches save as you flip them ("Saved"
       under the section); reload to confirm. Unblock and unmute someone from
       Blocked & muted people. Set and remove a PIN under Security.
 
-### Decide
+Decide:
 
-- [ ] **Notification rows no longer have mark-read and delete buttons.**
+- [ ] **Notification rows have no mark-read and delete buttons.**
       Opening a row marks it (or its group) read, and Mark all read clears
       everything. Say if you want swipe-to-delete or a "…" menu back.
-- [ ] **Chats and Other are one list now** (the board has Chats and Requests
+- [ ] **Chats and Other are one list** (the board has Chats and Requests
       only). Accepted chats with people you don't follow sit with the rest.
 
-### Found, not fixed
+Found, not fixed:
 
 - The "Show my reading stats to me" switch on the board has no setting
   behind it; the row links to your stats page instead.
 - Ostracon+ shows "A$2.49/month" from DESIGN.md, not from the
   `subscription_packages` table.
 
-## Phase E.3: Profiles, followers, Connect and communities (2026-12-08)
+### Phase E.3: Profiles, followers, Connect and communities (2026-12-08)
 
-### Do
-
-- [ ] **Run the migration, then deploy right after.** In Supabase Studio's SQL
-      editor, paste and run `supabase/migrations/011_profiles_communities.sql`
-      (after 010). One transaction, safe to run twice. The new app selects
-      `profiles.display_name`, `fragments.word_count` and
-      `communities.category`, so feeds and profiles fail until it has run; the
-      old app keeps working with it in place.
-- [ ] **Regenerate `database.types.ts`** for 011 (`profiles.display_name`,
-      `fragments.word_count`, `communities.category`, the `community_reports`
-      table, `html_word_count()`, the `reply` notification type). Your
-      uncommitted `database.types.ts` changes were left out of my commit.
 - [ ] **Test** (accounts A and B):
   - [ ] Settings → Profile: set a display name ("Ada L."), save. Your profile
         and posts show "Ada L. · @handle"; clear it and they show the handle.
@@ -327,31 +327,15 @@ No migration. Deploy as usual.
   - [ ] A story's contents page shows "N followers" (changes when you follow)
         and "N min read" by each chapter (older chapters were counted by the
         migration).
-- [ ] **Decide:** the profile photo carousel isn't in the new design, so it's
+
+Decide:
+
+- [ ] **The profile photo carousel isn't in the new design**, so it's
       gone from profiles (photos already uploaded stay in `profile_photos`).
       Say if you want it back somewhere.
-- [ ] **Native apps:** `docs/api.md` → Comments → Replies (`parentId`), Reports
-      (`type: "community"`), Profiles and communities, and the story
-      `followerCount` / chapter `wordCount` and `minutesToRead`.
 
-## Phase D.4: Reaction sets, v0.4.0 (2026-12-08)
+### Phase D.4: Reaction sets (2026-12-08)
 
-### Do
-
-- [ ] **Run the migration, then deploy.** In Supabase Studio's SQL editor,
-      paste and run `supabase/migrations/010_reactions.sql` (after 009). One
-      transaction, safe to run twice. The new app needs it (it calls
-      `set_fragment_reaction()` and `fragment_reaction_summaries()`); the old
-      app keeps working after it except for liking posts (new rows need a
-      reaction key), so run it right before the deploy. Every existing post
-      like becomes the heart of the post's set: Hug, Loved it or Into it.
-- [ ] **Regenerate `database.types.ts`** for 010 (new `fragment_reactions`
-      columns `reaction_key`, `reaction_set`; `notifications.reaction_key`;
-      functions `reaction_set_for`, `is_reaction_key`, `set_fragment_reaction`,
-      `fragment_reaction_summaries`). Your uncommitted `database.types.ts`
-      changes were left out of my commit.
-- [ ] **Push the tag when you're ready:** `git push origin main v0.4.0`
-      (the `v0.4.0` tag is local only).
 - [ ] **Test** (two accounts, A posts, B reacts):
   - [ ] A Vent post shows Heard, Hug, Same, Strength; a thread or chapter
         shows Loved it, Gripping, Beautiful, More please; an NSFW post shows
@@ -365,35 +349,20 @@ No migration. Deploy as usual.
   - [ ] Flag a reacted Vent post NSFW: the After dark set shows with zero
         counts. Unflag it: the old reactions are back.
   - [ ] Reactions off on a post: can't react, can remove your own.
-  - [ ] Settings → Push: the new "Reactions to my posts" switch stops them.
+  - [ ] Settings → Push: the "Reactions to my posts" switch stops them.
   - [ ] Comments still have a single like.
-- [ ] **Native apps:** `docs/api.md` → Reactions (`GET`/`PUT`/`DELETE
-      /api/posts/:id/reaction`). Feed posts now carry `reactions` instead
-      of `likeCount`/`viewerLiked`.
 
-### Decide
+Decide:
 
 - [ ] **Old likes became the heart of each set** (Hug / Loved it / Into
       it). Say if you'd rather drop them and start counts from zero.
 - [ ] **Switching notifies again** (the notification is replaced, so the
       author sees the latest one), but only the first reaction pushes.
-- [ ] **The profile "Likes" tab** now lists posts you've reacted to, with
+- [ ] **The profile "Likes" tab** lists posts you've reacted to, with
       any reaction. Say if it should be renamed "Reactions".
 
-## Phase D.3: Stories (2026-12-08)
+### Phase D.3: Stories (2026-12-08)
 
-### Do
-
-- [ ] **Deploy, then run the migration.** In Supabase Studio's SQL editor,
-      paste and run `supabase/migrations/009_stories.sql` (after 008). One
-      transaction, safe to run twice. The new app needs it: post saves set
-      `post_type`, which doesn't exist before 009. Every existing series
-      becomes a story (title from its newest post), its posts become chapters
-      in part order, and its followers follow the story.
-- [ ] **Regenerate `database.types.ts`** for 009 (new tables `stories`,
-      `story_follows`, `story_chapter_reads`, `story_progress`; new
-      `fragments` columns `post_type`, `story_id`, `chapter_position`). Your
-      uncommitted `database.types.ts` changes were left out of my commit.
 - [ ] **Test** (two accounts, A writes, B reads):
   - [ ] Write screen: the Vent / Thread / Story switch. Vent is a normal post
         (anonymous allowed). Thread needs a thread name and hides
@@ -421,10 +390,8 @@ No migration. Deploy as usual.
   - [ ] Delete the story (Edit story → Delete story): its chapters go too.
   - [ ] Open an old series (now a story) and check the chapter order and
         that former followers follow it.
-- [ ] **Native apps:** stories, chapters, follows and reading progress are in
-      `docs/api.md` → Stories.
 
-### Decide
+Decide:
 
 - [ ] **Old series became stories, all of them.** If some were really
       vent threads, the author can't turn a story back into a thread yet
@@ -438,32 +405,14 @@ No migration. Deploy as usual.
 - [ ] **"Total reads"** = first reads of each chapter by someone other than
       the author (a chapter counts as read at 90% scrolled). Say if you'd
       rather count readers.
-- [ ] **Chapters still appear in Following/Discover** like any post, with a
+- [ ] **Chapters appear in Following/Discover** like any post, with a
       "Chapter n of N · <story>" box on the post page linking to the reader.
-- [ ] **Covers are open to everyone** until Phase F
-      (`storyCoversAllowed()` in `src/lib/server/stories.ts`).
+- [ ] **Covers are open to everyone** until Phase F decides otherwise
+      (`storyCoversAllowed()` in `apps/web/src/lib/server/stories.ts`).
 
-### Fixed along the way (FYI)
+### Phase C.4 (prompt 4): admin dashboard and write lockdown (2026-12-08)
 
-- Editing a post into a different community didn't check membership or
-  bans (only new posts did). It does now, when the community changes.
-- New-chapter pushes for NSFW chapters now go only to followers who have
-  opted in to NSFW.
-
-## Phase C.4 (prompt 4): admin dashboard and write lockdown (2026-12-08)
-
-### Do
-
-- [ ] **Deploy the app first, then run the migration straight after.** The
-      new app writes through the server (service role), so it works on the
-      old database: members are unaffected, but the admin queue, stats and
-      staff actions don't work until 006 is in (and the proxy logs
-      `[proxy] activity record failed`). Then, in Supabase Studio's SQL
-      editor, paste and run `supabase/migrations/006_admin_lockdown.sql`
-      (after 005). One transaction, safe to run twice. **Don't run 006
-      before deploying**: the old app writes posts, comments, messages and
-      reports directly, which 006 refuses.
-- [ ] **Coolify Scheduled Tasks** (new):
+- [ ] **Coolify Scheduled Tasks** (if not set up yet):
 
       | Task | Schedule | Command |
       | --- | --- | --- |
@@ -475,16 +424,13 @@ No migration. Deploy as usual.
 - [ ] **Resend** must be working for the alert emails (`RESEND_API_KEY`,
       verified `RESEND_FROM_EMAIL`). Without it they're logged as
       `[alerts] RESEND_API_KEY not set` and only the push goes out.
-- [ ] **Regenerate `database.types.ts`** for 006. Your uncommitted
-      `database.types.ts` / `supatypes` changes and `docs/design/` were left
-      out of my commit again.
 - [ ] **Test on a phone** (one staff account, two members):
   - [ ] As a member: post, edit, comment, edit a comment, send a DM, delete
         a DM. All work as before. Comment on a post with comments closed:
         refused.
   - [ ] Report a post (flag form and the quick flag icon), a comment (flag
-        icon on a comment: this page didn't exist before), a user, a DM and
-        a profile photo. Each shows up in `/admin/reports`.
+        icon on a comment), a user, a DM and a profile photo. Each shows up
+        in `/admin/reports`.
   - [ ] Report something as "I'm worried about this person": top of the
         queue with a red border, a staff push, **and an email to
         support@ostracon.app** (once, however many reports).
@@ -503,15 +449,12 @@ No migration. Deploy as usual.
         email; open someone: warnings, reports against and made, Ostracon+,
         recent posts (Remove on each), actions.
   - [ ] `/admin/subscribers`: Active / Cancelled / Failed payment.
-  - [ ] `/admin`: headline stats for today, 7 days, 30 days. Daily active
-        users start counting from the deploy.
+  - [ ] `/admin`: headline stats for today, 7 days, 30 days.
   - [ ] Moderation summary: run the cron command by hand with an item older
         than 20 hours: one email lists it; a second run the same day sends
         nothing.
-- [ ] **Native apps:** use the JSON routes in `docs/api.md` with the user's
-      access token; direct inserts will be refused.
 
-### Decide
+Decide:
 
 - [ ] **Warnings tell the user very little**: they get a "A moderator took
       action on your content" notification, not the reason. Say if you want
@@ -530,39 +473,8 @@ No migration. Deploy as usual.
       (only insert and update were locked). Say if you want deletes through
       the server too.
 
-### Fixed along the way (FYI)
+### Phase C.4: crisis care, push and follow-ups (2026-12-08)
 
-- The "Report comment" flag icon linked to `/comment/[id]/report`, which
-  didn't exist. It does now (same reasons as posts; stored in
-  `posts_moderation` with the comment id).
-- The quick report icon (`report-button.tsx`) wrote straight to
-  `posts_moderation`, `profiles_moderation` and `images_moderation` from the
-  browser; profile reports there never reached `/admin/reports`. It now goes
-  through the server, and profile reports become user reports.
-- Comments could be posted on drafts, hidden posts and posts with comments
-  closed (the insert policy only checked the author). Edited comments were
-  never checked for harmful text. Both fixed.
-- Resolving a post or user report deleted it, so there was no history or
-  time-to-resolve. Reports now keep a status (`fragment_flags` and
-  `user_reports` gained `status`, `resolved_at`, `resolved_by`,
-  `admin_notes`).
-- New posts with no community sent `community_id: ""`; they now send null.
-- Removed the unused `moderation-dashboard.tsx` and `moderation-api.ts`
-  (both wrote moderation tables from the browser).
-
-## Phase C.4: crisis care, push and follow-ups (2026-12-08)
-
-### Do
-
-- [ ] **Run the migration.** In Supabase Studio's SQL editor, paste and run
-      `supabase/migrations/005_crisis_push.sql` (after 004). One transaction,
-      safe to run twice. It adds `purge_blocked_dm_text()`,
-      `posts_moderation.comment_id`, `series_follows`, `push_outbox`,
-      `push_delivery_state`, `claim_push_slot()` and `take_pending_pushes()`,
-      and lets `blocked_dm_attempts.content` be empty.
-- [ ] **Deploy the app after the migration.** If the app goes first, posts
-      and comments still save, but self-harm flags, pushes and story follows
-      fail (logged) until 005 is in.
 - [ ] **VAPID keys** in production: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`,
       `VAPID_PRIVATE_KEY` and optionally `VAPID_EMAIL` (defaults to
       support@ostracon.app). Generate with `npx web-push generate-vapid-keys`.
@@ -570,24 +482,21 @@ No migration. Deploy as usual.
       Without them pushes are queued but never sent (logged once:
       `[push] VAPID keys not set`).
 - [ ] **Coolify Scheduled Tasks** (app container; `CRON_SECRET` must be set
-      in the app's environment). New ones marked **new**:
+      in the app's environment), if not set up yet:
 
       | Task | Schedule | Command |
       | --- | --- | --- |
-      | **new** Purge blocked DM text | `15 3 * * *` (daily) | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/purge-blocked-dms` |
-      | **new** Push flush (batched pushes) | `* * * * *` (every minute) | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/push-flush` |
-      | Publish scheduled (now also pushes new chapters) | `*/5 * * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/publish-scheduled` |
-      | Age warnings expire (if not set up yet) | `0 3 * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/age-warnings-expire` |
-      | Email digest (if not set up yet) | `0 9 * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/email-digest` |
+      | Purge blocked DM text | `15 3 * * *` (daily) | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/purge-blocked-dms` |
+      | Push flush (batched pushes) | `* * * * *` (every minute) | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/push-flush` |
+      | Publish scheduled (also pushes new chapters) | `*/5 * * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/publish-scheduled` |
+      | Age warnings expire | `0 3 * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/age-warnings-expire` |
+      | Email digest | `0 9 * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/email-digest` |
 
       If the image has no `curl`, use
       `wget -qO- --header="Authorization: Bearer $CRON_SECRET" http://localhost:3000/...`,
       or run the task from another container against the public URL. Each
       returns JSON (`{"purged":N}`, `{"users":N,"pushed":N,"dropped":N}`); a
       401 means the secret doesn't match.
-- [ ] **Regenerate `database.types.ts`** for 005. Your uncommitted
-      `database.types.ts` / `supatypes` changes were left out of my commit
-      again.
 - [ ] **Test on a phone** (two accounts, push enabled in Settings on the
       receiving one):
   - [ ] Post "some days I want to die": it publishes, you land on the post
@@ -603,9 +512,8 @@ No migration. Deploy as usual.
         one "(9 new)" push within about a minute. Mute the conversation: no
         pushes. Turn off "Messages" in Settings: no pushes.
   - [ ] A new follower, a comment on your post, and a message request each
-        push. Follow a story (button on the series page and the series box
-        on a chapter), post a new chapter from the author: followers get
-        "New chapter: ...". Schedule one: pushed when it goes live.
+        push. Follow a story, post a new chapter from the author: followers
+        get "New chapter: ...". Schedule one: pushed when it goes live.
   - [ ] Suspend a test account (`/admin/users`): it lands on "Your account
         is suspended" with Appeal / Contact support / Sign out; `/appeal`
         and `/support` open, `/explore` and `/settings` don't. Same for
@@ -613,7 +521,7 @@ No migration. Deploy as usual.
   - [ ] Old posts with inline styles render without them (check a post
         that had `style="..."` in its HTML).
 
-### Decide
+Decide:
 
 - [ ] **Push text is deliberately bland**: no message text or post content
       on the lock screen, only usernames, story titles and post titles. Say
@@ -626,54 +534,25 @@ No migration. Deploy as usual.
       sends those users to the contact form. Say if you want an "appeal my
       suspension" form there instead.
 - [ ] **Batching gap** is 60 seconds per user (`PUSH_GAP_SECONDS` in
-      `src/lib/push/push-policy.ts`). Top-priority staff pushes have their own
-      60-second slot so they're never held behind ordinary ones.
+      `apps/web/src/lib/push/push-policy.ts`). Top-priority staff pushes have
+      their own 60-second slot so they're never held behind ordinary ones.
 
-### Fixed along the way (FYI)
-
-- `/api/push/send` read push tokens with the caller's (absent) session, so it
-  could never find any, and accepted `Bearer undefined` when `CRON_SECRET`
-  was unset. It now queues through the same pipeline and refuses without a
-  secret. `publish-scheduled` and `email-digest` had the same `Bearer undefined` hole.
-- `flagFragment` accepted any reason string and any length of detail; it now
-  takes only the listed reasons (`src/lib/reports.ts`).
-- Post and comment HTML was only cleaned on render; it is now cleaned on
-  save too, and class names are limited to the editor's own (Tailwind
-  classes like `fixed inset-0` could cover the page just like `style`).
-
-### Found, not fixed
+Found, not fixed:
 
 - `posts_moderation` still has the old "Anyone can report posts" INSERT
   policy, so a user could write a row with `risk_level = 'critical'` straight
   to the database and land it at the top of `/admin/reports` (no push: pushes
   only come from app code). Worth narrowing to `reported_by = auth.uid()` and
   non-critical once the app's own auto-flags use the service role.
-- Comments and posts can still be inserted straight through the API,
-  skipping the server actions (so no crisis check or save-time cleaning for
-  those); rendering still cleans them.
 - The comment composer in `post-comments.tsx` (`handleSubmitComment`) is dead
   code that would insert directly; the live composer uses `addComment`.
 
-## Phase C.3: support, terms and hardening (2026-12-08)
+### Phase C.3: support, terms and hardening (2026-12-08)
 
-### Do
-
-- [ ] **Run the migration.** In Supabase Studio's SQL editor, paste and run
-      `supabase/migrations/004_terms_acceptance.sql` (after 003). One
-      transaction, safe to run twice. It adds `terms_acceptances`,
-      `blocked_dm_attempts`, `accept_terms()`, `get_repeat_blocked_dm_senders()`,
-      `review_blocked_dms()`, `remove_flagged_image()`, `can_react_to_message()`
-      and tightens the `message_reactions` policies.
-- [ ] **Deploy the app after the migration.** Then every existing user is sent
-      to `/accept-terms` on their next visit (new users tick the box at profile
-      setup). If the app goes out first, the terms check fails open (logged as
-      `[proxy] terms acceptance check failed`), but blocked DMs aren't logged
-      and Remove image / reactions fail until 004 is in.
 - [ ] **Turnstile keys in production**: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and
-      `TURNSTILE_SECRET_KEY`. Production now refuses sign-in, signup and the
+      `TURNSTILE_SECRET_KEY`. Production refuses sign-in, signup and the
       contact form without a token, and refuses everything if the secret is
-      missing (fail closed). Check `/auth` and `/support` show the widget
-      after deploying.
+      missing (fail closed). Check `/auth` and `/support` show the widget.
 - [ ] **Resend**: `RESEND_API_KEY` set and the `RESEND_FROM_EMAIL` domain
       verified. Contact messages go to `support@ostracon.app` with Reply-To
       set to the sender, so replying from Chatwoot reaches them. Check that
@@ -682,18 +561,17 @@ No migration. Deploy as usual.
       `R2_ACCESS_KEY_ID`; make sure that token has Object Write/Delete on
       `ostracon-images` and `ostracon-avatars`.
 - [ ] **Review the legal text.** Search for `TODO-RICHARD` in
-      `src/app/(policies)/`: the operating entity/ABN, DMCA wording, section 10
-      (disclaimers, which the Australian Consumer Law limits), dispute
-      resolution, a notice address, and the APP 1.4 items in the Privacy
-      Policy. I wrote section 12 (Queensland law, non-exclusive jurisdiction,
-      an Australian Consumer Law carve-out, "contact us first") and section 13
-      (support@ostracon.app); have both checked.
+      `apps/web/src/app/(policies)/`: the operating entity/ABN, DMCA wording,
+      section 10 (disclaimers, which the Australian Consumer Law limits),
+      dispute resolution, a notice address, and the APP 1.4 items in the
+      Privacy Policy. Section 12 (Queensland law, non-exclusive jurisdiction,
+      an Australian Consumer Law carve-out, "contact us first") and section
+      13 (support@ostracon.app) need checking too.
 - [ ] **When you change the Terms or Privacy Policy materially**, bump
       `TERMS_VERSION` / `PRIVACY_VERSION` and the "last updated" dates in
-      `src/lib/legal.ts`. Everyone is asked to accept again.
-- [ ] **Regenerate `database.types.ts`** for the new tables and functions.
-      Your uncommitted `database.types.ts` / `supatypes` changes were left
-      out of my commit again.
+      `apps/web/src/lib/legal.ts` (and the app's copy,
+      `apps/mobile/src/lib/shared/legal.ts`). Everyone is asked to accept
+      again.
 - [ ] **Test on a phone**:
   - [ ] Existing account: sign in, land on "We've updated our terms", tick,
         continue to where you were going. A row appears in
@@ -709,66 +587,30 @@ No migration. Deploy as usual.
   - [ ] The age-warning banner's "Contact support" opens `/support` with
         "Age Verification" chosen. The menu's Help goes to `/support`.
 
-### Decide
+Decide:
 
-- [x] *(Done in C.4: text deleted after 90 days.)* **How long to keep blocked DM text.** `blocked_dm_attempts` keeps it
-      until the sender's account is deleted. Say if you want it purged after,
-      say, 90 days.
-- [x] *(Done in C.4: suspended and banned users reach /appeal and /support.)* **Suspended users and appeals.** `/appeal` is now a protected route, so
-      a suspended user is sent to `/error?reason=suspended` like everywhere
-      else and can't open an appeal page. The support FAQ tells them to use
-      the contact form. Say if suspended users should reach `/appeal`.
 - [ ] **Remove image keeps the flag rows** (closed as `rejected`, with your
       note) and logs what it cleared in `moderation_audit_log`; it deletes the
       file and every record that uses it (avatar, cover, profile photo,
       community image; a DM attachment becomes a deleted message). Say if you
       also want the flag rows deleted.
 
-### Fixed along the way (FYI)
+Found, not fixed:
 
-- "Resend link" on `/auth` reused the spent Turnstile token, so it would
-  always have failed once Turnstile is enforced. The widget now re-arms after
-  each request.
-- The menu's Help linked to `/help`, which doesn't exist. It goes to
-  `/support`, and `/help` redirects there.
-- Plain dompurify did nothing on the server (no DOM), so server-rendered
-  post HTML was unsanitised until hydration. `isomorphic-dompurify` (3.19,
-  same dompurify 3.5.1; 4.x needs Node 22.22+) fixes that.
+- `verifyOTP` (typed six-digit code sign-in) has no Turnstile check. It is
+  rate limited per email.
+- `docs/OSTRACON-OVERVIEW.md` still describes the old 16+ findings (it's a
+  snapshot); the minimum age is 21 everywhere in code and the database.
 
-### Found, not fixed
+### Phase C.2: group invites, DM tiers, image flags (2026-12-08)
 
-- `verifyOTP` (typed six-digit code sign-in) has no Turnstile check. The UI
-  doesn't use it (sign-in is by link), and it is rate limited per email.
-  Worth removing if you don't plan to offer codes.
-- *(Fixed in C.4.)* Post HTML allows the `style` attribute, so a post can restyle itself
-  (e.g. cover the page). Small; consider dropping `style` from
-  `POST_HTML_ALLOWED_ATTR` in `src/utils/sanitize-html.ts`.
-- The minimum age was already 21 everywhere in code and the database; only
-  the ToS text now uses `MIN_AGE`. `docs/OSTRACON-OVERVIEW.md` still
-  describes the old 16+ findings (it's a snapshot).
-
-## Phase C.2: group invites, DM tiers, image flags (2026-12-08)
-
-### Do
-
-- [ ] **Run the migration.** In Supabase Studio's SQL editor, paste and run
-      `supabase/migrations/003_group_requests.sql` (after 002). One
-      transaction, safe to run twice. Don't re-run 002 after it. Note the two
-      NOTICEs: `N existing group member(s) moved to pending invites` (members
-      who don't follow the creator and never posted will find the group under
-      Requests) and `N group conversation(s) set to accepted`.
-- [ ] **Deploy the app after the migration.** The new code calls
-      `message_permission()` and `get_my_group_requests()`. Until it's deployed,
-      the old app still works but doesn't list group invites, so pending
-      members won't see their invites (they can't see the group either).
-- [ ] **Review the word lists** in `src/lib/messages/dm-safety-terms.ts`
-      (slurs, threats, self-harm, the block explanations and the crisis
-      resources). They're a starter set. Left out on purpose, add them if you
-      want: reclaimed or ambiguous terms (queer, dyke, "shemale"), "nigga",
-      "fag" (cigarette in AU/UK), ableist words, plain "suicide" (too many news
-      and film mentions) and "kms" (mostly joking; would flood /admin).
-- [ ] **Regenerate `database.types.ts`** for `conversation_participants.status`
-      and the new functions. Your uncommitted changes there were left alone.
+- [ ] **Review the word lists** in `packages/shared/src/dm-safety-terms.ts`
+      (slurs, threats, self-harm, the block explanations) and the crisis
+      resources in `packages/shared/src/crisis-resources.ts`. They're a
+      starter set. Left out on purpose, add them if you want: reclaimed or
+      ambiguous terms (queer, dyke, "shemale"), "nigga", "fag" (cigarette in
+      AU/UK), ableist words, plain "suicide" (too many news and film
+      mentions) and "kms" (mostly joking; would flood /admin).
 - [ ] **Test on a phone**:
   - [ ] Make a group with someone who follows you and someone who doesn't
         (their setting must be "everyone"). The follower sees it at once; the
@@ -785,59 +627,17 @@ No migration. Deploy as usual.
   - [ ] Upload an avatar/cover/photo Sightengine flags: it appears in
         `/admin/reports` (blurred thumbnail) and Resolve marks it reviewed.
 
-### Decide
+### Phase C.1: DM safety (2026-12-08)
 
-- [x] *(Done in C.3: every blocked DM is logged.)* **Blocked messages aren't logged**, except ones that also contain
-      self-harm language (those reach /admin as "not stored"). Say if you want
-      every blocked threat or slur logged too, e.g. to spot repeat offenders.
-- [x] *(Done in C.3: "Remove image".)* **Resolve on an image flag keeps the image** (status `approved`).
-      There's no "remove image" button yet.
-
-### Fixed along the way (FYI)
-
-- A user could change `conversation_id` on their own participant row and so
-  join any conversation whose id they knew. 003 makes that row read-only
-  except `last_read_at` and accepting an invite.
-- `images_moderation` did have a user INSERT policy, but it let anyone write
-  any row (another uploader, status `approved`, made-up Sightengine data).
-  Users can now only file a pending report in their own name; automatic flags
-  come from the server. And /admin never showed image flags at all (the old
-  moderation dashboard isn't mounted); `/admin/reports` now does.
-- Reporting someone's photo always failed (`uploaded_by: ""` isn't a uuid).
-- `createConversation`'s cleanup after a failed participant insert did
-  nothing (no DELETE policy), leaving an empty conversation behind.
-- `/api/moderation/check-image` accepted any URL; it now takes only your own
-  avatar/cover/photo uploads and is rate limited.
-
-### Found, not fixed
-
-- *(Fixed in C.3.)* `message_reactions` INSERT only checks `user_id = auth.uid()`, so anyone
-  who knows a message id can react to it. Small; worth a follow-up.
-
-## Phase C.1: DM safety (2026-12-08)
-
-### Do
-
-- [ ] **Run the migration.** In Supabase Studio's SQL editor, paste and run
-      `supabase/migrations/002_dm_safety.sql` (after `001_remove_post_themes.sql`).
-      It runs as one transaction and is safe to run twice. Look for the NOTICE
-      `002_dm_safety: N group conversation(s) with fewer than 3 participants moved back to requests`:
-      N existing 2-person "groups" will show up in the recipient's Requests tray.
-- [ ] **Deploy the app after the migration.** The new code needs the
-      `message_reports` table and `report_message()` function. The migration on
-      its own doesn't break the current app.
 - [ ] **Check that the Sightengine keys are set in production**
-      (`SIGHTENGINE_API_USER`, `SIGHTENGINE_API_SECRET`). DM image uploads now
-      fail closed: without keys, or when Sightengine is down, production refuses
-      DM images ("We couldn't check this image right now"). Avatars still fail
-      open, as before.
+      (`SIGHTENGINE_API_USER`, `SIGHTENGINE_API_SECRET`). DM image uploads
+      fail closed: without keys, or when Sightengine is down, production
+      refuses DM images ("We couldn't check this image right now"). Avatars
+      still fail open.
 - [ ] **Check that `SUPABASE_SERVICE_ROLE_KEY` is set in the app's environment.**
       Auto-flagged DMs and the DM image moderation log are written with the
       service role. If the key is missing, messages still send but those queue
       rows are skipped (and logged as errors).
-- [ ] **Regenerate `database.types.ts`** after the migration, so it includes
-      `message_reports`. Your uncommitted `database.types.ts` / `supatypes`
-      changes were left as they were and are not in my commit.
 - [ ] **Test on a phone**:
   - [ ] Long-press a message from someone else, then Report. Or tap the ⋮ next
         to the bubble.
@@ -847,37 +647,416 @@ No migration. Deploy as usual.
         toast, and no new object under `ostracon-images/messages/` in R2.
   - [ ] Start a "group" with just one other person. It should open as a normal
         1:1 (or reuse the existing one) and respect their message settings.
-  - [ ] Decline a message request. It should now actually disappear (it didn't
-        before; see "Fixed along the way" below).
-  - [ ] Delete one of your own messages. It should now stay deleted after a
-        reload (same reason).
+  - [ ] Decline a message request: it disappears.
+  - [ ] Delete one of your own messages: it stays deleted after a reload.
 
-### Decide
+Decide:
 
-- [x] *(Done in C.2: per-person group invites.)* **Groups of 3+ still skip the Requests tray and the recipient's
-      "allow messages" setting.** That's what you asked for, but anyone can make
-      a third account to get a group past the request rules. Options: send
-      groups to the Requests tray unless every member follows the creator, or
-      apply `allow_messages = none` to group invites too.
-- [ ] **Harmful DMs are sent and then flagged, not blocked.** This matches how
-      posts and comments work (the text moderation only flags). Flagged DMs land
-      in `/admin/reports` as "DM auto-flag". Say if you want DMs held back instead.
+- [ ] **Harmful DMs are sent and then flagged, not blocked** (threats and
+      slurs aside, which C.2 blocks). This matches how posts and comments
+      work (the text moderation only flags). Flagged DMs land in
+      `/admin/reports` as "DM auto-flag". Say if you want DMs held back
+      instead.
 
-### Fixed along the way (FYI)
+## Mobile (apps/mobile)
 
-- Declining a message request and deleting your own message both silently did
-  nothing: `conversations` had no DELETE policy and `messages` had no UPDATE
-  policy. Migration 002 adds narrow ones. Only the recipient can delete, and
-  only while the conversation is still a request. Senders can only set
-  `is_deleted`; they can't edit or undelete.
-- `001_remove_post_themes.sql` failed on a second run, or on a fresh baseline:
-  `DROP POLICY IF EXISTS ... ON post_themes` errors once the table is gone. I
-  removed that line (`DROP TABLE` already drops the policy). If you've already
-  run 001, there's nothing to do.
+Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
+root installs the app's packages too.
 
-### Found, not fixed
+### F.14: comment likes through the route (app change needed)
 
-- *(Fixed in C.2.)* `images_moderation` has no INSERT policy for users, so the flags that
-  `/api/moderation/check-image` and `updateProfile` write with the user's
-  session (avatars, covers, photos) are silently dropped. DM images use the
-  service role, so they're logged. Worth a small follow-up.
+- [ ] **Ask for the app change, or make it**: `setCommentLike` in
+      `apps/mobile/src/api/posts.ts` still inserts and deletes
+      `comment_reactions` directly, which migration 018 refuses. It must call
+      `PUT /api/comments/:id/reactions` to like and `DELETE` to unlike
+      (docs/api.md → "Native app changes" → "F.14"). Until then, liking a
+      comment in the app fails with `42501`. Settings need no change.
+
+### Before anything: one-time setup
+
+- [ ] Copy `apps/mobile/.env.example` to `apps/mobile/.env` and fill in the
+      Supabase URL and publishable key (the web app's
+      `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`)
+      and the Giphy key.
+- [ ] `npx eas-cli@latest login`, then `npx eas-cli@latest init` in
+      `apps/mobile`. It writes the EAS project id into `app.json`
+      (`extra.eas.projectId`); also put it in `.env` as
+      `EXPO_PUBLIC_EAS_PROJECT_ID`.
+- [ ] Build and install a development build on a phone:
+      `npx eas-cli@latest build --profile development --platform ios`
+      (and/or `android`), install it from the link, then `npx expo start`.
+- [ ] The app talks to the web server's routes only: delete
+      `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS` from your `.env` and any EAS
+      environment if it's still there. `EXPO_PUBLIC_API_URL` must point at a
+      web deploy with F.10 and E.7 (migrations up to 017) for everything
+      below; F.13's checks need F.12 and the comment like needs F.14.
+
+### F.1 Setup and sign-in
+
+- [ ] **Sign in**: enter your email, get the code, type it in. A new email
+      goes to Set up your profile; an existing one goes straight in.
+- [ ] **Setup**: username (try "ab": too short; "admin": refused by the
+      server too; a taken one: "taken"; 30 characters is fine), display name
+      (optional; something the moderation refuses shows under the field),
+      date of birth, bio, the Terms box. A date of birth under 21 shows
+      "Ostracon is for adults 21 and over" (and the database refuses it).
+- [ ] **Updated terms**: with an account that accepted an older version,
+      the app shows "We've updated our Terms" before anything else.
+- [ ] **Two-step**: an account with an authenticator set up on the website is
+      asked for the 6-digit code after the email code.
+- [ ] **Suspended / banned** accounts see the restricted page with the
+      appeal link.
+- [ ] **Multiple accounts**: from the avatar (top right) › Add an account,
+      sign in to a second and a third. Switch between them from the avatar
+      menu; the screen reloads as the other account. The other accounts'
+      unread counts show in the menu (and a coral dot on the avatar). A
+      sixth account is refused. Sign out of one from Settings › Signed-in
+      accounts; the most recently used other account becomes current.
+- [ ] Force-quit and reopen: you're still signed in to all of them, on the
+      account you last used.
+- [ ] **PIN lock**: Settings › Security › Set a PIN (4–6 digits; 1111 and
+      1234 are refused). Background the app for 30+ seconds and come back:
+      it asks for the PIN. Five wrong tries wait a minute. Switching to an
+      account with a PIN asks for that account's PIN. "Forgot PIN? Sign
+      out" signs that account out of this phone only.
+- [ ] Day and night: switch the phone to dark mode; the app follows
+      (lamplight palette). Check the coral accent is only on the logo,
+      Write button, picked items and focus rings.
+- [ ] Larger text: set the phone's text size to the largest; screens stay
+      usable (text wraps, buttons grow).
+
+Decide:
+
+- [ ] **PIN on the app is per device** (web change #4). OK, or do you want
+      the server PIN shared with the web?
+
+### F.2 Feed, post and write
+
+- [ ] **Home** opens on the tab you last picked (or Following once you follow
+      5+ people or have joined a community, else Discover). Switch tabs, quit,
+      reopen: it remembers. Pull to refresh; scroll to the end to load more.
+- [ ] **New posts banner** (Following only): with a second account you
+      follow, post something. "1 new post" appears; tap it to reload.
+- [ ] **Post cards**: author ("Name · @handle" or "Anonymous"), time,
+      community, the "Story · Ch. 4" / "Thread · …" line, title, text (long
+      posts cut with "Read more"), reactions and the comment count.
+- [ ] **Content warning**: a post with a CW shows "Content warning: … · Tap
+      to read"; with "Open CWs automatically" on it's open. Your own posts
+      are never collapsed.
+- [ ] **NSFW**: with Show NSFW off on the website, NSFW posts never appear
+      in the app. With it on, they appear blurred ("Marked sensitive · Tap
+      to show") unless Blur NSFW is off. There is no NSFW switch anywhere in
+      the app.
+- [ ] **Reactions**: a vent shows Heard/Hug/Same/Strength; a thread or
+      chapter Loved it/Gripping/Beautiful/More please; an NSFW post Hot/Into
+      it/Wow/Encore. Tap: it fills coral with a light tap feel; tap another:
+      it switches; tap yours: it's removed. On a post with reactions off,
+      tapping says "Reactions are off". Icons only, no emoji.
+- [ ] **Comments**: open a post, comment, reply to a comment (the box says
+      "Replying to @x"; replies are indented, one level only; replies have no
+      Reply button). The box shows your avatar and "Reply as @you". On your
+      own anonymous post it says "Reply as Anonymous · author" and your
+      comment shows as "Anonymous · author". Like a comment (needs the F.14
+      app change above). Delete your own (its replies go too). A post with
+      comments off shows "Comments are off" instead of the box.
+- [ ] **Write** (coral button): Vent / Thread / Story. The chip shows
+      "@you · tap to switch account" (with 2+ accounts); tapping it and
+      picking another account reloads as that account and reopens Write with
+      the text kept. Anonymous changes the chip to "Anonymous · only you and
+      staff know" and limits "Who can see it" to Everyone / Link only.
+      Comments off, a CW, Mark NSFW, a community, tags. The Post button's
+      VoiceOver/TalkBack label is "Post as @you" or "Post anonymously".
+- [ ] Thread: name it (your recent thread names are chips). Story: pick one
+      of your stories or start a new one; the chapter goes at the end.
+- [ ] Schedule (Ostracon+ only): with a supporter account, pick a preset or
+      a day and time; the button becomes "Schedule". Check it publishes at
+      that time (needs the web's publish-scheduled cron). With a free
+      account there is no Schedule row at all.
+- [ ] Tags: "kink" (or any explicit tag) is refused with the web's message.
+- [ ] **Crisis panel**: post a self-harm phrase. The post is published and
+      the app shows "You don't have to go through this alone" with Lifeline,
+      findahelpline.com and 000 (tap to call). Same after such a comment.
+- [ ] **Report / mute / block** from a post's "…": report the post (reasons;
+      15 words needed except "I'm worried about this person"), Mute @x (their
+      posts disappear from the list), Block @x (asks first), Report @x. A
+      "worried" report shows the crisis panel after sending. Anonymous posts
+      offer no mute/block/report-user. Your own posts offer Delete.
+
+Decide:
+
+- [ ] **Editing posts isn't in the app.** Posts are rich HTML from the web
+      editor; the app's composer is plain text, so editing would drop
+      formatting. Delete works. Edit on the website for now, or decide on a
+      rich-text editor for the app. (Selling Ostracon+ in the apps: see
+      `docs/mobile/STORE.md`.)
+
+### F.3 Stories
+
+- [ ] Open a story from a chapter's "Story · Ch. N" line (or a profile's
+      Stories). The contents page shows the cover (or a title card),
+      author, status, chapter count, reads, followers, the CW, the blurb and
+      the chapters with "N min read".
+- [ ] "Start reading" on a story you haven't opened; read half a chapter,
+      go back: it says "Continue reading · Chapter N", the chapter is
+      highlighted "Where you left off", and tapping it reopens at the same
+      place. Finish a chapter (scroll to the end): it gets a tick, and
+      Continue moves to the next.
+- [ ] Reader: the thin coral bar at the top fills as you scroll. "Aa" steps
+      Small → Medium → Large and is remembered. The moon/sun switches night
+      and day. Reactions (the Story set) and "Comments (N)" at the end; "Next:
+      Chapter N" goes on; on the last chapter it says it's the latest.
+- [ ] Background the app mid-chapter, then check the website's story page:
+      the same place is saved (progress is shared with the web).
+- [ ] Follow story / Following: the follower count changes. Your own story
+      shows "Add a chapter" instead (opens Write in Story mode on it), and
+      your drafts and scheduled chapters appear as "Draft · …" /
+      "Scheduled · …".
+- [ ] An NSFW story only appears if Show NSFW is on (website).
+
+### F.4 People and communities
+
+- [ ] **Profile** (tap an author, or a follower): cover, avatar, name, a
+      verified badge if they have one, @handle, "Follows you", bio, follower
+      and following counts (tap each for the lists). A supporter shows the
+      coral rosette (Ostracon+); verified accounts the ink shield, as on the
+      web. Supporters also show the rosette in follower lists. Follow / Follow back /
+      Following. Posts and Stories tabs; anonymous posts never appear on a
+      profile. "…" offers Mute, Block (asks first; blocking hides their
+      posts and ends follows both ways) and Report.
+- [ ] Your own profile shows "Edit profile": change the display name and
+      bio, add a photo (a refused photo says so). Clear the display name:
+      the profile shows just @handle.
+- [ ] Following someone notifies them and sends the new-follower push
+      (check with the second account). Following again sends neither.
+- [ ] **Connect** tab: Yours / Venting / Stories / Small wins / New chips, a
+      community's members, category and "Open to join" / "Approval needed".
+- [ ] **Community**: Join on an open community; Request on an approval one
+      ("Requested"; tap again to withdraw). Once joined, "Write here" opens
+      Write with the community picked. About shows rules and moderators.
+      "…" › Report community.
+- [ ] **Search** (magnifier in the top bar): type; results appear after a
+      moment with the words highlighted. All shows a few of each kind with
+      "See all"; the chips narrow it. No NSFW results in the app, whatever
+      the website setting (the server's search leaves them out for apps).
+      Search "kink" (or any explicit tag): no tag results, ever.
+- [ ] Tap a tag: its latest posts.
+- [ ] **Notifications** tab: reactions to one post are grouped ("Nora and 3
+      others reacted Heard to your post"), unread rows are tinted with a dot,
+      the tab badge counts them. Tapping one marks it read and opens the
+      post (scrolled to the comment, highlighted), profile or chat. "Mark all
+      read" clears the badge. Filters: All / Replies & mentions / Stories.
+      Appeals and moderation notices open the website.
+
+### F.5 Messages
+
+- [ ] **Inbox** (Messages tab): chats newest first, "You: …" on your own
+      last message, bold with a coral dot when unread, a muted icon on muted
+      chats. The tab badge matches. A message from the second account moves
+      the chat to the top without refreshing.
+- [ ] **Requests**: from an account you don't follow, start a chat with
+      you. It appears under Requests (count in the tab) with Accept /
+      Decline / Report / Block. Accept opens it; Decline removes it. A group
+      invite shows "Group invite from @x · N people"; accept and you see the
+      messages.
+- [ ] **Conversation**: messages arrive live; day dividers ("Today",
+      "Yesterday"); your messages on the right in coral tint; in a group,
+      names over each run. Scroll up to load older ones (50 at a time).
+- [ ] The message box shows your avatar and "Message as @you". Switch
+      account from the avatar menu: the box changes to the new account.
+- [ ] **Text**: send a few messages (light tap feel). Send a self-harm
+      phrase: the crisis panel shows after it's sent. Send something the DM
+      safety check blocks: the reason appears above the box and the text
+      stays in the box.
+- [ ] **GIF** (+ › GIF): search, tap one, it sends and animates (needs
+      `EXPO_PUBLIC_GIPHY_API_KEY`).
+- [ ] **Photo** and **Voice** (+ › Photo / Voice message): pick a photo, it sends;
+      record a voice note (asks for the microphone once; stops at 2
+      minutes), Send, and it plays back on both devices (web too).
+- [ ] **Reactions**: long-press a message: Heard / Hug / Same / Strength
+      (icons, no emoji), Report message (others'), Delete message (yours:
+      shows "Message deleted" for both). Tap a reaction chip to toggle it.
+      With the other account in the same chat, its reactions appear live,
+      and taking one back removes it live (an update, since E.7).
+      VoiceOver: the message's actions are under the rotor's "Actions".
+- [ ] "…" in a chat: View @x, Mute / Unmute conversation, Report @x, Block
+      @x (asks first, then leaves the chat).
+- [ ] **New message** (pencil in Messages, or the message icon on a
+      profile): search people, pick one for a chat or several for a group
+      (with an optional name). Starting a 1:1 you already have opens it.
+      Someone who doesn't take messages from you is refused with the web's
+      wording. A group invite sends the invitee a push.
+
+### F.6 Push
+
+Setup (once):
+
+- [ ] Expo project: `eas init` sets `EXPO_PUBLIC_EAS_PROJECT_ID` (needed for
+      push tokens). Push needs a dev build on a real device (not Expo Go,
+      not a simulator).
+- [ ] iOS: `eas credentials` › Push Notifications: let EAS create the APNs
+      key (or upload yours).
+- [ ] Android: create a Firebase project for `app.ostracon`, download
+      `google-services.json` to `apps/mobile/` (next to `app.json`), add
+      `"googleServicesFile": "./google-services.json"` under `android` in
+      app.json, and upload the FCM V1 service account key in `eas
+      credentials`.
+- [ ] Turn on "Enhanced security for push notifications" in the Expo
+      project and make an access token for the web (`EXPO_ACCESS_TOKEN` on
+      the web server, web change #12).
+
+Tests (the web sends native pushes since F.10, with `EXPO_ACCESS_TOKEN` set
+on the web server):
+
+- [ ] First time you reach the feed, iOS/Android asks for notifications
+      once. Say yes. Check `push_tokens` has a row with platform `ios` /
+      `android` for each signed-in account (same token).
+- [ ] With two accounts signed in, send a message to each from a third.
+      Both arrive. Tap the one for the account that isn't on screen: the
+      app switches to it and opens the chat.
+- [ ] Tap a push while the app is closed: it opens there (after the PIN,
+      if set). Tap one while locked: it opens after unlocking.
+- [ ] Sign out of an account: its `push_tokens` row for this device goes,
+      and it gets no more pushes here.
+- [ ] Android: Settings › Apps › Ostracon › Notifications shows Messages /
+      Replies, reactions and follows / Stories you follow as separate
+      switches. Turn off "Stories you follow" and a message still arrives
+      (the server's `channelId` matches the app's channels).
+- [ ] With two accounts on the phone, pushes start with "@handle ·".
+- [ ] The app icon badge shows the account on screen's unread count, and
+      clears as you read.
+
+### F.7 Feel and compliance
+
+- [ ] **Haptics** (phone not on silent-haptics): a light tap on reacting,
+      posting, commenting and sending a message; a soft click on every
+      switch, chip and tab (once, not twice).
+- [ ] **Press and motion**: cards and buttons shrink slightly when pressed.
+      Turn on Reduce Motion (iOS: Accessibility › Motion; Android: Remove
+      animations): screens fade instead of sliding, sheets fade in, nothing
+      scales, and "scroll to top" / jump-to-comment don't animate.
+- [ ] **Settings**: "Need help now?" resources at the top; Appearance (Match
+      phone / Day / Night); Who can message me; **Show NSFW posts is
+      read-only** ("On/Off · Change this on the website", opens the site);
+      Blur NSFW (only when NSFW is on); Open CWs automatically; Private
+      profile. Changes say "Saved" and show on the website after a reload.
+- [ ] Blocked & muted tags: add "spiders" to Blocked; try "bdsm": "That tag
+      can only be managed on the website." Explicit tags already on your
+      lists (added on the web) don't show; a line says how many.
+- [ ] Blocked & muted people: Unblock / Unmute work.
+- [ ] Notifications settings: the five switches save; with notifications off
+      for the app, it offers to turn them on or open phone settings.
+- [ ] **Delete my account**: the button stays disabled until you type your
+      username; then it deletes and signs that account out (other accounts
+      stay). An account that still owns a community is refused with the
+      community names. **Use a throwaway account.**
+- [ ] Download my data (Settings, and on the delete page): "Sent"; the email
+      has a link that works for 7 days.
+- [ ] "Need help now?" is in the avatar menu, at the top of Settings, and on
+      the PIN lock screen (works while locked).
+- [ ] The PIN lock screen shows no names, avatars or account switcher, just
+      "Ostracon is locked" (api.md).
+- [ ] Search for explicit tags, open a link to one (`/tag/kink`): no tag
+      names or posts are shown.
+
+Decide:
+
+- [ ] **NSFW in the store apps**: set `APP_NSFW` on the web server
+      (`follow_web`, the default, or `off`, safest for review). The app
+      needs no change either way.
+
+### F.8 Store readiness
+
+Accounts and setup:
+
+- [ ] Apple Developer Program and Google Play Console accounts (organisation
+      accounts if Ostracon is a company: Play needs a D-U-N-S number).
+- [ ] EAS environment variables for development, preview and production
+      (`eas env:create`): Supabase URL and publishable key, Giphy key, EAS
+      project id. `EXPO_PUBLIC_API_URL` / `WEBSITE_URL` default to
+      https://ostracon.app (eas.json `base`).
+- [ ] App Store Connect: create the app (bundle id `app.ostracon`, SKU
+      `ostracon`), then put its Apple ID in eas.json `submit.production.ios
+      .ascAppId`.
+- [ ] Play Console: create the app (`app.ostracon`), upload the first AAB by
+      hand (EAS submit works after that), and add a service account key
+      for `eas submit`.
+
+Builds:
+
+- [ ] `eas build --profile development --platform all`, install on your
+      phones, run through F.1–F.7 above.
+- [ ] `eas build --profile preview --platform all`: the same as production.
+- [ ] Icon on the home screen (iOS, Android themed icons on, dark mode) and
+      the splash (day and night) look right. The Android notification icon
+      is a white silhouette in the status bar.
+- [ ] Permissions: the app asks only for notifications, photos (when you
+      pick one) and the microphone (when you record). No camera, no
+      location, no tracking prompt.
+
+Store listings (text in `docs/mobile/STORE.md`):
+
+- [ ] Paste the listing text; take the screenshots listed there; design the
+      Play feature graphic (1024 × 500).
+- [ ] Age rating questionnaires: answers in STORE.md (set `APP_NSFW`
+      first). Set the App Store age restriction to 18+
+      and the Play target audience to 18+ only.
+- [ ] App Privacy (Apple) and Data safety (Play): answers in STORE.md. Check
+      them against what the web server stores (e.g. whether search queries
+      are logged) before submitting.
+- [ ] Review account: set `REVIEW_ACCOUNT_EMAIL` and `REVIEW_ACCOUNT_CODE`
+      on the web server, sign in with them in a preview build, and put them
+      in the review notes (STORE.md). Unset them after review.
+
+### F.11 Connected to the web routes
+
+Run these against a web deploy with F.10 and E.7.
+
+- [ ] **Sign-in in every build**: a preview build signs in with an email
+      code (no Supabase email needed). The code box takes exactly 6 digits.
+      Asking for codes too fast says "Too many attempts".
+- [ ] **Review account**: with `REVIEW_ACCOUNT_*` set on the server, that
+      email signs in with the fixed code and no email is sent.
+- [ ] **Two-step mid-session**: signed in on the phone, turn on two-step for
+      the account on the website. Back in the app, do something (react,
+      post): the "Two-step sign-in" sheet opens over the screen. Enter the
+      code: the action goes through without starting again. "Not now"
+      leaves the action failed with "Enter your two-step code to carry on".
+- [ ] **Updated Terms mid-session**: bump `TERMS_VERSION` on a staging web
+      server. The next action in the app opens "We've updated our Terms"
+      with links to both documents (their versions shown). Accept: the
+      action goes through. On a fresh launch the same page shows before
+      the feed.
+- [ ] **Account status mid-session**: suspend the account from the admin.
+      The next action in the app moves it to the restricted page.
+- [ ] **Header**: the web's logs (or `app_sessions`) show app requests with
+      `X-Ostracon-Client: ios` / `android`.
+
+### F.13 Requests, mutes and search badges through the routes
+
+Run these against a web deploy with F.12 (in the F.15 push).
+
+- [ ] **Accept a 1:1 request**: from a second account you don't follow,
+      message this one. In Messages › Requests tap Accept: the toast says
+      "Accepted" and the chat opens. The other account can now see read
+      state.
+- [ ] **Accept a group invite**: from an account you don't follow, start a
+      group with this one in it. Accept: the toast says "Joined the group"
+      and the group opens.
+- [ ] **Decline**: a 1:1 request says "Request declined" and disappears
+      (the sender's chat is gone too); a group invite says "Left the group
+      invite" and the group carries on for the others.
+- [ ] **Block and decline**: Block on a request: "Blocked @name", the
+      request goes, and the person shows under Settings › People › Blocked.
+- [ ] **Request already gone (404)**: open Requests on the phone, then
+      decline the same request on the website. Tap Accept on the phone:
+      "This request isn't here any more…" and the card goes.
+- [ ] **Already accepted (400)**: open a request on the phone, accept it on
+      the website, then tap Decline on the phone: "You've already accepted
+      this chat…" and the chat opens.
+- [ ] **Mute**: in a chat, ⋯ › Mute conversation: "Muted. You won't be
+      notified about this chat." Send a message to it from the other
+      account: no push. ⋯ › Unmute conversation: "Unmuted", and pushes come
+      again. The website's mute toggle shows the same state.
+- [ ] **Supporter badge in search**: search for an Ostracon+ account by
+      name: its row under People (in All and in the People tab) has the
+      coral rosette; a non-supporter's row has none.
