@@ -10,7 +10,7 @@ import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal";
 import { checkDisplayName } from "@/lib/display-name";
 import { saveDisplayName } from "@/lib/server/display-name";
 // Usernames match whatever the case: "Nora" and "nora" are one name.
-import { likeExactly } from "@/lib/usernames";
+import { likeExactly } from "@ostracon/shared/usernames";
 import { isOwnProfileImageUpload } from "@/lib/messages/message-rules";
 import { moderateImage } from "@/utils/sightengine";
 import { logImageModeration } from "@/utils/image-moderation-log";

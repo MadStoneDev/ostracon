@@ -1,10 +1,10 @@
 /**
  * How a post shows to its reader: content warnings, NSFW, muted tags,
- * anonymity, "mine". The rules from ostracon/docs/api.md (Post rules).
+ * anonymity, "mine". The rules from docs/api.md (Post rules).
  * Pure, for `node --test`.
  */
 import { ANONYMOUS_USER_ID } from "./shared/anonymous.ts";
-import { reactionSetFor, type ReactionSetId } from "./shared/reactions.ts";
+import { reactionSetFor, type ReactionSetId } from "@ostracon/shared/reactions";
 
 export type ViewerSettings = {
   /** profile_private.settings.expand_content_warnings (default false). */

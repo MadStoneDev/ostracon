@@ -49,7 +49,7 @@ import {
   summariseMessageReactions,
   type MessageReactionCount,
   type MessageReactionKey,
-} from "@/lib/messages/message-reactions";
+} from "@ostracon/shared/message-reactions";
 
 type MessageType = {
   id: string;

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Rules and types shared with the app (packages/shared, plain TypeScript).
+  transpilePackages: ["@ostracon/shared"],
   images: {
     remotePatterns: [
       {

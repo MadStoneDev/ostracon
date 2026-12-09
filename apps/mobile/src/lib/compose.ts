@@ -4,7 +4,7 @@
  */
 import { textToHtml } from "./html.ts";
 import { anonymousConflict, normaliseContentWarning } from "./shared/post-rules.ts";
-import { checkCustomTag } from "./shared/blocked-tags.ts";
+import { checkCustomTag } from "@ostracon/shared/blocked-tags";
 import type { WriteMode } from "./shared/story-rules.ts";
 
 export type Visibility = "public" | "followers" | "mutuals" | "ghost";

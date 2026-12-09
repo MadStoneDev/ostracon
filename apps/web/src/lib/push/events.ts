@@ -3,7 +3,7 @@ import { queuePushes, type PushEvent } from "@/lib/push/dispatch";
 import { clip } from "@/lib/push/push-policy";
 import { emailStaffPriorityAlert } from "@/lib/admin/alerts";
 import { isAnonymousAuthor } from "@/lib/anonymous";
-import { reactionNotificationText } from "@/lib/reactions";
+import { reactionNotificationText } from "@ostracon/shared/reactions";
 
 /**
  * The pushes the app sends. Each looks up what it needs with the service role

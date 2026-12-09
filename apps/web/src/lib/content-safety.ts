@@ -1,6 +1,6 @@
 /**
  * Self-harm check for posts and comments. Reuses the DM term list
- * (src/lib/messages/dm-safety-terms.ts) and classifier, but only its
+ * (packages/shared/src/dm-safety-terms.ts) and classifier, but only its
  * self-harm verdict: posts and comments are never blocked here. A match still
  * publishes; the author sees crisis resources and staff get a top-priority
  * flag. Import-free (the classifier is passed in) for `node --test`.

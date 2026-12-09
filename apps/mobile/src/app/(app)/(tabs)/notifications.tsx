@@ -19,7 +19,7 @@ import {
   type NotificationGroup,
   type NotificationItem,
 } from "@/lib/shared/notifications";
-import { reactionByKey } from "@/lib/shared/reactions";
+import { reactionByKey } from "@ostracon/shared/reactions";
 import { useSession } from "@/state/accounts";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";

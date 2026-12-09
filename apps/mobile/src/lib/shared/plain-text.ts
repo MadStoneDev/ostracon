@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/utils/plain-text.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/utils/plain-text.ts). Keep in step with it.
 /**
  * Plain text typed into a reply box, made safe to store as post HTML: the
  * comment renderer reads HTML (with whitespace kept), so escape the three

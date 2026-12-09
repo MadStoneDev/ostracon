@@ -1,18 +1,57 @@
 /**
- * Username checks shared by profile setup and the availability check
- * (/api/check-username). Import-free for `node --test`.
+ * Username rules shared by the web (profile setup, /api/check-username,
+ * apps/web/src/utils/validation.ts) and the app (apps/mobile/src/lib/gate.ts).
+ * The server checks again on setup. Import-free for `node --test`.
  */
 
+export const USERNAME_MIN_LENGTH = 3;
+export const USERNAME_MAX_LENGTH = 30;
+
+/** The characters a username may use (length aside). */
+export const USERNAME_CHARACTERS = /^[a-zA-Z0-9_]+$/;
+
 export const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,30}$/;
+
+/** Names that can't be used as usernames or community names (any case). */
+export const RESERVED_NAMES: readonly string[] = [
+  "admin",
+  "anonymous",
+  "api",
+  "app",
+  "auth",
+  "blog",
+  "connect",
+  "create",
+  "delete",
+  "edit",
+  "explore",
+  "help",
+  "home",
+  "messages",
+  "new",
+  "notifications",
+  "post",
+  "profile",
+  "search",
+  "settings",
+  "support",
+  "system",
+  "user",
+  "users",
+];
+
+export function isReservedName(name: string): boolean {
+  return RESERVED_NAMES.includes(name.toLowerCase());
+}
 
 export type UsernameState = "empty" | "invalid" | "checking" | "available" | "taken" | "reserved" | "error";
 
 /** What's wrong with a username's form, or null when it can be checked. */
 export function usernameFormatProblem(name: string): string | null {
   if (!name) return null;
-  if (name.length < 3) return "At least 3 characters.";
-  if (name.length > 30) return "30 characters at most.";
-  if (!/^[a-zA-Z0-9_]+$/.test(name)) return "Letters, numbers and underscores only.";
+  if (name.length < USERNAME_MIN_LENGTH) return "At least 3 characters.";
+  if (name.length > USERNAME_MAX_LENGTH) return "30 characters at most.";
+  if (!USERNAME_CHARACTERS.test(name)) return "Letters, numbers and underscores only.";
   return null;
 }
 

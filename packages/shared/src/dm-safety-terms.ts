@@ -1,5 +1,7 @@
 /**
- * DM safety word lists, block explanations and crisis resources.
+ * DM safety word lists and block explanations (the crisis resources are in
+ * crisis-resources.ts). The lists are checked on the server only
+ * (apps/web/src/lib/messages/dm-safety.ts); the app never imports this file.
  *
  * This is the one place to edit them. Every direct message is checked before
  * it is sent:
@@ -10,7 +12,7 @@
  *   anything else   -> delivered as before (the general text moderation can
  *                      still flag it for review).
  *
- * How matching works (src/lib/messages/dm-safety.ts), so you don't need regex:
+ * How matching works (apps/web/src/lib/messages/dm-safety.ts), so you don't need regex:
  *   - Write terms in plain lowercase. Case, accents, apostrophes ("i'll" is
  *     the same as "ill"), punctuation and common look-alike characters
  *     (0→o, 1→i, 3→e, 4→a, 5→s, 7→t, @→a, $→s) are ignored.
@@ -123,37 +125,6 @@ export const BLOCK_EXPLANATIONS = {
     "Your message wasn't sent because it contains a slur. You can change it and try again.",
 } as const;
 
-/** Shown to someone whose message contains self-harm language. */
-export const CRISIS_RESOURCES = {
-  heading: "You don't have to go through this alone",
-  intro:
-    "Your message was sent. If you're struggling, people are ready to talk, any time.",
-  /** Intros for the other places the panel appears. */
-  intros: {
-    message:
-      "Your message was sent. If you're struggling, people are ready to talk, any time.",
-    post:
-      "Your post is up. If you're struggling, people are ready to talk, any time.",
-    comment:
-      "Your comment is up. If you're struggling, people are ready to talk, any time.",
-    help:
-      "If you're struggling or worried about someone, people are ready to talk, any time. It's free and confidential.",
-  },
-  links: [
-    {
-      label: "Lifeline (Australia): call 13 11 14",
-      detail: "Free, confidential crisis support, 24 hours a day",
-      href: "tel:131114",
-    },
-    {
-      label: "Outside Australia: find a helpline",
-      detail: "Free, confidential support in your country",
-      href: "https://findahelpline.com",
-    },
-    {
-      label: "In immediate danger? Call 000",
-      detail: "Or your local emergency number",
-      href: "tel:000",
-    },
-  ],
-} as const;
+/** The crisis panel lives in its own module so the app can show it without
+ * shipping the word lists (crisis-resources.ts). */
+export { CRISIS_RESOURCES, type CrisisContext } from "./crisis-resources.ts";

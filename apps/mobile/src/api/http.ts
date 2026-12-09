@@ -3,7 +3,7 @@ import { refusalOf, type Refusal } from "@/lib/refusal";
 import { CLIENT_HEADERS } from "./client";
 
 /**
- * The JSON API (ostracon/docs/api.md). Every call carries the account's
+ * The JSON API (docs/api.md at the repo root). Every call carries the account's
  * access token as a Bearer token and X-Ostracon-Client. A refusal the
  * person can deal with (two-step code, updated Terms) is handed to
  * `onRefusal`; when it answers true the request is sent again, once, with

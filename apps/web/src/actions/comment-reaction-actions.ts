@@ -2,7 +2,7 @@
 
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { cookieWriteContext } from "@/lib/server/write-auth";
-import { reactionTypeId } from "@/lib/reactions";
+import { reactionTypeId } from "@ostracon/shared/reactions";
 import { setCommentLike } from "@/lib/server/comment-reactions";
 
 /**

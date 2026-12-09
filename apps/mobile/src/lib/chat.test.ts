@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addMessage, chatRows, dayLabel, formatDuration, mergeOlder, uploadName } from "./chat.ts";
-import { applyReactionToggle, setStoredReaction, summariseMessageReactions, toggleStoredReaction } from "./shared/message-reactions.ts";
+import { applyReactionToggle, setStoredReaction, summariseMessageReactions, toggleStoredReaction } from "@ostracon/shared/message-reactions";
 import { chatRowPreview, conversationName, isConversationUnread, requestKindLine } from "./shared/inbox.ts";
 
 const now = new Date(2026, 11, 8, 12, 0);

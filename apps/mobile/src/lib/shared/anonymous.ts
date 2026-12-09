@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/anonymous.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/anonymous.ts). Keep in step with it.
 /**
  * Anonymous posts (migration 007). A live anonymous post belongs to this
  * placeholder account, so every read shows "Anonymous"; the real author is

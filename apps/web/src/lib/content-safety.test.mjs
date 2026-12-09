@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import { hasSelfHarmLanguage, htmlToPlainText } from "./content-safety.ts";
 import { createDmClassifier } from "./messages/dm-safety.ts";
-import { DM_SAFETY_TERMS } from "./messages/dm-safety-terms.ts";
+import { DM_SAFETY_TERMS } from "@ostracon/shared/dm-safety-terms";
 
 const classify = createDmClassifier(DM_SAFETY_TERMS);
 const check = (...texts) => hasSelfHarmLanguage(classify, ...texts);

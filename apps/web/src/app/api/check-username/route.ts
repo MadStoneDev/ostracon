@@ -2,7 +2,7 @@ import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextRequest, NextResponse } from "next/server";
 
 import { isReservedUsername } from "@/utils/validation";
-import { likeExactly, usernameFormatProblem } from "@/lib/usernames";
+import { likeExactly, usernameFormatProblem } from "@ostracon/shared/usernames";
 
 /**
  * Live username availability for profile setup and profile edits:

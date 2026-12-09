@@ -25,7 +25,7 @@ export type NativeCategory =
   | "chapter"
   | "priority_report";
 
-/** The app's Android channels (ostracon-app src/lib/push.ts CHANNEL_FOR). */
+/** The app's Android channels (apps/mobile/src/lib/push.ts CHANNEL_FOR). */
 export type ExpoChannel = "messages" | "activity" | "stories";
 
 export const CHANNEL_FOR: Record<NativeCategory, ExpoChannel> = {

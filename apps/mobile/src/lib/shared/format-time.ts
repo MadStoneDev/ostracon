@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/utils/format-time.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/utils/format-time.ts). Keep in step with it.
 export function formatTimeAgo(date: Date): string {
   const now = new Date();
   const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);

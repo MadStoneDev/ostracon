@@ -1,6 +1,6 @@
 import { createClient } from "@/utils/supabase/server";
 import { redirect, notFound } from "next/navigation";
-import { reactionSetFor } from "@/lib/reactions";
+import { reactionSetFor } from "@ostracon/shared/reactions";
 import {
   IconUsers,
   IconArticle,

@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/story-rules.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/story-rules.ts). Keep in step with it.
 /**
  * Story rules shared by the story forms, the reader and the server
  * (src/lib/server/stories.ts, migration 009). Import-free for `node --test`.

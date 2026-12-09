@@ -2,7 +2,7 @@
 
 import { cookieWriteContext } from "@/lib/server/write-auth";
 import { setMessageReaction } from "@/lib/server/message-reactions";
-import type { MessageReactionCount } from "@/lib/messages/message-reactions";
+import type { MessageReactionCount } from "@ostracon/shared/message-reactions";
 
 type ActionResult<T = null> = {
   success: boolean;
@@ -11,7 +11,7 @@ type ActionResult<T = null> = {
 };
 
 /**
- * Toggle one of the message reactions (src/lib/messages/message-reactions.ts)
+ * Toggle one of the message reactions (packages/shared/src/message-reactions.ts)
  * on a message, by key ("hug"). Old emoji for the same reaction go with it.
  * The same code as PUT/DELETE /api/messages/:id/reactions/:key; removing is
  * an update, never a delete (migration 017).

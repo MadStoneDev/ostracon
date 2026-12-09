@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/utils/age.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/utils/age.ts). Keep in step with it.
 /** Minimum age to use Ostracon at all (also enforced in the database). */
 export const MIN_AGE = 21;
 

@@ -2,16 +2,16 @@
 
 import { IconHeart, IconX } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import { CRISIS_RESOURCES } from "@/lib/messages/dm-safety-terms";
+import { CRISIS_RESOURCES, type CrisisContext } from "@ostracon/shared/crisis-resources";
 
-export type CrisisContext = keyof typeof CRISIS_RESOURCES.intros;
+export type { CrisisContext };
 
 /**
  * Crisis resources (Lifeline 13 11 14, findahelpline.com, 000). Shown after a
  * message, post or comment with self-harm language, and from "Need help
  * now?" in the menu and settings. Styled like the Settings help card: a
  * coral-tint card, ink text (coral-ink doesn't hold contrast on the tint).
- * The text and links live in src/lib/messages/dm-safety-terms.ts.
+ * The text and links live in packages/shared/src/crisis-resources.ts.
  */
 export default function CrisisResources({
   onDismiss,

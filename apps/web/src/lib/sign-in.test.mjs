@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import { CODE_LENGTH, cleanCode, signInErrorMessage } from "./sign-in.ts";
 import { isSignInCode, signInEmail } from "./sign-in-email.ts";
-import { likeExactly, usernameFormatProblem, usernameMessage } from "./usernames.ts";
+import { likeExactly, usernameFormatProblem, usernameMessage } from "@ostracon/shared/usernames";
 
 test("codes are six digits; pasted text is cleaned", () => {
   assert.equal(CODE_LENGTH, 6);

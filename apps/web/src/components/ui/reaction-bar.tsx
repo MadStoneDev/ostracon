@@ -3,12 +3,12 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
-import { REACTION_SETS, type ReactionSummary } from "@/lib/reactions";
+import { REACTION_SETS, type ReactionSummary } from "@ostracon/shared/reactions";
 import { ReactionIcon } from "@/components/ui/reaction-icon";
 
 /**
  * A post's reactions: the set that fits the post (Vent, Story or After dark,
- * from src/lib/reactions.ts, Phase D.4), four Tabler icons with a count each.
+ * from packages/shared/src/reactions.ts, Phase D.4), four Tabler icons with a count each.
  * The viewer's pick fills with coral, settles with a small press and its
  * count ticks over. Tapping your pick removes it.
  *

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped RPCs and embeds */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadReactionSummaries } from "@/lib/reaction-summaries";
-import { emptyReactionSummary, reactionSetFor } from "@/lib/reactions";
+import { emptyReactionSummary, reactionSetFor } from "@ostracon/shared/reactions";
 import { isAnonymousAuthor } from "@/lib/anonymous";
 import { resolveTagFilters } from "@/utils/tag-filter";
 import {

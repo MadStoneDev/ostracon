@@ -11,13 +11,15 @@
  *   age_restricted) mean the gate is out of date: work it out again.
  */
 
+import { ACCOUNT_GATE_CODES, type AccountGateCode } from "@ostracon/shared/api";
+
 export type Refusal =
   | { code: "mfa_required" }
   | { code: "terms_required"; termsVersion: string | null; privacyVersion: string | null }
   | { code: "gate"; reason: GateCode };
 
-const GATE_CODES = ["suspended", "banned", "deactivated", "setup_required", "age_restricted"] as const;
-export type GateCode = (typeof GATE_CODES)[number];
+const GATE_CODES = ACCOUNT_GATE_CODES;
+export type GateCode = AccountGateCode;
 
 /** The refusal in a response, or null for any other answer. */
 export function refusalOf(status: number, body: unknown): Refusal | null {

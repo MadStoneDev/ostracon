@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/display-name.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/display-name.ts). Keep in step with it.
 /**
  * Display names (migration 011): optional, at most 40 characters, shown as
  * "Name · @handle" (just "@handle" without one). The anonymous placeholder

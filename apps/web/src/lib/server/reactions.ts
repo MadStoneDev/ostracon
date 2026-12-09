@@ -3,7 +3,7 @@ import { writeRateLimiter } from "@/utils/rate-limit";
 import { pushReaction } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { loadReactionSummaries } from "@/lib/reaction-summaries";
-import { reactionByKey, type ReactionSummary } from "@/lib/reactions";
+import { reactionByKey, type ReactionSummary } from "@ostracon/shared/reactions";
 
 /**
  * Post reactions (migration 010), for the server action and the JSON API

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import type { User } from "@supabase/supabase-js";
 
-import type { ReactionSummary } from "@/lib/reactions";
+import type { ReactionSummary } from "@ostracon/shared/reactions";
 import type { Database } from "../../../database.types";
 import type { ProfileCommunity, ProfileHeader as ProfileHeaderData } from "@/lib/server/profiles";
 import { Tabs, tabId, tabPanelId, type TabItem } from "@/components/ui/tabs";

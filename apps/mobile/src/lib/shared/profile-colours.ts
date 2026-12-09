@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/profile-colours.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/profile-colours.ts). Keep in step with it.
 /**
  * Ostracon+ profile colour schemes (docs/design/DESIGN.md "Ostracon+").
  * Import-free for `node --test`. The supporter badge and profile accents use

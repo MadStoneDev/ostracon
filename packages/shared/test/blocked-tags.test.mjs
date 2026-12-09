@@ -7,7 +7,7 @@ import {
   checkCustomTag,
   isBlockedTag,
   normaliseTagTerm,
-} from "./blocked-tags.ts";
+} from "../src/blocked-tags.ts";
 
 test("the removed curated kink tags are all blocked", () => {
   for (const t of ["BDSM", "Dom/sub", "Rough sex", "Praise kink", "Degradation", "Dead Dove", "Non-con", "Dub-con"]) {

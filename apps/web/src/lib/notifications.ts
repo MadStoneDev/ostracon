@@ -124,7 +124,7 @@ export function actorsLine(names: readonly string[]): string {
 
 /**
  * What happened, after the actor: "reacted Heard to your post". Pass the
- * reaction's label (reactionByKey(key)?.label, src/lib/reactions.ts).
+ * reaction's label (reactionByKey(key)?.label, packages/shared/src/reactions.ts).
  */
 export function notificationAction(type: string, reactionLabel?: string | null): string {
   switch (type) {

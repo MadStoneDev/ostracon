@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/community-rules.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/community-rules.ts). Keep in step with it.
 /**
  * Community rules shared by Connect, the community page and the server
  * (migration 011). Import-free for `node --test`; safe in the browser.

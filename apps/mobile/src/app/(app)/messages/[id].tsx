@@ -31,7 +31,7 @@ import { addMessage, chatRows, mergeOlder } from "@/lib/chat";
 import { haptics } from "@/lib/haptics";
 import { conversationRefusal } from "@/lib/requests";
 import { conversationName, inboxTime } from "@/lib/shared/inbox";
-import { applyReactionToggle, MESSAGE_REACTIONS, type MessageReactionKey } from "@/lib/shared/message-reactions";
+import { applyReactionToggle, MESSAGE_REACTIONS, type MessageReactionKey } from "@ostracon/shared/message-reactions";
 import { MAX_MESSAGE_LENGTH } from "@/lib/shared/message-rules";
 import { messageAsLabel } from "@/lib/shared/posting-as";
 import { useSession } from "@/state/accounts";

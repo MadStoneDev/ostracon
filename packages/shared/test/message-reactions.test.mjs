@@ -10,7 +10,7 @@ import {
   setStoredReaction,
   summariseMessageReactions,
   toggleStoredReaction,
-} from "./message-reactions.ts";
+} from "../src/message-reactions.ts";
 
 test("four reactions, by key, with Tabler icon names (no emoji)", () => {
   assert.deepEqual(MESSAGE_REACTIONS.map((r) => r.key), ["heard", "hug", "same", "strength"]);

@@ -1,5 +1,5 @@
 ﻿import { Tables } from "../../database.types";
-import type { ReactionSummary } from "@/lib/reactions";
+import type { ReactionSummary } from "@ostracon/shared/reactions";
 
 // Extended types with relationships (only these)
 export type FragmentWithAuthor = Tables<"fragments"> & {

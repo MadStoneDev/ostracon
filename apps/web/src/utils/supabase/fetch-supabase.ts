@@ -3,7 +3,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { Database } from "../../../database.types";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ReactionSummary } from "@/lib/reactions";
+import type { ReactionSummary } from "@ostracon/shared/reactions";
 import {
   loadReactionSummaries,
   placeholderReactionSummary,

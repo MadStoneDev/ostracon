@@ -4,7 +4,7 @@ import {
   reactionSetFor,
   emptyReactionSummary,
   type ReactionSummary,
-} from "@/lib/reactions";
+} from "@ostracon/shared/reactions";
 
 /**
  * Reaction summaries for posts (counts in each post's current set and the

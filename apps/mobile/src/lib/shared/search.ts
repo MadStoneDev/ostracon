@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/search.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/search.ts). Keep in step with it.
 /**
  * Search (Search.dc.html): the tabs, the words searched for, highlighting
  * the matched words and excerpts around them. Import-free for

@@ -2,7 +2,7 @@
 
 import { cookieWriteContext } from "@/lib/server/write-auth";
 import { setPostReaction } from "@/lib/server/reactions";
-import type { ReactionSummary } from "@/lib/reactions";
+import type { ReactionSummary } from "@ostracon/shared/reactions";
 import {
   createPost,
   deletePost,

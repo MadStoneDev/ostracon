@@ -1,7 +1,8 @@
 /**
  * Who may use the JSON API, whether they come with the web's session cookie
  * or a native app's Bearer token: the same rules the web's proxy
- * (src/proxy.ts) applies to pages. Import-free for `node --test`; the server
+ * (src/proxy.ts) applies to pages. Imports only @ostracon/shared, so
+ * `node --test` runs it; the server
  * side is src/lib/server/api-auth.ts.
  *
  * - Suspended (until the suspension ends), banned and deactivated accounts
@@ -12,6 +13,8 @@
  *   profile setup itself (`allowIncomplete`).
  * - Anyone under MIN_AGE (21) is refused, like /age-restricted on the web.
  */
+
+import { APP_CLIENTS, TERMS_ACCEPT_PATH, type ApiAccessDenial } from "@ostracon/shared/api";
 
 /** Same as MIN_AGE in src/utils/age.ts (a test keeps them equal). */
 export const API_MIN_AGE = 21;
@@ -29,26 +32,8 @@ export type ApiAccessOptions = {
   allowRestricted?: boolean;
 };
 
-export type ApiAccessCode =
-  | "suspended"
-  | "banned"
-  | "deactivated"
-  | "setup_required"
-  | "age_restricted"
-  | "mfa_required"
-  | "terms_required";
-
-export type ApiAccessDenial = {
-  status: 403;
-  code: ApiAccessCode;
-  error: string;
-  /** For a timed suspension: when it ends. */
-  suspendedUntil?: string;
-  /** terms_required: the versions to accept, and the route that accepts them. */
-  termsVersion?: string;
-  privacyVersion?: string;
-  acceptAt?: string;
-};
+/** The refusal codes and body are shared with the app (packages/shared/src/api.ts). */
+export type { ApiAccessCode, ApiAccessDenial } from "@ostracon/shared/api";
 
 /** Whole years between a YYYY-MM-DD date of birth and `now`, or null. */
 export function ageOn(dateOfBirth: string | null | undefined, now: Date = new Date()): number | null {
@@ -146,7 +131,7 @@ export function assuranceDenial(
 }
 
 /** Where the native apps accept the current Terms (docs/api.md). */
-export const TERMS_ACCEPT_PATH = "/api/account/terms";
+export { TERMS_ACCEPT_PATH };
 
 /**
  * The current Terms of Service and Privacy Policy must be accepted, as the
@@ -177,5 +162,5 @@ export function termsDenial(
  */
 export function isAppRequest(header: string | null | undefined, marker?: unknown): boolean {
   const h = (header ?? "").trim().toLowerCase();
-  return h === "ios" || h === "android" || marker === "app";
+  return (APP_CLIENTS as readonly string[]).includes(h) || marker === "app";
 }

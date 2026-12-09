@@ -13,7 +13,7 @@ import {
   reactionNotificationText,
   reactionSetFor,
   totalReactions,
-} from "./reactions.ts";
+} from "../src/reactions.ts";
 
 test("three fixed sets of four, keyed set.slug", () => {
   assert.deepEqual(Object.keys(REACTION_SETS), ["vent", "story", "after_dark"]);

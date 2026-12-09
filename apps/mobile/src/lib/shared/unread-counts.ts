@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/unread-counts.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/unread-counts.ts). Keep in step with it.
 /**
  * Unread conversations from conversation_participants rows joined to their
  * conversation's last_message_at. Shared by the nav badges

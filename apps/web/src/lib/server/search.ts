@@ -12,7 +12,7 @@ import {
 import { getSocialFilter } from "@/utils/social-filter";
 import { canViewByVisibility, getVisibilityContext } from "@/utils/visibility";
 import { resolveTagFilters } from "@/utils/tag-filter";
-import { isBlockedTag } from "@/lib/tags/blocked-tags";
+import { isBlockedTag } from "@ostracon/shared/blocked-tags";
 import { supporterIds } from "@/lib/server/profiles";
 
 /**
@@ -92,7 +92,7 @@ type Ctx = {
 export type SearchOptions = {
   /**
    * Leave out explicit tags whatever the opt-in: category `kink` and tags
-   * matching the blocked-tag terms (src/lib/tags/blocked-tags.ts). GET
+   * matching the blocked-tag terms (packages/shared/src/blocked-tags.ts). GET
    * /api/search always sets it.
    */
   excludeExplicitTags?: boolean;

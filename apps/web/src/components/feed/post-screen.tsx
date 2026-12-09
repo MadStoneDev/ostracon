@@ -6,7 +6,7 @@ import PostComments from "@/components/feed/post-comments";
 import type { User } from "@supabase/supabase-js";
 import type { Database } from "../../../database.types";
 import type { UserSettings } from "@/types/settings.types";
-import type { ReactionSummary } from "@/lib/reactions";
+import type { ReactionSummary } from "@ostracon/shared/reactions";
 
 type FragmentRow = Database["public"]["Tables"]["fragments"]["Row"];
 type CommunityRow = Database["public"]["Tables"]["communities"]["Row"];

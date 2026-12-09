@@ -32,7 +32,7 @@ import {
   applyViewerReaction,
   reactionAfterTap,
   type ReactionSummary,
-} from "@/lib/reactions";
+} from "@ostracon/shared/reactions";
 import {
   loadReactionSummaries,
   placeholderReactionSummary,

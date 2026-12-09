@@ -1,4 +1,11 @@
-﻿/**
+﻿import {
+  isReservedName,
+  USERNAME_CHARACTERS,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+} from "@ostracon/shared/usernames";
+
+/**
  * Strip all HTML tags and decode common HTML entities for plain text fields.
  * More robust than a simple regex — handles edge cases like unclosed tags,
  * HTML entities, and nested angle brackets.
@@ -106,12 +113,11 @@ export function sanitizeCommunityName(input: string): string {
  * Length: 3-30 characters
  */
 export function isValidUsername(username: string): boolean {
-  if (username.length < 3 || username.length > 30) {
+  if (username.length < USERNAME_MIN_LENGTH || username.length > USERNAME_MAX_LENGTH) {
     return false;
   }
 
-  const pattern = /^[a-zA-Z0-9_]+$/;
-  return pattern.test(username);
+  return USERNAME_CHARACTERS.test(username);
 }
 
 /**
@@ -153,15 +159,15 @@ export function getUsernameError(username: string): string | null {
     return "Username is required";
   }
 
-  if (username.length < 3) {
+  if (username.length < USERNAME_MIN_LENGTH) {
     return "Username must be at least 3 characters";
   }
 
-  if (username.length > 30) {
+  if (username.length > USERNAME_MAX_LENGTH) {
     return "Username must be 30 characters or less";
   }
 
-  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+  if (!USERNAME_CHARACTERS.test(username)) {
     return "Username can only contain letters, numbers, and underscores";
   }
 
@@ -169,45 +175,20 @@ export function getUsernameError(username: string): string | null {
 }
 
 /**
- * Reserved names that cannot be used as usernames or community names
+ * Reserved names (packages/shared/src/usernames.ts) can't be used as
+ * usernames or community names.
  */
-const RESERVED_NAMES = [
-  "admin",
-  "anonymous",
-  "api",
-  "app",
-  "auth",
-  "blog",
-  "connect",
-  "create",
-  "delete",
-  "edit",
-  "explore",
-  "help",
-  "home",
-  "messages",
-  "new",
-  "notifications",
-  "post",
-  "profile",
-  "search",
-  "settings",
-  "support",
-  "system",
-  "user",
-  "users",
-];
 
 /**
  * Check if community name is reserved
  */
 export function isReservedCommunityName(name: string): boolean {
-  return RESERVED_NAMES.includes(name.toLowerCase());
+  return isReservedName(name);
 }
 
 /**
  * Check if username is reserved
  */
 export function isReservedUsername(name: string): boolean {
-  return RESERVED_NAMES.includes(name.toLowerCase());
+  return isReservedName(name);
 }

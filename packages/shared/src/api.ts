@@ -1,9 +1,9 @@
 /**
- * Standardized API response types for both web and future React Native consumption.
- * All server actions and API routes should use these shapes.
+ * Types and names of the JSON API (docs/api.md) that both the web's routes
+ * and the app's client use. Import-free (types aside) for `node --test`.
  */
 
-import type { ReactionSummary } from "@/lib/reactions";
+import type { ReactionSummary } from "./reactions.ts";
 
 /** Standard action result for mutations */
 export type ActionResult<T = null> = {
@@ -86,3 +86,35 @@ export type SubscriptionPlan = {
   features: Record<string, unknown> | null;
 };
 
+/** Which client is calling (api.md › Which client). */
+export const CLIENT_HEADER = "X-Ostracon-Client";
+
+/** The values the native apps send in CLIENT_HEADER. */
+export const APP_CLIENTS = ["ios", "android"] as const;
+export type ClientName = (typeof APP_CLIENTS)[number];
+
+/** Refusals that mean the account gate is out of date (api.md › Account rules). */
+export const ACCOUNT_GATE_CODES = ["suspended", "banned", "deactivated", "setup_required", "age_restricted"] as const;
+export type AccountGateCode = (typeof ACCOUNT_GATE_CODES)[number];
+
+/** Every account refusal code: the gate's, plus the two the person can resolve in place. */
+export type ApiAccessCode = AccountGateCode | "mfa_required" | "terms_required";
+
+/** The 403 body of an account refusal. */
+export type ApiAccessDenial = {
+  status: 403;
+  code: ApiAccessCode;
+  error: string;
+  /** For a timed suspension: when it ends. */
+  suspendedUntil?: string;
+  /** terms_required: the versions to accept, and the route that accepts them. */
+  termsVersion?: string;
+  privacyVersion?: string;
+  acceptAt?: string;
+};
+
+/** Where the native apps accept the current Terms. */
+export const TERMS_ACCEPT_PATH = "/api/account/terms";
+
+/** A write that may have contained self-harm language (posts, comments, messages). */
+export type CrisisFlag = { showCrisisResources?: boolean };

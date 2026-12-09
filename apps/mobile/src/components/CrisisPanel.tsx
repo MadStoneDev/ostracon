@@ -1,5 +1,5 @@
 import { Linking, Pressable, View } from "react-native";
-import { CRISIS_RESOURCES, type CrisisContext } from "@/lib/crisis";
+import { CRISIS_RESOURCES, type CrisisContext } from "@ostracon/shared/crisis-resources";
 import { useColors } from "@/theme/theme";
 import { RADII } from "@/theme/tokens";
 import { IconHeart, IconPhone, IconWorld, IconX } from "./icons";

@@ -5,9 +5,9 @@
  * Pure, for `node --test`.
  */
 
-export const CLIENT_HEADER = "X-Ostracon-Client";
+import type { ClientName } from "@ostracon/shared/api";
 
-export type ClientName = "ios" | "android";
+export { CLIENT_HEADER, type ClientName } from "@ostracon/shared/api";
 
 /** The header's value for a React Native Platform.OS. */
 export function clientName(os: string): ClientName {

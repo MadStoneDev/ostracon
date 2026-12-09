@@ -20,7 +20,7 @@ import { createClient } from "@/utils/supabase/client";
 import { markAllNotificationsRead, markNotificationsRead } from "@/actions/notification-actions";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { ReactionIcon } from "@/components/ui/reaction-icon";
-import { reactionByKey } from "@/lib/reactions";
+import { reactionByKey } from "@ostracon/shared/reactions";
 import {
   NOTIFICATION_FILTERS,
   actorsLine,

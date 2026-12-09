@@ -19,9 +19,9 @@ import {
   IconUsers,
   type Icon,
 } from "@tabler/icons-react";
-import type { ReactionIconName } from "@/lib/reactions";
+import type { ReactionIconName } from "@ostracon/shared/reactions";
 
-/** Tabler icons for the reaction sets (src/lib/reactions.ts). No emoji. */
+/** Tabler icons for the reaction sets (packages/shared/src/reactions.ts). No emoji. */
 const ICONS: Record<ReactionIconName, { outline: Icon; filled: Icon | null }> = {
   ear: { outline: IconEar, filled: null },
   heart: { outline: IconHeart, filled: IconHeartFilled },

@@ -1,5 +1,5 @@
 /**
- * Design tokens from ostracon/docs/design/DESIGN.md. Import-free so the unit
+ * Design tokens from docs/design/DESIGN.md (repo root). Import-free so the unit
  * tests can check contrast.
  *
  * Night only defines paper, sheet, rule, ink, pencil and coral; the rest are

@@ -1,0 +1,17 @@
+{
+  "name": "ostracon-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace apps/web",
+    "build:web": "npm run build --workspace apps/web",
+    "start:web": "npm run start --workspace apps/web",
+    "start:mobile": "npm run start --workspace apps/mobile",
+    "test": "npm test --workspaces --if-present",
+    "test:db": "bash scripts/test-db.sh",
+    "check:mobile": "npm run check --workspace apps/mobile"
+  }
+}

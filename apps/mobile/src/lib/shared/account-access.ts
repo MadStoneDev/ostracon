@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/account-access.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/account-access.ts). Keep in step with it.
 /**
  * Where a signed-in user with a restricted account may go. Used by
  * src/proxy.ts for protected routes. Import-free for `node --test`.

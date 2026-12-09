@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/notifications.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/notifications.ts). Keep in step with it.
 /**
  * Notifications (Notifications.dc.html): the filters, grouping of repeated
  * reactions ("Nora and 11 others reacted Heard to your post"), the wording

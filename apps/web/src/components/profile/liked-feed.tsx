@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import type { ReactionSummary } from "@/lib/reactions";
+import type { ReactionSummary } from "@ostracon/shared/reactions";
 import { useState, useEffect } from "react";
 import { User } from "@supabase/supabase-js";
 import type { Database } from "../../../database.types";

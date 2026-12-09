@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { setFragmentReaction } from "@/actions/fragment-actions";
-import { applyViewerReaction, reactionAfterTap, type ReactionSummary } from "@/lib/reactions";
+import { applyViewerReaction, reactionAfterTap, type ReactionSummary } from "@ostracon/shared/reactions";
 import { ReactionBar } from "@/components/ui/reaction-bar";
 
 /** The Story reactions under a chapter, in the reader. */

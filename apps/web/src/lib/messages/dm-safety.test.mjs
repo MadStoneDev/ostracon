@@ -7,7 +7,7 @@ import {
   DM_SAFETY_TERMS,
   BLOCK_EXPLANATIONS,
   CRISIS_RESOURCES,
-} from "./dm-safety-terms.ts";
+} from "@ostracon/shared/dm-safety-terms";
 
 const classify = createDmClassifier(DM_SAFETY_TERMS);
 const verdict = (text) => classify(text);

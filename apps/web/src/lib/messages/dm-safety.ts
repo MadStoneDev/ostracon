@@ -1,5 +1,5 @@
 /**
- * Classifies a direct message using the lists in dm-safety-terms.ts. Pure and
+ * Classifies a direct message using the lists in packages/shared/src/dm-safety-terms.ts. Pure and
  * import-free (the lists are passed in), so `node --test` can run
  * dm-safety.test.mjs without the Next.js toolchain.
  */

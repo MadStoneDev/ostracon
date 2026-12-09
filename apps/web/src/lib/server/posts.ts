@@ -10,7 +10,7 @@ import { pushNewChapter } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { anonymousConflict, normaliseContentWarning } from "@/lib/post-rules";
 import { postTypeFor, wordCount } from "@/lib/story-rules";
-import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@/lib/tags/blocked-tags";
+import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@ostracon/shared/blocked-tags";
 import { postOwner } from "@/lib/server/post-owner";
 import { isSupporter } from "@/lib/server/entitlements";
 import { PLUS_REQUIRED_MESSAGE, schedulesPost } from "@/lib/entitlements";
@@ -181,7 +181,7 @@ function fallbackSlug(tag: string): string {
 /**
  * The tag ids to link: chosen ids (explicit ones refused) plus custom tags,
  * created with the service role if new. Refuses blocked terms with a clear
- * message (src/lib/tags/blocked-tags.ts).
+ * message (packages/shared/src/blocked-tags.ts).
  */
 async function resolveTags(
   input: PostInput,

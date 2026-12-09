@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/messages/message-rules.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/messages/message-rules.ts). Keep in step with it.
 /**
  * Pure rules for direct messages. No imports, so `node --test` can run the
  * tests in message-rules.test.ts without the Next.js toolchain.

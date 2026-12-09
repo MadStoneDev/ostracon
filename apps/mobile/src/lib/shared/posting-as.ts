@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/posting-as.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/posting-as.ts). Keep in step with it.
 /**
  * Wording for "who am I posting as" (DESIGN.md). Import-free for
  * `node --test`; safe in the browser.

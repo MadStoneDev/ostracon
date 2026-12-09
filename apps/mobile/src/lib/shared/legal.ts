@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/legal.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/legal.ts). Keep in step with it.
 /**
  * Versions of the Terms of Service and Privacy Policy. Bump a version (to the
  * date of the change, YYYY-MM-DD) when the document changes materially:

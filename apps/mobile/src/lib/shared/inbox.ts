@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/messages/inbox.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/messages/inbox.ts). Keep in step with it.
 /**
  * Wording and sorting for the messages inbox (Inbox.dc.html). Import-free
  * for `node --test`; safe in the browser. No emoji (DESIGN.md).

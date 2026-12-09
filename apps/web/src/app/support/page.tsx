@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { IconHeartHandshake } from "@tabler/icons-react";
 import ContactForm from "@/components/auth/contact-form";
-import { CRISIS_RESOURCES } from "@/lib/messages/dm-safety-terms";
+import { CRISIS_RESOURCES } from "@ostracon/shared/crisis-resources";
 import { SUPPORT_EMAIL } from "@/lib/legal";
 import { MIN_AGE } from "@/utils/age";
 import { createClient } from "@/utils/supabase/server";

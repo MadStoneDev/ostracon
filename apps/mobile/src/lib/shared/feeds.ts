@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/feeds.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/feeds.ts). Keep in step with it.
 /**
  * The home feeds (migration 008). Following: newest first from people you
  * follow, communities you've joined and yourself. Discover: recent public
@@ -7,7 +7,7 @@
  * browser.
  */
 
-import type { ReactionSummary } from "./reactions.ts";
+import type { ReactionSummary } from "@ostracon/shared/reactions";
 
 export const FEED_TABS = ["following", "discover"] as const;
 export type FeedTab = (typeof FEED_TABS)[number];

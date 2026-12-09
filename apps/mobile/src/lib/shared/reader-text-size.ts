@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/reader-text-size.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/reader-text-size.ts). Keep in step with it.
 /**
  * The chapter reader's text size (Reader.dc.html "Aa"): S, M or L, kept on
  * this device. Import-free for `node --test`; safe in the browser.

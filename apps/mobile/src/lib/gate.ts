@@ -5,6 +5,7 @@
  */
 import { MIN_AGE, calculateAge } from "./shared/age.ts";
 import { isCurrentlyRestricted } from "./shared/account-access.ts";
+import { isReservedName, USERNAME_CHARACTERS, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@ostracon/shared/usernames";
 
 export type GateInput = {
   hasSession: boolean;
@@ -59,19 +60,15 @@ export function isOldEnough(dob: string | null): boolean {
   return age !== null && age >= MIN_AGE;
 }
 
-/** Username rules as the web's getUsernameError (src/utils/validation.ts). */
+/**
+ * Username rules (packages/shared/src/usernames.ts, as the web's
+ * getUsernameError), worded for the app.
+ */
 export function usernameError(username: string): string | null {
   if (!username) return "Pick a username.";
-  if (username.length < 3) return "Usernames are at least 3 characters.";
-  if (username.length > 30) return "Usernames are at most 30 characters.";
-  if (!/^[a-zA-Z0-9_]+$/.test(username)) return "Use letters, numbers and underscores only.";
-  if (RESERVED_NAMES.includes(username.toLowerCase())) return "That username is reserved.";
+  if (username.length < USERNAME_MIN_LENGTH) return "Usernames are at least 3 characters.";
+  if (username.length > USERNAME_MAX_LENGTH) return "Usernames are at most 30 characters.";
+  if (!USERNAME_CHARACTERS.test(username)) return "Use letters, numbers and underscores only.";
+  if (isReservedName(username)) return "That username is reserved.";
   return null;
 }
-
-/** The web's RESERVED_NAMES (src/utils/validation.ts). */
-export const RESERVED_NAMES = [
-  "admin", "anonymous", "api", "app", "auth", "blog", "connect", "create", "delete", "edit",
-  "explore", "help", "home", "messages", "new", "notifications", "post", "profile", "search",
-  "settings", "support", "system", "user", "users",
-];

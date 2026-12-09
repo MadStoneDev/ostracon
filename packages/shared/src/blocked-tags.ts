@@ -1,9 +1,9 @@
-// Copied from the web app (ostracon/src/lib/tags/blocked-tags.ts). Keep in step with it.
 /**
  * Terms that can't be used as custom tags: the explicit sexual tags removed
  * from the curated list (see supabase/baseline/000_baseline.sql) and close
  * variants. Edit the lists here; nothing else needs to change. The post form
- * checks as you type, and the server (src/lib/server/posts.ts) checks again.
+ * checks as you type, and the server (apps/web/src/lib/server/posts.ts)
+ * checks again.
  *
  * Matching ignores case, accents, spaces and punctuation, and common letter
  * swaps (0→o, 1→i, 3→e, 4→a, 5→s, 7→t, @→a, $→s), so "Non-Con", "non con",

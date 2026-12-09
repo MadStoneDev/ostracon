@@ -10,7 +10,7 @@ import {
   reactionNotificationText,
   reactionSetFor,
   totalReactions,
-} from "./shared/reactions.ts";
+} from "@ostracon/shared/reactions";
 
 test("three sets of four, in DESIGN.md's order, no emoji", () => {
   assert.deepEqual(

@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/utils/supabase/admin";
 import { createDmClassifier } from "@/lib/messages/dm-safety";
-import { DM_SAFETY_TERMS } from "@/lib/messages/dm-safety-terms";
+import { DM_SAFETY_TERMS } from "@ostracon/shared/dm-safety-terms";
 import { hasSelfHarmLanguage } from "@/lib/content-safety";
 import { pushStaffPriorityReport } from "@/lib/push/events";
 

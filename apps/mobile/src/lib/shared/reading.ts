@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/utils/reading.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/utils/reading.ts). Keep in step with it.
 const WORDS_PER_MINUTE = 220;
 
 export function stripHtml(html: string): string {

@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import type { Database } from "../../../database.types";
-import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@/lib/tags/blocked-tags";
+import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@ostracon/shared/blocked-tags";
 
 type Tag = Database["public"]["Tables"]["tags"]["Row"];
 
 /**
  * Pick tags from the list, or (when onCustomTagsChange is given) add your
- * own. Custom tags are checked against src/lib/tags/blocked-tags.ts as you
+ * own. Custom tags are checked against packages/shared/src/blocked-tags.ts as you
  * type; the server checks again.
  */
 const TagSelector = ({

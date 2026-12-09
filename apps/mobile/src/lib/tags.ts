@@ -3,7 +3,7 @@
  * categories and the web's blocked terms are dropped from anything the app
  * shows, whatever the account's NSFW setting. Pure.
  */
-import { isBlockedTag } from "./shared/blocked-tags.ts";
+import { isBlockedTag } from "@ostracon/shared/blocked-tags";
 
 /** tags.category values that are explicit (the web hides "kink" without the opt-in). */
 export const EXPLICIT_TAG_CATEGORIES = new Set(["kink", "explicit", "nsfw"]);

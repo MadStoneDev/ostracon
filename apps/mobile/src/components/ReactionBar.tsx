@@ -9,7 +9,7 @@ import {
   reactionAfterTap,
   type ReactionIconName,
   type ReactionSummary,
-} from "@/lib/shared/reactions";
+} from "@ostracon/shared/reactions";
 import { useAccounts } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { FONTS, MOTION, RADII, TOUCH } from "@/theme/tokens";

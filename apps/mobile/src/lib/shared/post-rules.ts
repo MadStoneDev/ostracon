@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/post-rules.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/post-rules.ts). Keep in step with it.
 /**
  * Post options shared by the post form and the server (src/lib/server/posts.ts).
  * Import-free for `node --test`.

@@ -12,7 +12,7 @@ import {
 } from "./server-only.ts";
 
 const MIGRATION = readFileSync(
-  new URL("../../../supabase/migrations/018_comment_likes_settings.sql", import.meta.url),
+  new URL("../../../../../supabase/migrations/018_comment_likes_settings.sql", import.meta.url),
   "utf8",
 );
 
@@ -50,7 +50,7 @@ test("the NSFW opt-in, age, moderation, billing and Ostracon+ keys are server-on
 
 test("every preference the web and the app save stays writable", () => {
   // src/data/defaults/settings.ts (less date_of_birth, which is a column) and
-  // ostracon-app's AppSettings.
+  // the app's AppSettings (apps/mobile/src/lib/settings.ts).
   for (const key of PREFERENCES) assert.equal(isServerOnlySettingKey(key), false, key);
   assert.equal(isServerOnlySettingKey("ageless"), false);
   assert.equal(isServerOnlySettingKey("messages"), false);

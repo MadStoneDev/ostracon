@@ -3,7 +3,7 @@ import Link from "next/link";
 import { IconMessage, IconMessageFilled } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
-import type { ReactionSummary } from "@/lib/reactions";
+import type { ReactionSummary } from "@ostracon/shared/reactions";
 import { ReactionBar } from "@/components/ui/reaction-bar";
 
 /**

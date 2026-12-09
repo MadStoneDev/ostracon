@@ -1,4 +1,3 @@
-// Copied from the web app (ostracon/src/lib/messages/message-reactions.ts). Keep in step with it.
 /**
  * Message reactions (Conversation.dc.html): the four Vent reactions, as
  * Tabler icons (DESIGN.md: no emoji anywhere in the UI). Stored in

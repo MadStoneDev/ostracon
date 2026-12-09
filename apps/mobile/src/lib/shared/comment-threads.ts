@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/comment-threads.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/comment-threads.ts). Keep in step with it.
 /**
  * Comment replies go one level deep (migration 011): replies sit under
  * their top-level comment, oldest first; top-level comments keep the order

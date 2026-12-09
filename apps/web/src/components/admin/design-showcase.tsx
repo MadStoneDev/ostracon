@@ -23,7 +23,7 @@ import {
   reactionAfterTap,
   type ReactionSetId,
   type ReactionSummary,
-} from "@/lib/reactions";
+} from "@ostracon/shared/reactions";
 import { PROFILE_COLOUR_IDS, PROFILE_COLOURS } from "@/lib/profile-colours";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";

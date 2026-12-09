@@ -1,4 +1,4 @@
-// Copied from the web app (ostracon/src/lib/reports.ts). Keep in step with it.
+// Copied from the web app (apps/web/src/lib/reports.ts). Keep in step with it.
 /**
  * Reasons for reporting a post (src/components/ui/flag-form.tsx), checked
  * again by flagFragment. Import-free for `node --test`.

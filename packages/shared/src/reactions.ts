@@ -1,8 +1,9 @@
-// Copied from the web app (ostracon/src/lib/reactions.ts). Keep in step with it.
 /**
  * Post reactions (Phase D.4, migration 010) and the comment like.
- * Import-free for `node --test`; the Tabler icons for each `icon` name live in
- * src/components/ui/reaction-icon.tsx.
+ * Shared by the web and the app (packages/shared). Import-free for
+ * `node --test`; the Tabler icons for each `icon` name live in
+ * apps/web/src/components/ui/reaction-icon.tsx (the app draws them from
+ * apps/mobile/src/components/).
  *
  * Every post shows one fixed set of four reactions, chosen from the post
  * (authors never pick):

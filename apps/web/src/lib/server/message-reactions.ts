@@ -7,7 +7,7 @@ import {
   toggleStoredReaction,
   type MessageReactionCount,
   type MessageReactionRow,
-} from "@/lib/messages/message-reactions";
+} from "@ostracon/shared/message-reactions";
 
 /**
  * Message reactions, for the server action (src/actions/message-reaction-actions.ts)

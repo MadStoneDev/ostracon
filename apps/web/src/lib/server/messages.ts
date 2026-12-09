@@ -8,7 +8,7 @@ import { createDmClassifier } from "@/lib/messages/dm-safety";
 import {
   BLOCK_EXPLANATIONS,
   DM_SAFETY_TERMS,
-} from "@/lib/messages/dm-safety-terms";
+} from "@ostracon/shared/dm-safety-terms";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 
 /**
@@ -53,7 +53,7 @@ const UUID_RE =
  * as the user). The insert uses the service role; the block trigger and the
  * database rate/length backstops (migrations 002 and 006) still apply.
  *
- * DM safety tiers (word lists in src/lib/messages/dm-safety-terms.ts):
+ * DM safety tiers (word lists in packages/shared/src/dm-safety-terms.ts):
  *   - threats and slurs are not sent; the sender gets a plain explanation
  *   - self-harm language is sent, queued in message_reports at 'critical'
  *     (top of /admin/reports), and the sender is shown crisis resources

@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import type { ReactionSummary } from "@/lib/reactions";
+import type { ReactionSummary } from "@ostracon/shared/reactions";
 import { User } from "@supabase/supabase-js";
 import type { Database } from "../../../database.types";
 import { fetchPostedFeedWithInteractions } from "@/utils/supabase/fetch-supabase";

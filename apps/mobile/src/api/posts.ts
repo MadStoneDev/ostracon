@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FeedPage, FeedPost, FeedTab } from "@/lib/shared/feeds";
 import { ANONYMOUS_USER_ID } from "@/lib/shared/anonymous";
-import { LIKE_REACTION_TYPE_ID, emptyReactionSummary, normaliseReactionSummary, type ReactionSummary } from "@/lib/shared/reactions";
+import { LIKE_REACTION_TYPE_ID, emptyReactionSummary, normaliseReactionSummary, type ReactionSummary } from "@ostracon/shared/reactions";
 import { postReactionSet } from "@/lib/post-view";
 import type { Api } from "./http";
 

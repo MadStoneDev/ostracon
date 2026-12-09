@@ -2,7 +2,7 @@ import { Image } from "expo-image";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
 import type { Message } from "@/api/messages";
-import { MESSAGE_REACTIONS, type MessageReactionCount, type MessageReactionKey } from "@/lib/shared/message-reactions";
+import { MESSAGE_REACTIONS, type MessageReactionCount, type MessageReactionKey } from "@ostracon/shared/message-reactions";
 import { useColors } from "@/theme/theme";
 import { RADII } from "@/theme/tokens";
 import { REACTION_ICONS } from "../ReactionBar";

@@ -6,7 +6,7 @@
  * browser.
  */
 
-import type { ReactionSummary } from "@/lib/reactions";
+import type { ReactionSummary } from "@ostracon/shared/reactions";
 
 export const FEED_TABS = ["following", "discover"] as const;
 export type FeedTab = (typeof FEED_TABS)[number];
@@ -148,7 +148,7 @@ export type FeedPost = {
   contentWarning: string | null;
   commentsOpen: boolean;
   reactionsOpen: boolean;
-  /** Reactions in the post's current set (see src/lib/reactions.ts). */
+  /** Reactions in the post's current set (see packages/shared/src/reactions.ts). */
   reactions: ReactionSummary;
   commentCount: number;
   viewerCommented: boolean;

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Post from "@/components/feed/single-post";
 import { createClient } from "@/utils/supabase/client";
-import { emptyReactionSummary, reactionSetFor } from "@/lib/reactions";
+import { emptyReactionSummary, reactionSetFor } from "@ostracon/shared/reactions";
 import { loadReactionSummaries } from "@/lib/reaction-summaries";
 import type { SupabaseClient } from "@supabase/supabase-js";
 

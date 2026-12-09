@@ -1,0 +1,20 @@
+{
+  "name": "@ostracon/shared",
+  "version": "0.6.0",
+  "private": true,
+  "description": "Rules and types shared by apps/web and apps/mobile. Plain TypeScript, no runtime dependencies.",
+  "type": "module",
+  "exports": {
+    "./api": "./src/api.ts",
+    "./blocked-tags": "./src/blocked-tags.ts",
+    "./crisis-resources": "./src/crisis-resources.ts",
+    "./dm-safety-terms": "./src/dm-safety-terms.ts",
+    "./message-reactions": "./src/message-reactions.ts",
+    "./reactions": "./src/reactions.ts",
+    "./usernames": "./src/usernames.ts"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"test/*.test.mjs\"",
+    "typecheck": "tsc --noEmit -p ."
+  }
+}

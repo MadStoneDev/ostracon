@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { updateProfileSetup } from "@/app/(standalone)/profile/setup/actions";
 import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/display-name";
-import { usernameFormatProblem, usernameMessage, type UsernameState } from "@/lib/usernames";
+import { usernameFormatProblem, usernameMessage, type UsernameState } from "@ostracon/shared/usernames";
 import { MIN_AGE } from "@/utils/age";
 import { loadFresh } from "@/lib/accounts/switching";
 
