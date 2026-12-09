@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { checkDisplayName, nameAndHandle, MAX_DISPLAY_NAME_LENGTH } from "@ostracon/shared/display-name";
+import { checkDisplayName, personName, MAX_DISPLAY_NAME_LENGTH } from "@ostracon/shared/display-name";
 import {
   connectFilter,
   joinState,
@@ -27,10 +27,10 @@ test("display names: optional, trimmed, one line, at most 40 characters", () => 
   assert.equal(checkDisplayName(42).ok, false);
 });
 
-test("display names show as Name · @handle, else the handle", () => {
-  assert.equal(nameAndHandle("Sal Marin", "saltandsignal"), "Sal Marin · @saltandsignal");
-  assert.equal(nameAndHandle(null, "saltandsignal"), "@saltandsignal");
-  assert.equal(nameAndHandle("  ", "saltandsignal"), "@saltandsignal");
+test("one name: the display name, else the handle", () => {
+  assert.equal(personName("Sal Marin", "saltandsignal"), "Sal Marin");
+  assert.equal(personName(null, "saltandsignal"), "@saltandsignal");
+  assert.equal(personName("  ", "saltandsignal"), "@saltandsignal");
 });
 
 test("Connect: filters, join states and labels", () => {

@@ -24,6 +24,7 @@
     "./message-rules": "./src/message-rules.ts",
     "./notifications": "./src/notifications.ts",
     "./plain-text": "./src/plain-text.ts",
+    "./post-people": "./src/post-people.ts",
     "./post-rules": "./src/post-rules.ts",
     "./posting-as": "./src/posting-as.ts",
     "./profile-colours": "./src/profile-colours.ts",

@@ -8,6 +8,7 @@ import {
   IconMessage,
   IconTrendingUp,
 } from "@tabler/icons-react";
+import { personName } from "@ostracon/shared/display-name";
 
 export const metadata = {
   title: "Community Analytics | Ostracon",
@@ -78,7 +79,7 @@ export default async function CommunityAnalyticsPage({
       // Top posters
       supabase
         .from("fragments")
-        .select("user_id, profiles:user_id(username, avatar_url)")
+        .select("user_id, profiles:user_id(username, display_name, avatar_url)")
         .eq("community_id", community.id)
         .eq("is_draft", false)
         .not("published_at", "is", null)
@@ -98,13 +99,13 @@ export default async function CommunityAnalyticsPage({
   const newMembers30d = recentMembersRes.count || 0;
 
   // Calculate top posters
-  const posterCounts: Record<string, { count: number; username: string }> = {};
+  const posterCounts: Record<string, { count: number; name: string }> = {};
   for (const post of topPostersRes.data || []) {
     const profile = post.profiles as any;
     if (!posterCounts[post.user_id]) {
       posterCounts[post.user_id] = {
         count: 0,
-        username: profile?.username || "unknown",
+        name: profile?.username ? personName(profile.display_name, profile.username) : "unknown",
       };
     }
     posterCounts[post.user_id].count++;
@@ -168,7 +169,7 @@ export default async function CommunityAnalyticsPage({
                 <span className="text-ui font-semibold text-ink w-6 tabular-nums">
                   #{i + 1}
                 </span>
-                <span className="text-ui font-medium text-ink">@{data.username}</span>
+                <span className="text-ui font-medium text-ink">{data.name}</span>
                 <span className="ml-auto text-ui text-ink">
                   {data.count} post{data.count === 1 ? "" : "s"}
                 </span>

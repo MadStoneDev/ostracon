@@ -6,6 +6,7 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import { followUser, unfollowUser } from "@/actions/follow-actions";
 import { useRouter } from "next/navigation";
+import { personName } from "@ostracon/shared/display-name";
 
 // Client component for fetching user data and handling follow logic
 const SingleUserClient = ({
@@ -46,7 +47,7 @@ const SingleUserClient = ({
       // Get user data
       const { data: userData, error } = await supabase
         .from("profiles")
-        .select("id, username, avatar_url")
+        .select("id, username, display_name, avatar_url")
         .eq("id", userId)
         .single();
 
@@ -163,7 +164,7 @@ const SingleUserClient = ({
           <h3
             className={`max-w-[150px] xs:max-w-[250px] sm:max-w-full font-sans font-bold truncate`}
           >
-            @{username || ""}
+            {personName(user.display_name, username)}
           </h3>
         </Link>
       </div>

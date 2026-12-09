@@ -13,6 +13,7 @@ import FollowStoryButton from "@/components/story/follow-story-button";
 import NsfwStoryNotice from "@/components/story/nsfw-story-notice";
 import { Avatar } from "@/components/ui/avatar";
 import { CwChip, NsfwChip } from "@/components/ui/chip";
+import { personName } from "@ostracon/shared/display-name";
 
 type PageProps = { params: Promise<{ id: string }> };
 
@@ -68,7 +69,7 @@ export default async function StoryPage({ params }: PageProps) {
           />
         ) : (
           <div className="absolute inset-0 grid place-items-center bg-sand">
-            <StoryCover title={story.title} author={author ? `@${author.username}` : null} size="md" />
+            <StoryCover title={story.title} author={author ? personName(author.display_name, author.username) : null} size="md" />
           </div>
         )}
         <span
@@ -102,7 +103,7 @@ export default async function StoryPage({ params }: PageProps) {
               href={`/profile/${author.username}`}
               className="inline-flex items-center gap-1.5 font-semibold hover:text-coral-ink"
             >
-              <Avatar src={author.avatar_url} name={author.username} size="xs" />@{author.username}
+              <Avatar src={author.avatar_url} name={author.username} size="xs" />{personName(author.display_name, author.username)}
             </Link>
           ) : (
             <span>someone</span>

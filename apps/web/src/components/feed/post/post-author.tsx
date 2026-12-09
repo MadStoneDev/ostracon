@@ -1,3 +1,4 @@
+import { personName } from "@ostracon/shared/display-name";
 import Link from "next/link";
 import { IconMask } from "@tabler/icons-react";
 
@@ -58,14 +59,7 @@ export function PostAuthor({
               href={`/profile/${username}`}
               className="min-w-0 truncate text-ui hover:text-coral-ink"
             >
-              {displayName?.trim() ? (
-                <>
-                  <span className="font-semibold">{displayName.trim()}</span>
-                  <span className="text-pencil"> · @{username}</span>
-                </>
-              ) : (
-                <span className="font-semibold">@{username}</span>
-              )}
+              <span className="font-semibold">{personName(displayName, username)}</span>
             </Link>
           )}
           {anonymous && isOwn && <Chip className="h-6 px-2">Yours · only you see this</Chip>}

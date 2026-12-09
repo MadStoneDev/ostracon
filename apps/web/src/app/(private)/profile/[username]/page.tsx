@@ -5,7 +5,7 @@ import ProfileContent from "@/components/ui/profile-content";
 import { createClient } from "@/utils/supabase/server";
 import { listUserStories } from "@/lib/server/stories";
 import { getProfileHeader, listUserCommunities } from "@/lib/server/profiles";
-import { nameAndHandle } from "@ostracon/shared/display-name";
+import { personName } from "@ostracon/shared/display-name";
 import type { Database } from "../../../../../database.types";
 
 import {
@@ -32,7 +32,7 @@ export async function generateMetadata({
     .eq("username", username)
     .maybeSingle();
   return {
-    title: `${nameAndHandle((data?.display_name as string | null) ?? null, username)} on Ostracon`,
+    title: `${personName((data?.display_name as string | null) ?? null, username)} on Ostracon`,
     description: `The profile page for @${username}`,
   };
 }

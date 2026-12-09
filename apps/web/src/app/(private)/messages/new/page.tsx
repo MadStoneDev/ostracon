@@ -45,7 +45,7 @@ export default async function NewConversationPage() {
   // Get user profiles
   const { data: userProfiles, error: userProfilesError } = await supabase
     .from("profiles")
-    .select("id, username, avatar_url")
+    .select("id, username, display_name, avatar_url")
     .in("id", followingIds);
 
   if (userProfilesError) {

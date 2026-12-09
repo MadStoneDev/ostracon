@@ -14,6 +14,7 @@ import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
+import { personName } from "@ostracon/shared/display-name";
 
 /** A story's contents page: cover, blurb, follow, start/continue, chapters. */
 export default function StoryContents() {
@@ -117,7 +118,7 @@ export default function StoryContents() {
             </Txt>
             <Pressable onPress={() => router.push(`/profile/${author.username}`)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }} accessibilityRole="link">
               <Avatar uri={author.avatarUrl} name={author.username} size={24} />
-              <Txt variant="small">@{author.username}</Txt>
+              <Txt variant="small">{personName(author.displayName, author.username)}</Txt>
             </Pressable>
             <Txt variant="meta">
               {status} · {data.chapters.filter((ch) => ch.number !== null).length} chapters · {story.reads} reads · {followers}{" "}

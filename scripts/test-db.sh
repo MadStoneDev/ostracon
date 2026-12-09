@@ -108,4 +108,9 @@ run migrations/018_comment_likes_settings.sql
 echo "== re-running 018 (must be a no-op)"
 run migrations/018_comment_likes_settings.sql
 run tests/018_comment_likes_settings.test.sql
+run tests/019_one_reaction_per_post.pre.sql
+run migrations/019_one_reaction_per_post.sql
+echo "== re-running 019 (must be a no-op)"
+run migrations/019_one_reaction_per_post.sql
+run tests/019_one_reaction_per_post.test.sql
 echo "All database tests passed."

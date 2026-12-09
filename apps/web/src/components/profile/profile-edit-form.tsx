@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 
 import Image from "next/image";
 import { updateProfile } from "@/actions/profile-actions";
-import { MAX_DISPLAY_NAME_LENGTH, nameAndHandle } from "@ostracon/shared/display-name";
+import { MAX_DISPLAY_NAME_LENGTH, personName } from "@ostracon/shared/display-name";
 import { uploadFile } from "@/utils/upload";
 import UserAvatar from "@/components/ui/user-avatar";
 import { IconCamera, IconCheck } from "@tabler/icons-react";
@@ -218,7 +218,7 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
           className="w-full h-11 px-3 bg-sheet text-ink text-ui-lg placeholder:text-pencil rounded-field border border-rule-strong transition-colors duration-160 ease-out focus-visible:outline-none focus-visible:border-coral-ink focus-visible:ring-2 focus-visible:ring-coral/50"
         />
         <p id="display-name-hint" className="text-ui-xs text-pencil">
-          Shows as “{nameAndHandle(displayName, profile.username)}”. Never shown on anonymous posts.
+          Shows as “{personName(displayName, profile.username)}”. Never shown on anonymous posts.
         </p>
       </div>
 

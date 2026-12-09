@@ -7,6 +7,7 @@ import type { Tables } from "../../../database.types";
 import { IconShield, IconShieldExclamation, IconCrown, IconUserX, IconSearch, IconBan } from "@tabler/icons-react";
 import { toast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
+import { personName } from "@ostracon/shared/display-name";
 
 type Profile = Tables<"profiles">;
 type CommunityMember = Tables<"community_members"> & {
@@ -287,7 +288,7 @@ export function CommunityMemberManagement({
               )}
 
               <div>
-                <p className="text-ui font-medium text-ink">{member.profiles.username}</p>
+                <p className="text-ui font-medium text-ink">{personName(member.profiles.display_name, member.profiles.username)}</p>
                 <p className="text-ui-xs text-pencil">
                   Joined {new Date(member.joined_at!).toLocaleDateString()}
                 </p>
@@ -322,7 +323,7 @@ export function CommunityMemberManagement({
                   {/* Ban Member Button */}
                   <button
                     onClick={() =>
-                      banMember(member.user_id, member.profiles.username)
+                      banMember(member.user_id, personName(member.profiles.display_name, member.profiles.username))
                     }
                     disabled={isLoading}
                     className="press inline-flex items-center justify-center size-11 text-destructive hover:bg-destructive/10 rounded-pill disabled:opacity-50"
@@ -335,7 +336,7 @@ export function CommunityMemberManagement({
                   {/* Remove Member Button */}
                   <button
                     onClick={() =>
-                      removeMember(member.user_id, member.profiles.username)
+                      removeMember(member.user_id, personName(member.profiles.display_name, member.profiles.username))
                     }
                     disabled={isLoading}
                     className="press inline-flex items-center justify-center size-11 text-destructive hover:bg-destructive/10 rounded-pill disabled:opacity-50"
@@ -355,7 +356,7 @@ export function CommunityMemberManagement({
                     onClick={() =>
                       transferOwnership(
                         member.user_id,
-                        member.profiles.username,
+                        personName(member.profiles.display_name, member.profiles.username),
                       )
                     }
                     disabled={isLoading}

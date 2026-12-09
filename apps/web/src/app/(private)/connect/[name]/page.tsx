@@ -14,7 +14,7 @@ import {
   needsApproval,
   parseCommunityRules,
 } from "@ostracon/shared/community-rules";
-import { nameAndHandle } from "@ostracon/shared/display-name";
+import { personName } from "@ostracon/shared/display-name";
 import CommunityFeed from "@/components/communities/community-feed";
 import CommunityComposerEntry from "@/components/communities/community-composer-entry";
 import JoinButton from "@/components/communities/join-button";
@@ -270,7 +270,7 @@ export default async function CommunityPage({ params, searchParams }: CommunityP
                   <>
                     {" by "}
                     <Link href={`/profile/${creator.username}`} className="font-medium hover:text-coral-ink">
-                      {nameAndHandle((creator.display_name as string | null) ?? null, creator.username as string)}
+                      {personName((creator.display_name as string | null) ?? null, creator.username as string)}
                     </Link>
                   </>
                 ) : null}
@@ -293,7 +293,7 @@ export default async function CommunityPage({ params, searchParams }: CommunityP
                       >
                         <Avatar src={m.profile!.avatar_url as string | null} name={m.profile!.username as string} size="sm" />
                         <span className="min-w-0 flex-1 truncate text-ui-lg">
-                          {nameAndHandle(
+                          {personName(
                             (m.profile!.display_name as string | null) ?? null,
                             m.profile!.username as string,
                           )}

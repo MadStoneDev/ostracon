@@ -35,3 +35,12 @@ test("the placeholder id matches migration 007", () => {
   assert.equal(isAnonymousAuthor("aaaaaaaa-0000-0000-0000-000000000001"), false);
   assert.equal(isAnonymousAuthor(null), false);
 });
+
+test("comments line: text only", async () => {
+  const { commentCountLabel, commentsLine } = await import("../src/post-rules.ts");
+  assert.equal(commentCountLabel(0), "0 comments");
+  assert.equal(commentCountLabel(1), "1 comment");
+  assert.equal(commentsLine(true, 9), "9 comments");
+  assert.equal(commentsLine(false, 0), "Comments off");
+  assert.equal(commentsLine(false, 2), "2 comments · Comments off");
+});

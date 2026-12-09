@@ -14,19 +14,19 @@ import {
 } from "@/components/account/account-menu";
 import { signOutLabel } from "@/lib/accounts/switching";
 import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
+import { personName } from "@ostracon/shared/display-name";
 
 const row =
   "press flex min-h-[60px] w-full items-center gap-3 rounded-field-lg px-2.5 py-1.5 text-left text-ui-lg text-ink hover:bg-sand disabled:pointer-events-none disabled:opacity-50";
 const link =
   "press flex min-h-12 w-full items-center rounded-field-lg px-2.5 text-left text-ui-lg text-ink hover:bg-sand disabled:pointer-events-none disabled:opacity-50";
 
-/** Display name over @handle (or just the @handle), as in Accounts.dc.html. */
+/** The account's one name (display name, else @handle), and any detail line. */
 function AccountLines({ account, detail }: { account: Account; detail?: string }) {
-  const name = account.displayName?.trim();
   return (
     <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
-      <span className="truncate text-ui-lg font-semibold">{name || `@${account.username}`}</span>
-      <span className="truncate text-ui-sm text-pencil">{detail ?? (name ? `@${account.username}` : "")}</span>
+      <span className="truncate text-ui-lg font-semibold">{personName(account.displayName, account.username)}</span>
+      {detail ? <span className="truncate text-ui-sm text-pencil">{detail}</span> : null}
     </span>
   );
 }

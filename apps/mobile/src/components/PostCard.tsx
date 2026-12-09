@@ -5,15 +5,17 @@ import type { FeedPost } from "@/api/posts";
 import { useViewerSettings } from "@/hooks/useViewer";
 import { parseHtml, previewBlocks } from "@/lib/html";
 import { authorLine, coversFor, kickerFor } from "@/lib/post-view";
+import { commentsLine } from "@ostracon/shared/post-rules";
 import { formatTimeAgo } from "@ostracon/shared/format-time";
 import { useColors } from "@/theme/theme";
 import { FONTS, MOTION, RADII } from "@/theme/tokens";
 import { Covered } from "./Covered";
 import { HtmlContent } from "./HtmlContent";
-import { IconDots, IconMessageCircle, IconMessageCircleOff } from "./icons";
+import { IconDots } from "./icons";
 import { PostMenu } from "./PostMenu";
+import { PostPeopleSheet } from "./PostPeopleSheet";
 import { ReactionBar } from "./ReactionBar";
-import { Avatar, Icon, IconButton, PressScale, Txt } from "./ui";
+import { Avatar, IconButton, PressScale, Txt } from "./ui";
 
 /** A post in a list: author, kicker, title, text (behind any covers), reactions, comments. */
 export const PostCard = memo(function PostCard({
@@ -31,6 +33,7 @@ export const PostCard = memo(function PostCard({
   const c = useColors();
   const viewer = useViewerSettings();
   const [menu, setMenu] = useState(false);
+  const [peopleTab, setPeopleTab] = useState<string | null>(null);
   const blocks = useMemo(() => parseHtml(post.content), [post.content]);
   const shown = useMemo(() => (full ? { blocks, truncated: false } : previewBlocks(blocks)), [blocks, full]);
   const covers = coversFor(post, viewer);
@@ -107,20 +110,22 @@ export const PostCard = memo(function PostCard({
         </PressScale>
       )}
 
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-        <ReactionBar postId={post.id} summary={post.reactions} open={post.reactionsOpen} />
+      {/* A thin rule between the content and the reactions. */}
+      <View style={{ gap: 2, borderTopWidth: 1, borderTopColor: c.rule, paddingTop: 4 }}>
+        <ReactionBar postId={post.id} summary={post.reactions} open={post.reactionsOpen} onPeople={setPeopleTab} />
         <Pressable
           onPress={full ? undefined : open}
-          accessibilityRole={full ? undefined : "button"}
-          accessibilityLabel={post.commentsOpen ? `${post.commentCount} comments` : "Comments off"}
-          style={{ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, paddingHorizontal: 6 }}
+          disabled={full}
+          accessibilityRole={full ? "text" : "button"}
+          style={{ alignSelf: "flex-start", justifyContent: "center", minHeight: full ? 24 : 32 }}
+          hitSlop={full ? undefined : 6}
         >
-          <Icon icon={post.commentsOpen ? IconMessageCircle : IconMessageCircleOff} size={19} tone={post.viewerCommented ? "coral" : "pencil"} />
           <Txt variant="small" tone="pencil" style={{ fontFamily: FONTS.sansMedium }}>
-            {post.commentsOpen || post.commentCount ? String(post.commentCount) : "Off"}
+            {commentsLine(post.commentsOpen, post.commentCount)}
           </Txt>
         </Pressable>
       </View>
+      <PostPeopleSheet postId={post.id} set={post.reactions.set} tab={peopleTab} onClose={() => setPeopleTab(null)} />
       <PostMenu
         post={post}
         open={menu}

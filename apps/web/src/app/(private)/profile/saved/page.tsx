@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { IconBookmark, IconArrowLeft } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
 import { stripHtml, readingTimeMinutes } from "@ostracon/shared/reading";
+import { personName } from "@ostracon/shared/display-name";
 
 export const metadata = {
   title: "Saved | Ostracon",
@@ -18,7 +19,7 @@ export default async function SavedPostsPage() {
     .select(
       `created_at, fragments (
         id, title, content, is_nsfw, published_at, created_at, user_id,
-        profiles:user_id ( username, avatar_url )
+        profiles:user_id ( username, display_name, avatar_url )
       )`,
     )
     .eq("user_id", user.id)
@@ -68,7 +69,9 @@ export default async function SavedPostsPage() {
           {items.map(({ post, savedAt }) => {
             const preview = stripHtml(post.content).slice(0, 180);
             const mins = readingTimeMinutes(post.content);
-            const author = post.profiles?.username;
+            const author = post.profiles?.username
+              ? personName(post.profiles.display_name, post.profiles.username)
+              : null;
             return (
               <li key={post.id}>
                 <Link
@@ -82,7 +85,7 @@ export default async function SavedPostsPage() {
                     <p className="text-ui text-pencil line-clamp-2">{preview}</p>
                   )}
                   <div className="mt-1 flex items-center gap-2 text-ui-xs text-pencil">
-                    {author && <span>@{author}</span>}
+                    {author && <span>{author}</span>}
                     {mins > 0 && (
                       <>
                         <span>·</span>

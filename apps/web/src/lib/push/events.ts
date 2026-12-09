@@ -4,6 +4,7 @@ import { clip } from "@/lib/push/push-policy";
 import { emailStaffPriorityAlert } from "@/lib/admin/alerts";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { reactionNotificationText } from "@ostracon/shared/reactions";
+import { personName } from "@ostracon/shared/display-name";
 
 /**
  * The pushes the app sends. Each looks up what it needs with the service role
@@ -21,10 +22,10 @@ const CHAPTER_FRESH_MS = 24 * 60 * 60 * 1000;
 async function usernameOf(userId: string): Promise<string> {
   const { data } = await createAdminClient()
     .from("profiles")
-    .select("username")
+    .select("username, display_name")
     .eq("id", userId)
     .maybeSingle();
-  return data?.username ? `@${data.username}` : "Someone";
+  return personName(data?.display_name, data?.username);
 }
 
 /** A new DM: a message to accepted members, or a request to the recipient. */
@@ -227,7 +228,7 @@ export async function pushReaction(reactorId: string, fragmentId: string, reacti
     const admin = createAdminClient();
     const [{ data: post }, { data: reactor }] = await Promise.all([
       admin.from("fragments").select("user_id, title").eq("id", fragmentId).maybeSingle(),
-      admin.from("profiles").select("username").eq("id", reactorId).maybeSingle(),
+      admin.from("profiles").select("username, display_name").eq("id", reactorId).maybeSingle(),
     ]);
     if (!post) return;
     // Anonymous post: the real author (the placeholder has no devices).
@@ -245,7 +246,7 @@ export async function pushReaction(reactorId: string, fragmentId: string, reacti
       {
         userId: authorId,
         category: "reaction",
-        title: clip(reactionNotificationText(reactor?.username ?? "Someone", reactionKey), 120),
+        title: clip(reactionNotificationText(personName(reactor?.display_name, reactor?.username), reactionKey), 120),
         body: "",
         url: `/post/${fragmentId}`,
         tag: `post:${fragmentId}`,
@@ -263,7 +264,7 @@ export async function pushNewFollower(followerId: string, followingId: string) {
   try {
     const { data: follower } = await createAdminClient()
       .from("profiles")
-      .select("username")
+      .select("username, display_name")
       .eq("id", followerId)
       .maybeSingle();
     await queuePushes([
@@ -271,7 +272,7 @@ export async function pushNewFollower(followerId: string, followingId: string) {
         userId: followingId,
         category: "follow",
         title: "New follower",
-        body: `${follower?.username ? `@${follower.username}` : "Someone"} followed you`,
+        body: `${personName(follower?.display_name, follower?.username)} followed you`,
         url: follower?.username ? `/profile/${follower.username}` : "/notifications",
         tag: "follows",
         actorId: followerId,

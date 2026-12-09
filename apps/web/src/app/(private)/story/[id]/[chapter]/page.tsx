@@ -12,6 +12,7 @@ import { CwChip } from "@/components/ui/chip";
 import { loadReactionSummaries, placeholderReactionSummary } from "@/lib/reaction-summaries";
 import FollowStoryButton from "@/components/story/follow-story-button";
 import NsfwStoryNotice from "@/components/story/nsfw-story-notice";
+import { personName } from "@ostracon/shared/display-name";
 
 type PageProps = { params: Promise<{ id: string; chapter: string }> };
 
@@ -106,7 +107,7 @@ export default async function ChapterPage({ params }: PageProps) {
               {view.author && (
                 <>
                   <Link href={`/profile/${view.author.username}`} className="hover:text-ink hover:underline">
-                    @{view.author.username}
+                    {personName(view.author.display_name, view.author.username)}
                   </Link>
                   {" · "}
                 </>

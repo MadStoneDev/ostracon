@@ -668,11 +668,14 @@ export function Sheet({
   onClose,
   title,
   children,
+  scroll = true,
 }: {
   open: boolean;
   onClose: () => void;
   title?: string;
   children: ReactNode;
+  /** False: the children manage their own scrolling (lists, pagers). */
+  scroll?: boolean;
 }) {
   const c = useColors();
   const { reduceMotion } = useTheme();
@@ -715,9 +718,13 @@ export function Sheet({
             <IconButton icon={IconX} label="Close" tone="pencil" size={20} onPress={onClose} />
           </View>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
-          {children}
-        </ScrollView>
+        {scroll ? (
+          <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
+            {children}
+          </ScrollView>
+        ) : (
+          children
+        )}
       </Animated.View>
     </Modal>
   );

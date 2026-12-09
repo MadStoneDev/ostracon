@@ -15,6 +15,7 @@ import { COMMUNITY_CATEGORY_LABELS, JOIN_STATE_LABELS, isCommunityCategory, join
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
+import { personName } from "@ostracon/shared/display-name";
 
 type Mods = Awaited<ReturnType<typeof moderators>>;
 
@@ -144,7 +145,7 @@ export default function CommunityPage() {
         <View key={m.profile!.id} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Avatar uri={m.profile!.avatar_url} name={m.profile!.username} size={32} />
           <Txt variant="ui" onPress={() => router.push(`/profile/${m.profile!.username}`)}>
-            @{m.profile!.username}
+            {personName(m.profile!.display_name, m.profile!.username)}
           </Txt>
           <Txt variant="meta">{m.role === "admin" ? "Owner" : "Moderator"}</Txt>
         </View>

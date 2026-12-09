@@ -16,7 +16,7 @@ import {
 import { cn } from "@/lib/utils";
 import { formatTimestamp } from "@/lib/fragments";
 import { ANONYMOUS_LABEL } from "@ostracon/shared/anonymous";
-import { nameAndHandle } from "@ostracon/shared/display-name";
+import { personName } from "@ostracon/shared/display-name";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
@@ -124,7 +124,7 @@ export default function CommentItem({
 
   if (deleted) return null;
 
-  const name = anonymousLabel ? ANONYMOUS_LABEL : nameAndHandle(displayName, username);
+  const name = anonymousLabel ? ANONYMOUS_LABEL : personName(displayName, username);
   const time = formatTimestamp(timestamp);
 
   return (

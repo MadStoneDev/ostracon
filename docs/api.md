@@ -302,16 +302,24 @@ never pick. Show them with these Tabler icons (no emoji anywhere):
 | `story` | `post_type` `thread` or `story` | `story.loved_it` Loved it (`heart`), `story.gripping` Gripping (`bolt`), `story.beautiful` Beautiful (`star`), `story.more_please` More please (`book`) |
 | `vent` | Everything else (`post_type` `vent`) | `vent.heard` Heard (`ear`), `vent.hug` Hug (`heart`), `vent.same` Same (`users`), `vent.strength` Strength (`shield`) |
 
-Show them in that order, each with its count. The source of truth is
+Show them in that order, each as its icon and count only (no labels; the
+label is the accessible name), on one line that fits a 320px-wide screen,
+under a thin rule-coloured line below the post's content. The comment count
+goes on its own line below, as text only ("9 comments", "Comments off").
+Long-pressing a reaction (web: right-click or long press) opens the people
+sheet (`GET /api/posts/:id/people`). The source of truth is
 `packages/shared/src/reactions.ts` (and `reaction_set_for()` / `is_reaction_key()` in
 migration 010).
 
-- **One reaction per person per post.** Tapping another reaction switches to
-  it; tapping your current one removes it (send `DELETE`).
+- **One reaction per person per post.** Tapping another reaction replaces
+  yours; tapping your current one removes it (send `DELETE`). The database
+  keeps one row per person and post (unique on `fragment_id, user_id`,
+  migration 019; before it, each person's most recent reaction was kept).
 - **Stored by key** in `fragment_reactions.reaction_key` (`reaction_set` is
   derived from it). If a post's set changes (it gets flagged NSFW), its old
   reactions stay in the database but aren't shown or counted; only the
-  current set is. If it changes back, they show again.
+  current set is. If it changes back, they show again. Reacting in the new
+  set replaces your old-set reaction.
 - The database enforces all this (a trigger refuses a reaction outside the
   post's current set, on a post you can't see, on a draft, or with reactions
   off), but write through these routes.
@@ -349,6 +357,47 @@ off, `404` if you can't see the post, `429` when rate limited.
 ### `DELETE /api/posts/:id/reaction`
 
 Removes your reaction (also with reactions off). `200`: `{ "reactions": { ... } }`.
+
+### `GET /api/posts/:id/people`
+
+Who commented on the post or reacted to it: the people sheet. Query:
+
+| Param | Default | |
+| --- | --- | --- |
+| `tab` | `comments` | `comments`, or a reaction key of the post's current set (`vent.hug`). |
+| `cursor` | | `nextCursor` from the previous page. |
+| `limit` | `30` | 1 to 50. |
+
+`200`:
+
+```json
+{
+  "tab": "vent.hug",
+  "tabs": [
+    { "key": "comments", "label": "Comments", "icon": null, "count": 9 },
+    { "key": "vent.heard", "label": "Heard", "icon": "ear", "count": 2 },
+    { "key": "vent.hug", "label": "Hug", "icon": "heart", "count": 5 },
+    { "key": "vent.same", "label": "Same", "icon": "users", "count": 0 },
+    { "key": "vent.strength", "label": "Strength", "icon": "shield", "count": 1 }
+  ],
+  "people": [
+    { "id": "uuid", "username": "sal", "displayName": "Sal", "avatarUrl": null }
+  ],
+  "nextCursor": "2026-12-10T01:02:03.456+00:00_uuid"
+}
+```
+
+Tabs are always Comments first, then the set's reactions in order (show them
+as tabs with counts; swipe between them in the app). People are newest first:
+for Comments, each commenter once, by their latest comment; for a reaction,
+by when they reacted. Show each by one name (`displayName`, else
+`@username`). Anonymous comments and accounts you blocked or muted are left
+out of the lists and the counts, so tab counts can be lower than the
+reaction bar's or the comment count. `nextCursor` is `null` on the last
+page. `400` for a tab not in the post's set or a bad cursor, `401` signed
+out, `404` if you can't see the post. Database functions (migration 019, as
+the caller): `fragment_people(post, tab, before_at, before_user, limit)` and
+`fragment_people_counts(post)`.
 
 ### Reaction notifications
 
@@ -435,7 +484,7 @@ The story, its chapters and your place in it. `404` if you can't see it.
 ```json
 {
   "story": { "...": "Story, as above" },
-  "author": { "id": "uuid", "username": "ada", "avatarUrl": null },
+  "author": { "id": "uuid", "username": "ada", "displayName": "Ada or null", "avatarUrl": null },
   "community": { "id": "uuid", "name": "serial-fiction" },
   "isOwner": false,
   "following": true,
@@ -903,8 +952,12 @@ Mark one of your warnings as seen. `200`: `{ "acknowledged": true }`;
 ### Display names
 
 `profiles.display_name` (migration 011) is optional: 1–40 characters, one
-line, trimmed. Show **"Name · @handle"**, or just "@handle" without one, and
-never on anonymous posts or "Anonymous · author" comments. Users can't write
+line, trimmed. A person is shown by **one name** everywhere (posts,
+comments, notifications, messages, lists, search): the display name if set,
+otherwise "@handle" (`personName()` in `packages/shared/src/display-name.ts`).
+The only exception is the profile page header, which shows the @handle small
+under the display name. Never on anonymous posts or "Anonymous · author"
+comments. Users can't write
 it directly: set it with `POST /api/profile/setup` or `PATCH /api/profile`
 (the web's forms run the same code), which run it through the text
 moderation and refuse anything it flags or would mark NSFW.

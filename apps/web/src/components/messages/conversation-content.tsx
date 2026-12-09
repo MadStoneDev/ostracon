@@ -50,6 +50,7 @@ import {
   type MessageReactionCount,
   type MessageReactionKey,
 } from "@ostracon/shared/message-reactions";
+import { personName } from "@ostracon/shared/display-name";
 
 type MessageType = {
   id: string;
@@ -117,7 +118,7 @@ export default function ConversationContent({
   const stickToBottom = useRef(true);
 
   const person = conversation.is_group ? null : (conversation.participants[0] ?? null);
-  const handle = person ? `@${person.username}` : null;
+  const handle = person ? personName(person.display_name, person.username) : null;
   const byId = useMemo(
     () => new Map(conversation.participants.map((p) => [p.id, p])),
     [conversation.participants],
@@ -292,9 +293,8 @@ export default function ConversationContent({
             <Avatar src={person.avatar_url} name={person.username} className="size-[38px]" />
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="truncate text-ui-lg font-semibold">
-                {person.display_name?.trim() || conversation.name}
+                {personName(person.display_name, person.username)}
               </span>
-              <span className="truncate text-ui-xs text-pencil">@{person.username}</span>
             </span>
           </Link>
         ) : (
@@ -364,7 +364,7 @@ export default function ConversationContent({
                       mine={mine}
                       senderName={
                         conversation.is_group && !mine && prev?.sender_id !== m.sender_id
-                          ? sender?.display_name?.trim() || (sender ? `@${sender.username}` : "Someone")
+                          ? sender ? personName(sender.display_name, sender.username) : "Someone"
                           : null
                       }
                       reactions={reactions[m.id] ?? []}
@@ -398,7 +398,7 @@ export default function ConversationContent({
         message={reporting}
         senderName={(() => {
           const s = reporting?.sender_id ? byId.get(reporting.sender_id) : null;
-          return s ? `@${s.username}` : undefined;
+          return s ? personName(s.display_name, s.username) : undefined;
         })()}
         onClose={() => setReporting(null)}
       />

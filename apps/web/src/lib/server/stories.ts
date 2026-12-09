@@ -436,7 +436,7 @@ export type ChapterSummary = {
 
 export type StoryView = {
   story: StoryRow;
-  author: { id: string; username: string; avatar_url: string | null } | null;
+  author: { id: string; username: string; display_name: string | null; avatar_url: string | null } | null;
   community: { id: string; name: string; display_name: string | null } | null;
   isOwner: boolean;
   /** Everything the viewer can see, in order (owners: drafts and scheduled too). */
@@ -467,7 +467,7 @@ export async function getStoryView(
 
   const [{ data: author }, { data: community }, { data: chapters }, follow, progress] =
     await Promise.all([
-      supabase.from("profiles").select("id, username, avatar_url").eq("id", row.user_id).maybeSingle(),
+      supabase.from("profiles").select("id, username, display_name, avatar_url").eq("id", row.user_id).maybeSingle(),
       row.community_id
         ? supabase
             .from("communities")

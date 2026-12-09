@@ -30,7 +30,7 @@ export function storyViewJson(v: StoryView) {
   return {
     story: storyJson(v.story),
     author: v.author
-      ? { id: v.author.id, username: v.author.username, avatarUrl: v.author.avatar_url }
+      ? { id: v.author.id, username: v.author.username, displayName: v.author.display_name ?? null, avatarUrl: v.author.avatar_url }
       : null,
     community: v.community ? { id: v.community.id, name: v.community.name } : null,
     isOwner: v.isOwner,

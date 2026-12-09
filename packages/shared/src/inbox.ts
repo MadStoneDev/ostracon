@@ -3,6 +3,8 @@
  * for `node --test`; safe in the browser. No emoji (DESIGN.md).
  */
 
+import { personName as oneName } from "./display-name.ts";
+
 export type InboxMessage = {
   content: string | null;
   created_at: string;
@@ -63,10 +65,10 @@ export function isConversationUnread(
   return new Date(latest.created_at).getTime() > new Date(lastReadAt).getTime();
 }
 
-/** A person as a row title: their display name, else @handle. */
+/** A person's one name: their display name, else @handle (display-name.ts). */
 export function personName(p: InboxPerson | null | undefined): string {
   if (!p) return "Someone";
-  return p.display_name?.trim() || `@${p.username}`;
+  return oneName(p.display_name, p.username);
 }
 
 /** A conversation's name: its title, the other person, or the members. */
@@ -79,7 +81,7 @@ export function conversationName(
   const people = others.filter((p): p is InboxPerson => !!p);
   if (!isGroup) return personName(people[0]);
   if (people.length === 0) return "Group chat";
-  const names = people.map((p) => p.display_name?.trim() || p.username);
+  const names = people.map((p) => personName(p));
   return names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
 }
 
@@ -92,7 +94,7 @@ export function requestKindLine(
   invite: { inviter: InboxPerson | null; memberCount: number } | null | undefined,
 ): string {
   if (!invite) return "Message request";
-  const from = invite.inviter ? ` from @${invite.inviter.username}` : "";
+  const from = invite.inviter ? ` from ${personName(invite.inviter)}` : "";
   const n = Math.max(invite.memberCount, 2);
   return `Group invite${from} · ${n} people`;
 }

@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { pushGroupInvites } from "@/lib/push/events";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
+import { personName } from "@ostracon/shared/display-name";
 
 /**
  * Starting a chat or group, shared by the web's createConversation action
@@ -110,15 +111,15 @@ export async function startConversation(
     }
     const { data: names } = await supabase
       .from("profiles")
-      .select("id, username")
+      .select("id, username, display_name")
       .in(
         "id",
         refused.map((p) => p.id),
       );
     const list = refused
       .map((p) => {
-        const username = names?.find((n) => n.id === p.id)?.username;
-        return username ? `@${username}` : "someone";
+        const n = names?.find((row) => row.id === p.id);
+        return n ? personName(n.display_name, n.username) : "someone";
       })
       .join(", ");
     return failure(

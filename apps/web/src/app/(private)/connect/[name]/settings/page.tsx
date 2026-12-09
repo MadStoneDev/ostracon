@@ -81,6 +81,7 @@ export default async function CommunitySettingsPage({
       profiles (
         id,
         username,
+        display_name,
         avatar_url
       )
     `,
@@ -96,6 +97,7 @@ export default async function CommunitySettingsPage({
       *,
       profiles (
         username,
+        display_name,
         avatar_url,
         bio
       )
@@ -117,7 +119,7 @@ export default async function CommunitySettingsPage({
   // Fetch banned users
   const { data: bansRaw } = await supabase
     .from("community_bans")
-    .select(`user_id, banned_at, banned_by, reason, profiles:user_id (username, avatar_url)`)
+    .select(`user_id, banned_at, banned_by, reason, profiles:user_id (username, display_name, avatar_url)`)
     .eq("community_id", community.id)
     .order("banned_at", { ascending: false });
   const bannedUsers = (bansRaw || []).map((b: any) => ({

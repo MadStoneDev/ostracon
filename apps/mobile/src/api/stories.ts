@@ -36,7 +36,7 @@ export type Progress = { chapterId: string | null; position: number; readChapter
 
 export type StoryDetail = {
   story: Story;
-  author: { id: string; username: string; avatarUrl: string | null };
+  author: { id: string; username: string; displayName?: string | null; avatarUrl: string | null };
   community: { id: string; name: string } | null;
   isOwner: boolean;
   following: boolean;

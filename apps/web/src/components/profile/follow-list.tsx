@@ -8,6 +8,7 @@ import type { FollowListPerson } from "@/lib/server/profiles";
 import { Avatar } from "@/components/ui/avatar";
 import { SupporterBadge, VerifiedBadge } from "@/components/ui/badges";
 import FollowButton from "@/components/profile/follow-button";
+import { personName } from "@ostracon/shared/display-name";
 
 /**
  * A followers or following list (Followers.dc.html): search, then each
@@ -53,7 +54,6 @@ export default function FollowList({
       ) : (
         <ul className="flex flex-col">
           {shown.map((p) => {
-            const handle = `@${p.username}`;
             return (
               <li key={p.id} className="flex min-h-16 items-center gap-3 border-b border-sand px-1 py-2">
                 <Link href={`/profile/${p.username}`} tabIndex={-1} aria-hidden="true" className="shrink-0">
@@ -61,15 +61,11 @@ export default function FollowList({
                 </Link>
                 <Link href={`/profile/${p.username}`} className="flex min-w-0 flex-1 flex-col gap-0.5 hover:text-coral-ink">
                   <span className="flex min-w-0 items-center gap-1.5 text-ui-lg font-medium">
-                    <span className="truncate">{p.display_name ?? handle}</span>
+                    <span className="truncate">{personName(p.display_name, p.username)}</span>
                     {p.supporter && <SupporterBadge size={18} />}
                     {p.is_verified && <VerifiedBadge size={18} />}
                   </span>
-                  <span className="truncate text-ui-sm text-pencil">
-                    {p.display_name ? handle : null}
-                    {p.display_name && p.bio ? " · " : null}
-                    {p.bio}
-                  </span>
+                  {p.bio ? <span className="truncate text-ui-sm text-pencil">{p.bio}</span> : null}
                 </Link>
                 {!p.isViewer && (
                   <FollowButton

@@ -6,6 +6,7 @@ import { useToast } from "@/components/toast";
 import { Avatar, Button, Loading, Screen, Section, Txt } from "@/components/ui";
 import { useSession } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
+import { personName } from "@ostracon/shared/display-name";
 
 type P = { id: string; username: string; display_name: string | null; avatar_url: string | null };
 
@@ -36,19 +37,18 @@ export default function People() {
       <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12 }}>
         <Avatar uri={p.avatar_url} name={p.username} size={36} />
         <View style={{ flex: 1 }}>
-          <Txt variant="uiStrong">{p.display_name?.trim() || `@${p.username}`}</Txt>
-          <Txt variant="meta">@{p.username}</Txt>
+          <Txt variant="uiStrong">{personName(p.display_name, p.username)}</Txt>
         </View>
         <Button
           label={action}
           size="sm"
           kind="secondary"
-          accessibilityLabel={`${action} @${p.username}`}
+          accessibilityLabel={`${action} ${personName(p.display_name, p.username)}`}
           onPress={() =>
             run()
               .then(() => {
                 after();
-                toast(`${action}ed @${p.username}`);
+                toast(`${action}ed ${personName(p.display_name, p.username)}`);
               })
               .catch(() => toast("Couldn't update that. Try again."))
           }

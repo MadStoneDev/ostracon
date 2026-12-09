@@ -9,6 +9,7 @@ import { useAccounts } from "@/state/accounts";
 import { IconBan, IconExternalLink, IconFlag, IconTrash, IconVolumeOff } from "./icons";
 import { useToast } from "./toast";
 import { ActionMenu, type MenuItem } from "./ui";
+import { personName } from "@ostracon/shared/display-name";
 
 /** "…" on a post: share, report, mute, block; delete for your own. */
 export function PostMenu({
@@ -28,7 +29,7 @@ export function PostMenu({
   const toast = useToast();
   if (!current || !supabase) return null;
   const author = post.author;
-  const handle = author?.username ? `@${author.username}` : "them";
+  const handle = author?.username ? personName(author.displayName, author.username) : "them";
   const items: MenuItem[] = [
     {
       label: "Share link",

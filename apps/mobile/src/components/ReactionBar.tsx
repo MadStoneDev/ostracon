@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { ApiError } from "@/api/http";
 import { postsApi } from "@/api/posts";
 import { haptics } from "@/lib/haptics";
+import { formatCount } from "@ostracon/shared/format-count";
 import {
   REACTION_SETS,
   applyViewerReaction,
@@ -31,20 +32,26 @@ export const REACTION_ICONS: Record<ReactionIconName, TablerIcon> = {
 };
 
 /**
- * The post's four reactions (its set follows the post; authors never pick).
- * Tap to pick, tap another to switch, tap yours to remove. Optimistic, with
- * a light haptic; the server's answer replaces the guess.
+ * The post's four reactions (its set follows the post; authors never pick),
+ * each as its icon and count only (the label is the accessible name), on one
+ * line that never wraps and fits a 320pt-wide screen. One reaction per
+ * person per post: tap to pick, tap another to replace it, tap yours to
+ * remove it. Optimistic, with a light haptic; the server's answer replaces
+ * the guess. A long press opens who reacted (onPeople, on that tab).
  */
 export function ReactionBar({
   postId,
   summary,
   open,
   onChange,
+  onPeople,
 }: {
   postId: string;
   summary: ReactionSummary;
   open: boolean;
   onChange?: (s: ReactionSummary) => void;
+  /** Long press: the people sheet, on this reaction's tab. */
+  onPeople?: (key: string) => void;
 }) {
   const c = useColors();
   const { api } = useAccounts();
@@ -83,7 +90,7 @@ export function ReactionBar({
   }
 
   return (
-    <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }} accessibilityRole="toolbar" accessibilityLabel="Reactions">
+    <View style={{ flexDirection: "row", gap: 2, flexWrap: "nowrap", marginLeft: -6 }} accessibilityRole="toolbar" accessibilityLabel="Reactions">
       {REACTION_SETS[state.set].reactions.map((r) => {
         const on = state.viewerReaction === r.key;
         const count = state.counts[r.key] ?? 0;
@@ -92,24 +99,43 @@ export function ReactionBar({
             key={r.key}
             scale={MOTION.pressReaction}
             onPress={() => tap(r.key)}
+            onLongPress={
+              onPeople
+                ? () => {
+                    haptics.light();
+                    onPeople(r.key);
+                  }
+                : undefined
+            }
+            delayLongPress={400}
             accessibilityRole="button"
             accessibilityLabel={`${r.label}, ${count}`}
+            accessibilityHint={onPeople ? "Long press to see who reacted" : undefined}
+            accessibilityActions={onPeople ? [{ name: "longpress", label: "See who reacted" }] : undefined}
+            onAccessibilityAction={onPeople ? (e) => e.nativeEvent.actionName === "longpress" && onPeople(r.key) : undefined}
             accessibilityState={{ selected: on, disabled: !open && !on }}
             style={{
               flexDirection: "row",
               alignItems: "center",
-              gap: 5,
+              justifyContent: "center",
+              gap: 4,
               height: TOUCH,
               minWidth: TOUCH,
-              paddingHorizontal: 10,
+              paddingHorizontal: 6,
               borderRadius: RADII.pill,
               backgroundColor: on ? c.coral : "transparent",
               opacity: !open && !on ? 0.5 : 1,
             }}
           >
             <Icon icon={REACTION_ICONS[r.icon]} size={19} tone={on ? "onCoral" : "pencil"} />
-            <Txt variant="small" tone={on ? "onCoral" : "pencil"} style={{ fontFamily: FONTS.sansMedium, fontVariant: ["tabular-nums"] }}>
-              {count > 0 ? String(count) : r.label}
+            <Txt
+              variant="small"
+              tone={on ? "onCoral" : "pencil"}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.3}
+              style={{ fontFamily: FONTS.sansMedium, fontVariant: ["tabular-nums"] }}
+            >
+              {formatCount(count)}
             </Txt>
           </PressScale>
         );

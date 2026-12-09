@@ -8,6 +8,7 @@ import { RADII } from "@/theme/tokens";
 import { REACTION_ICONS } from "../ReactionBar";
 import { Avatar, Icon, PressScale, Txt } from "../ui";
 import { VoiceNote } from "./VoiceNote";
+import { personName } from "@ostracon/shared/display-name";
 
 /** One message. Long-press for reactions, report and delete. */
 export const MessageBubble = memo(function MessageBubble({
@@ -23,7 +24,7 @@ export const MessageBubble = memo(function MessageBubble({
 }: {
   message: Message;
   mine: boolean;
-  sender: { username: string; avatarUrl: string | null } | null;
+  sender: { username: string; displayName?: string | null; avatarUrl: string | null } | null;
   showSender: boolean;
   showAvatar: boolean;
   reactions: MessageReactionCount[];
@@ -48,12 +49,12 @@ export const MessageBubble = memo(function MessageBubble({
     <View style={{ flexDirection: "row", justifyContent: mine ? "flex-end" : "flex-start", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, marginTop: showSender || showAvatar ? 6 : 2 }}>
       {!mine ? <View style={{ width: 28 }}>{showAvatar ? <Avatar uri={sender?.avatarUrl} name={sender?.username} size={28} /> : null}</View> : null}
       <View style={{ maxWidth: "78%", alignItems: mine ? "flex-end" : "flex-start", gap: 3 }}>
-        {showSender && !mine && sender ? <Txt variant="meta">@{sender.username}</Txt> : null}
+        {showSender && !mine && sender ? <Txt variant="meta">{personName(sender.displayName, sender.username)}</Txt> : null}
         <Pressable
           onLongPress={deleted ? undefined : onLongPress}
           delayLongPress={300}
           accessibilityRole="text"
-          accessibilityLabel={`${mine ? "You" : sender ? `@${sender.username}` : "Someone"}: ${label}${time ? `, ${time}` : ""}`}
+          accessibilityLabel={`${mine ? "You" : sender ? personName(sender.displayName, sender.username) : "Someone"}: ${label}${time ? `, ${time}` : ""}`}
           accessibilityHint={deleted ? undefined : "Long-press for reactions and more"}
           accessibilityActions={deleted ? undefined : [{ name: "longpress", label: "Reactions and more" }]}
           onAccessibilityAction={() => onLongPress()}

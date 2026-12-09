@@ -21,6 +21,7 @@ import type {
   StoryResult,
   TagResult,
 } from "@/lib/server/search";
+import { personName } from "@ostracon/shared/display-name";
 
 const href = (q: string, tab: SearchTab) => {
   const params = new URLSearchParams();
@@ -208,7 +209,7 @@ const rowCard =
 
 function StoryRow({ story, query }: { story: StoryResult; query: string }) {
   const status = isStoryStatus(story.status) ? STORY_STATUS_LABELS[story.status].toLowerCase() : story.status;
-  const by = story.author ? story.author.displayName?.trim() || `@${story.author.username}` : null;
+  const by = story.author ? personName(story.author.displayName, story.author.username) : null;
   return (
     <li>
       <Link href={`/story/${story.id}`} className={cn(rowCard, "gap-3 p-3")}>
@@ -245,7 +246,7 @@ function StoryRow({ story, query }: { story: StoryResult; query: string }) {
 }
 
 function PostRow({ post, query }: { post: PostResult; query: string }) {
-  const by = post.author ? `@${post.author.username}` : "Anonymous";
+  const by = post.author ? personName(post.author.displayName, post.author.username) : "Anonymous";
   const when = post.publishedAt
     ? new Date(post.publishedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })
     : null;
@@ -285,18 +286,9 @@ function PersonRow({ person, query }: { person: PersonResult; query: string }) {
         <Avatar src={person.avatarUrl} name={person.username} className="size-11" />
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-ui-lg font-medium">
-            <Highlight text={person.displayName?.trim() || `@${person.username}`} query={query} />
+            <Highlight text={personName(person.displayName, person.username)} query={query} />
           </span>
-          <span className="truncate text-ui-sm text-pencil">
-            {person.displayName?.trim() ? (
-              <>
-                <Highlight text={`@${person.username}`} query={query} />
-                {person.bio ? ` · ${person.bio}` : ""}
-              </>
-            ) : (
-              person.bio || ""
-            )}
-          </span>
+          {person.bio ? <span className="truncate text-ui-sm text-pencil">{person.bio}</span> : null}
         </span>
       </Link>
     </li>

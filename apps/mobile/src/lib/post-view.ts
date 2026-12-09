@@ -5,6 +5,7 @@
  */
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import { reactionSetFor, type ReactionSetId } from "@ostracon/shared/reactions";
+import { personName } from "@ostracon/shared/display-name";
 
 export type ViewerSettings = {
   /** profile_private.settings.expand_content_warnings (default false). */
@@ -85,11 +86,10 @@ export function postReactionSet(post: { postType?: string | null; isNsfw?: boole
   return reactionSetFor(post);
 }
 
-/** "Name · @handle", "@handle", or "Anonymous". */
+/** The author's one name (display name, else "@handle"), or "Anonymous". */
 export function authorLine(author: { username?: string | null; displayName?: string | null } | null, anonymous: boolean): string {
   if (anonymous || !author) return "Anonymous";
-  const handle = author.username ? `@${author.username}` : "someone";
-  return author.displayName ? `${author.displayName} · ${handle}` : handle;
+  return personName(author.displayName, author.username);
 }
 
 /** The line above a chapter or thread post: "The Lighthouse Keeper · Ch. 4". */

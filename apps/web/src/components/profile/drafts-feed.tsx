@@ -78,6 +78,7 @@ export default function DraftsFeed({
               postId={draft.id}
               avatar_url={user?.avatar_url || ""}
               username={user?.username || ""}
+              displayName={(user as { display_name?: string | null } | undefined)?.display_name ?? null}
               title={draft.title || ""}
               content={draft.content || ""}
               nsfw={draft.is_nsfw || false}

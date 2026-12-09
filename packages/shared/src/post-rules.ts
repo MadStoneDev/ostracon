@@ -52,3 +52,18 @@ export function anonymousConflict(opts: {
   }
   return null;
 }
+
+/** "1 comment", "9 comments" (text only, no icon: F.18). */
+export function commentCountLabel(count: number): string {
+  const n = Math.max(0, Math.floor(count || 0));
+  return `${n} ${n === 1 ? "comment" : "comments"}`;
+}
+
+/**
+ * The comments line under a post: "9 comments", or with comments off
+ * "Comments off" ("9 comments · Comments off" when some were left first).
+ */
+export function commentsLine(open: boolean, count: number): string {
+  if (open) return commentCountLabel(count);
+  return count > 0 ? `${commentCountLabel(count)} · Comments off` : "Comments off";
+}

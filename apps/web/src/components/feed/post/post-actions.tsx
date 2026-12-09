@@ -1,15 +1,19 @@
+"use client";
+
 import React from "react";
 import Link from "next/link";
-import { IconMessage, IconMessageFilled } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import type { ReactionSummary } from "@ostracon/shared/reactions";
+import { commentCountLabel } from "@ostracon/shared/post-rules";
 import { ReactionBar } from "@/components/ui/reaction-bar";
+import { PostPeopleSheet } from "@/components/feed/post/post-people-sheet";
 
 /**
- * Under a post: the reaction set (compact in the feed, labelled pills on
- * the post page), then the comment count (a link to the comments) and
- * Reply, or "Comments off".
+ * Under a post: a thin rule, the reaction set (icon and count only, one
+ * line), then on its own line the comments as text ("9 comments", a link to
+ * them, and Reply) or "Comments off". A right-click or long press on a
+ * reaction opens who reacted and commented.
  */
 export function PostActions({
   postId,
@@ -23,6 +27,7 @@ export function PostActions({
   onReply,
   variant = "feed",
   hidden = false,
+  signedIn = true,
 }: {
   postId: string;
   reactions: ReactionSummary;
@@ -37,27 +42,31 @@ export function PostActions({
   variant?: "feed" | "page";
   /** NSFW and still blurred: reactions wait until it's shown. */
   hidden?: boolean;
+  /** Signed out: no people sheet (the route needs a session). */
+  signedIn?: boolean;
 }) {
-  const CommentGlyph = hasCommented ? IconMessageFilled : IconMessage;
-  const comments = `${commentCount} ${commentCount === 1 ? "comment" : "comments"}`;
+  const [peopleTab, setPeopleTab] = React.useState<string | null>(null);
+  const comments = commentCountLabel(commentCount);
   return (
-    <div className={cn("flex flex-col gap-1", hidden && "pointer-events-none opacity-40")} aria-hidden={hidden || undefined}>
+    <div
+      className={cn("flex flex-col gap-1 border-t border-rule pt-1.5", hidden && "pointer-events-none opacity-40")}
+      aria-hidden={hidden || undefined}
+    >
       <ReactionBar
         summary={reactions}
         allowed={reactionsAllowed}
         busy={busy}
         onReact={onReact}
-        variant={variant === "page" ? "full" : "compact"}
-        className={variant === "feed" ? "-ml-[9px]" : undefined}
+        onPeople={signedIn ? setPeopleTab : undefined}
+        className="-ml-2"
       />
       {variant === "feed" && (
         <div className="flex items-center gap-1 text-ui-xs text-pencil">
           {commentsAllowed || commentCount > 0 ? (
             <Link
               href={`/post/${postId}#comments`}
-              className="tap-extend -ml-1 inline-flex min-h-8 items-center gap-1.5 rounded-pill px-1 hover:text-ink"
+              className="tap-extend inline-flex min-h-8 items-center rounded-pill hover:text-ink"
             >
-              <CommentGlyph size={16} aria-hidden="true" />
               {comments}
               {hasCommented && <span className="sr-only">, including yours</span>}
             </Link>
@@ -82,6 +91,14 @@ export function PostActions({
             </span>
           )}
         </div>
+      )}
+      {signedIn && (
+        <PostPeopleSheet
+          postId={postId}
+          open={peopleTab !== null}
+          onOpenChange={(o) => !o && setPeopleTab(null)}
+          initialTab={peopleTab ?? "comments"}
+        />
       )}
     </div>
   );

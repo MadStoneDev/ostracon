@@ -7,6 +7,7 @@ import { useAccounts } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { RADII } from "@/theme/tokens";
 import { Avatar, Row, Sheet, Txt } from "./ui";
+import { personName } from "@ostracon/shared/display-name";
 
 /**
  * "Sal Marin · @saltandsignal · tap to switch account", or
@@ -20,7 +21,7 @@ export function PostingAsChip({ anonymous, onBeforeSwitch }: { anonymous: boolea
   const others = otherAccounts(list);
   const canSwitch = others.length > 0 && !anonymous;
   const line = postingAsLine(current.username, anonymous, canSwitch);
-  const name = !anonymous && current.displayName ? `${current.displayName} · ${line.name}` : line.name;
+  const name = !anonymous && current.displayName?.trim() ? current.displayName.trim() : line.name;
   return (
     <>
       <Pressable
@@ -56,7 +57,7 @@ export function PostingAsChip({ anonymous, onBeforeSwitch }: { anonymous: boolea
         {others.map((a) => (
           <Row
             key={a.userId}
-            label={a.displayName ? `${a.displayName} · @${a.username}` : `@${a.username}`}
+            label={personName(a.displayName, a.username)}
             right={<Avatar uri={a.avatarUrl} name={a.username} size={32} />}
             onPress={() => {
               haptics.selection();

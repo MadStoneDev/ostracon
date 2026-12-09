@@ -3,7 +3,7 @@ import { writeRateLimiter } from "@/utils/rate-limit";
 import { pushReaction } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { loadReactionSummaries } from "@/lib/reaction-summaries";
-import { reactionByKey, type ReactionSummary } from "@ostracon/shared/reactions";
+import { isReactionInSet, reactionByKey, type ReactionSummary } from "@ostracon/shared/reactions";
 
 /**
  * Post reactions (migration 010), for the server action and the JSON API
@@ -31,8 +31,9 @@ export async function getPostReactions(
 }
 
 /**
- * Set the caller's reaction on a post (switching from another one), or
- * remove it with null. Returns the post's reactions afterwards.
+ * Set the caller's reaction on a post, or remove it with null. One reaction
+ * per person per post (unique in the database since migration 019): a
+ * different one replaces yours. Returns the post's reactions afterwards.
  */
 export async function setPostReaction(
   ctx: WriteContext,
@@ -54,6 +55,9 @@ export async function setPostReaction(
   // Before: to notify only when the reaction actually changes.
   const before = (await loadReactionSummaries(ctx.supabase, [fragmentId]))[fragmentId];
   if (!before) return failure("Post not found", 404);
+  if (reaction !== null && !isReactionInSet(reaction, before.set)) {
+    return failure("That reaction isn't available on this post", 400);
+  }
 
   const { error } = await ctx.supabase.rpc("set_fragment_reaction", {
     p_fragment_id: fragmentId,

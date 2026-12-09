@@ -86,7 +86,7 @@ export function groupNotifications(items: readonly NotificationItem[]): Notifica
   const byKey = new Map<string, NotificationGroup>();
   const seenActors = new Map<NotificationGroup, Set<string>>();
   for (const n of sorted) {
-    const name = n.actorName ?? n.actor?.username ?? "Someone";
+    const name = n.actorName ?? (n.actor?.username ? `@${n.actor.username}` : "Someone");
     const key = groupKey(n);
     const existing = key ? byKey.get(key) : undefined;
     if (existing) {

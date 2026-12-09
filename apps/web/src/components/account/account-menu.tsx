@@ -21,6 +21,7 @@ import { CrisisDialog } from "@/components/crisis/need-help-now";
 import { useCurrentAccount, type Account } from "@/components/account/current-account";
 import { signOutLabel, unreadBadge, loadFresh } from "@/lib/accounts/switching";
 import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
+import { personName } from "@ostracon/shared/display-name";
 
 /**
  * What the account menu does: switch accounts, add one, profile, settings,
@@ -104,7 +105,7 @@ export function AccountRowBody({
     <>
       <Avatar src={account.avatarUrl} name={account.username} size="sm" className="size-9" />
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <span className="truncate font-semibold">@{account.username}</span>
+        <span className="truncate font-semibold">{personName(account.displayName, account.username)}</span>
         {detail && <span className="truncate text-ui-xs text-pencil">{detail}</span>}
       </span>
     </>

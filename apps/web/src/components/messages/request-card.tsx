@@ -23,7 +23,7 @@ import type { InboxRequest } from "@/lib/server/inbox";
 
 /**
  * A message request or group invite (Inbox.dc.html): who it's from, what
- * kind ("Group invite from @x · 4 people"), the message, then Accept,
+ * kind ("Group invite from Sal · 4 people"), the message, then Accept,
  * Decline and a report-or-block menu. Accepting opens the conversation.
  */
 export default function RequestCard({
@@ -43,7 +43,7 @@ export default function RequestCard({
   const [reportMessage, setReportMessage] = useState(false);
 
   const from = request.from;
-  const handle = from ? `@${from.username}` : "them";
+  const handle = from ? personName(from) : "them";
   const isGroup = !!request.group;
   const title = isGroup ? request.group?.title?.trim() || "Group chat" : personName(from);
 
@@ -99,7 +99,7 @@ export default function RequestCard({
           <span className="truncate text-ui-xs text-pencil">
             {isGroup
               ? requestKindLine({ inviter: from, memberCount: request.group!.memberCount })
-              : `Message request · ${handle}`}
+              : "Message request"}
           </span>
         </div>
       </div>
@@ -177,7 +177,7 @@ export default function RequestCard({
       {request.message && (
         <ReportMessageDialog
           message={reportMessage ? request.message : null}
-          senderName={from ? `@${from.username}` : undefined}
+          senderName={from ? personName(from) : undefined}
           onClose={() => setReportMessage(false)}
         />
       )}

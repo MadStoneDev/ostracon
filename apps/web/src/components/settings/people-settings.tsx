@@ -8,6 +8,7 @@ import { SettingsSection } from "@/components/settings/settings-ui";
 import { unblockUser } from "@/actions/block-actions";
 import { unmuteUser } from "@/actions/mute-actions";
 import { toast } from "@/hooks/use-toast";
+import { personName } from "@ostracon/shared/display-name";
 
 export type ListedPerson = {
   id: string;
@@ -71,7 +72,7 @@ function PeopleList({
       return;
     }
     setList((prev) => prev.filter((x) => x.id !== p.id));
-    toast({ title: done(`@${p.username}`) });
+    toast({ title: done(personName(p.displayName, p.username)) });
   };
 
   return (
@@ -83,10 +84,7 @@ function PeopleList({
           <div key={p.id} className="flex min-h-14 items-center gap-3 px-4 py-2">
             <Link href={`/profile/${p.username}`} className="flex min-w-0 flex-1 items-center gap-3">
               <Avatar src={p.avatarUrl} name={p.username} size="md" />
-              <span className="flex min-w-0 flex-col leading-tight">
-                <span className="truncate text-ui-lg">{p.displayName?.trim() || `@${p.username}`}</span>
-                {p.displayName?.trim() && <span className="truncate text-ui-xs text-pencil">@{p.username}</span>}
-              </span>
+              <span className="truncate text-ui-lg">{personName(p.displayName, p.username)}</span>
             </Link>
             <Button variant="secondary" size="sm" onClick={() => run(p)} loading={busy === p.id}>
               {actionLabel}

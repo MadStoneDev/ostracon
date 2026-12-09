@@ -8,6 +8,7 @@ import { EmptyState, Loading, Screen, Segmented } from "@/components/ui";
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
+import { personName } from "@ostracon/shared/display-name";
 
 type Which = "followers" | "following";
 
@@ -18,12 +19,14 @@ export default function Followers() {
   const { supabase, userId } = useSession();
   const [which, setWhich] = useState<Which>(params.tab === "following" ? "following" : "followers");
   const [people, setPeople] = useState<Person[] | null>(null);
+  const [ownerName, setOwnerName] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
     setPeople(null);
     profileByUsername(supabase, params.username).then(async (p) => {
       if (!p) return live && setPeople([]);
+      if (live) setOwnerName(personName(p.display_name, p.username));
       const rows = await followList(supabase, p.id, which, userId);
       if (live)
         setPeople(rows.map((r) => ({ id: r.id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url, bio: r.bio, iFollow: r.iFollow, followsMe: r.followsMe, supporter: r.supporter })));
@@ -35,7 +38,7 @@ export default function Followers() {
 
   return (
     <Screen>
-      <TopBar back title={`@${params.username}`} search={false} />
+      <TopBar back title={ownerName ?? `@${params.username}`} search={false} />
       <View style={{ padding: SPACE.screen, paddingBottom: 8 }}>
         <Segmented
           options={[

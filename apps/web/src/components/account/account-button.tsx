@@ -11,6 +11,7 @@ import {
   AccountMenuItems,
   useAccountActions,
 } from "@/components/account/account-menu";
+import { personName } from "@ostracon/shared/display-name";
 
 /**
  * The account button at the bottom of the desktop rail (Desktop.dc.html):
@@ -44,7 +45,7 @@ export function AccountButton({ className }: { className?: string }) {
             )}
           </span>
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span className="truncate text-ui font-semibold">@{account.username}</span>
+            <span className="truncate text-ui font-semibold">{personName(account.displayName, account.username)}</span>
             <span className="truncate text-ui-xs text-pencil">
               {otherAccounts.length > 0 ? "Switch account" : "Account and settings"}
             </span>

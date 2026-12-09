@@ -14,6 +14,7 @@ import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
+import { personName } from "@ostracon/shared/display-name";
 
 /** Search people, posts, stories, communities and tags. */
 export default function Search() {
@@ -121,7 +122,7 @@ export default function Search() {
                     accessibilityRole="link"
                     style={({ pressed }) => ({ paddingHorizontal: SPACE.screen, paddingVertical: 12, gap: 4, backgroundColor: pressed ? c.sand : "transparent" })}
                   >
-                    <Txt variant="meta">{p.author ? `@${p.author.username}` : "Anonymous"}</Txt>
+                    <Txt variant="meta">{p.author ? personName(p.author.displayName, p.author.username) : "Anonymous"}</Txt>
                     {p.title ? <Highlight variant="uiStrong" text={p.title} query={query} /> : null}
                     {p.contentWarning ? (
                       <Txt variant="small" tone="pencil">
@@ -148,7 +149,7 @@ export default function Search() {
                   >
                     <Highlight text={s.title} query={query} style={{ fontFamily: FONTS.serifMedium, fontSize: 18 }} />
                     <Txt variant="meta">
-                      {[s.author ? `@${s.author.username}` : null, isStoryStatus(s.status) ? STORY_STATUS_LABELS[s.status] : null].filter(Boolean).join(" · ")}
+                      {[s.author ? personName(s.author.displayName, s.author.username) : null, isStoryStatus(s.status) ? STORY_STATUS_LABELS[s.status] : null].filter(Boolean).join(" · ")}
                     </Txt>
                     {s.blurb ? <Highlight variant="small" text={s.blurb} query={query} numberOfLines={2} /> : null}
                   </Pressable>

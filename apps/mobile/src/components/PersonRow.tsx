@@ -10,6 +10,7 @@ import { haptics } from "@/lib/haptics";
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
+import { personName } from "@ostracon/shared/display-name";
 
 export type Person = {
   id: string;
@@ -47,7 +48,7 @@ export function PersonRow({ person, showFollow = true }: { person: Person; showF
     <Pressable
       onPress={() => router.push(`/profile/${person.username}`)}
       accessibilityRole="link"
-      accessibilityLabel={`${person.displayName ?? person.username}, @${person.username}${person.followsMe ? ", follows you" : ""}`}
+      accessibilityLabel={`${personName(person.displayName, person.username)}${person.followsMe && !self ? ", follows you" : ""}`}
       style={({ pressed }) => ({
         flexDirection: "row",
         alignItems: "center",
@@ -61,14 +62,15 @@ export function PersonRow({ person, showFollow = true }: { person: Person; showF
       <View style={{ flex: 1, gap: 1 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <Txt variant="uiStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {person.displayName?.trim() || `@${person.username}`}
+            {personName(person.displayName, person.username)}
           </Txt>
           <NameBadges supporter={person.supporter} />
         </View>
-        <Txt variant="meta" numberOfLines={1}>
-          @{person.username}
-          {person.followsMe && !self ? " · Follows you" : ""}
-        </Txt>
+        {person.followsMe && !self ? (
+          <Txt variant="meta" numberOfLines={1}>
+            Follows you
+          </Txt>
+        ) : null}
         {person.bio ? (
           <Txt variant="small" numberOfLines={1}>
             {person.bio}

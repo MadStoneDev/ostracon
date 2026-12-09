@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "@/hooks/use-toast";
 import { IconUserX, IconUserCheck } from "@tabler/icons-react";
+import { personName } from "@ostracon/shared/display-name";
 
 interface BannedUser {
   user_id: string;
@@ -13,6 +14,7 @@ interface BannedUser {
   reason: string | null;
   profiles: {
     username: string;
+    display_name?: string | null;
     avatar_url: string | null;
   };
 }
@@ -89,7 +91,7 @@ export function CommunityBannedUsers({
                 )}
 
                 <div>
-                  <p className="text-ui font-medium text-ink">{ban.profiles.username}</p>
+                  <p className="text-ui font-medium text-ink">{personName(ban.profiles.display_name, ban.profiles.username)}</p>
                   <p className="text-ui-xs text-pencil">
                     Banned {new Date(ban.banned_at).toLocaleDateString()}
                   </p>
@@ -102,7 +104,7 @@ export function CommunityBannedUsers({
               </div>
 
               <button
-                onClick={() => unbanUser(ban.user_id, ban.profiles.username)}
+                onClick={() => unbanUser(ban.user_id, personName(ban.profiles.display_name, ban.profiles.username))}
                 disabled={isLoading}
                 className="press flex shrink-0 items-center gap-1.5 min-h-tap px-4 text-ui font-medium border border-rule-strong text-ink hover:bg-sand rounded-pill disabled:opacity-50"
               >

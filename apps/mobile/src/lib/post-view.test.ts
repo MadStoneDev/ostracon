@@ -71,7 +71,7 @@ test("the reaction set follows the post", () => {
 });
 
 test("author lines and kickers", () => {
-  assert.equal(authorLine({ username: "sal", displayName: "Sal Marin" }, false), "Sal Marin · @sal");
+  assert.equal(authorLine({ username: "sal", displayName: "Sal Marin" }, false), "Sal Marin");
   assert.equal(authorLine({ username: "sal", displayName: null }, false), "@sal");
   assert.equal(authorLine({ username: "Anonymous" }, true), "Anonymous");
   assert.equal(kickerFor({ story: { title: "The Lighthouse Keeper", chapter: 4 } }), "The Lighthouse Keeper · Ch. 4");

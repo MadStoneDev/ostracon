@@ -9,10 +9,12 @@ import UserAvatar from "@/components/ui/user-avatar";
 import { IconSearch, IconArrowLeft, IconUserPlus } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { personName as oneName } from "@ostracon/shared/display-name";
 
 type UserType = {
   id: string;
   username: string;
+  display_name?: string | null;
   avatar_url: string | null;
 };
 
@@ -35,7 +37,8 @@ export default function NewConversationForm({
   const filteredUsers = userProfiles.filter(
     (profile) =>
       !selectedUsers.some((user) => user.id === profile.id) &&
-      profile.username.toLowerCase().includes(searchTerm.toLowerCase()),
+      profile.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (profile.display_name ?? "").toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
   const handleSelectUser = (user: UserType) => {
@@ -148,11 +151,11 @@ export default function NewConversationForm({
                   avatarSize="w-6 h-6"
                   textSize="text-xs"
                 />
-                <span className="mx-1">{user.username}</span>
+                <span className="mx-1">{oneName(user.display_name, user.username)}</span>
                 <button
                   onClick={() => handleRemoveUser(user.id)}
                   className="press tap-extend inline-flex size-9 items-center justify-center rounded-pill text-ink text-ui-lg hover:bg-rule"
-                  aria-label={`Remove ${user.username}`}
+                  aria-label={`Remove ${oneName(user.display_name, user.username)}`}
                 >
                   &times;
                 </button>
@@ -203,7 +206,7 @@ export default function NewConversationForm({
                   avatarSize="w-10 h-10"
                   textSize="text-base"
                 />
-                <span className="ml-3">{user.username}</span>
+                <span className="ml-3">{oneName(user.display_name, user.username)}</span>
               </button>
             ))}
           </div>

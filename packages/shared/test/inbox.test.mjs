@@ -70,7 +70,7 @@ test("conversation names: title, display name, handle, members", () => {
   assert.equal(conversationName("Night Shift crew", true, [sal]), "Night Shift crew");
   assert.equal(conversationName(null, false, [sal]), "Sal Marin");
   assert.equal(conversationName(null, false, [juno]), "@juno");
-  assert.equal(conversationName(null, true, [sal, juno]), "Sal Marin, juno");
+  assert.equal(conversationName(null, true, [sal, juno]), "Sal Marin, @juno");
 });
 
 test("inbox times", () => {

@@ -1,8 +1,11 @@
 /**
  * Signed-in accounts on this device (DESIGN.md "Who am I posting as"): up to
  * five, one current. Pure list logic; sessions themselves live in SecureStore
- * (src/state/accounts.tsx). Import-free for `node --test`.
+ * (src/state/accounts.tsx). Imports only packages/shared, so `node --test`
+ * runs it.
  */
+
+import { personName } from "@ostracon/shared/display-name";
 
 export const MAX_ACCOUNTS = 5;
 
@@ -135,10 +138,10 @@ export function parseAccountList(raw: string | null | undefined): AccountList {
   }
 }
 
-/** "Name · @handle", or "@handle" (DESIGN.md display names). */
+/** The account's one name: display name, else "@handle" (else the email). */
 export function accountLabel(a: Pick<StoredAccount, "username" | "displayName" | "email">): string {
   if (!a.username) return a.email;
-  return a.displayName ? `${a.displayName} · @${a.username}` : `@${a.username}`;
+  return personName(a.displayName, a.username);
 }
 
 /** SecureStore keys may only hold [A-Za-z0-9._-]. */

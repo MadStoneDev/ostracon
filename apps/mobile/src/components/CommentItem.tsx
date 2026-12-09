@@ -14,11 +14,12 @@ import { HtmlContent } from "./HtmlContent";
 import { IconArrowBackUp, IconDots, IconFlag, IconHeart, IconTrash } from "./icons";
 import { useToast } from "./toast";
 import { ActionMenu, Avatar, Icon, IconButton, Txt, type MenuItem } from "./ui";
+import { personName } from "@ostracon/shared/display-name";
 
 export function commentAuthorLabel(c: CommentRow): string {
   if (isAnonymousAuthor(c.user_id)) return ANONYMOUS_AUTHOR_LABEL;
   if (!c.author) return "someone";
-  return c.author.display_name ? `${c.author.display_name} · @${c.author.username}` : `@${c.author.username}`;
+  return personName(c.author.display_name, c.author.username);
 }
 
 /** A comment: author ("Anonymous · author" for an anonymous post's author), text, like, reply. */

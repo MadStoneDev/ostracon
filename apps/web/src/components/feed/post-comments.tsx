@@ -14,6 +14,7 @@ import { Avatar } from "@/components/ui/avatar";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { replyAsLabel, useCurrentAccount } from "@/components/account/current-account";
 import CommentItem from "./comment-item";
+import { personName } from "@ostracon/shared/display-name";
 
 interface Comment {
   id: string;
@@ -79,7 +80,7 @@ export default function PostComments({
     const anonymous = comment.anonymous_label ?? null;
     setReplyTo({
       id: comment.id,
-      label: anonymous ?? `@${comment.users?.username || "someone"}`,
+      label: anonymous ?? personName(comment.users?.display_name, comment.users?.username),
     });
     setError(null);
     // After the box re-renders with the "Replying to" line.

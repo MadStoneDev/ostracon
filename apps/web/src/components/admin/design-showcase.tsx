@@ -412,8 +412,7 @@ function ReactionSetDemo({ set }: { set: ReactionSetId }) {
   const [summary, react] = useSampleReactions(set);
   return (
     <>
-      <ReactionBar summary={summary} onReact={react} variant="full" />
-      <ReactionBar summary={summary} onReact={react} />
+      <ReactionBar summary={summary} onReact={react} onPeople={() => {}} />
     </>
   );
 }
@@ -432,8 +431,10 @@ function Cards() {
           Group chat went quiet the second I mentioned I was struggling. Not angry. Just
           noting it here so it exists somewhere.
         </p>
-        <ReactionBar summary={summary} onReact={react} className="-ml-2.5" />
-        <span className="text-ui-xs text-pencil">9 comments</span>
+        <div className="flex flex-col gap-1 border-t border-rule pt-1.5">
+          <ReactionBar summary={summary} onReact={react} className="-ml-2" />
+          <span className="text-ui-xs text-pencil">9 comments</span>
+        </div>
       </Card>
       <Card as="article" light className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">

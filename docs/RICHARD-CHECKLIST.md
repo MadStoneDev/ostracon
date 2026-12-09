@@ -57,6 +57,41 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.18: one reaction per post, who reacted, one name (2026-12-10)
+
+Migration **019_one_reaction_per_post.sql**: one reaction per person per post
+(unique on post and user; existing duplicates keep each person's most recent
+reaction), and `fragment_people()` / `fragment_people_counts()` for the new
+`GET /api/posts/:id/people` (docs/api.md). Reactions are icon and count only,
+under a thin rule; comments are a text line ("9 comments", "Comments off").
+A person is shown by one name everywhere (display name, else @handle),
+except the profile header.
+
+- [ ] **See how many duplicates 019 will remove** (before running it), in
+      Supabase Studio's SQL editor:
+      `select count(*) - count(distinct (fragment_id, user_id)) from fragment_reactions;`
+- [ ] **Run the migration**: paste and run
+      `supabase/migrations/019_one_reaction_per_post.sql` (after 018). One
+      transaction, safe to run twice. Then deploy the web (the route and
+      the new web code need 019; the old web code works with it).
+- [ ] **On the website** (accounts A and B, a post by A):
+  - [ ] B picks Hug, then Same: only Same is lit and Hug's count goes back
+        down; tap Same again: none. Reload: it stuck.
+  - [ ] At 320px wide (devtools), the four reactions sit on one line with
+        counts and no labels; a thin line separates them from the post; the
+        comments line underneath reads "N comments" (no icon), or "Comments
+        off".
+  - [ ] Right-click a reaction (and long-press it in a phone emulator): a
+        sheet opens on that reaction's tab. Tabs: Comments, then Heard,
+        Hug, Same, Strength (or the post's set) with counts. Tap tabs;
+        "Show more" after 30 people. Block or mute someone who reacted:
+        they're gone from the list and the count.
+  - [ ] Names: set a display name on B. B's posts, comments, notifications,
+        messages (header, requests, group senders), followers lists,
+        blocked/muted list, search results and story bylines show only the
+        display name; B's profile header still shows the @handle small
+        under it. Clear the display name: everything shows @handle.
+
 ### Phase F.14: comment likes and settings locked down (2026-12-09)
 
 Migration **018_comment_likes_settings.sql**. Comment likes go only through
@@ -287,7 +322,7 @@ Found, not fixed:
 
 - [ ] **Test** (accounts A and B):
   - [ ] Settings → Profile: set a display name ("Ada L."), save. Your profile
-        and posts show "Ada L. · @handle"; clear it and they show the handle.
+        and posts show "Ada L." (one name); clear it and they show the @handle.
         41 characters is refused, and so is a name the keyword check flags.
         New sign-ups can set one in profile setup.
   - [ ] Post anonymously as A: no display name anywhere on it or on A's
@@ -703,6 +738,27 @@ with the debug key: fine to sideload, not for the Play Store (use EAS).
 - [ ] **Cold-start links**: with the app closed, open a post link and a
       push for a message: Back goes to the feed, not nowhere.
 
+### F.18: reactions, who reacted, one name (2026-12-10)
+
+Needs the web F.18 deploy and migration 019 (see Web). A development build
+is enough (no new native modules).
+
+- [ ] **Reactions** on the smallest phone you have (or an iPhone SE / 320pt
+      simulator), with large text too: a post's four reactions sit on one
+      line as icon and count (no labels), under a thin line; "N comments"
+      (or "Comments off") is its own text line below. Pick Hug, then Same:
+      only Same stays lit; tap it again to remove it.
+- [ ] **Long-press a reaction**: the sheet opens on that tab; swipe left and
+      right between Comments and each reaction (tabs follow), and tap a tab
+      to jump. Scroll a long list to load more. Tap a person: their
+      profile opens. Someone you blocked or muted isn't listed.
+- [ ] **One name**: with a display name set on another account, the feed,
+      comments ("Replying to" too), notifications, chats (group senders),
+      new-message picker, followers lists, blocked/muted list, search,
+      story pages, the account switcher and the composer's "posting as"
+      chip show only that name; their profile screen still shows the
+      @handle small under it.
+
 ### F.16: comment likes through the route, shared modules (2026-12-09)
 
 The app likes and unlikes comments with `PUT`/`DELETE
@@ -806,7 +862,7 @@ Decide:
       reopen: it remembers. Pull to refresh; scroll to the end to load more.
 - [ ] **New posts banner** (Following only): with a second account you
       follow, post something. "1 new post" appears; tap it to reload.
-- [ ] **Post cards**: author ("Name · @handle" or "Anonymous"), time,
+- [ ] **Post cards**: author (one name: display name, else @handle; or "Anonymous"), time,
       community, the "Story · Ch. 4" / "Thread · …" line, title, text (long
       posts cut with "Read more"), reactions and the comment count.
 - [ ] **Content warning**: a post with a CW shows "Content warning: … · Tap

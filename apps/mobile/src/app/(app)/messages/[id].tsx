@@ -319,7 +319,7 @@ export default function Conversation() {
               <MessageBubble
                 message={item.message}
                 mine={item.mine}
-                sender={p ? { username: p.username, avatarUrl: p.avatar_url } : null}
+                sender={p ? { username: p.username, displayName: p.display_name ?? null, avatarUrl: p.avatar_url } : null}
                 showSender={c2.isGroup && item.firstOfRun}
                 showAvatar={item.lastOfRun}
                 reactions={reactions[item.message.id] ?? []}

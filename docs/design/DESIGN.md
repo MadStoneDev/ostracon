@@ -124,7 +124,7 @@ Screens not designed yet follow this system. New board files will be added to `s
 ## Who am I posting as (multiple accounts)
 - Up to 5 signed-in accounts on web and in the apps, switched from the avatar menu (bottom of the desktop rail; avatar in the phone TopBar).
 - The current account's avatar and username always show:
-  - in the composer, as a chip above the text ("Sal Marin · @saltandsignal · tap to switch account", or "Anonymous · only you and staff know")
+  - in the composer, as a chip above the text ("Sal Marin · tap to switch account" (one name: the display name, else @handle), or "Anonymous · only you and staff know")
   - on the comment and DM reply boxes ("Reply as @handle")
   - in the rail or nav
 - The Post button's accessible name is "Post as @handle" or "Post anonymously".

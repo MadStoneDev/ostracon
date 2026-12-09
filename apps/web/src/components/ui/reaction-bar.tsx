@@ -3,17 +3,23 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { formatCount } from "@ostracon/shared/format-count";
 import { REACTION_SETS, type ReactionSummary } from "@ostracon/shared/reactions";
 import { ReactionIcon } from "@/components/ui/reaction-icon";
 
+/** How long a press must last to open the people sheet instead of reacting. */
+const LONG_PRESS_MS = 450;
+
 /**
  * A post's reactions: the set that fits the post (Vent, Story or After dark,
- * from packages/shared/src/reactions.ts, Phase D.4), four Tabler icons with a count each.
- * The viewer's pick fills with coral, settles with a small press and its
- * count ticks over. Tapping your pick removes it.
+ * packages/shared/src/reactions.ts), four Tabler icons with a count each and
+ * no labels (the label is the accessible name). One line that never wraps,
+ * fitting a 320px-wide screen. The viewer's pick fills with coral, settles
+ * with a small press and its count ticks over. Tapping your pick removes it;
+ * tapping another replaces it (one reaction per person per post).
  *
- * - compact (feed cards): icon and count, 44px targets.
- * - full (post page, design board): icon, label and count pills.
+ * With onPeople, a right-click or a long press on a reaction opens the
+ * people sheet on that reaction's tab instead of reacting.
  *
  * With `allowed` false (reactions off) counts show but can't be tapped;
  * removing your own still works. Without onReact it is display-only.
@@ -21,25 +27,36 @@ import { ReactionIcon } from "@/components/ui/reaction-icon";
 export function ReactionBar({
   summary,
   onReact,
+  onPeople,
   allowed = true,
   busy = false,
-  variant = "compact",
   className,
 }: {
   summary: ReactionSummary;
   onReact?: (key: string) => void | Promise<void>;
+  /** Opens who reacted, on this reaction's tab. */
+  onPeople?: (key: string) => void;
   allowed?: boolean;
   busy?: boolean;
-  variant?: "compact" | "full";
   className?: string;
 }) {
   const set = REACTION_SETS[summary.set];
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Set when a long press opened the sheet, so the click that follows is ignored.
+  const longPressed = React.useRef(false);
+
+  const cancel = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  React.useEffect(() => cancel, []);
+
   return (
     <div
       role="group"
       aria-label={`${set.name} reactions`}
       aria-busy={busy || undefined}
-      className={cn("flex flex-wrap items-center", variant === "full" ? "gap-2.5" : "gap-1", className)}
+      className={cn("flex flex-nowrap items-center gap-1", className)}
     >
       {set.reactions.map((r) => {
         const mine = summary.viewerReaction === r.key;
@@ -49,27 +66,57 @@ export function ReactionBar({
           <button
             key={r.key}
             type="button"
-            onClick={() => canTap && onReact?.(r.key)}
-            disabled={!canTap}
+            onClick={() => {
+              if (longPressed.current) {
+                longPressed.current = false;
+                return;
+              }
+              if (canTap) onReact?.(r.key);
+            }}
+            onContextMenu={
+              onPeople
+                ? (e) => {
+                    e.preventDefault();
+                    cancel();
+                    onPeople(r.key);
+                  }
+                : undefined
+            }
+            onPointerDown={
+              onPeople
+                ? (e) => {
+                    longPressed.current = false;
+                    // Mouse users have the right-click; this is for touch and pens.
+                    if (e.pointerType === "mouse") return;
+                    cancel();
+                    timer.current = setTimeout(() => {
+                      longPressed.current = true;
+                      timer.current = null;
+                      onPeople(r.key);
+                    }, LONG_PRESS_MS);
+                  }
+                : undefined
+            }
+            onPointerUp={onPeople ? cancel : undefined}
+            onPointerLeave={onPeople ? cancel : undefined}
+            onPointerCancel={onPeople ? cancel : undefined}
+            aria-disabled={!canTap || undefined}
             aria-pressed={mine}
             aria-label={`${r.label}, ${count}${mine ? ", your reaction" : ""}`}
+            aria-haspopup={onPeople ? "dialog" : undefined}
             title={mine ? `${r.label} (tap to remove)` : r.label}
             className={cn(
-              "press-reaction inline-flex h-11 min-w-tap items-center justify-center rounded-pill border font-sans font-medium",
-              variant === "full" ? "gap-2 px-4 text-ui" : "gap-1 px-[9px] text-ui-xs",
+              "press-reaction inline-flex h-11 min-w-tap shrink-0 select-none items-center justify-center gap-1 rounded-pill border px-2 font-sans text-ui-xs font-medium [-webkit-touch-callout:none]",
               mine
                 ? "border-coral bg-coral text-on-coral"
-                : variant === "full"
-                  ? "border-rule bg-sheet text-ink hover:bg-sand"
-                  : "border-transparent bg-transparent text-pencil hover:bg-sand hover:text-ink",
+                : "border-transparent bg-transparent text-pencil hover:bg-sand hover:text-ink",
               !canTap && !mine && "cursor-default",
               !allowed && !mine && "opacity-60",
               busy && "opacity-70",
             )}
           >
             <ReactionIcon icon={r.icon} active={mine} size={20} />
-            {variant === "full" && <span>{r.label}</span>}
-            <Count value={count} className={cn(variant === "full" && !mine && "text-pencil")} />
+            <Count value={count} />
           </button>
         );
       })}
@@ -89,7 +136,7 @@ function Count({ value, className }: { value: number; className?: string }) {
   }
   return (
     <span key={value} className={cn("tabular-nums", ticked && "tick", className)} aria-hidden="true">
-      {value}
+      {formatCount(value)}
     </span>
   );
 }

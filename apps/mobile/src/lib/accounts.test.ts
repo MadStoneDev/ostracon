@@ -108,7 +108,7 @@ test("profile updates touch only that account", () => {
   const list = updateAccountProfile(listOf(2), "u1", { username: "sal", displayName: "Sal" });
   assert.equal(list.accounts[0].username, "sal");
   assert.equal(list.accounts[1].username, "user2");
-  assert.equal(accountLabel(list.accounts[0]), "Sal · @sal");
+  assert.equal(accountLabel(list.accounts[0]), "Sal");
   assert.equal(accountLabel(list.accounts[1]), "@user2");
   assert.equal(accountLabel({ username: null, displayName: null, email: "x@y.z" }), "x@y.z");
 });

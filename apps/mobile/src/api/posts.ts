@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FeedPage, FeedPost, FeedTab } from "@ostracon/shared/feeds";
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
+import type { PostPeoplePage } from "@ostracon/shared/post-people";
 import { LIKE_REACTION_TYPE_ID, emptyReactionSummary, normaliseReactionSummary, type ReactionSummary } from "@ostracon/shared/reactions";
 import { postReactionSet } from "@/lib/post-view";
 import { readCommentLike, type CommentLike } from "@/lib/comment-likes";
@@ -25,6 +26,11 @@ export const postsApi = {
     api.put<{ reactions: ReactionSummary }>(`/api/posts/${postId}/reaction`, { reaction }),
   unreact: (api: Api, postId: string) => api.del<{ reactions: ReactionSummary }>(`/api/posts/${postId}/reaction`),
   reactions: (api: Api, postId: string) => api.get<{ reactions: ReactionSummary }>(`/api/posts/${postId}/reaction`),
+  /** Who commented or reacted (one tab, a page at a time); see docs/api.md. */
+  people: (api: Api, postId: string, tab: string, cursor?: string | null) =>
+    api.get<PostPeoplePage>(
+      `/api/posts/${postId}/people?tab=${encodeURIComponent(tab)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    ),
   create: (api: Api, path: string, body: Record<string, unknown>) => api.post<WriteResult>(path, body),
   remove: (api: Api, postId: string) => api.del<{ deleted: boolean }>(`/api/posts/${postId}`),
   comment: (api: Api, postId: string, content: string, parentId?: string | null) =>

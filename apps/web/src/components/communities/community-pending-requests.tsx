@@ -5,12 +5,14 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "@/hooks/use-toast";
 import { IconCheck, IconX } from "@tabler/icons-react";
+import { personName } from "@ostracon/shared/display-name";
 
 interface PendingRequest {
   user_id: string;
   requested_at: string;
   profiles: {
     username: string;
+    display_name?: string | null;
     avatar_url: string | null;
     bio: string | null;
   };
@@ -99,7 +101,7 @@ export function CommunityPendingRequests({
                 )}
 
                 <div className="flex-1">
-                  <p className="text-ui font-medium text-ink">{request.profiles.username}</p>
+                  <p className="text-ui font-medium text-ink">{personName(request.profiles.display_name, request.profiles.username)}</p>
                   <p className="text-ui-xs text-pencil">
                     Requested{" "}
                     {new Date(request.requested_at).toLocaleDateString()}
@@ -117,7 +119,7 @@ export function CommunityPendingRequests({
                   onClick={() =>
                     handleRequest(
                       request.user_id,
-                      request.profiles.username,
+                      personName(request.profiles.display_name, request.profiles.username),
                       true,
                     )
                   }
@@ -132,7 +134,7 @@ export function CommunityPendingRequests({
                   onClick={() =>
                     handleRequest(
                       request.user_id,
-                      request.profiles.username,
+                      personName(request.profiles.display_name, request.profiles.username),
                       false,
                     )
                   }

@@ -1,8 +1,10 @@
 /**
- * Display names (migration 011): optional, at most 40 characters, shown as
- * "Name · @handle" (just "@handle" without one). The anonymous placeholder
- * never has one, so anonymous posts never show a name. Import-free for
- * `node --test`; safe in the browser.
+ * Display names (migration 011): optional, at most 40 characters. A person
+ * is shown by one name everywhere (F.18): the display name if set,
+ * otherwise "@handle" (personName). The only exception is the profile page
+ * header, which shows the @handle small under the display name. The
+ * anonymous placeholder never has one, so anonymous posts never show a
+ * name. Import-free for `node --test`; safe in the browser.
  */
 
 export const MAX_DISPLAY_NAME_LENGTH = 40;
@@ -28,8 +30,9 @@ export function checkDisplayName(
   return { ok: true, value };
 }
 
-/** "Name · @handle", or "@handle" when there's no display name. */
-export function nameAndHandle(displayName: string | null | undefined, username: string): string {
+/** The one name a person goes by: the display name, else "@handle". */
+export function personName(displayName: string | null | undefined, username: string | null | undefined): string {
   const name = displayName?.trim();
-  return name ? `${name} · @${username}` : `@${username}`;
+  if (name) return name;
+  return username ? `@${username}` : "Someone";
 }

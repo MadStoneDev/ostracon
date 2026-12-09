@@ -23,6 +23,7 @@ import { toast } from "@/hooks/use-toast";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import ReportButton from "@/components/report-button";
+import { personName } from "@ostracon/shared/display-name";
 
 /**
  * A post's "more" menu: save, repost and who reacted; edit and delete for
@@ -33,6 +34,7 @@ export function PostMenu({
   postId,
   authorId,
   username,
+  displayName = null,
   currentUser,
   isOwn,
   anonymous,
@@ -45,6 +47,8 @@ export function PostMenu({
   postId: string;
   authorId: string;
   username: string;
+  /** The author's display name, for the menu's labels (one name). */
+  displayName?: string | null;
   currentUser: User | null;
   isOwn: boolean;
   anonymous: boolean;
@@ -55,6 +59,7 @@ export function PostMenu({
   /** Asks to delete (the card confirms). */
   onDelete?: () => void;
 }) {
+  const who = personName(displayName, username);
   const router = useRouter();
   const [reportPost, setReportPost] = useState(false);
   const [reportUser, setReportUser] = useState(false);
@@ -106,21 +111,21 @@ export function PostMenu({
                 {!anonymous && authorId && (
                   <>
                     <MenuItem icon={<IconUserExclamation />} onSelect={() => setReportUser(true)}>
-                      Report @{username}
+                      Report {who}
                     </MenuItem>
                     <MenuItem
                       icon={<IconVolume3 />}
                       onSelect={async () => {
                         const result = await muteUser(authorId);
                         toast({
-                          title: result.success ? `Muted @${username}` : "Couldn't mute them",
+                          title: result.success ? `Muted ${who}` : "Couldn't mute them",
                         });
                       }}
                     >
-                      Mute @{username}
+                      Mute {who}
                     </MenuItem>
                     <MenuItem icon={<IconBan />} danger onSelect={() => setConfirmBlock(true)}>
-                      Block @{username}
+                      Block {who}
                     </MenuItem>
                   </>
                 )}
@@ -153,7 +158,7 @@ export function PostMenu({
               <ConfirmDialog
                 open={confirmBlock}
                 onOpenChange={setConfirmBlock}
-                title={`Block @${username}?`}
+                title={`Block ${who}?`}
                 description="You won't see each other's posts, and they can't message you."
                 confirmLabel="Block"
                 variant="destructive"

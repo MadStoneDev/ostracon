@@ -12,6 +12,7 @@ import { ilikePattern, normaliseQuery } from "@ostracon/shared/search";
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
+import { personName } from "@ostracon/shared/display-name";
 
 type P = { id: string; username: string; display_name: string | null; avatar_url: string | null };
 
@@ -86,7 +87,7 @@ export default function NewConversation() {
         {picked.length ? (
           <ChipRow>
             {picked.map((p) => (
-              <Chip key={p.id} label={`@${p.username}`} icon={IconX} selected onPress={() => toggle(p)} />
+              <Chip key={p.id} label={personName(p.display_name, p.username)} icon={IconX} selected onPress={() => toggle(p)} />
             ))}
           </ChipRow>
         ) : null}
@@ -127,8 +128,7 @@ export default function NewConversation() {
             >
               <Avatar uri={item.avatar_url} name={item.username} size={40} />
               <View style={{ flex: 1 }}>
-                <Txt variant="uiStrong">{item.display_name?.trim() || `@${item.username}`}</Txt>
-                <Txt variant="meta">@{item.username}</Txt>
+                <Txt variant="uiStrong">{personName(item.display_name, item.username)}</Txt>
               </View>
             </Pressable>
           );

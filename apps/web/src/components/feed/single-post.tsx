@@ -27,6 +27,7 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { useReaderPrefs } from "@/hooks/use-reader-prefs";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
+import { personName } from "@ostracon/shared/display-name";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import {
   applyViewerReaction,
@@ -420,7 +421,7 @@ export default function Post({
       interactive={!isExpanded && !referenceOnly}
       padding="none"
       onClick={openPost}
-      aria-label={anonymous ? "Post by Anonymous" : username ? `Post by @${username}` : "Post"}
+      aria-label={anonymous ? "Post by Anonymous" : username ? `Post by ${personName(displayName, username)}` : "Post"}
       className={cn(
         "flex flex-col gap-3",
         isExpanded ? "p-5" : "px-[18px] pb-2.5 pt-[18px]",
@@ -443,6 +444,7 @@ export default function Post({
             postId={postId}
             authorId={authorId}
             username={username}
+            displayName={displayName}
             currentUser={currentUser}
             isOwn={isCurrentUserPost}
             anonymous={anonymous}
@@ -502,6 +504,7 @@ export default function Post({
           onReply={isExpanded ? undefined : () => setStartReply(true)}
           variant={isExpanded ? "page" : "feed"}
           hidden={blurred || cwClosed}
+          signedIn={!!currentUser}
         />
       )}
 
