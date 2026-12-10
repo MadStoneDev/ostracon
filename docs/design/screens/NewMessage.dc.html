@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New message (modal)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F1D1B}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FDFCFA; color: #1F1D1B; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #EFE9E1">
+<a href="Inbox.dc.html" aria-label="Close" style="width: 44px; height: 44px; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: #1F1D1B"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"></path></svg></a>
+<span style="font-size: 16px; font-weight: 600">{{heading}}</span>
+<button type="button" aria-label="Send" style="{{sendStyle}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14l11 -11M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"></path></svg></button>
+</header>
+<div style="padding: 10px 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid #EFE9E1; min-height: 56px; box-sizing: border-box">
+<span style="font-size: 14px; color: #5E5852">To</span>
+<sc-for list="{{chosen}}" as="c" hint-placeholder-count="1">
+<button type="button" onClick="{{c.remove}}" aria-label="Remove {{c.name}}" style="display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px 0 4px; border: 0; border-radius: 999px; background: #FCE3DE; cursor: pointer; font: 500 13px Geist, sans-serif; color: #1F1D1B"><span style="{{c.avatar}}">{{c.initial}}</span>{{c.name}}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"></path></svg></button>
+</sc-for>
+<input type="text" placeholder="Search people" style="flex: 1; min-width: 120px; height: 36px; border: 0; background: transparent; font: 15px Geist, sans-serif; color: #1F1D1B; outline: none">
+</div>
+<sc-if value="{{isGroup}}" hint-placeholder-val="{{ false }}">
+<label style="padding: 10px 16px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #EFE9E1"><span style="font-size: 14px; color: #5E5852">Group name</span><input type="text" placeholder="Optional" style="flex: 1; height: 36px; border: 0; background: transparent; font: 15px Geist, sans-serif; outline: none"></label>
+</sc-if>
+<main style="flex: 1; overflow-y: auto; padding: 8px 8px 12px; display: flex; flex-direction: column">
+<span style="padding: 10px 8px 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5E5852">Suggested</span>
+<sc-for list="{{people}}" as="u" hint-placeholder-count="5">
+<button type="button" onClick="{{u.toggle}}" aria-pressed="{{u.on}}" style="display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0 8px; border: 0; border-radius: 12px; background: transparent; cursor: pointer; text-align: left; font: 15px Geist, sans-serif; color: #1F1D1B">
+<span style="{{u.avatar}}">{{u.initial}}</span><span style="flex: 1; font-weight: 500">{{u.name}}</span>
+<span style="{{u.tick}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5l10 -10"></path></svg></span>
+</button>
+</sc-for>
+<span style="padding: 12px 8px 0; font-size: 12px; line-height: 1.5; color: #5E5852">People who don't follow you get it as a request. Pick more than one to start a group; each person accepts their own invite.</span>
+</main>
+<form aria-label="First message" style="padding: 10px 12px 18px; border-top: 1px solid #E4DED6; background: #FDFCFA; display: flex; align-items: center; gap: 10px">
+<span title="Sending as @saltandsignal" style="width: 36px; height: 36px; flex: none; border-radius: 999px; background: #F7C9B8; display: flex; align-items: center; justify-content: center; font: 600 15px Newsreader, Georgia, serif">S</span>
+<input type="text" placeholder="Message as @saltandsignal" style="flex: 1; height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid #968B80; border-radius: 999px; background: #FDFCFA; font: 15px Geist, sans-serif; color: #1F1D1B; outline: none">
+</form>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: ['juno'] }; }
+  renderVals() {
+    const s = this.state;
+    const P = [['juno', 'Juno', 'J', '#C8C2E0'], ['kettle', 'Kettle', 'K', '#CCD8B8'], ['nora', 'Nora', 'N', '#C9DDD6'], ['marlowe', 'Marlowe', 'M', '#E6D3B3'], ['ash', 'Ash', 'A', '#E0C8D4']];
+    const av = (c, n) => 'width:' + n + 'px;height:' + n + 'px;flex:none;border-radius:999px;background:' + c + ';display:flex;align-items:center;justify-content:center;font:600 ' + Math.round(n * 0.42) + 'px Newsreader,Georgia,serif';
+    const sel = s.sel;
+    const flip = (id) => this.setState({ sel: sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id] });
+    const people = P.map(([id, name, initial, col]) => { const on = sel.includes(id); return { name, initial, avatar: av(col, 40), on: on ? 'true' : 'false', toggle: () => flip(id),
+      tick: 'width:26px;height:26px;border-radius:999px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;' + (on ? 'background:#F29A8D;color:#1F1D1B' : 'border:1px solid #D6CEC4;color:transparent') }; });
+    const chosen = P.filter(([id]) => sel.includes(id)).map(([id, name, initial, col]) => ({ name, initial, avatar: av(col, 26), remove: () => flip(id) }));
+    const ready = sel.length > 0;
+    return { people, chosen, isGroup: sel.length > 1, heading: sel.length > 1 ? 'New group' : 'New message',
+      sendStyle: 'width:44px;height:44px;padding:0;border:0;border-radius:999px;display:flex;align-items:center;justify-content:center;transition:background 180ms ease-out;' + (ready ? 'background:#F29A8D;color:#1F1D1B;cursor:pointer' : 'background:#EFE9E1;color:#8C847B;cursor:default') };
+  }
+}
+</script>
+</body>
+</html>

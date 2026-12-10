@@ -12,72 +12,103 @@
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 body{margin:0}
-a{color:#1F1D1B}a:hover{color:#B4473A}
+a{color:#1F1D1B}
 </style>
 </helmet>
-<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F3EE; color: #1F1D1B; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
-
-<header style="padding: 18px 20px 0; display: flex; flex-direction: column; gap: 14px; background: #F6F3EE">
-<div style="display: flex; justify-content: space-between; align-items: center">
-<div style="display: flex; align-items: center; gap: 8px">
-<img src="/_blob/58546c8d4ff3592a1b9bfd451097c247" alt="" style="width: 30px; height: 30px">
-<span style="font-family: Newsreader, Georgia, serif; font-size: 21px; font-weight: 600">Ostracon</span>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F3EE; color: #1F1D1B; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; position: relative">
+<header style="background: #F6F3EE; position: relative; z-index: 2">
+<div style="height: 56px; padding: 6px 8px 0 8px; display: flex; align-items: center; gap: 6px">
+<button type="button" aria-label="Open menu" aria-haspopup="dialog" onClick="{{openDrawer}}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><img src="/_blob/58546c8d4ff3592a1b9bfd451097c247" alt="" style="width: 30px; height: 30px"></button>
+<h1 style="flex: 1; margin: 0; font-family: Newsreader, Georgia, serif; font-size: 22px; font-weight: 600">Feed</h1>
+<div style="display: flex; align-items: center"><button type="button" aria-label="Search" style="width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: #1F1D1B; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M21 21l-6 -6"></path></svg></button><a href="Notifications.dc.html" aria-label="Notifications, 3 new" style="width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: #1F1D1B; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6M9 17v1a3 3 0 0 0 6 0v-1"></path></svg><span aria-hidden="true" style="position: absolute; top: 10px; right: 11px; width: 8px; height: 8px; border-radius: 999px; background: #F29A8D; border: 2px solid #F6F3EE"></span></a></div>
 </div>
-<button type="button" aria-label="Search" style="width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: #1F1D1B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M21 21l-6 -6"></path></svg></button>
-</div>
-<div role="tablist" style="display: flex; gap: 24px; border-bottom: 1px solid #E4DED6">
-<sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+<div role="tablist" style="display: flex; gap: 24px; padding: 0 20px; border-bottom: 1px solid #E4DED6">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
 <button type="button" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
 </sc-for>
 </div>
 </header>
-
-<main style="flex: 1; overflow-y: auto; padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 14px">
-<sc-for list="{{posts}}" as="p" hint-placeholder-count="3">
-<article onPointerDown="{{p.press}}" onPointerUp="{{release}}" onPointerLeave="{{release}}" style="{{p.cardStyle}}">
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
-<span style="font-size: 13px; font-weight: 500">{{p.author}}</span>
-<span style="font-size: 12px; color: #5E5852">{{p.meta}}</span>
+<main style="flex: 1; overflow-y: auto; padding: 14px 14px 28px; display: flex; flex-direction: column; gap: 12px">
+<sc-if value="{{isHot}}" hint-placeholder-val="{{ false }}"><span style="padding: 0 4px; font-size: 12px; color: #5E5852">Most reacted to and talked about in the last 24 hours</span></sc-if>
+<sc-for list="{{posts}}" as="p" hint-placeholder-count="4">
+<article style="display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 8px; border-radius: 18px; border: 1px solid #E4DED6; background: #FDFCFA; box-shadow: 0 8px 24px -18px rgba(31,29,27,0.22)">
+<sc-if value="{{p.hasRepost}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5E5852"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v-3a3 3 0 0 1 3 -3h13M17 3l3 3l-3 3M20 12v3a3 3 0 0 1 -3 3h-13M7 21l-3 -3l3 -3"></path></svg>{{p.repostedBy}} reposted</span></sc-if>
+<div style="display: flex; align-items: center; gap: 10px">
+<span style="{{p.avatar}}">{{p.initial}}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3">
+<span style="font-size: 14px; font-weight: 600">{{p.author}}</span>
+<span style="display: flex; align-items: center; gap: 5px; font-size: 12px; color: #5E5852">{{p.meta}}<sc-if value="{{p.hasCommunity}}" hint-placeholder-val="{{ false }}"><span>· in <a href="Community.dc.html" style="color: #5E5852; font-weight: 500">{{p.community}}</a></span></sc-if><sc-if value="{{p.limited}}" hint-placeholder-val="{{ false }}"><span title="{{p.limitedLabel}}" aria-label="{{p.limitedLabel}}" style="display: inline-flex; align-items: center; gap: 3px">· <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6zM8 11v-4a4 4 0 1 1 8 0v4"></path></svg>{{p.limitedShort}}</span></sc-if><sc-if value="{{p.edited}}" hint-placeholder-val="{{ false }}"><span>· edited</span></sc-if></span>
+</span>
 </div>
-<sc-if value="{{p.hasKicker}}" hint-placeholder-val="{{ false }}">
-<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #B4473A">{{p.kicker}}</span>
-</sc-if>
+<sc-if value="{{p.hasKicker}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #B4473A">{{p.kicker}}</span></sc-if>
 <sc-if value="{{p.hidden}}" hint-placeholder-val="{{ false }}">
-<button type="button" onClick="{{p.reveal}}" style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; border: 1px dashed #D6CEC4; border-radius: 12px; background: #F6F3EE; cursor: pointer; text-align: left; font: 14px Geist, sans-serif; color: #1F1D1B">
-<span style="font-weight: 600">Content warning: {{p.cw}}</span>
-<span style="color: #5E5852; font-size: 13px">Tap to read</span>
-</button>
+<button type="button" onClick="{{p.reveal}}" style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; border: 1px dashed #D6CEC4; border-radius: 12px; background: #F6F3EE; cursor: pointer; text-align: left; font: 14px Geist, sans-serif; color: #1F1D1B"><span style="font-weight: 600">Content warning: {{p.cw}}</span><span style="color: #5E5852; font-size: 13px">Tap to read</span></button>
 </sc-if>
 <sc-if value="{{p.shown}}" hint-placeholder-val="{{ true }}">
-<p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 1.55">{{p.body}}</p>
+<p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 1.55">{{p.before}}<sc-if value="{{p.hasMention}}" hint-placeholder-val="{{ false }}"><a href="Profile.dc.html" style="color: #B4473A; text-decoration: none; font-weight: 500">{{p.mention}}</a></sc-if>{{p.after}}</p>
 </sc-if>
-<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+<sc-if value="{{p.hasQuote}}" hint-placeholder-val="{{ false }}">
+<a href="PostDetail.dc.html" style="display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid #E4DED6; border-radius: 14px; text-decoration: none; background: #F6F3EE"><span style="font-size: 12px; font-weight: 600">{{p.qAuthor}}</span><span style="font-family: Newsreader, Georgia, serif; font-size: 15px; line-height: 1.5">{{p.qBody}}</span></a>
+</sc-if>
+<div aria-hidden="true" style="height: 1px; background: #E4DED6; margin-top: 2px"></div>
 <div style="display: flex; gap: 4px">
 <sc-for list="{{p.reactions}}" as="r" hint-placeholder-count="4">
-<button type="button" aria-label="{{r.label}}" aria-pressed="{{r.on}}" onClick="{{r.pick}}" style="{{r.style}}">
-<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path><path d="{{r.d2}}"></path></svg>
-<span style="font-size: 12px">{{r.count}}</span>
-</button>
+<button type="button" aria-label="{{r.label}}" aria-pressed="{{r.on}}" onClick="{{r.pick}}" style="{{r.style}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path><path d="{{r.d2}}"></path></svg><span style="font-size: 12px">{{r.count}}</span></button>
 </sc-for>
 </div>
+<div style="display: flex; align-items: center; gap: 6px; min-height: 40px">
+<a href="PostDetail.dc.html" style="font-size: 12px; color: #5E5852; text-decoration: none">{{p.comments}}</a>
+<sc-if value="{{p.canReply}}" hint-placeholder-val="{{ true }}"><span style="font-size: 12px; color: #5E5852">·</span><a href="PostDetail.dc.html" style="font-size: 12px; color: #5E5852; text-decoration: none; font-weight: 500">Reply</a></sc-if>
+<span style="flex: 1"></span>
+<sc-if value="{{p.canRepost}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Repost" aria-pressed="{{p.repostOn}}" onClick="{{p.openRepost}}" style="width: 40px; height: 40px; border: 0; border-radius: 999px; display: flex; align-items: center; justify-content: center; cursor: pointer; background: transparent; color: {{p.repostColor}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v-3a3 3 0 0 1 3 -3h13M17 3l3 3l-3 3M20 12v3a3 3 0 0 1 -3 3h-13M7 21l-3 -3l3 -3"></path></svg></button></sc-if>
+<button type="button" aria-label="Share" style="width: 40px; height: 40px; border: 0; border-radius: 999px; display: flex; align-items: center; justify-content: center; cursor: pointer; background: transparent; color: #5E5852"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9h-1a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-8a2 2 0 0 0 -2 -2h-1M12 14v-11M9 6l3 -3l3 3"></path></svg></button>
 </div>
-<span style="font-size: 12px; color: #5E5852; padding-bottom: 6px">{{p.comments}}</span>
 </article>
 </sc-for>
 </main>
-
-<nav style="height: 76px; box-sizing: border-box; padding: 8px 16px 16px; border-top: 1px solid #E4DED6; background: #FDFCFA; display: flex; justify-content: space-around; align-items: center">
-<button type="button" aria-label="Home" style="width: 48px; height: 48px; border: 0; border-radius: 999px; background: #EFE9E1; color: #1F1D1B; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l-2 0l9 -9l9 9l-2 0M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"></path></svg></button>
-<button type="button" aria-label="Communities" style="width: 48px; height: 48px; border: 0; border-radius: 999px; background: transparent; color: #5E5852; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M16 3.13a4 4 0 0 1 0 7.75M21 21v-2a4 4 0 0 0 -3 -3.85"></path></svg></button>
-<a href="Write.dc.html" aria-label="Write" style="width: 56px; height: 56px; border-radius: 999px; background: #F29A8D; color: #1F1D1B; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px -10px rgba(180,71,58,0.6)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4"></path></svg></a>
-<button type="button" aria-label="Notifications" style="width: 48px; height: 48px; border: 0; border-radius: 999px; background: transparent; color: #5E5852; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6M9 17v1a3 3 0 0 0 6 0v-1"></path></svg></button>
-<button type="button" aria-label="Messages" style="width: 48px; height: 48px; border: 0; border-radius: 999px; background: transparent; color: #5E5852; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10zM3 7l9 6l9 -6"></path></svg></button>
-</nav>
+<nav style="height: 76px; box-sizing: border-box; padding: 8px 12px 16px; border-top: 1px solid #E4DED6; background: #FDFCFA; display: flex; justify-content: space-around; align-items: center; overflow: visible"><a href="Feed.dc.html" aria-label="Home" aria-current="page" style="width: 48px; height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center; text-decoration: none; background: #EFE9E1; color: #1F1D1B"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l-2 0l9 -9l9 9l-2 0M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"></path></svg></a><a href="Connect.dc.html" aria-label="Connect" style="width: 48px; height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center; text-decoration: none; color: #5E5852"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M16 3.13a4 4 0 0 1 0 7.75M21 21v-2a4 4 0 0 0 -3 -3.85"></path></svg></a><a href="Write.dc.html" aria-label="Write" style="width: 64px; height: 64px; margin-top: -34px; box-sizing: border-box; border: 4px solid #FDFCFA; border-radius: 999px; background: #F29A8D; color: #1F1D1B; display: flex; align-items: center; justify-content: center; text-decoration: none; box-shadow: 0 10px 24px -10px rgba(180,71,58,0.65)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4"></path></svg></a><a href="Inbox.dc.html" aria-label="Messages" style="width: 48px; height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center; text-decoration: none; color: #5E5852"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10zM3 7l9 6l9 -6"></path></svg></a><a href="Profile.dc.html" aria-label="Your profile" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; text-decoration: none"><span style="width: 30px; height: 30px; border-radius: 999px; background: #F7C9B8; display: flex; align-items: center; justify-content: center; font: 600 13px Newsreader, Georgia, serif; color: #1F1D1B; box-shadow: 0 0 0 2px #FDFCFA">S</span></a></nav>
+<sc-if value="{{sheet}}" hint-placeholder-val="{{ false }}">
+<div onClick="{{closeSheet}}" style="position: absolute; inset: 0; background: rgba(31,29,27,0.32)"></div>
+<div role="dialog" aria-label="Repost" style="position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 16px 28px; border-radius: 22px 22px 0 0; background: #FDFCFA; display: flex; flex-direction: column; gap: 4px">
+<span aria-hidden="true" style="align-self: center; width: 40px; height: 4px; border-radius: 999px; background: #D6CEC4; margin-bottom: 8px"></span>
+<button type="button" onClick="{{doRepost}}" style="display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; cursor: pointer; font: 15px Geist, sans-serif; color: #1F1D1B"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v-3a3 3 0 0 1 3 -3h13M17 3l3 3l-3 3M20 12v3a3 3 0 0 1 -3 3h-13M7 21l-3 -3l3 -3"></path></svg>{{repostLabel}}</button>
+<a href="Write.dc.html" style="display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 12px; border-radius: 12px; text-decoration: none; font-size: 15px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4"></path></svg>Quote post</a>
+<button type="button" onClick="{{closeSheet}}" style="height: 48px; border: 0; border-radius: 999px; background: transparent; font: 500 15px Geist, sans-serif; color: #5E5852; cursor: pointer">Cancel</button>
+</div>
+</sc-if>
+<sc-if value="{{drawer}}" hint-placeholder-val="{{ false }}">
+<div onClick="{{closeDrawer}}" style="position: absolute; inset: 0; background: rgba(31,29,27,0.36)"></div>
+<aside role="dialog" aria-label="Menu" style="position: absolute; left: 0; top: 0; bottom: 0; width: 304px; box-sizing: border-box; padding: 18px 12px 18px; background: #FDFCFA; border-radius: 0 22px 22px 0; box-shadow: 12px 0 40px -20px rgba(31,29,27,0.4); display: flex; flex-direction: column; overflow-y: auto">
+<div style="display: flex; align-items: center; gap: 12px; padding: 4px 8px 12px">
+<span style="width: 52px; height: 52px; border-radius: 999px; background: #F7C9B8; display: flex; align-items: center; justify-content: center; font: 600 22px Newsreader, Georgia, serif">S</span>
+<span style="display: flex; flex-direction: column; line-height: 1.25"><span style="font-size: 16px; font-weight: 600">Sal Marin</span><span style="font-size: 13px; color: #5E5852">@saltandsignal</span></span>
+</div>
+<button type="button" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 8px; border: 0; border-radius: 12px; background: transparent; cursor: pointer; text-align: left; font: 15px Geist, sans-serif; color: #1F1D1B">
+<span style="width: 34px; height: 34px; border-radius: 999px; background: #C9DDD6; display: flex; align-items: center; justify-content: center; font: 600 14px Newsreader, Georgia, serif">Q</span>
+<span style="flex: 1">@quietharbour</span>
+<span aria-label="4 unread" style="min-width: 22px; height: 22px; padding: 0 7px; box-sizing: border-box; border-radius: 999px; background: #F29A8D; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">4</span>
+</button>
+<a href="SignIn.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 8px; border-radius: 12px; text-decoration: none; font-size: 15px">
+<span style="width: 34px; height: 34px; box-sizing: border-box; border-radius: 999px; border: 1px dashed #968B80; display: flex; align-items: center; justify-content: center; color: #5E5852"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l0 14M5 12l14 0"></path></svg></span>Add another account</a>
+<div style="height: 1px; background: #E4DED6; margin: 8px 8px"></div>
+<a href="Profile.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px; border-radius: 12px; text-decoration: none; font-size: 15px; color: #1F1D1B">Your profile</a>
+<a href="PlusProfile.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px; border-radius: 12px; text-decoration: none; font-size: 15px; color: #1F1D1B">Ostracon+</a>
+<a href="Settings.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px; border-radius: 12px; text-decoration: none; font-size: 15px; color: #1F1D1B">Settings</a>
+<a href="#help" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px; border-radius: 12px; text-decoration: none; font-size: 15px; color: #1F1D1B">Help</a>
+<button type="button" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px; border-radius: 12px; text-decoration: none; font-size: 15px; color: #1F1D1B; border: 0; background: transparent; cursor: pointer; text-align: left; font: 15px Geist, sans-serif"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6zM8 11v-4a4 4 0 1 1 8 0v4"></path></svg> Lock Ostracon</button>
+<button type="button" role="switch" aria-checked="{{nightOn}}" onClick="{{toggleNight}}" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px; border-radius: 12px; text-decoration: none; font-size: 15px; color: #1F1D1B; border: 0; background: transparent; cursor: pointer; justify-content: space-between; font: 15px Geist, sans-serif"><span>Night</span><span style="{{nightTrack}}"><span style="{{nightKnob}}"></span></span></button>
+<a href="#admin" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px; border-radius: 12px; text-decoration: none; font-size: 15px; color: #1F1D1B; color: #5E5852">Admin</a>
+<div style="flex: 1"></div>
+<a href="#help-now" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px; border-radius: 12px; text-decoration: none; font-size: 15px; color: #1F1D1B; color: #B4473A; font-weight: 500">Need help now?</a>
+<a href="#signout" style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px; border-radius: 12px; text-decoration: none; font-size: 15px; color: #1F1D1B">Sign out of @saltandsignal</a>
+<span style="padding: 10px 8px 0; font-size: 12px; color: #8C847B">Ostracon 0.6.0</span>
+</aside>
+</sc-if>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
-  constructor(p) { super(p); this.state = { tab: 'following', pressed: null, revealed: {}, picks: { a: 'same' } }; }
+  constructor(p) { super(p); this.state = { tab: 'following', revealed: {}, picks: { a: 'same' }, reposted: {}, sheet: null, drawer: false, night: false }; }
   renderVals() {
     const s = this.state;
     const I = {
@@ -93,33 +124,46 @@ class Component extends DCLogic {
       vent: [['heard', 'Heard', 'ear'], ['hug', 'Hug', 'heart'], ['same', 'Same', 'users'], ['strength', 'Strength', 'shield']],
       story: [['loved', 'Loved it', 'heart'], ['gripping', 'Gripping', 'bolt'], ['beautiful', 'Beautiful', 'star'], ['more', 'More please', 'book']]
     };
-    const DATA = [
-      { id: 'a', set: 'vent', author: 'Anonymous', meta: '12m', body: 'Group chat went quiet the second I mentioned I was struggling. Not angry. Just noting it here so it exists somewhere.', counts: [14, 22, 37, 6], comments: '9 comments' },
-      { id: 'b', set: 'story', author: '@saltandsignal', meta: '1h', kicker: 'The Lighthouse Keeper · Ch. 4', body: 'The lamp had not been lit in eleven years, but the gulls still circled it at dusk, as if they remembered the rules better than we did.', counts: [64, 22, 17, 40], comments: '31 comments' },
-      { id: 'c', set: 'vent', author: '@nightshiftnora', meta: '3h', cw: 'grief', body: 'It has been a year today. I made her soup recipe and got it wrong in exactly the way she always did.', counts: [41, 88, 19, 26], comments: 'Comments off' }
-    ];
-    const posts = DATA.map((p) => {
+    const ALL = {
+      a: { id: 'a', set: 'vent', author: 'Anonymous', initial: '?', col: '#1F1D1B', ink: '#F6F3EE', meta: '12m', community: 'Night Shift', before: 'Group chat went quiet the second I mentioned I was struggling. Not angry. Just noting it here so it exists somewhere.', counts: [14, 22, 37, 6], comments: '9 comments', anon: true },
+      b: { id: 'b', set: 'story', author: 'Marlowe', initial: 'M', col: '#E6D3B3', meta: '1h', repostedBy: 'Juno', kicker: 'The Lighthouse Keeper · Ch. 4', before: 'The lamp had not been lit in eleven years, but the gulls still circled it at dusk, as if they remembered the rules better than we did.', counts: [64, 22, 17, 40], comments: '31 comments' },
+      c: { id: 'c', set: 'vent', author: 'Kettle', initial: 'K', col: '#CCD8B8', meta: '2h', before: 'This. Every single shift. ', mention: '@nightshiftnora', after: ' said it better than I could.', quote: ['Nora', 'Lost one tonight. Drove home with the radio off.'], counts: [8, 30, 51, 12], comments: '4 comments' },
+      d: { id: 'd', set: 'vent', author: 'Nora', initial: 'N', col: '#C9DDD6', meta: '3h', cw: 'grief', limited: 'Followers', edited: true, before: 'It has been a year today. I made her soup recipe and got it wrong in exactly the way she always did.', counts: [41, 88, 19, 26], comments: 'Comments off', noComments: true }
+    };
+    const ORDER = { following: ['a', 'b', 'c', 'd'], hot: ['c', 'd', 'a', 'b'], discover: ['b', 'c'] };
+    const posts = ORDER[s.tab].map((k) => {
+      const p = ALL[k];
       const pick = s.picks[p.id];
       const hidden = !!p.cw && !s.revealed[p.id];
       const reactions = SETS[p.set].map(([id, label, icon], i) => {
         const on = pick === id;
         return { label, d: I[icon][0], d2: I[icon][1], on: on ? 'true' : 'false', count: p.counts[i] + (on ? 1 : 0),
           pick: () => this.setState({ picks: { ...s.picks, [p.id]: on ? null : id } }),
-          style: 'display:inline-flex;align-items:center;gap:4px;height:44px;min-width:44px;padding:0 9px;box-sizing:border-box;border-radius:999px;cursor:pointer;font:500 12px Geist,sans-serif;transition:background 180ms ease-out,transform 160ms ease-out;' +
-            (on ? 'background:#F29A8D;color:#1F1D1B;border:1px solid #F29A8D;transform:scale(0.96)' : 'background:transparent;color:#5E5852;border:1px solid transparent') };
+          style: 'flex:1 1 0;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:44px;padding:0 6px;box-sizing:border-box;border-radius:999px;cursor:pointer;font:500 12px Geist,sans-serif;transition:background 180ms ease-out,transform 160ms ease-out;' +
+            (on ? 'background:#F29A8D;color:#1F1D1B;border:1px solid #F29A8D;transform:scale(0.97)' : 'background:transparent;color:#5E5852;border:1px solid #E4DED6') };
       });
-      const pressed = s.pressed === p.id;
-      return { ...p, hasKicker: !!p.kicker, hidden, shown: !hidden, reactions,
-        reveal: () => this.setState({ revealed: { ...s.revealed, [p.id]: true } }),
-        press: () => this.setState({ pressed: p.id }),
-        cardStyle: 'display:flex;flex-direction:column;gap:10px;padding:18px 18px 10px;border-radius:18px;border:1px solid #E4DED6;background:#FDFCFA;transition:transform 180ms ease-out,box-shadow 180ms ease-out;' +
-          (pressed ? 'transform:scale(0.985);box-shadow:0 1px 2px rgba(31,29,27,0.05)' : 'box-shadow:0 8px 24px -18px rgba(31,29,27,0.22)') };
+      const rp = !!s.reposted[p.id];
+      return { ...p, hidden, shown: !hidden, reactions,
+        avatar: 'width:36px;height:36px;flex:none;border-radius:999px;background:' + p.col + ';color:' + (p.ink || '#1F1D1B') + ';display:flex;align-items:center;justify-content:center;font:600 15px Newsreader,Georgia,serif',
+        hasRepost: !!p.repostedBy, hasKicker: !!p.kicker, hasCommunity: !!p.community, hasMention: !!p.mention, after: p.after || '',
+        mention: p.mention || '', hasQuote: !!p.quote, qAuthor: p.quote ? p.quote[0] : '', qBody: p.quote ? p.quote[1] : '',
+        limited: !!p.limited, limitedShort: p.limited || '', limitedLabel: p.limited ? 'Only your ' + p.limited.toLowerCase() + ' can see this' : '',
+        edited: !!p.edited, canReply: !p.noComments, canRepost: !p.anon && !p.limited,
+        repostOn: rp ? 'true' : 'false', repostColor: rp ? '#B4473A' : '#5E5852',
+        openRepost: () => this.setState({ sheet: p.id }),
+        reveal: () => this.setState({ revealed: { ...s.revealed, [p.id]: true } }) };
     });
-    const tabs = [['following', 'Following'], ['discover', 'Discover']].map(([k, label]) => ({ label, on: s.tab === k ? 'true' : 'false',
-      pick: () => this.setState({ tab: k }),
-      style: 'height:44px;padding:0;border:0;background:transparent;cursor:pointer;font:500 15px Geist,sans-serif;margin-bottom:-1px;' +
-        (s.tab === k ? 'color:#1F1D1B;border-bottom:2px solid #F29A8D' : 'color:#5E5852;border-bottom:2px solid transparent') }));
-    return { posts, tabs, release: () => this.setState({ pressed: null }) };
+    const tabs = [['following', 'Following'], ['hot', 'Hot'], ['discover', 'Discover']].map(([k, label]) => { const on = s.tab === k; return { label, on: on ? 'true' : 'false',
+      pick: () => this.setState({ tab: k }), style: 'flex:none;height:44px;padding:0;border:0;margin-bottom:-1px;background:transparent;cursor:pointer;font:500 15px Geist,sans-serif;' + (on ? 'color:#1F1D1B;border-bottom:2px solid #F29A8D' : 'color:#5E5852;border-bottom:2px solid transparent') }; });
+    return { posts, tabs, isHot: s.tab === 'hot',
+      sheet: !!s.sheet, closeSheet: () => this.setState({ sheet: null }),
+      repostLabel: s.sheet && s.reposted[s.sheet] ? 'Undo repost' : 'Repost',
+      doRepost: () => this.setState({ reposted: { ...s.reposted, [s.sheet]: !s.reposted[s.sheet] }, sheet: null }),
+      drawer: s.drawer, openDrawer: () => this.setState({ drawer: true }), closeDrawer: () => this.setState({ drawer: false }),
+      nightOn: s.night ? 'true' : 'false', toggleNight: () => this.setState({ night: !s.night }),
+      nightTrack: 'width:44px;height:26px;border-radius:999px;padding:3px;box-sizing:border-box;display:flex;transition:background 180ms ease-out;' + (s.night ? 'background:#F29A8D;justify-content:flex-end' : 'background:#E4DED6;justify-content:flex-start'),
+      nightKnob: 'width:20px;height:20px;border-radius:999px;background:#FDFCFA;box-shadow:0 1px 2px rgba(31,29,27,0.2)',
+    };
   }
 }
 </script>

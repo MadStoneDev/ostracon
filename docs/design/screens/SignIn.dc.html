@@ -58,7 +58,7 @@ class Component extends DCLogic {
       modeLabel: s.adding ? 'Show first sign-in' : 'Show "Add account"',
       toggleMode: () => this.setState({ adding: !s.adding, step: 'email' }),
       title: isCode ? 'Check your email.' : (s.adding ? 'Add an account.' : 'Welcome in.'),
-      sub: isCode ? 'We sent a 6-digit code to ' + (s.email || 'your email') + '. It expires in 10 minutes.' : 'No passwords. Enter your email and we’ll send a code. New here? The same code creates your account.',
+      sub: isCode ? 'We sent a 6-digit code to ' + (s.email || 'your email') + '. It expires in 1 hour.' : 'No passwords. Enter your email and we’ll send a code. New here? The same code creates your account.',
       typeEmail: (e) => this.setState({ email: e.target.value }),
       sendCode: () => this.setState({ step: 'code' }),
       back: () => this.setState({ step: 'email' }) };

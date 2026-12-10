@@ -72,11 +72,11 @@ a{color:#B4473A}a:hover{color:#8F3529}
 <button type="button" onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="{{t.style}}">{{t.label}}</button>
 </sc-for>
 </div>
-<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<div style="display: flex; gap: 4px; flex-wrap: nowrap; max-width: 420px">
 <sc-for list="{{reactions}}" as="r" hint-placeholder-count="4">
-<button type="button" onClick="{{r.pick}}" aria-pressed="{{r.on}}" style="{{r.style}}">
+<button type="button" aria-label="{{r.label}}" onClick="{{r.pick}}" aria-pressed="{{r.on}}" style="{{r.style}}">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path><path d="{{r.d2}}"></path></svg>
-<span>{{r.label}}</span><span style="color: #5E5852">{{r.count}}</span>
+<span style="font-size: 12px">{{r.count}}</span>
 </button>
 </sc-for>
 </div>
@@ -151,8 +151,8 @@ class Component extends DCLogic {
       return { ...r, on: on ? 'true' : 'false',
         count: on ? r.count + 1 : r.count,
         pick: () => this.setState({ picked: on ? null : r.id }),
-        style: 'display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:999px;cursor:pointer;font:500 14px Geist,sans-serif;transition:background 180ms ease-out,transform 160ms ease-out;' +
-          (on ? 'background:#F29A8D;color:#1F1D1B;border:1px solid #F29A8D;transform:scale(0.97)' : 'background:#FDFCFA;color:#1F1D1B;border:1px solid #E4DED6') };
+        style: 'flex:1 1 0;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 6px;box-sizing:border-box;border-radius:999px;cursor:pointer;font:500 13px Geist,sans-serif;transition:background 180ms ease-out,transform 160ms ease-out;' +
+          (on ? 'background:#F29A8D;color:#1F1D1B;border:1px solid #F29A8D;transform:scale(0.97)' : 'background:transparent;color:#5E5852;border:1px solid #E4DED6') };
     });
     const sheetStyle = 'display:flex;flex-direction:column;gap:12px;padding:28px;border-radius:18px;border:1px solid #E4DED6;cursor:default;transition:transform 200ms ease-out,box-shadow 200ms ease-out;' +
       'background:radial-gradient(420px circle at ' + s.x + '% ' + s.y + '%, rgba(242,154,141,0.16), rgba(253,252,250,0) 60%), #FDFCFA;' +

@@ -18,7 +18,6 @@ input::placeholder,textarea::placeholder{color:#8C847B}
 </helmet>
 <div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F3EE; color: #1F1D1B; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
 <main style="flex: 1; overflow-y: auto; padding: 28px 24px 16px; display: flex; flex-direction: column; gap: 16px">
-<div role="progressbar" aria-label="Setup progress" aria-valuenow="1" aria-valuemin="1" aria-valuemax="2" style="display: flex; gap: 6px"><span style="flex: 1; height: 4px; border-radius: 999px; background: #F29A8D"></span><span style="flex: 1; height: 4px; border-radius: 999px; background: #E4DED6"></span></div>
 <h1 style="margin: 8px 0 0; font-family: Newsreader, Georgia, serif; font-size: 34px; font-weight: 500; line-height: 1.1">Make it yours.</h1>
 <p style="margin: 0; font-size: 15px; line-height: 1.55; color: #5E5852">You can post anonymously any time. Your username is how people find you otherwise.</p>
 <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #5E5852">Username
@@ -49,7 +48,7 @@ class Component extends DCLogic {
     return { handle: s.handle, agree: s.agree, agreeStr: s.agree ? 'true' : 'false',
       typeHandle: (e) => this.setState({ handle: e.target.value.replace(/\s/g, '').toLowerCase() }),
       toggleAgree: () => this.setState({ agree: !s.agree }),
-      handleHint: taken ? 'That one’s taken.' : (valid ? 'Available' : '3–20 letters, numbers or _'),
+      handleHint: taken ? 'That one’s taken.' : (valid ? 'Available' : '3–30 letters, numbers or _'),
       handleHintStyle: 'font-size:12px;' + (ok ? 'color:#3F6B4A' : 'color:#B4473A'),
       boxStyle: 'width:26px;height:26px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;' + (s.agree ? 'background:#F29A8D;border:1px solid #F29A8D' : 'background:#FDFCFA;border:1px solid #968B80'),
       ctaStyle: 'width:100%;height:52px;border:0;border-radius:999px;font:500 16px Geist,sans-serif;' + (ok && s.agree ? 'background:#1F1D1B;color:#F6F3EE;cursor:pointer' : 'background:#EFE9E1;color:#5E5852;cursor:default') };

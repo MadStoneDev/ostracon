@@ -21,8 +21,9 @@ a{color:#1F1D1B}a:hover{color:#B4473A}
 <button type="button" aria-label="More options" onClick="{{toggleMenu}}" style="width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: #1F1D1B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"></path></svg></button>
 </header>
 <div style="flex: 1; overflow-y: auto">
-<section style="padding: 6px 20px 16px; display: flex; flex-direction: column; gap: 10px">
-<div style="width: 76px; height: 76px; border-radius: 999px; background: #C9DDD6; display: flex; align-items: center; justify-content: center; font: 600 28px Newsreader, Georgia, serif">N</div>
+<div role="img" aria-label="Profile banner" style="height: 120px; margin: 4px 12px 0; border-radius: 16px; background: url(/_blob/9db6b3ea25493c9a1ce47fc724381e9c) center / cover"></div>
+<section style="padding: 0 20px 16px; display: flex; flex-direction: column; gap: 10px">
+<div onClick="{{toggleOwn}}" title="Tap to switch between your view and a visitor's view" style="width: 76px; height: 76px; margin: -38px 0 0 8px; box-sizing: border-box; border: 3px solid #F6F3EE; cursor: pointer; border-radius: 999px; background: #C9DDD6; display: flex; align-items: center; justify-content: center; font: 600 28px Newsreader, Georgia, serif">N</div>
 <h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 26px; font-weight: 600">Nora</h1>
 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span style="font-size: 14px; color: #5E5852">@nightshiftnora</span><span style="height: 22px; padding: 0 8px; border-radius: 999px; background: #EFE9E1; font-size: 11px; font-weight: 500; display: inline-flex; align-items: center">Follows you</span></div>
 <p style="margin: 0; font-size: 15px; line-height: 1.5">ICU nurse. Nights. Writing it down so I don't carry it home.</p>
@@ -30,21 +31,28 @@ a{color:#1F1D1B}a:hover{color:#B4473A}
 <a href="Followers.dc.html" style="text-decoration: none"><strong style="font-weight: 600">{{followers}}</strong> <span style="color: #5E5852">followers</span></a>
 <a href="Followers.dc.html" style="text-decoration: none"><strong style="font-weight: 600">188</strong> <span style="color: #5E5852">following</span></a>
 </div>
+<sc-if value="{{visitor}}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; gap: 8px; padding-top: 4px">
 <button type="button" onClick="{{toggleFollow}}" style="{{followStyle}}">{{followLabel}}</button>
 <button type="button" style="flex: 1; height: 44px; border: 1px solid #D6CEC4; border-radius: 999px; background: #FDFCFA; font: 500 14px Geist, sans-serif; color: #1F1D1B; cursor: pointer">Message</button>
 </div>
+</sc-if>
+<sc-if value="{{own}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 8px; padding-top: 4px">
+<button type="button" aria-label="Edit profile" style="width: 44px; height: 44px; border: 1px solid #D6CEC4; border-radius: 999px; background: #FDFCFA; color: #1F1D1B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4M13.5 6.5l4 4"></path></svg></button>
+</div>
+</sc-if>
 </section>
-<div role="tablist" style="display: flex; gap: 24px; padding: 0 20px; border-bottom: 1px solid #E4DED6">
-<button type="button" role="tab" aria-selected="true" style="height: 44px; padding: 0; border: 0; border-bottom: 2px solid #F29A8D; margin-bottom: -1px; background: transparent; font: 500 15px Geist, sans-serif; color: #1F1D1B">Posts</button>
-<button type="button" role="tab" aria-selected="false" style="height: 44px; padding: 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; font: 500 15px Geist, sans-serif; color: #5E5852">Stories</button>
-<button type="button" role="tab" aria-selected="false" style="height: 44px; padding: 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; font: 500 15px Geist, sans-serif; color: #5E5852">Communities</button>
+<div role="tablist" style="display: flex; gap: 22px; padding: 0 20px; border-bottom: 1px solid #E4DED6; overflow-x: auto">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+<button type="button" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+</sc-for>
 </div>
 <main style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
 <article style="padding: 18px; border-radius: 18px; background: #FDFCFA; border: 1px solid #E4DED6; display: flex; flex-direction: column; gap: 8px">
 <span style="font-size: 12px; color: #5E5852">3h · in Night Shift</span>
 <p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 1.55">Lost one tonight. Drove home with the radio off. That's all, I just needed to say it somewhere.</p>
-<span style="font-size: 12px; color: #5E5852">Hug 112 · Heard 64 · Comments off</span>
+<span style="font-size: 12px; color: #5E5852">176 reactions · Comments off</span>
 </article>
 </main>
 </div>
@@ -59,10 +67,15 @@ a{color:#1F1D1B}a:hover{color:#B4473A}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
-  constructor(p) { super(p); this.state = { following: false, menu: false }; }
+  constructor(p) { super(p); this.state = { following: false, menu: false, own: false, tab: 'posts' }; }
   renderVals() {
     const f = this.state.following;
-    return { menu: this.state.menu, followers: f ? 1042 : 1041,
+    const s = this.state;
+    const T = [['posts', 'Posts'], ['stories', 'Stories'], ['communities', 'Communities']].concat(s.own ? [['drafts', 'Drafts'], ['reacted', 'Reacted']] : []);
+    const tabs = T.map(([k, label]) => ({ label, on: s.tab === k ? 'true' : 'false', pick: () => this.setState({ tab: k }),
+      style: 'flex:none;height:44px;padding:0;border:0;margin-bottom:-1px;background:transparent;cursor:pointer;font:500 15px Geist,sans-serif;' + (s.tab === k ? 'color:#1F1D1B;border-bottom:2px solid #F29A8D' : 'color:#5E5852;border-bottom:2px solid transparent') }));
+    return { menu: this.state.menu, tabs, own: s.own, visitor: !s.own,
+      toggleOwn: () => this.setState({ own: !s.own, tab: 'posts' }), followers: f ? 1042 : 1041,
       followLabel: f ? 'Following' : 'Follow back',
       toggleFollow: () => this.setState({ following: !f }),
       toggleMenu: () => this.setState({ menu: !this.state.menu }),

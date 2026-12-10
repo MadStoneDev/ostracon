@@ -1,4 +1,4 @@
-# Ostracon design (v0.5.0 redesign)
+# Ostracon design (v0.5.0 redesign, updated 10 Dec 2026)
 
 The source of truth for the redesign. The live canvas is "Ostracon — Redesign" in Claude Design (owner: Richard). The `screens/*.dc.html` files are reference mock-ups: build the real screens in the app's own components and Tailwind. Do not copy their inline styles or their `DCLogic` scripts.
 
@@ -72,6 +72,14 @@ The set follows the post type automatically; authors never pick it.
 | Story | threads and story chapters | Loved it (heart), Gripping (bolt), Beautiful (star), More please (book) |
 | After dark | posts flagged NSFW | Hot (flame), Into it (heart), Wow (eye), Encore (repeat) |
 
+How reactions look and work (updated 10 Dec, F.18):
+- **Icon and count only.** The names above are the accessible labels and the tab names in the people sheet; they never show as visible text on a post. People decide what the icons mean.
+- The row never wraps, even at 320px wide. It spans the full width of the post (inside its padding): four buttons of equal width (each grows to fill, 4px apart), each a 44px-tall pill with a faint `rule` border, the icon and count centred. A picked reaction fills coral with a coral border.
+- **One reaction per person per post.** Picking another replaces it; tapping the same one removes it.
+- A thin `rule` line separates the post's content from the reactions.
+- Comments are a text line on their own below the reactions ("9 comments", "Comments off"), with no icon.
+- **Long-press a reaction** (right-click on desktop) to open the people sheet: tabs for Comments first, then each reaction in the post's set, with counts. Swipe between tabs in the app; tap them on the web.
+
 ## Badges
 - **Supporter (Ostracon+):** the filled Tabler *rosette-discount-check* in the user's profile colour (coral by default). Shown next to their name everywhere.
 - **Verified (staff and confirmed accounts only, never sold):** the filled Tabler *shield-check*, always in ink.
@@ -94,20 +102,25 @@ The set follows the post type automatically; authors never pick it.
 | --- | --- | --- |
 | Direction & system | Main.dc.html | Designed |
 | Landing page | Landing.dc.html | Designed |
-| Feed (Following / Discover) | Feed.dc.html | Designed |
-| Write (Vent / Thread / Story, with anonymous, comments, CW and NSFW toggles) | Write.dc.html | Designed |
+| Feed: top bar, Following / Hot / Discover, reposts, quote posts, community and visibility labels | Feed.dc.html | Designed |
+| Splash screen (app) | Splash.dc.html | Designed |
+| Side drawer | Drawer.dc.html | Designed |
+| New message modal | NewMessage.dc.html | Designed |
+| First run (fill your feed) | Welcome.dc.html | Designed |
+| Muted words | MutedWords.dc.html | Designed |
+| Write (Vent / Thread / Story, send icon, save-draft sheet on close) | Write.dc.html | Designed |
 | Ostracon+ profile, colours and badges | PlusProfile.dc.html | Designed |
 | Schedule a post | PlusSchedule.dc.html | Designed |
 | Story stats and collections | PlusStories.dc.html | Designed |
-| Connect (communities) | Connect.dc.html | Designed |
+| Connect (Joined / Discover, topics sheet) | Connect.dc.html | Designed |
 | Community page | Community.dc.html | Designed |
-| Someone's profile | Profile.dc.html | Designed |
+| Profile: banner, visitor view and your own view (pencil, Drafts, Reacted) | Profile.dc.html | Designed |
 | Followers and following | Followers.dc.html | Designed |
-| Post and comments (reply box shows who you're replying as) | PostDetail.dc.html | Designed |
+| Post and comments (reply box shows who you're replying as; long-press a reaction for the people sheet) | PostDetail.dc.html | Designed |
 | Story contents page | StoryContents.dc.html | Designed |
 | Chapter reader (text size, night) | Reader.dc.html | Designed |
 | Desktop: left rail, feed column, side column, account switcher | Desktop.dc.html | Designed |
-| Messages inbox with Requests tab (accept / decline / report) | Inbox.dc.html | Designed |
+| Messages inbox with Requests tab; main button becomes New message | Inbox.dc.html | Designed |
 | Conversation (your avatar on the message box) | Conversation.dc.html | Designed |
 | Notifications (filters, unread, mark all read) | Notifications.dc.html | Designed |
 | Search (All, People, Posts, Stories, Communities, Tags) | Search.dc.html | Designed |
@@ -121,10 +134,18 @@ The set follows the post type automatically; authors never pick it.
 
 Screens not designed yet follow this system. New board files will be added to `screens/` as they're finished.
 
+## Names
+- One name per person: the display name if they've set one, otherwise the @handle. This applies to posts, comments, notifications, pushes, messages, lists, search, stories and community pages.
+- The exceptions: the profile page header, which shows the @handle small under the display name, and your own account labels ("Reply as @handle", "Posting as @handle", the account switcher), which use the handle so you never post from the wrong account.
+- Usernames are 3–30 letters, numbers or underscores. Sign-in codes last 1 hour. Setup is one step, with no progress bar.
+
+## Words vs icons
+Use an icon where the meaning is clear, with an accessible label: send (not "Post"), a pencil (not "Edit profile"), new message. Keep words for anything destructive or ambiguous.
+
 ## Who am I posting as (multiple accounts)
 - Up to 5 signed-in accounts on web and in the apps, switched from the avatar menu (bottom of the desktop rail; avatar in the phone TopBar).
 - The current account's avatar and username always show:
-  - in the composer, as a chip above the text ("Sal Marin · tap to switch account" (one name: the display name, else @handle), or "Anonymous · only you and staff know")
+  - in the composer, as a chip above the text ("Sal Marin · @saltandsignal · tap to switch account", or "Anonymous · only you and staff know")
   - on the comment and DM reply boxes ("Reply as @handle")
   - in the rail or nav
 - The Post button's accessible name is "Post as @handle" or "Post anonymously".
@@ -132,7 +153,23 @@ Screens not designed yet follow this system. New board files will be added to `s
 - Staff can see which accounts share a device (admin only).
 
 ## Layout
-- **Phone:** a bottom nav with Home, Communities, Write (raised coral circle), Notifications and Messages. Search sits in the top bar.
+- **Splash (app only):** night charcoal `#171513` in both themes, the logo with "Ostracon" under it, centred. The website shows no splash.
+- **Top bar, every screen, app and mobile web:** the Ostracon logo as a button on the left (opens the side drawer), then the page heading (Feed, Connect, Notifications, Messages…), then search and Notifications (with an unread dot) on the right. Tabs sit directly under it; the bar and tabs stay put while scrolling. No second heading inside the page.
+- **Side drawer:** your avatar, display name and @handle; your other signed-in accounts with unread counts (tap to switch); Add another account; a line; Your profile, Ostracon+, Settings, Help, Lock Ostracon (only with a PIN), a Night switch, Admin (staff only); at the bottom Need help now?, Sign out of @handle and the app version.
+- **Bottom nav:** Home, Connect, the main button, Messages, then your avatar (opens your profile). Notifications live in the top bar.
+  - The main button is a 64px coral circle that breaks through the top of the nav, ringed in the nav's colour. It's its own element, not a nav tab. Pressing it scales it slightly in place; it never moves.
+  - It changes with context: Write (pencil) everywhere, **New message** (message-plus) while in Messages. Messages has no other new-message button.
+- **New message:** a full-screen modal like Write: X, "New message" (or "New group" with 2+ people), send. "To" with chips, suggested people, group name when 2+, the first message at the bottom.
+- **Feed tabs:** Following (people you follow and communities you've joined), Hot (most reacted to and commented on in about the last 24 hours, with decay; posts flagged by safety filters or under review stay out until cleared), Discover.
+- **Posts:** a community post says "· in Night Shift" in its meta line; a non-public post shows a lock and who can see it ("Followers"); an edited post says "· edited"; @mentions are links in coral-ink. Under the reactions: "9 comments · Reply" on the left, then repost and share icon buttons on the right. Reposts are for public, non-anonymous posts only; the repost button opens Repost / Quote post / Cancel. A repost shows "Juno reposted" above the post; a quote post embeds the original in a quiet card.
+- **First run:** a new account lands on "Welcome": a few communities to join and active people to follow, then "Go to your feed" (or Skip).
+- **Muted words:** Settings › Muted words: add a word or phrase, mute forever / 24 hours / 7 days; hidden from feeds, Hot, search and notifications.
+- **Images:** tap any image for a full-screen viewer; uploads take alt text.
+- **Write screen:** X on the left, the Vent / Thread / Story switcher in the centre of the header, and a coral send icon on the right (accessible name "Post as @handle" or "Post anonymously"). There's no "Write" title. Closing with unsaved text asks Save draft / Discard / Keep writing.
+- **Reply boxes:** the send button is a coral circle.
+- **Keyboard:** fields and the reply box always move above the keyboard, app-wide; nothing is ever covered.
+- **Connect:** two tabs, Joined and Discover. Discover has one "All topics" filter that opens a sheet of categories.
+- **Profile:** a banner across the top with the avatar overlapping it. Your own profile shows a pencil button (Edit profile) and two extra tabs only you can see, Drafts and Reacted. On the board, tap the avatar to switch between your view and a visitor's.
 - **Desktop** (see Desktop.dc.html): a 260px left rail (logo, Home, Communities, Search, Notifications, Messages, Profile, a coral Write button, and the account button at the bottom); a 640px feed column; a 300px side column (your communities, help lines).
 
 ## Assets

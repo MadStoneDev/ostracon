@@ -16,16 +16,16 @@ a{color:#1F1D1B}a:hover{color:#B4473A}
 textarea::placeholder{color:#8C847B}
 </style>
 </helmet>
-<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FDFCFA; color: #1F1D1B; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FDFCFA; color: #1F1D1B; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; position: relative">
 
 <header style="padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #EFE9E1">
-<a href="Feed.dc.html" aria-label="Close" style="width: 44px; height: 44px; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: #1F1D1B"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"></path></svg></a>
+<button type="button" aria-label="Close" onClick="{{close}}" style="width: 44px; height: 44px; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: #1F1D1B; border: 0; background: transparent; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"></path></svg></button>
 <div style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: #EFE9E1">
 <sc-for list="{{modes}}" as="m" hint-placeholder-count="3">
 <button type="button" aria-pressed="{{m.on}}" onClick="{{m.pick}}" style="{{m.style}}">{{m.label}}</button>
 </sc-for>
 </div>
-<button type="button" aria-label="{{postAria}}" style="{{postStyle}}">Post</button>
+<button type="button" aria-label="{{postAria}}" style="{{postStyle}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14l11 -11M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"></path></svg></button>
 </header>
 
 <main style="flex: 1; overflow-y: auto; padding: 22px 22px 12px; display: flex; flex-direction: column; gap: 14px">
@@ -56,11 +56,20 @@ textarea::placeholder{color:#8C847B}
 </button>
 </sc-for>
 </section>
+<sc-if value="{{leaving}}" hint-placeholder-val="{{ false }}">
+<div onClick="{{stay}}" style="position: absolute; inset: 0; background: rgba(31,29,27,0.32)"></div>
+<div role="dialog" aria-label="Leave this post?" style="position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 16px 28px; border-radius: 22px 22px 0 0; background: #FDFCFA; display: flex; flex-direction: column; gap: 6px">
+<span aria-hidden="true" style="align-self: center; width: 40px; height: 4px; border-radius: 999px; background: #D6CEC4; margin-bottom: 8px"></span>
+<a href="Feed.dc.html" style="display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 999px; background: #F29A8D; color: #1F1D1B; text-decoration: none; font: 500 15px Geist, sans-serif">Save draft</a>
+<a href="Feed.dc.html" style="display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 999px; border: 1px solid #D6CEC4; color: #B4473A; text-decoration: none; font: 500 15px Geist, sans-serif">Discard</a>
+<button type="button" onClick="{{stay}}" style="height: 48px; border: 0; border-radius: 999px; background: transparent; font: 500 15px Geist, sans-serif; color: #1F1D1B; cursor: pointer">Keep writing</button>
+</div>
+</sc-if>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
-  constructor(p) { super(p); this.state = { mode: 'vent', text: '', anon: true, comments: true, cw: false, nsfw: false }; }
+  constructor(p) { super(p); this.state = { mode: 'vent', text: '', anon: true, comments: true, cw: false, nsfw: false, leaving: false }; }
   renderVals() {
     const s = this.state;
     const modes = [['vent', 'Vent'], ['thread', 'Thread'], ['story', 'Story']].map(([k, label]) => ({ label, on: s.mode === k ? 'true' : 'false',
@@ -79,6 +88,8 @@ class Component extends DCLogic {
     const words = s.text.trim() ? s.text.trim().split(/\s+/).length : 0;
     const ready = words > 0;
     return {
+      leaving: s.leaving, stay: () => this.setState({ leaving: false }),
+      close: () => { if (ready) this.setState({ leaving: true }); else window.location.href = 'Feed.dc.html'; },
       modes, options, text: s.text, isStory: s.mode === 'story',
       anon: s.anon && s.mode === 'vent', named: !(s.anon && s.mode === 'vent'),
       whoName: (s.anon && s.mode === 'vent') ? 'Anonymous' : 'Sal Marin',
@@ -87,7 +98,7 @@ class Component extends DCLogic {
       wordCount: words + (words === 1 ? ' word' : ' words'),
       postAria: (s.anon && s.mode === 'vent') ? 'Post anonymously' : 'Post as @saltandsignal',
       type: (e) => this.setState({ text: e.target.value }),
-      postStyle: 'height:40px;padding:0 18px;border:0;border-radius:999px;font:500 14px Geist,sans-serif;transition:background 180ms ease-out,opacity 180ms ease-out;' + (ready ? 'background:#F29A8D;color:#1F1D1B;cursor:pointer' : 'background:#EFE9E1;color:#5E5852;cursor:default')
+      postStyle: 'width:44px;height:44px;padding:0;border:0;border-radius:999px;display:flex;align-items:center;justify-content:center;transition:background 180ms ease-out,opacity 180ms ease-out;' + (ready ? 'background:#F29A8D;color:#1F1D1B;cursor:pointer' : 'background:#EFE9E1;color:#5E5852;cursor:default')
     };
   }
 }
