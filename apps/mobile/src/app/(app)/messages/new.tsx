@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, TextInput, View } from "react-native";
+import { KeyboardAvoid } from "@/components/Keyboard";
 import { ConversationError, startConversation } from "@/api/messages";
 import { friendlyError } from "@/api/http";
 import { IconX } from "@/components/icons";
@@ -83,6 +84,7 @@ export default function NewConversation() {
   return (
     <Screen>
       <TopBar back title="New message" search={false} />
+      <KeyboardAvoid>
       <View style={{ padding: SPACE.screen, gap: 10 }}>
         {picked.length ? (
           <ChipRow>
@@ -134,6 +136,7 @@ export default function NewConversation() {
           );
         }}
       />
+      </KeyboardAvoid>
     </Screen>
   );
 }

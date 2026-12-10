@@ -18,11 +18,14 @@ export function TopBar({
   back,
   right,
   search = true,
+  divider = true,
 }: {
   title?: string;
   back?: boolean;
   right?: ReactNode;
   search?: boolean;
+  /** False when tabs follow: their hairline is the only one (Feed.dc.html). */
+  divider?: boolean;
 }) {
   const c = useColors();
   const { current } = useAccounts();
@@ -37,7 +40,7 @@ export function TopBar({
         height: 56,
         paddingHorizontal: SPACE.screen - 8,
         gap: 4,
-        borderBottomWidth: 1,
+        borderBottomWidth: divider ? 1 : 0,
         borderBottomColor: c.rule,
         backgroundColor: c.paper,
       }}

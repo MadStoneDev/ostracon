@@ -1,4 +1,5 @@
-import { ScrollView } from "react-native";
+import {  } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { MfaForm } from "@/components/MfaForm";
 import { Screen } from "@/components/ui";
 import { useAccounts } from "@/state/accounts";
@@ -10,9 +11,9 @@ export default function Mfa() {
   if (!supabase) return null;
   return (
     <Screen edges={["top", "bottom"]}>
-      <ScrollView contentContainerStyle={{ padding: SPACE.screen }} keyboardShouldPersistTaps="handled">
+      <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen }}>
         <MfaForm supabase={supabase} onDone={refresh} onSignOut={() => signOut()} />
-      </ScrollView>
+      </KeyboardScroll>
     </Screen>
   );
 }

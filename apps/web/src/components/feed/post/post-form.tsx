@@ -13,6 +13,8 @@ const PostEditor = dynamic(() => import("@/components/feed/post-editor"), {
 });
 
 import { IconChevronDown, IconMask, IconTrash, IconX } from "@tabler/icons-react";
+import { SendButton } from "@/components/ui/send-button";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 import CommunitySelector from "@/components/ui/community-selector";
 
@@ -79,6 +81,8 @@ interface PostFormProps {
   isEditing?: boolean;
   /** Ostracon+: scheduling for later (the server refuses it otherwise). */
   canSchedule?: boolean;
+  /** Editing: the post's (or draft's) tags, which can be changed. */
+  initialTags?: Tag[];
 }
 
 export default function PostForm({
@@ -87,6 +91,7 @@ export default function PostForm({
   post,
   isEditing = false,
   canSchedule = false,
+  initialTags = [],
 }: PostFormProps): React.ReactElement {
   // Supabase
   const supabase = createClient();
@@ -114,7 +119,7 @@ export default function PostForm({
   // States
   const [postTitle, setPostTitle] = useState(post?.title || "");
   const [postContent, setPostContent] = useState(post?.content || "");
-  const [selectedTags, setSelectedTags] = useState<Tag[]>([]);
+  const [selectedTags, setSelectedTags] = useState<Tag[]>(initialTags);
   const [availableTags, setAvailableTags] = useState<Tag[]>([]);
   const [availableCommunities, setAvailableCommunities] = useState<Community[]>(
     [],
@@ -150,7 +155,7 @@ export default function PostForm({
   const [seriesPosition, setSeriesPosition] = useState<number | null>(
     post?.series_position ?? null,
   );
-  const [scheduledFor, setScheduledFor] = useState<string | null>(
+  const [scheduledFor, setScheduledFor] = useState<string | null>(() =>
     post?.published_at && new Date(post.published_at).getTime() > Date.now()
       ? post.published_at
       : null,
@@ -286,6 +291,9 @@ export default function PostForm({
           visibility,
           isAnonymous: anonymous && mode === "vent",
           contentWarning: isStory ? null : cw.value,
+          // The tags as they stand now replace the post's (F.21).
+          tagIds: selectedTags.map((tag) => tag.id),
+          customTags,
         });
 
         if (!result.success) {
@@ -418,9 +426,10 @@ export default function PostForm({
     }
   };
 
-  // Load default settings for new posts
+  // Load default settings for new posts (localStorage is only there after mount).
   useEffect(() => {
     if (!isEditing) {
+      /* eslint-disable react-hooks/set-state-in-effect -- read once after mount */
       const checkLocalStorage = localStorage.getItem("defaultPostSettings");
 
       if (checkLocalStorage) {
@@ -439,6 +448,7 @@ export default function PostForm({
           }),
         );
       }
+      /* eslint-enable react-hooks/set-state-in-effect */
     }
   }, [isEditing]);
 
@@ -566,6 +576,21 @@ export default function PostForm({
   const words = wordCount(postContent);
   const ready =
     postContent.trim().length > 0 && !isSubmitting && !isDeleting && isCommunityValidated;
+  // Unsaved words: closing asks first (Save draft / Discard / Keep writing).
+  const dirty =
+    !isSubmitting &&
+    (postContent !== (post?.content || "") || postTitle !== (post?.title || "")) &&
+    (postContent.replace(/<[^>]*>/g, "").trim().length > 0 || postTitle.trim().length > 0 || isEditing);
+  const [closeAsk, setCloseAsk] = useState(false);
+  function leave() {
+    setCloseAsk(false);
+    if (window.history.length > 1) router.back();
+    else router.push("/explore");
+  }
+  function requestClose() {
+    if (dirty) setCloseAsk(true);
+    else leave();
+  }
   // A chapter stays a chapter; a post can't become one.
   const modeOptions = WRITE_MODES.filter((m) =>
     editingChapter ? m === "story" : isEditing ? m !== "story" : true,
@@ -578,58 +603,44 @@ export default function PostForm({
         aria-label={isEditing ? "Edit post" : "Write"}
         className="flex flex-grow flex-col overflow-hidden rounded-card-lg border border-rule bg-sheet shadow-raised"
       >
-        {/* Header: close, Vent / Thread / Story, Post */}
-        <header className="sticky top-16 z-20 flex items-center justify-between gap-2 border-b border-sand bg-sheet px-3 py-2.5 lg:top-0">
+        {/* Header (Write.dc.html): close, Vent / Thread / Story, and the send icon. */}
+        <header className="sticky top-16 z-20 grid grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 border-b border-sand bg-sheet px-3 py-2.5 lg:top-0">
           <button
             type="button"
-            onClick={() => router.back()}
+            onClick={requestClose}
             aria-label="Close"
             className="press grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-sand"
           >
             <IconX size={22} aria-hidden="true" />
           </button>
 
-          {modeOptions.length > 1 ? (
-            <SegmentedControl
-              ariaLabel="What are you writing?"
-              size="sm"
-              value={mode}
-              options={modeOptions}
-              onChange={(m) => {
-                setMode(m);
-                setError(null);
-                if (m !== "vent" && anonymous) setAnonymous(false);
-              }}
-            />
-          ) : (
-            <span className="text-ui font-medium">{WRITE_MODE_LABELS[mode]}</span>
-          )}
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {canSaveDraft && (
-              <Button
-                onClick={() => ready && submitPost(true)}
-                variant="ghost"
+          <div className="flex justify-center">
+            {modeOptions.length > 1 ? (
+              <SegmentedControl
+                ariaLabel="What are you writing?"
                 size="sm"
-                disabled={!ready}
-                loading={isSubmitting && savingDraft}
-                className="px-3"
-              >
-                Save draft
-              </Button>
+                className="gap-0.5 bg-transparent p-0"
+                value={mode}
+                options={modeOptions}
+                onChange={(m) => {
+                  setMode(m);
+                  setError(null);
+                  if (m !== "vent" && anonymous) setAnonymous(false);
+                }}
+              />
+            ) : (
+              <span className="text-ui font-medium">{WRITE_MODE_LABELS[mode]}</span>
             )}
-            <Button
-              onClick={() => ready && submitPost(false)}
-              variant={ready ? "accent" : "secondary"}
-              size="sm"
-              disabled={!ready}
-              loading={isSubmitting && !savingDraft}
-              aria-label={postLabel}
-              className={cn("px-[18px]", !ready && "border-transparent bg-sand text-pencil")}
-            >
-              {verb}
-            </Button>
           </div>
+
+          <SendButton
+            type="button"
+            onClick={() => ready && submitPost(false)}
+            disabled={!ready}
+            loading={isSubmitting && !savingDraft}
+            aria-label={postLabel}
+            title={postLabel}
+          />
         </header>
 
         <div className="flex flex-grow flex-col gap-3.5 px-gutter pb-3 pt-5 sm:px-[22px]">
@@ -717,8 +728,8 @@ export default function PostForm({
           <TagSelector
             availableTags={availableTags}
             selectedTags={selectedTags}
-            customTags={isEditing ? undefined : customTags}
-            onCustomTagsChange={isEditing ? undefined : setCustomTags}
+            customTags={customTags}
+            onCustomTagsChange={setCustomTags}
             onTagAdd={(tag) => {
               if (!selectedTags.some((existing) => existing.id === tag.id)) {
                 setSelectedTags([...selectedTags, tag]);
@@ -816,6 +827,39 @@ export default function PostForm({
           )}
         </section>
       </section>
+
+      <Sheet open={closeAsk} onOpenChange={setCloseAsk}>
+        <SheetContent
+          title={canSaveDraft ? "Save this as a draft?" : "Discard your changes?"}
+          description={
+            canSaveDraft
+              ? "Drafts are on your profile, here and in the app."
+              : "Your post stays as it was."
+          }
+        >
+          <div className="flex flex-col gap-2 px-gutter pb-4 sm:px-6 sm:pb-6">
+            {canSaveDraft && (
+              <Button
+                block
+                disabled={!ready}
+                loading={isSubmitting && savingDraft}
+                onClick={() => {
+                  setCloseAsk(false);
+                  void submitPost(true);
+                }}
+              >
+                Save draft
+              </Button>
+            )}
+            <Button block variant="secondary" className="text-destructive" onClick={leave}>
+              Discard
+            </Button>
+            <Button block variant="ghost" onClick={() => setCloseAsk(false)}>
+              {canSaveDraft ? "Keep writing" : "Keep editing"}
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <ConfirmDialog
         open={showDeleteConfirm}

@@ -276,7 +276,7 @@ export default function ConversationContent({
   }
 
   return (
-    <div className="flex h-[calc(100dvh-4.5rem-6.5rem-env(safe-area-inset-bottom))] min-h-[22rem] flex-col overflow-hidden rounded-card-lg border border-rule bg-paper lg:h-full lg:rounded-none lg:border-0">
+    <div data-keyboard-fit className="flex h-[calc(100dvh-4.5rem-6.5rem-env(safe-area-inset-bottom))] min-h-[22rem] flex-col overflow-hidden rounded-card-lg border border-rule bg-paper lg:h-full lg:rounded-none lg:border-0">
       <header className="flex shrink-0 items-center gap-2 border-b border-rule bg-sheet px-2.5 py-2">
         <Link
           href="/messages"

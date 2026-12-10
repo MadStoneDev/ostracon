@@ -1,4 +1,5 @@
-import { ScrollView } from "react-native";
+import {  } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { TermsForm } from "@/components/TermsForm";
 import { Screen } from "@/components/ui";
 import { useAccounts } from "@/state/accounts";
@@ -9,9 +10,9 @@ export default function AcceptTerms() {
   const { api, refresh, signOut } = useAccounts();
   return (
     <Screen edges={["top", "bottom"]}>
-      <ScrollView contentContainerStyle={{ padding: SPACE.screen }}>
+      <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen }}>
         <TermsForm api={api} onDone={refresh} onSignOut={() => signOut()} />
-      </ScrollView>
+      </KeyboardScroll>
     </Screen>
   );
 }

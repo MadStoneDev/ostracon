@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, View } from "react-native";
+import { Modal, View } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useAccounts } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
@@ -33,15 +34,13 @@ export function RefusalPrompt() {
           <View {...swipe.panHandlers} style={{ flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 8, minHeight: 44 }}>
             <IconButton icon={IconX} label="Not now" onPress={cancel} />
           </View>
-          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-            <ScrollView contentContainerStyle={{ padding: SPACE.screen }} keyboardShouldPersistTaps="handled">
+          <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen }}>
               {prompt.code === "mfa_required" ? (
                 <MfaForm supabase={supabase} onDone={done} onCancel={cancel} onSignOut={out} />
               ) : (
                 <TermsForm api={api} versions={prompt} onDone={done} onCancel={cancel} onSignOut={out} />
               )}
-            </ScrollView>
-          </KeyboardAvoidingView>
+            </KeyboardScroll>
         </Screen>
       </SafeAreaProvider>
     </Modal>

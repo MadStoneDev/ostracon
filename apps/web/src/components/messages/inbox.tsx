@@ -4,12 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
-import { IconBellOff, IconEdit, IconMessages } from "@tabler/icons-react";
+import { IconBellOff, IconMessages } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import { createClient } from "@/utils/supabase/client";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import { Tabs, tabId, tabPanelId } from "@/components/ui/tabs";
 import RequestCard from "@/components/messages/request-card";
 import {
@@ -96,14 +95,8 @@ export default function Inbox({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-col gap-3 px-1 pb-0 pt-2 lg:px-4 lg:pt-4">
-        <div className="flex items-center justify-between">
-          <h1 className="font-reading text-h1 font-medium">Messages</h1>
-          <Button asChild variant="secondary" size="icon" aria-label="New message">
-            <Link href="/messages/new">
-              <IconEdit aria-hidden="true" />
-            </Link>
-          </Button>
-        </div>
+        {/* New message is the main button (bottom nav, or the rail on desktop). */}
+        <h1 className="font-reading text-h1 font-medium">Messages</h1>
         <Tabs<Tab>
           ariaLabel="Messages"
           idBase="inbox"
@@ -132,10 +125,9 @@ export default function Inbox({
               <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
                 <IconMessages size={36} className="text-pencil" aria-hidden="true" />
                 <p className="font-reading text-title">No conversations yet</p>
-                <p className="text-ui text-pencil">Message someone you follow to start one.</p>
-                <Button asChild variant="secondary" size="sm">
-                  <Link href="/messages/new">New message</Link>
-                </Button>
+                <p className="text-ui text-pencil">
+                  Message someone you follow: tap New message, the coral button.
+                </p>
               </div>
             ) : (
               <ul className="flex flex-col">

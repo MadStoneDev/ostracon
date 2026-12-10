@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { IconX } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { Button, Chip, ChipRow, Field, Screen, Section, Segmented, Txt } from "@/components/ui";
@@ -32,7 +33,7 @@ export default function Tags() {
   return (
     <Screen>
       <TopBar back title="Blocked & muted tags" search={false} />
-      <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 16 }} keyboardShouldPersistTaps="handled">
+      <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}>
         <Segmented
           options={[
             { value: "content_tag_blocklist", label: "Blocked" },
@@ -73,7 +74,7 @@ export default function Tags() {
             ) : null}
           </View>
         </Section>
-      </ScrollView>
+      </KeyboardScroll>
     </Screen>
   );
 }

@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { ApiError, friendlyError } from "@/api/http";
 import { CrisisPanel } from "@/components/CrisisPanel";
 import { IconCheck, IconX } from "@/components/icons";
@@ -81,8 +82,7 @@ export default function Report() {
           <Button label="Done" onPress={() => closeScreen()} />
         </ScrollView>
       ) : (
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 14 }} keyboardShouldPersistTaps="handled">
+        <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 14 }}>
             {reasons ? (
               <View style={{ gap: 8 }} accessibilityRole="radiogroup">
                 {reasons.map((r) => {
@@ -135,8 +135,7 @@ export default function Report() {
               </Txt>
             ) : null}
             <Button label="Send report" full size="lg" loading={busy} onPress={submit} />
-          </ScrollView>
-        </KeyboardAvoidingView>
+          </KeyboardScroll>
       )}
     </Screen>
   );

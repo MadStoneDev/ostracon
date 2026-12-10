@@ -13,7 +13,9 @@ import { DraftsList } from "@/components/DraftsList";
 import { PostList, byPageNumber, type IdPage } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
-import { ActionMenu, Avatar, Button, EmptyState, IconButton, Loading, Screen, Segmented, Txt } from "@/components/ui";
+import { ActionMenu, Avatar, Button, EmptyState, ErrorNote, IconButton, Loading, Screen, TabStrip, Txt } from "@/components/ui";
+import { CommunityRow } from "@/components/CommunityRow";
+import { userCommunities, type ProfileCommunity } from "@/api/communities";
 import { haptics } from "@/lib/haptics";
 import { formatCount } from "@ostracon/shared/format-count";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
@@ -24,8 +26,8 @@ import { profileUpdates } from "@/state/profile-updates";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
 
-/** The app has no communities list on profiles yet: Posts, Stories, and your own Reacted and Drafts. */
-type Tab = Exclude<ProfileTab, "communities">;
+/** Posts, Stories, Communities, and on your own profile Reacted and Drafts (as on the web). */
+type Tab = ProfileTab;
 
 const PAGE = 20;
 
@@ -109,6 +111,16 @@ export default function Profile() {
   );
   const stories = storiesQ.data ? storiesQ.data.filter((s) => showNsfw || !s.isNsfw) : storiesQ.error ? [] : null;
 
+  // Communities: what the server lets this viewer see (GET /api/users/:handle/communities).
+  const communitiesQ = useCached<ProfileCommunity[]>(
+    userId,
+    visited.includes("communities") && profileId ? `profile-communities:${username}` : null,
+    () => userCommunities(api, username),
+  );
+  const communities = communitiesQ.data ?? (communitiesQ.error ? [] : null);
+  const communitiesRef = useRef<ScrollViewInstance>(null);
+  const communitiesScroll = useScrollMemory(userId, `profile:${username}:communities`, communitiesRef);
+
   const fetchIds = useMemo(
     () => byPageNumber((page) => (profileId ? profilePostIds(supabase, profileId, page) : Promise.resolve([]))),
     [supabase, profileId],
@@ -132,7 +144,7 @@ export default function Profile() {
   }
 
   const self = profile.id === userId;
-  const tabs = profileTabs(self).filter((t): t is Tab => t !== "communities");
+  const tabs = profileTabs(self);
   const name = profile.display_name?.trim() || `@${profile.username}`;
 
   async function toggleFollow() {
@@ -246,9 +258,43 @@ export default function Profile() {
             </Pressable>
           </View>
         ) : null}
-        <Segmented options={tabs.map((t) => ({ value: t, label: PROFILE_TAB_LABELS[t] }))} value={tab} onChange={switchTab} />
       </View>
+      {/* Profile.dc.html: underline tabs; they scroll sideways when there are five. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ flexGrow: 1 }}>
+        <TabStrip options={tabs.map((t) => ({ value: t, label: PROFILE_TAB_LABELS[t] }))} value={tab} onChange={switchTab} style={{ flexGrow: 1 }} />
+      </ScrollView>
     </View>
+  );
+
+  const communitiesTab = (
+    <ScrollView ref={communitiesRef} {...communitiesScroll} contentContainerStyle={{ paddingBottom: 40 }}>
+      {header}
+      {communities === null ? (
+        <Loading />
+      ) : communitiesQ.error && !communitiesQ.data ? (
+        <ErrorNote message="Couldn't load their communities." onRetry={() => void communitiesQ.refresh()} />
+      ) : communities.length === 0 ? (
+        <EmptyState
+          title={self ? "You haven't joined a community yet" : "No communities to show"}
+          body={self ? "Find one on Connect." : `@${profile.username} isn't in any communities you can see.`}
+        />
+      ) : (
+        communities.map((cm) => (
+          <View key={cm.id} style={{ borderTopWidth: 1, borderTopColor: c.rule }}>
+            <CommunityRow
+              community={{
+                name: cm.name,
+                displayName: cm.displayName,
+                description: cm.description,
+                avatarUrl: cm.avatarUrl,
+                memberCount: cm.memberCount,
+                detail: cm.role === "admin" ? "admin" : cm.role === "moderator" ? "moderator" : undefined,
+              }}
+            />
+          </View>
+        ))
+      )}
+    </ScrollView>
   );
 
   const storiesTab = (
@@ -312,6 +358,8 @@ export default function Profile() {
                 <PostList cacheKey="me-reacted" fetchIds={fetchReacted} header={header} empty={{ title: "Nothing yet", body: "Posts you react to show here, newest first. Only you can see this." }} />
               ) : t === "drafts" ? (
                 <DraftsList header={header} reloadKey={focusCount} />
+              ) : t === "communities" ? (
+                communitiesTab
               ) : (
                 storiesTab
               )}

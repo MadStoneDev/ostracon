@@ -2,13 +2,12 @@
 
 import React, { Dispatch, SetStateAction, useState } from "react";
 import { useRouter } from "next/navigation";
-import { IconSend } from "@tabler/icons-react";
 
 import { addComment } from "@/utils/supabase/comment-actions";
 import { plainTextToHtml } from "@ostracon/shared/plain-text";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { SendButton } from "@/components/ui/send-button";
 import { Avatar } from "@/components/ui/avatar";
 import HtmlContent from "@/components/feed/html-content-renderer";
 import { replyAsLabel, useCurrentAccount } from "@/components/account/current-account";
@@ -101,16 +100,12 @@ export default function SinglePostReply({
               {error}
             </p>
           )}
-          <Button
-            type="submit"
+          <SendButton
             className="self-end"
             loading={loading}
             disabled={!text.trim()}
             aria-label={account ? `Send reply as @${account.username}` : "Send reply"}
-          >
-            <IconSend aria-hidden="true" />
-            Reply
-          </Button>
+          />
         </form>
       </SheetContent>
     </Sheet>

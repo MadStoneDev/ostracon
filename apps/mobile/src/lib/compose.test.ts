@@ -83,7 +83,9 @@ test("drafts: continuing one PATCHes it, clearing what was cleared", () => {
   assert.equal(save.body.communityId, null);
   assert.equal(save.body.seriesTitle, null);
   assert.equal(save.body.isAnonymous, false);
-  assert.equal(save.body.customTags, undefined);
+  assert.deepEqual(save.body.customTags, [], "no tags left: the draft's are cleared");
+  const retagged = buildDraftUpdate({ ...draft, tags: ["grief", "night shift"] }, "p1", true);
+  assert.deepEqual(retagged.body.customTags, ["grief", "night shift"], "the tags replace the draft's");
   const publish = buildDraftUpdate({ ...draft, mode: "thread", threadTitle: " Nights " }, "p1", false);
   assert.equal(publish.body.isDraft, false);
   assert.equal(publish.body.seriesTitle, "Nights");

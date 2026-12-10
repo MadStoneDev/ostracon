@@ -66,3 +66,5 @@ export { default as IconKey } from "@tabler/icons-react-native/IconKey";
 export { default as IconBackspace } from "@tabler/icons-react-native/IconBackspace";
 export { default as IconClock } from "@tabler/icons-react-native/IconClock";
 export { default as IconSparkles } from "@tabler/icons-react-native/IconSparkles";
+export { default as IconChevronDown } from "@tabler/icons-react-native/IconChevronDown";
+export { default as IconMessagePlus } from "@tabler/icons-react-native/IconMessagePlus";

@@ -57,6 +57,42 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.21: app shell, composer header, keyboard, Connect tabs (2026-12-10)
+
+No migration. Deploy the web (the app's draft tags and profile Communities
+tab need these routes), then check on a phone browser and a desktop.
+
+- [ ] **Main button** (phone width): a 64px coral circle breaking through
+      the top of the bottom nav, ringed in the nav's colour. It writes; in
+      Messages it becomes New message (a message-plus icon) and opens
+      /messages/new. The inbox has no pencil and no "New message" buttons
+      any more. On desktop the rail's coral button does the same ("New
+      message" in Messages).
+- [ ] **Composer header**: X on the left, Vent / Thread / Story in the
+      middle, a coral send circle on the right. No "Write" title, no "Save
+      draft" or "Post" words. Its name (VoiceOver / a screen reader): "Post
+      as @handle", "Post anonymously", "Schedule as @handle" or, editing a
+      published post, "Save as @handle".
+- [ ] **Closing with words**: type something, press X: a sheet with Save
+      draft / Discard / Keep writing. Save draft lands on your Drafts tab;
+      Discard leaves; Keep writing stays. With nothing typed, X just closes.
+- [ ] **Draft tags**: open a draft from Drafts. Its tags show (they didn't
+      before: the draft view asked for a column that doesn't exist). Remove
+      one, add one, Save draft, open it again: the new tags. An explicit tag
+      is refused and nothing is saved.
+- [ ] **Send buttons**: the comment box, the quick-reply sheet and the chat
+      box all end in a coral circle with the send icon.
+- [ ] **Keyboard (iPhone Safari and Chrome on Android)**: on a post, tap the
+      comment box: the bottom nav steps aside and the box sits right on the
+      keyboard. In a chat, the conversation fills what's left above the
+      keyboard and the message box stays visible. In the composer, turn on
+      Content warning and type in it, then in Tags: each stays in view. The
+      quick-reply sheet and profile setup's Continue bar sit above the
+      keyboard.
+- [ ] **Connect**: two tabs, Joined and Discover. Discover has one "All
+      topics" button that opens a sheet of the categories; picking one
+      filters (and shows in the URL); no pill row.
+
 ### Phase F.20: speed: cached screens, new-posts pill, fewer round trips (2026-12-10)
 
 What changed: screens you've seen open from a copy at once and refresh
@@ -428,11 +464,11 @@ Found, not fixed:
         and Drafts, plus Edit profile, Settings, analytics and Saved links.
   - [ ] Tap "N followers" / "N following": search filters by handle, name or
         bio; Follow / Following buttons work inline.
-  - [ ] Connect: chips Yours, Venting, Stories, Small wins, New; search;
+  - [ ] Connect (tabs Joined and Discover since F.21); search;
         each row has the avatar, description, "N members · Open to join" or
         "Approval needed", and Join / Request / Joined / Requested. Joined →
         asks, then leaves. Set a community's category in its Settings to see
-        it under that chip (existing communities have none until you do).
+        it under that topic (existing communities have none until you do).
   - [ ] A community: banner, avatar, Join, the Posts tab's "Post to
         [name]…" box shows your avatar and "Posting as @handle" and opens the
         composer with the community picked. Rules and About (owner,
@@ -784,6 +820,59 @@ Decide:
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
 
+### F.21: app shell, Write header, keyboard, Connect, profile communities (2026-12-10)
+
+**No new native module**: the keyboard handling is plain JavaScript (React
+Native's own KeyboardAvoidingView does nothing on edge-to-edge Android, so
+fields were going under the keyboard there). The F.19 dev build runs it
+from Metro as it is; a store build needs only the usual rebuild. Needs the
+F.21 web deploy (draft tags, the Communities tab).
+
+- [ ] **Bottom nav**: Home, Communities, Notifications and Messages as
+      icons (the current one on a sand circle, a coral dot for unread), and
+      a 64px coral main button breaking through the top, ringed in the
+      bar's colour. Tap it anywhere: Write. On the Messages tab its icon is
+      message-plus and it opens New message. The Messages top bar has no
+      pencil. Check the whole circle is tappable on Android (its top edge
+      too).
+- [ ] **Write header**: X, then Vent / Thread / Story pills (the picked one
+      in ink), then a coral send circle. No "Write" or "Draft" title, no
+      text buttons. With VoiceOver/TalkBack the send button says "Post as
+      @handle" or "Post anonymously" ("Schedule as…" when scheduled).
+- [ ] **Closing with words**: type, then X (and on Android the back
+      button): Save draft / Discard / Keep writing. Save draft goes to
+      Drafts; Discard closes; Keep writing stays. With nothing typed, X
+      closes at once. After posting or saving, nothing asks. On iPhone, a
+      swipe down with words in it must not lose them: note whether it shows
+      the same sheet or just springs back (both are fine; tell me which).
+- [ ] **Locking with words**: with a PIN set, type something and let the
+      app lock: the lock screen shows (the composer doesn't hold it up).
+      After unlocking, tap the main button: Write still has the words.
+- [ ] **Write options**: Post anonymously, Allow comments (People can reply /
+      Reactions only), Content warning as a switch (its words appear when
+      on), NSFW; a word count under the text.
+- [ ] **Draft tags**: carry on with a draft from Drafts: its tags show and
+      can be changed (the field used to be locked). Save, open it on the
+      website: the same tags.
+- [ ] **Keyboard, Android especially**: no field or button goes under the
+      keyboard. Try: Write (the text as it grows, Content warning, Tags at
+      the bottom), a post's reply box, a chat, Settings › Profile, Settings
+      › Muted tags, Delete account, sign-in (email and code), setup, a
+      report, New message, the schedule and new-story sheets. Moving from
+      one field to another with the keyboard up keeps the new one in view.
+- [ ] **Send buttons**: the reply box on posts and the chat box end in a
+      44px coral circle (sand while empty).
+- [ ] **Tabs**: Home (Following / Discover), Messages (Chats / Requests ·
+      N), Connect and profiles use underline tabs with a coral line, as on
+      the boards.
+- [ ] **Connect**: Joined and Discover. Discover has one "All topics"
+      button: a sheet of Venting, Stories, Small wins. Its rows have Join /
+      Request (Joined / Requested once done).
+- [ ] **Profile › Communities**: on your own profile, every community
+      you're in; on someone else's, only what you may see (an NSFW one only
+      with the opt-in on the website; nothing when either of you blocked
+      the other). Admin / moderator shows on the row.
+
 ### F.20: speed: cached screens, new-posts pill, scroll kept (2026-12-10)
 
 Every screen you've seen opens from a copy at once and refreshes behind it.
@@ -1096,7 +1185,7 @@ Decide:
       the profile shows just @handle.
 - [ ] Following someone notifies them and sends the new-follower push
       (check with the second account). Following again sends neither.
-- [ ] **Connect** tab: Yours / Venting / Stories / Small wins / New chips, a
+- [ ] **Connect** tab (Joined / Discover since F.21), a
       community's members, category and "Open to join" / "Approval needed".
 - [ ] **Community**: Join on an open community; Request on an approval one
       ("Requested"; tap again to withdraw). Once joined, "Write here" opens

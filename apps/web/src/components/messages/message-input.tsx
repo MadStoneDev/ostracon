@@ -10,11 +10,11 @@ import {
   IconPhoto,
   IconPlayerStopFilled,
   IconPlus,
-  IconSend,
   IconX,
 } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
+import { SendButton } from "@/components/ui/send-button";
 import { uploadFile } from "@/utils/upload";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -282,9 +282,7 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
           />
         </label>
 
-        <Button type="submit" size="icon" aria-label="Send" title={label} disabled={!canSend} loading={isSending || isUploading} className="shrink-0">
-          {!(isSending || isUploading) && <IconSend size={18} aria-hidden="true" />}
-        </Button>
+        <SendButton aria-label={label.startsWith("Message as") ? label.replace(/^Message as/, "Send as") : "Send"} title={label} disabled={!canSend} loading={isSending || isUploading} />
       </form>
     </div>
   );

@@ -1,6 +1,7 @@
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { PinPad } from "@/components/PinPad";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
@@ -76,7 +77,7 @@ export default function Security() {
   return (
     <Screen>
       <TopBar back title="Security" search={false} />
-      <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 20 }}>
+      <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 20 }}>
         <Section
           title="PIN lock"
           footer="Asks for your PIN when you open Ostracon or come back to it after 30 seconds. It's kept on this phone only, for this account."
@@ -91,7 +92,7 @@ export default function Security() {
         <Section title="Two-step sign-in" footer="Set up or turn off an authenticator app on the website. The app asks for its code when you sign in.">
           <Row label="Manage on the website" onPress={() => WebBrowser.openBrowserAsync(`${WEBSITE_URL}/settings/security`)} />
         </Section>
-      </ScrollView>
+      </KeyboardScroll>
       <Sheet
         open={mode !== null}
         onClose={close}

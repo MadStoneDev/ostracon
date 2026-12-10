@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
-import { IconArrowUp, IconX } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
 
 import { createClient } from "@/utils/supabase/client";
 import { addComment } from "@/utils/supabase/comment-actions";
@@ -13,6 +13,7 @@ import { threadComments } from "@ostracon/shared/comment-threads";
 import { Avatar } from "@/components/ui/avatar";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { replyAsLabel, useCurrentAccount } from "@/components/account/current-account";
+import { SendButton } from "@/components/ui/send-button";
 import CommentItem from "./comment-item";
 import { personName } from "@ostracon/shared/display-name";
 
@@ -275,6 +276,7 @@ export default function PostComments({
         <form
           onSubmit={handleSubmitComment}
           aria-label="Write a comment"
+          data-keyboard-dock
           className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 -mx-gutter mt-2 flex flex-col gap-1.5 border-t border-rule bg-sheet px-3 pb-3 pt-2.5 md:-mx-6 lg:bottom-0 lg:mx-0 lg:rounded-t-card-lg lg:border-x"
         >
           {replyTo && (
@@ -318,9 +320,9 @@ export default function PostComments({
                 className="h-11 flex-1 rounded-pill border border-rule-strong bg-paper px-3.5 text-ui-lg text-ink placeholder:text-pencil/80 focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50"
               />
             </label>
-            <button
-              type="submit"
-              disabled={!newComment.trim() || isSubmitting}
+            <SendButton
+              disabled={!newComment.trim()}
+              loading={isSubmitting}
               aria-label={
                 (replyTo ? "Send reply" : "Send comment") +
                 (viewerIsAnonymousAuthor
@@ -329,10 +331,7 @@ export default function PostComments({
                     ? ` as @${account.username}`
                     : "")
               }
-              className="press grid size-11 shrink-0 place-items-center rounded-full bg-ink text-paper disabled:opacity-40"
-            >
-              <IconArrowUp size={20} aria-hidden="true" />
-            </button>
+            />
           </div>
           {error && (
             <p id="comment-error" role="alert" className="px-1 text-ui-sm text-destructive">

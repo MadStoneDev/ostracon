@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { IconMessages } from "@tabler/icons-react";
-import { Button } from "@/components/ui/button";
 
 /**
  * /messages: on phone the layout shows the inbox and hides this; on desktop
- * it's the right pane before a conversation is open.
+ * it's the right pane before a conversation is open. New message is the
+ * rail's main button.
  */
 export default function MessagesIndex() {
   return (
@@ -12,11 +11,8 @@ export default function MessagesIndex() {
       <IconMessages size={40} className="text-pencil" aria-hidden="true" />
       <h2 className="font-reading text-h2 font-medium">Your messages</h2>
       <p className="max-w-xs text-ui text-pencil">
-        Pick a conversation on the left, or start a new one with someone you follow.
+        Pick a conversation on the left, or start one with New message.
       </p>
-      <Button asChild variant="secondary" size="sm">
-        <Link href="/messages/new">New message</Link>
-      </Button>
     </div>
   );
 }

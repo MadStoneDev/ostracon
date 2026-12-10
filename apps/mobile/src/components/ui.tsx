@@ -24,8 +24,9 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptics } from "@/lib/haptics";
-import { IconX } from "./icons";
+import { IconSend, IconX } from "./icons";
 import { useSwipeDown } from "./useSwipeDown";
+import { KeyboardAvoid, KeyboardScroll } from "./Keyboard";
 import { useColors, useTheme } from "@/theme/theme";
 import { FONTS, MOTION, RADII, SPACE, TOUCH } from "@/theme/tokens";
 
@@ -253,6 +254,49 @@ export function IconButton({
   );
 }
 
+/**
+ * The send button on every reply and chat box, and the composer: a 44px
+ * coral circle with the send icon in ink. Sand with a pencil icon while
+ * there's nothing to send. `label` says who is sending ("Send as @handle",
+ * "Post anonymously").
+ */
+export function SendButton({
+  label,
+  onPress,
+  ready,
+  busy,
+}: {
+  label: string;
+  onPress: () => void;
+  ready: boolean;
+  busy?: boolean;
+}) {
+  const c = useColors();
+  return (
+    <PressScale
+      onPress={ready && !busy ? onPress : undefined}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !ready || !!busy, busy: !!busy }}
+      scale={MOTION.pressReaction}
+      style={{
+        width: TOUCH,
+        height: TOUCH,
+        borderRadius: RADII.pill,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: ready ? c.coral : c.sand,
+      }}
+    >
+      {busy ? (
+        <ActivityIndicator color={c.onCoral} size="small" />
+      ) : (
+        <Icon icon={IconSend} size={20} tone={ready ? "onCoral" : "pencil"} />
+      )}
+    </PressScale>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Chips and segmented control
 
@@ -346,6 +390,59 @@ export function Segmented<T extends string>({
             }}
           >
             <Txt variant="small" tone={on ? "ink" : "pencil"} style={{ fontFamily: on ? FONTS.sansSemibold : FONTS.sansMedium }}>
+              {o.label}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * Tabs with a coral underline (Feed.dc.html "Following / Discover",
+ * Inbox.dc.html, Profile.dc.html): 44px tall, the labels side by side over
+ * a hairline.
+ */
+export function TabStrip<T extends string>({
+  options,
+  value,
+  onChange,
+  style,
+}: {
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const c = useColors();
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={[{ flexDirection: "row", gap: 24, borderBottomWidth: 1, borderBottomColor: c.rule, paddingHorizontal: SPACE.screen }, style]}
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            onPress={() => {
+              if (!on) {
+                haptics.selection();
+                onChange(o.value);
+              }
+            }}
+            style={{
+              height: TOUCH,
+              justifyContent: "center",
+              marginBottom: -1,
+              borderBottomWidth: 2,
+              borderBottomColor: on ? c.coral : "transparent",
+            }}
+          >
+            <Txt variant="ui" tone={on ? "ink" : "pencil"} style={{ fontFamily: FONTS.sansMedium, fontSize: 15 }}>
               {o.label}
             </Txt>
           </Pressable>
@@ -692,7 +789,9 @@ export function Sheet({
       statusBarTranslucent
       navigationBarTranslucent
     >
-      <Pressable style={{ flex: 1, backgroundColor: c.scrim }} onPress={onClose} accessibilityLabel="Close" />
+      {/* The sheet rides on top of the keyboard, so its fields stay in view (F.21). */}
+      <KeyboardAvoid style={{ backgroundColor: c.scrim }}>
+      <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
       <Animated.View
         accessibilityViewIsModal
         style={{
@@ -719,13 +818,14 @@ export function Sheet({
           </View>
         </View>
         {scroll ? (
-          <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
+          <KeyboardScroll bounces={false} containerStyle={{ flexShrink: 1 }}>
             {children}
-          </ScrollView>
+          </KeyboardScroll>
         ) : (
           children
         )}
       </Animated.View>
+      </KeyboardAvoid>
     </Modal>
   );
 }

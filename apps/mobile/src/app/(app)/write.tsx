@@ -1,10 +1,11 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { postsApi } from "@/api/posts";
 import { storiesApi, type StoryListItem } from "@/api/stories";
 import { CrisisPanel } from "@/components/CrisisPanel";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { IconCalendarTime, IconChevronRight, IconX } from "@/components/icons";
 import { PostingAsChip } from "@/components/PostingAsChip";
 import { useToast } from "@/components/toast";
@@ -18,7 +19,7 @@ import {
   Row,
   Screen,
   Section,
-  Segmented,
+  SendButton,
   Sheet,
   ToggleRow,
   Txt,
@@ -45,11 +46,12 @@ import { haptics } from "@/lib/haptics";
 import { postAsLabel } from "@ostracon/shared/posting-as";
 import { MAX_CONTENT_WARNING_LENGTH } from "@ostracon/shared/post-rules";
 import { WRITE_MODES, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared/story-rules";
+import { wordCount } from "@ostracon/shared/reading";
 import type { DraftDetail } from "@ostracon/shared/profile-tabs";
 import { useSession } from "@/state/accounts";
 import { draftStore } from "@/state/draft";
 import { useColors } from "@/theme/theme";
-import { FONTS, SPACE } from "@/theme/tokens";
+import { FONTS, RADII, SPACE } from "@/theme/tokens";
 import { closeScreen } from "@/lib/nav";
 import { useSwipeDown } from "@/components/useSwipeDown";
 
@@ -60,10 +62,13 @@ type Community = { id: string; name: string; display_name: string | null };
  * who can see it, a community, tags and scheduling. Posting as the current
  * account (the chip at the top), or anonymously.
  *
- * "Save draft" keeps it on the server (your profile's Drafts tab, here and
- * on the website). `?draft=<id>` carries on with a saved draft: saving
- * updates it, posting publishes it (so it leaves Drafts), and it can be
- * deleted from here.
+ * The header (Write.dc.html): X, the Vent / Thread / Story switcher, and the
+ * coral send icon, named "Post as @handle" or "Post anonymously". Closing
+ * with unsaved words (X, Android's back, a swipe down) asks: Save draft,
+ * Discard or Keep writing. A draft is kept on the server (your profile's
+ * Drafts tab, here and on the website). `?draft=<id>` carries on with a
+ * saved draft: saving updates it (tags included), posting publishes it (so
+ * it leaves Drafts), and it can be deleted from here.
  */
 export default function Write() {
   const c = useColors();
@@ -90,6 +95,13 @@ export default function Write() {
   const [serverDraftId, setServerDraftId] = useState<string | null>(null);
   const [loadingDraft, setLoadingDraft] = useState(!!params.draft);
   const [savingDraft, setSavingDraft] = useState(false);
+  // What was there to start with: closing asks only when the words changed.
+  const [initial, setInitial] = useState(() => ({ text: "", title: "", tags: "" }));
+  // The content warning switch; its words show while it's on.
+  const [cwOn, setCwOn] = useState(!!draft.contentWarning);
+  const [closeAsk, setCloseAsk] = useState(false);
+  // Leaving on purpose (posted, saved, discarded): let the screen go.
+  const [exit, setExit] = useState<null | (() => void)>(null);
 
   const setDraft = (d: Draft) => {
     setDraftState(d);
@@ -108,6 +120,8 @@ export default function Write() {
         setDraftState(loaded);
         draftStore.set(loaded);
         setTagText(loaded.tags.join(", "));
+        setInitial({ text: loaded.text, title: loaded.title, tags: loaded.tags.join(", ") });
+        setCwOn(!!loaded.contentWarning);
         setServerDraftId(r.draft.id);
       })
       .catch((e) => live && setError(friendlyError(e)))
@@ -155,9 +169,43 @@ export default function Write() {
   const verb = scheduled ? "Schedule" : "Post";
   const anonymous = draft.mode === "vent" && draft.anonymous;
 
+  const hasWords = !!(draft.text.trim() || draft.title.trim());
+  const words = wordCount(draft.text);
+  const unsaved =
+    !exit &&
+    !crisis &&
+    !loadingDraft &&
+    (hasWords || !!serverDraftId) &&
+    (draft.text !== initial.text || draft.title !== initial.title || tagText !== initial.tags);
+
+  // Leave once the state says so, so the guard below lets the screen go.
+  useEffect(() => {
+    if (exit) exit();
+  }, [exit]);
+  const leave = (go: () => void) => setExit(() => go);
+
+  // X, Android's back button and the swipe down all ask first. Anything
+  // else that takes the screen away (the PIN lock, a sign-out) goes ahead
+  // at once; the words stay in the draft store.
+  const navigation = useNavigation();
+  usePreventRemove(unsaved, ({ data }) => {
+    if (["GO_BACK", "POP", "POP_TO_TOP"].includes(data.action.type)) setCloseAsk(true);
+    else leave(() => navigation.dispatch(data.action));
+  });
+
   function close() {
+    if (unsaved) {
+      setCloseAsk(true);
+      return;
+    }
     draftStore.clear();
-    closeScreen();
+    leave(() => closeScreen());
+  }
+
+  function discard() {
+    setCloseAsk(false);
+    draftStore.clear();
+    leave(() => closeScreen());
   }
 
   async function submit() {
@@ -184,11 +232,11 @@ export default function Write() {
       draftStore.clear();
       if (scheduled) {
         toast(`Scheduled for ${scheduled.toLocaleString()}`);
-        closeScreen();
+        leave(() => closeScreen());
       } else if (res.showCrisisResources) {
         setCrisis(res.id);
       } else {
-        router.replace(`/post/${res.id}`);
+        leave(() => router.replace(`/post/${res.id}`));
       }
     } catch (e) {
       setError(friendlyError(e));
@@ -201,6 +249,7 @@ export default function Write() {
     const withTags = { ...draft, tags: parseTags(tagText), scheduledFor: null };
     const check = checkDraft(withTags);
     if (!check.ok) {
+      setCloseAsk(false);
       setError(check.error);
       return;
     }
@@ -212,9 +261,11 @@ export default function Write() {
       setServerDraftId(res.id ?? serverDraftId);
       haptics.light();
       draftStore.clear();
+      setCloseAsk(false);
       toast("Saved to your drafts");
-      closeScreen();
+      leave(() => closeScreen());
     } catch (e) {
+      setCloseAsk(false);
       setError(friendlyError(e));
     } finally {
       setSavingDraft(false);
@@ -235,7 +286,7 @@ export default function Write() {
             .then(() => {
               draftStore.clear();
               toast("Draft deleted");
-              closeScreen();
+              leave(() => closeScreen());
             })
             .catch((e) => setError(friendlyError(e))),
       },
@@ -261,40 +312,23 @@ export default function Write() {
 
   return (
     <Screen edges={["top", "bottom"]}>
+      {/* Write.dc.html: X, the switcher in the middle, the send icon. No title, no words. */}
       <View
         {...swipe.panHandlers}
-        style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, height: 56, borderBottomWidth: 1, borderBottomColor: c.rule }}
+        style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 60, borderBottomWidth: 1, borderBottomColor: c.rule }}
       >
         <IconButton icon={IconX} label="Close" onPress={close} />
-        <Txt variant="uiStrong" style={{ flex: 1, textAlign: "center" }} accessibilityRole="header">
-          {serverDraftId ? "Draft" : "Write"}
-        </Txt>
-        <Button
-          label="Save draft"
-          kind="ghost"
-          size="sm"
-          loading={savingDraft}
-          disabled={busy || loadingDraft}
-          onPress={saveDraft}
-        />
-        <Button
-          label={verb}
-          kind="coral"
-          size="sm"
-          loading={busy}
-          disabled={savingDraft || loadingDraft}
-          accessibilityLabel={postAsLabel(account.username, anonymous, verb)}
+        <View style={{ flex: 1, alignItems: "center" }}>
+          <ModeSwitch value={draft.mode} onChange={(m) => setDraft(withMode(draft, m))} />
+        </View>
+        <SendButton
+          label={postAsLabel(account.username, anonymous, verb)}
+          ready={!!draft.text.trim() && !loadingDraft && !savingDraft}
+          busy={busy}
           onPress={submit}
-          style={{ marginRight: 6 }}
         />
       </View>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 16 }} keyboardShouldPersistTaps="handled">
-          <Segmented
-            options={WRITE_MODES.map((m) => ({ value: m, label: WRITE_MODE_LABELS[m] }))}
-            value={draft.mode}
-            onChange={(m) => setDraft(withMode(draft, m))}
-          />
+      <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}>
           <PostingAsChip anonymous={anonymous} onBeforeSwitch={() => draftStore.markReopen()} />
 
           {draft.mode === "thread" ? (
@@ -340,7 +374,13 @@ export default function Write() {
           <TextInput
             value={draft.text}
             onChangeText={(t) => setDraft({ ...draft, text: t })}
-            placeholder={draft.mode === "vent" ? "What's on your mind?" : "Start writing…"}
+            placeholder={
+              draft.mode === "vent"
+                ? "What do you need to put down?"
+                : draft.mode === "thread"
+                  ? "Start the thread. Add the next part after posting."
+                  : "Begin the chapter…"
+            }
             placeholderTextColor={c.pencil}
             selectionColor={c.coral}
             multiline
@@ -349,6 +389,9 @@ export default function Write() {
             textAlignVertical="top"
             style={{ fontFamily: FONTS.serif, fontSize: 19, lineHeight: 30, color: c.ink, minHeight: 200 }}
           />
+          <Txt variant="meta" style={{ alignSelf: "flex-end", fontVariant: ["tabular-nums"] }}>
+            {words} {words === 1 ? "word" : "words"}
+          </Txt>
 
           {error ? (
             <Txt variant="small" tone="danger" accessibilityRole="alert">
@@ -360,31 +403,49 @@ export default function Write() {
             {draft.mode === "vent" ? (
               <ToggleRow
                 label="Post anonymously"
-                detail={canBeAnonymous(draft) || draft.anonymous ? "Shown as Anonymous. Only you and staff know it's you." : "Only for posts everyone (or anyone with the link) can see."}
+                detail={canBeAnonymous(draft) || draft.anonymous ? "Your name is hidden from everyone. Only you and staff know." : "Only for posts everyone (or anyone with the link) can see."}
                 value={draft.anonymous}
                 disabled={!canBeAnonymous({ ...draft, visibility: draft.anonymous ? draft.visibility : "public" })}
                 onChange={(v) => setDraft(withAnonymous(draft, v))}
               />
             ) : null}
-            <ToggleRow label="Comments" detail={draft.commentsOpen ? "On" : "Off: reactions still work"} value={draft.commentsOpen} onChange={(v) => setDraft({ ...draft, commentsOpen: v })} />
+            <ToggleRow
+              label="Allow comments"
+              detail={draft.commentsOpen ? "People can reply" : "Reactions only"}
+              value={draft.commentsOpen}
+              onChange={(v) => setDraft({ ...draft, commentsOpen: v })}
+            />
+            {/* A chapter takes its story's warning and NSFW flag. */}
             {draft.mode !== "story" ? (
               <>
                 <ToggleRow
-                  label="Mark NSFW"
-                  detail="Hidden from people who haven't opted in on the website"
+                  label="Content warning"
+                  detail={cwOn ? "Readers tap to open it" : "Add one for heavy topics"}
+                  value={cwOn}
+                  onChange={(v) => {
+                    setCwOn(v);
+                    if (!v) setDraft({ ...draft, contentWarning: "" });
+                  }}
+                />
+                {cwOn ? (
+                  <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+                    <Field
+                      label="Content warning"
+                      value={draft.contentWarning}
+                      onChangeText={(t) => setDraft({ ...draft, contentWarning: t })}
+                      placeholder="e.g. grief, self-harm mention"
+                      maxLength={MAX_CONTENT_WARNING_LENGTH}
+                      autoFocus={!draft.contentWarning}
+                      hint="Readers see the post collapsed behind this."
+                    />
+                  </View>
+                ) : null}
+                <ToggleRow
+                  label="NSFW"
+                  detail="Hidden unless readers opt in on the web"
                   value={draft.isNsfw}
                   onChange={(v) => setDraft({ ...draft, isNsfw: v })}
                 />
-                <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
-                  <Field
-                    label="Content warning"
-                    value={draft.contentWarning}
-                    onChangeText={(t) => setDraft({ ...draft, contentWarning: t })}
-                    placeholder="e.g. grief, self-harm mention"
-                    maxLength={MAX_CONTENT_WARNING_LENGTH}
-                    hint="Readers see the post collapsed behind this."
-                  />
-                </View>
               </>
             ) : null}
             <Divider />
@@ -408,14 +469,24 @@ export default function Write() {
                 onChangeText={setTagText}
                 placeholder="grief, night shift"
                 autoCapitalize="none"
-                editable={!serverDraftId}
-                hint={serverDraftId ? "A saved draft keeps the tags it was saved with." : "Separate with commas. Explicit sexual tags aren't allowed."}
+                hint="Separate with commas. Explicit sexual tags aren't allowed."
               />
             </View>
           </Section>
           {serverDraftId ? <Button label="Delete draft" kind="danger" onPress={deleteDraft} /> : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardScroll>
+
+      {/* Closing with unsaved words. */}
+      <Sheet open={closeAsk} onClose={() => setCloseAsk(false)} title={serverDraftId ? "Save your changes?" : "Save this as a draft?"}>
+        <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 10 }}>
+          <Txt variant="small" tone="pencil">
+            {serverDraftId ? "Your draft keeps what it had unless you save." : "Drafts are on your profile, here and on the website."}
+          </Txt>
+          <Button label="Save draft" full loading={savingDraft} disabled={!hasWords || busy} onPress={saveDraft} />
+          <Button label="Discard" kind="danger" full onPress={discard} />
+          <Button label="Keep writing" kind="ghost" full onPress={() => setCloseAsk(false)} />
+        </View>
+      </Sheet>
 
       <Sheet open={sheet === "visibility"} onClose={() => setSheet(null)} title="Who can see it">
         {VISIBILITY_OPTIONS.map((v) => {
@@ -613,5 +684,44 @@ function ScheduleSheet({
         {value ? <Button label="Post now instead" kind="ghost" onPress={() => onPick(null)} /> : null}
       </View>
     </Sheet>
+  );
+}
+
+/**
+ * The header's Vent / Thread / Story switcher (Write.dc.html): small pills,
+ * the picked one in ink.
+ */
+function ModeSwitch({ value, onChange }: { value: WriteMode; onChange: (m: WriteMode) => void }) {
+  const c = useColors();
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel="What are you writing?" style={{ flexDirection: "row", gap: 2 }}>
+      {WRITE_MODES.map((m) => {
+        const on = m === value;
+        return (
+          <Pressable
+            key={m}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            onPress={() => {
+              if (on) return;
+              haptics.selection();
+              onChange(m);
+            }}
+            hitSlop={{ top: 4, bottom: 4 }}
+            style={{
+              height: 36,
+              paddingHorizontal: 13,
+              borderRadius: RADII.pill,
+              justifyContent: "center",
+              backgroundColor: on ? c.ink : "transparent",
+            }}
+          >
+            <Txt variant="small" style={{ fontFamily: FONTS.sansMedium, fontSize: 13, color: on ? c.paper : c.ink }}>
+              {WRITE_MODE_LABELS[m]}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }

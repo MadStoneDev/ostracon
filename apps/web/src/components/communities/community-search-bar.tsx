@@ -3,25 +3,22 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IconSearch, IconX } from "@tabler/icons-react";
+import { connectHref, type ConnectTab, type ConnectTopic } from "@ostracon/shared/community-rules";
 
-/** Connect's search field (Connect.dc.html). Keeps the picked filter. */
+/** Connect's search field (Connect.dc.html). Keeps the tab and topic. */
 export default function CommunitySearchBar({
   initialQuery,
-  filter,
+  tab = "joined",
+  topic = null,
 }: {
   initialQuery: string;
-  filter?: string;
+  tab?: ConnectTab;
+  topic?: ConnectTopic;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
 
-  const go = (q: string) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (filter && filter !== "yours") params.set("filter", filter);
-    const qs = params.toString();
-    router.push(qs ? `/connect?${qs}` : "/connect");
-  };
+  const go = (q: string) => router.push(connectHref(tab, topic, q));
 
   return (
     <form

@@ -4,7 +4,8 @@ import { postOwner } from "@/lib/server/post-owner";
 import { createAdminClient } from "@/utils/supabase/admin";
 
 /**
- * PATCH /api/posts/:id: edit your post (fields left out keep their value).
+ * PATCH /api/posts/:id: edit your post (fields left out keep their value;
+ * tagIds or customTags replace its tags, with the same rules as posting).
  * DELETE /api/posts/:id: delete your post. See docs/api.md.
  */
 export const dynamic = "force-dynamic";
@@ -56,6 +57,13 @@ export async function PATCH(request: Request, { params }: Params) {
       "contentWarning" in b ? (b.contentWarning as string | null) : post.content_warning,
     publishedAt: post.published_at,
   };
+  // Tags: either list given replaces them all (an empty pair clears them).
+  if ("tagIds" in b || "customTags" in b) {
+    const names = (v: unknown) =>
+      Array.isArray(v) ? v.filter((t): t is string => typeof t === "string") : [];
+    input.tagIds = names(b.tagIds);
+    input.customTags = names(b.customTags);
+  }
 
   const result = await updatePost(caller.ctx, id, input);
   return result.success

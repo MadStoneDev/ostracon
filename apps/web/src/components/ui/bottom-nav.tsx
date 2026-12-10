@@ -10,6 +10,7 @@ import {
   IconHomeFilled,
   IconMail,
   IconMailFilled,
+  IconMessagePlus,
   IconPencil,
   IconUsers,
   type Icon,
@@ -35,9 +36,23 @@ export function writeHrefFor(pathname: string): string {
 }
 
 /**
- * The phone bottom nav (DESIGN.md "Layout"): Home, Communities, Write (a
- * raised coral circle), Notifications and Messages. The current section gets
- * a sand pill. Unread counts come from AppNav (shared with the desktop
+ * The main button (the coral circle on phones, the rail's coral button on
+ * desktop): Write everywhere, New message while in Messages. It's the only
+ * way to start a conversation there (F.21).
+ */
+export function mainActionFor(pathname: string): { href: string; label: string; icon: Icon; current: boolean } {
+  if (pathname.startsWith("/messages")) {
+    return { href: "/messages/new", label: "New message", icon: IconMessagePlus, current: pathname === "/messages/new" };
+  }
+  return { href: writeHrefFor(pathname), label: "Write", icon: IconPencil, current: pathname.startsWith("/post/new") };
+}
+
+/**
+ * The phone bottom nav (DESIGN.md "Layout"): Home, Communities,
+ * Notifications and Messages, and the main button: a 64px coral circle of
+ * its own (not one of the links) breaking through the top of the bar,
+ * ringed in the bar's colour. It writes, or starts a message in Messages.
+ * The current section gets a sand circle. Unread counts come from AppNav (shared with the desktop
  * rail); given only a user, it loads them itself. With `desktopRail` it
  * hides from 1024px, where the rail takes over.
  */
@@ -54,7 +69,8 @@ export default function BottomNav({
   const own = useUnreadCounts(counts ? null : user?.id);
   const unreadNotifications = (counts ?? own).notifications;
   const unreadMessages = (counts ?? own).messages;
-  const writeHref = writeHrefFor(pathname);
+  const main = mainActionFor(pathname);
+  const MainIcon = main.icon;
 
   const left: Item[] = [
     { href: "/explore", label: "Home", icon: IconHome, activeIcon: IconHomeFilled, match: (p) => p.startsWith("/explore") },
@@ -79,8 +95,6 @@ export default function BottomNav({
     },
   ];
 
-  const writing = pathname.startsWith("/post/new");
-
   return (
     <nav
       aria-label="Main"
@@ -90,24 +104,26 @@ export default function BottomNav({
         desktopRail && "lg:hidden",
       )}
     >
-      <ul className="mx-auto flex h-[76px] max-w-column items-center justify-around px-4 pb-2 pt-2">
-        {left.map((item) => (
-          <NavItem key={item.href} item={item} active={item.match(pathname)} />
-        ))}
-        <li>
-          <Link
-            href={writeHref}
-            aria-label="Write"
-            aria-current={writing ? "page" : undefined}
-            className="press grid size-14 place-items-center rounded-full bg-coral text-on-coral shadow-write hover:bg-coral/90"
-          >
-            <IconPencil size={24} aria-hidden="true" />
-          </Link>
-        </li>
-        {right.map((item) => (
-          <NavItem key={item.href} item={item} active={item.match(pathname)} />
-        ))}
-      </ul>
+      <div className="relative mx-auto max-w-column">
+        <ul className="flex h-[76px] items-center justify-around px-4 pb-2 pt-2">
+          {left.map((item) => (
+            <NavItem key={item.href} item={item} active={item.match(pathname)} />
+          ))}
+          {/* Room for the main button, which sits over the middle. */}
+          <li aria-hidden="true" className="w-16 shrink-0" />
+          {right.map((item) => (
+            <NavItem key={item.href} item={item} active={item.match(pathname)} />
+          ))}
+        </ul>
+        <Link
+          href={main.href}
+          aria-label={main.label}
+          aria-current={main.current ? "page" : undefined}
+          className="press absolute left-1/2 top-0 grid size-16 -translate-x-1/2 -translate-y-[38%] place-items-center rounded-full bg-coral text-on-coral shadow-write ring-[5px] ring-sheet hover:bg-coral/90"
+        >
+          <MainIcon size={26} stroke={1.75} aria-hidden="true" />
+        </Link>
+      </div>
     </nav>
   );
 }

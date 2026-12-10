@@ -21,7 +21,7 @@ export default function CommunitiesList({
         {isOwnProfile ? (
           <>
             You haven&apos;t joined a community yet.{" "}
-            <Link href="/connect?filter=new" className="text-coral-ink hover:underline">
+            <Link href="/connect?tab=discover" className="text-coral-ink hover:underline">
               Find one on Connect
             </Link>
           </>

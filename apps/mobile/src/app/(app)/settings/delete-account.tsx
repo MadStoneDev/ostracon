@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ScrollView } from "react-native";
+import {  } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { ApiError, friendlyError } from "@/api/http";
 import { TopBar } from "@/components/TopBar";
 import { Button, Card, ErrorNote, Field, Screen, Txt } from "@/components/ui";
@@ -55,7 +56,7 @@ export default function DeleteAccount() {
   return (
     <Screen>
       <TopBar back title="Delete my account" search={false} />
-      <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 16 }} keyboardShouldPersistTaps="handled">
+      <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}>
         <Card style={{ gap: 8 }}>
           <Txt variant="heading">This can't be undone</Txt>
           <Txt variant="bodySmall">
@@ -69,7 +70,7 @@ export default function DeleteAccount() {
         {error ? <ErrorNote message={error} /> : null}
         <Button label={`Delete @${account.username}`} kind="danger" size="lg" disabled={!matches} loading={busy} onPress={remove} />
         <Txt variant="meta">Other accounts signed in on this phone aren't affected.</Txt>
-      </ScrollView>
+      </KeyboardScroll>
     </Screen>
   );
 }

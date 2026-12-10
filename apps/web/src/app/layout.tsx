@@ -11,6 +11,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { RealtimeProvider } from "@/providers/realtime-provider";
 import ServiceWorkerRegister from "@/components/sw-register";
+import KeyboardInset from "@/components/system/keyboard-inset";
 import { fontVariables } from "@/app/fonts";
 import type { Account } from "@/components/account/current-account";
 import { AccountsProvider } from "@/components/account/accounts-provider";
@@ -85,6 +86,7 @@ export default async function RootLayout({
                 {children}
                 <Toaster />
                 <ServiceWorkerRegister />
+                <KeyboardInset />
               </TooltipProvider>
               </AccountsProvider>
             </RealtimeProvider>

@@ -3,10 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { loadConversation, loadInbox, type InboxChat, type InboxRequest } from "@/api/messages";
-import { IconMessage, IconPencil, IconVolumeOff } from "@/components/icons";
+import { IconMessage, IconVolumeOff } from "@/components/icons";
 import { RequestCard } from "@/components/messages/RequestCard";
 import { TopBar } from "@/components/TopBar";
-import { Avatar, EmptyState, ErrorNote, Icon, IconButton, Loading, Screen, Segmented, Txt } from "@/components/ui";
+import { Avatar, EmptyState, ErrorNote, Icon, Loading, Screen, TabStrip, Txt } from "@/components/ui";
 import { chatRowPreview, conversationName, inboxTime, isConversationUnread } from "@ostracon/shared/inbox";
 import { useSession } from "@/state/accounts";
 import { prefetch, useCached, useRevalidateOnFocus, useScrollMemory } from "@/state/cache";
@@ -14,7 +14,7 @@ import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 
-/** Messages: Chats and Requests (message requests and group invites). */
+/** Messages (Inbox.dc.html): Chats and Requests (message requests and group invites). */
 export default function Inbox() {
   const c = useColors();
   const { supabase, userId } = useSession();
@@ -64,17 +64,16 @@ export default function Inbox() {
 
   return (
     <Screen edges={["top"]}>
-      <TopBar title="Messages" right={<IconButton icon={IconPencil} label="New message" onPress={() => router.push("/messages/new")} />} />
-      <View style={{ padding: SPACE.screen, paddingBottom: 8 }}>
-        <Segmented
-          options={[
-            { value: "chats", label: "Chats" },
-            { value: "requests", label: requests.length ? `Requests (${requests.length})` : "Requests" },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-      </View>
+      {/* New message is the main button in the bottom nav while you're here (F.21). */}
+      <TopBar title="Messages" divider={false} />
+      <TabStrip
+        options={[
+          { value: "chats", label: "Chats" },
+          { value: "requests", label: requests.length ? `Requests · ${requests.length}` : "Requests" },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
       {chats === null && !error ? (
         <Loading />
       ) : error && chats === null ? (
@@ -116,7 +115,7 @@ export default function Inbox() {
             );
           }}
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.rule, marginLeft: SPACE.screen + 60 }} />}
-          ListEmptyComponent={<EmptyState icon={IconMessage} title="No chats yet" body="Start one from someone's profile, or tap the pencil." />}
+          ListEmptyComponent={<EmptyState icon={IconMessage} title="No chats yet" body="Start one from someone's profile, or with New message, the coral button below." />}
         />
       ) : (
         <FlatList

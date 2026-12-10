@@ -39,6 +39,10 @@ export type PostInput = {
   isNsfw?: boolean;
   isDraft?: boolean;
   communityId?: string | null;
+  /**
+   * Chosen tag ids. On updates, sending tagIds or customTags (either one)
+   * replaces the post's tags with them; leaving both out keeps its tags.
+   */
   tagIds?: string[];
   /** A quick thread (the Write screen's Thread mode). */
   seriesTitle?: string | null;
@@ -487,6 +491,11 @@ export async function updatePost(
   if (!prepared.ok) return prepared.failure;
   const { content, title } = prepared;
 
+  // New tags (same rules as posting), checked before anything is written.
+  const replacesTags = input.tagIds !== undefined || input.customTags !== undefined;
+  const tags = replacesTags ? await resolveTags(input) : null;
+  if (tags && !tags.ok) return tags.failure;
+
   if (!story && input.communityId) {
     // Only when it changes: someone banned later can still fix a typo.
     const { data: before } = await createAdminClient()
@@ -539,6 +548,22 @@ export async function updatePost(
   if (error) {
     console.error("Error updating fragment:", error);
     return failure("Failed to update post", 500);
+  }
+
+  if (tags?.ok) {
+    // Service role: an anonymous post isn't the user's by user_id.
+    const admin = createAdminClient();
+    const { error: clearError } = await admin.from("fragments_tags").delete().eq("fragment_id", postId);
+    const { error: tagError } =
+      clearError || tags.ids.length === 0
+        ? { error: null }
+        : await admin
+            .from("fragments_tags")
+            .insert(tags.ids.map((tagId) => ({ fragment_id: postId, tag_id: tagId })));
+    if (clearError || tagError) {
+      console.error("[posts] tags update failed:", clearError ?? tagError);
+      return failure("Your post was saved, but its tags couldn't be changed. Please try again.", 500);
+    }
   }
 
   // Self-harm at top priority once published (flagSelfHarm skips it if a

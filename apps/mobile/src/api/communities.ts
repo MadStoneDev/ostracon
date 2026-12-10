@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ConnectFilter } from "@ostracon/shared/community-rules";
+import type { ConnectTab, ConnectTopic } from "@ostracon/shared/community-rules";
 import type { Api } from "./http";
 
 export type Community = {
@@ -22,16 +22,19 @@ export type Community = {
 export const COMMUNITY_COLUMNS =
   "id, name, display_name, description, avatar_url, cover_url, is_nsfw, rules, join_type, member_count, created_by, created_at, post_permission, category";
 
-export type { ConnectFilter };
-
-/** Connect's list (api.md › Communities). NSFW communities only with the opt-in. */
+/**
+ * Connect's list (api.md › Communities): Joined (yours, newest first) or
+ * Discover (most members first, one topic or all). NSFW communities only
+ * with the opt-in.
+ */
 export async function listCommunities(
   supabase: SupabaseClient,
   viewerId: string,
-  filter: ConnectFilter,
+  tab: ConnectTab,
+  topic: ConnectTopic,
   showNsfw: boolean,
 ): Promise<Community[]> {
-  if (filter === "yours") {
+  if (tab === "joined") {
     const { data } = await supabase
       .from("community_members")
       .select(`communities:community_id(${COMMUNITY_COLUMNS})`)
@@ -43,10 +46,27 @@ export async function listCommunities(
   }
   let q = supabase.from("communities").select(COMMUNITY_COLUMNS);
   if (!showNsfw) q = q.eq("is_nsfw", false);
-  if (filter === "venting" || filter === "stories" || filter === "small_wins") q = q.eq("category", filter);
-  q = filter === "new" ? q.order("created_at", { ascending: false }) : q.order("member_count", { ascending: false });
-  const { data } = await q.limit(60);
+  if (topic) q = q.eq("category", topic);
+  const { data } = await q.order("member_count", { ascending: false }).limit(60);
   return (data ?? []) as Community[];
+}
+
+/** One community on someone's profile (GET /api/users/:handle/communities). */
+export type ProfileCommunity = {
+  id: string;
+  name: string;
+  displayName: string;
+  description: string | null;
+  avatarUrl: string | null;
+  memberCount: number;
+  isNsfw: boolean;
+  role: string;
+};
+
+/** The communities someone is in, as you're allowed to see them (docs/api.md › Profiles). */
+export async function userCommunities(api: Api, handle: string): Promise<ProfileCommunity[]> {
+  const r = await api.get<{ communities: ProfileCommunity[] }>(`/api/users/${encodeURIComponent(handle)}/communities`);
+  return r.communities;
 }
 
 export async function communityByName(supabase: SupabaseClient, name: string): Promise<Community | null> {

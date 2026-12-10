@@ -1,7 +1,8 @@
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { friendlyError } from "@/api/http";
 import { uploadFile } from "@/api/upload";
 import { TopBar } from "@/components/TopBar";
@@ -120,8 +121,7 @@ export default function EditProfile() {
   return (
     <Screen>
       <TopBar back title="Edit profile" search={false} />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 18 }} keyboardShouldPersistTaps="handled">
+      <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 18 }}>
           <View style={{ gap: 10 }}>
             <Txt variant="label">Banner</Txt>
             {coverUrl ? (
@@ -177,8 +177,7 @@ export default function EditProfile() {
           <Txt variant="meta">Your username (@{account.username}) and date of birth can't be changed.</Txt>
           {error ? <ErrorNote message={error} /> : null}
           <Button label="Save" size="lg" full loading={busy} onPress={save} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardScroll>
     </Screen>
   );
 }

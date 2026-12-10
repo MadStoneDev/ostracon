@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
+import { FlatList, View } from "react-native";
+import { KeyboardAvoid } from "@/components/Keyboard";
 import { friendlyError } from "@/api/http";
 import { loadComments, loadPosts, postsApi, type CommentRow, type FeedPost } from "@/api/posts";
 import { CommentItem, commentAuthorLabel } from "@/components/CommentItem";
@@ -106,7 +107,7 @@ export default function PostScreen() {
   return (
     <Screen edges={["top", "bottom"]}>
       <TopBar back title={post.title ?? "Post"} search={false} />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }} keyboardVerticalOffset={0}>
+      <KeyboardAvoid>
         <FlatList
           ref={listRef}
           data={items}
@@ -157,7 +158,7 @@ export default function PostScreen() {
           disabled={!post.commentsOpen}
           disabledText="Comments are off for this post."
         />
-      </KeyboardAvoidingView>
+      </KeyboardAvoid>
     </Screen>
   );
 }

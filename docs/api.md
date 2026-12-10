@@ -246,10 +246,18 @@ Create a post.
 ### `PATCH /api/posts/:id`
 
 Edit your own post (anonymous ones included) or chapter. Send only the fields
-to change (same fields as above, except `tagIds`, `customTags` and `storyId`:
-a chapter stays in its story, and a post can't become a chapter); the rest
-keep their values. Removed posts can't be edited. Turning `isAnonymous` off puts your
+to change (same fields as above, except `storyId`: a chapter stays in its
+story, and a post can't become a chapter); the rest keep their values.
+Removed posts can't be edited. Turning `isAnonymous` off puts your
 name back on the post; turning it on hides it.
+
+**Tags.** Sending `tagIds` or `customTags` (either, or both) replaces the
+post's tags with exactly those: this is how carrying on with a draft changes
+its tags. The rules are the same as posting: up to 20 in all, explicit terms
+refused (`400`, and nothing is saved), new names created, an existing tag
+matched by name in any case. Send both as `[]` to remove every tag; leave
+both out to keep them. The apps send the tags as typed, by name, in
+`customTags`.
 
 `200`: `{ "id": "uuid", "showCrisisResources": false }`
 
@@ -1102,6 +1110,27 @@ posts you can still see; never drafts or deleted posts.
 
 Load the posts themselves as you would any list of ids.
 
+#### `GET /api/users/:handle/communities`
+
+The communities someone is in: a profile's Communities tab. `:handle` is
+their username (with or without `@`). Session cookie or Bearer; account
+rules; the reading limit (shared with the other profile lists). Read as the
+caller, so row-level security applies, and shows only what the viewer may
+see:
+
+- NSFW communities only on your own profile, or for a viewer who opted in
+  (never in an app while `APP_NSFW` is `off`);
+- nothing across a block either way (`200` with an empty list).
+
+`200`, most members first:
+
+```json
+{ "communities": [{ "id": "uuid", "name": "night-shift", "displayName": "Night Shift", "description": "…", "avatarUrl": null, "memberCount": 3200, "isNsfw": false, "role": "member" }] }
+```
+
+`role` is `member`, `moderator` or `admin`. `404`: no such person (or the
+anonymous placeholder).
+
 ### Followers and following
 
 Read `follows` directly (row-level security lets anyone read it). Show
@@ -1141,9 +1170,13 @@ push and the rate limit apply.
 
 ### Communities
 
+- Connect has two tabs: **Joined** (the communities you're a member of) and
+  **Discover** (every community you may see, most members first). Discover
+  has one filter, "All topics", a sheet of the categories; on the web it's
+  in the URL as `/connect?tab=discover&topic=stories`
+  (`packages/shared/src/community-rules.ts`).
 - `communities.category` is `venting`, `stories`, `small_wins` or null:
-  Connect's Venting, Stories and Small wins chips filter on it; Yours is the
-  communities you're a member of; New is newest first. Community admins set
+  Discover's topic filter uses it. Community admins set
   it in community settings (`PATCH /api/communities/:name` with `category`,
   `null` to clear; also accepted by `POST /api/communities`).
 - `POST /api/communities/:name/join` joins an open community

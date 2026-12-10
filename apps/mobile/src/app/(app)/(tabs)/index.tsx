@@ -7,7 +7,7 @@ import { IconCompass, IconFeather } from "@/components/icons";
 import { NewPostsPill } from "@/components/NewPostsPill";
 import { PostCard } from "@/components/PostCard";
 import { TopBar } from "@/components/TopBar";
-import { Button, EmptyState, ErrorNote, Loading, Screen, Segmented } from "@/components/ui";
+import { Button, EmptyState, ErrorNote, Loading, Screen, TabStrip } from "@/components/ui";
 import { countsAsNewFollowingPost } from "@/lib/post-view";
 import { useSession } from "@/state/accounts";
 import { forgetScroll, prefetch, useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
@@ -69,10 +69,9 @@ export default function Feed() {
 
   return (
     <Screen>
-      <TopBar />
-      <View style={{ paddingHorizontal: SPACE.screen, paddingVertical: 10 }}>
-        <Segmented options={TABS} value={tab ?? "following"} onChange={pickTab} />
-      </View>
+      <TopBar divider={false} />
+      {/* Feed.dc.html: underline tabs under the top bar. */}
+      <TabStrip options={TABS} value={tab ?? "following"} onChange={pickTab} />
       {!tab ? <Loading /> : null}
       {visited.map((t) => (
         <View key={t} style={{ flex: 1, display: t === tab ? "flex" : "none" }}>

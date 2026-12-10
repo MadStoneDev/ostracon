@@ -252,7 +252,7 @@ export default function ProfileSetupForm() {
       </div>
 
       {/* Continue stays in reach at the foot of the screen. */}
-      <div className="sticky bottom-0 -mx-gutter mt-6 border-t border-rule bg-sheet px-gutter pb-[calc(1.625rem+env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pb-0">
+      <div data-keyboard-dock className="sticky bottom-0 -mx-gutter mt-6 border-t border-rule bg-sheet px-gutter pb-[calc(1.625rem+env(safe-area-inset-bottom))] pt-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pb-0">
         <Button
           type="submit"
           size="lg"

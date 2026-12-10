@@ -58,7 +58,8 @@ export async function createFragment(
 
 export async function updateFragment(
   fragmentId: string,
-  data: PostFormData & { publishedAt: string | null },
+  // tagIds and customTags, when given, replace the post's tags.
+  data: PostFormData & { publishedAt: string | null; tagIds?: string[]; customTags?: string[] },
 ): Promise<SavePostResult> {
   const ctx = await cookieWriteContext();
   if (!ctx) return { success: false, error: "Not authenticated" };

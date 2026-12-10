@@ -3,9 +3,9 @@ import { TextInput, View } from "react-native";
 import { haptics } from "@/lib/haptics";
 import { useAccounts } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
-import { FONTS, RADII, SPACE } from "@/theme/tokens";
-import { IconSend, IconX } from "./icons";
-import { Avatar, IconButton, Txt } from "./ui";
+import { FONTS, SPACE } from "@/theme/tokens";
+import { IconX } from "./icons";
+import { Avatar, IconButton, SendButton, Txt } from "./ui";
 
 /**
  * The box at the bottom of a post or conversation. Your avatar sits on it and
@@ -69,6 +69,7 @@ export function ReplyBox({
         </View>
       ) : null}
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+        {/* The send button is a coral circle on every reply and chat box (F.21). */}
         {leading}
         <View style={{ paddingBottom: 6 }}>
           <Avatar uri={anonymousAuthor ? null : current?.avatarUrl} name={anonymousAuthor ? "A" : current?.username} size={32} />
@@ -86,11 +87,12 @@ export function ReplyBox({
             flex: 1,
             minHeight: 44,
             maxHeight: 140,
-            borderRadius: RADII.input,
+            // Rounded like the boards' reply fields (PostDetail, Conversation).
+            borderRadius: 22,
             borderWidth: 1,
             borderColor: c.ruleStrong,
             backgroundColor: c.paper,
-            paddingHorizontal: 12,
+            paddingHorizontal: 14,
             paddingTop: 11,
             paddingBottom: 11,
             fontFamily: FONTS.sans,
@@ -98,7 +100,12 @@ export function ReplyBox({
             color: c.ink,
           }}
         />
-        <IconButton icon={IconSend} label={placeholder.replace(/^Message as|^Reply as/, "Send as")} tone={text.trim() ? "coral" : "pencil"} onPress={send} />
+        <SendButton
+          label={/^(Message|Reply) as/.test(placeholder) ? placeholder.replace(/^Message as|^Reply as/, "Send as") : "Send"}
+          ready={!!text.trim()}
+          busy={busy}
+          onPress={send}
+        />
       </View>
     </View>
   );

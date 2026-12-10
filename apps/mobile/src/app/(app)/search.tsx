@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { friendlyError } from "@/api/http";
 import { search, type SearchResults } from "@/api/search";
 import { CommunityRow } from "@/components/CommunityRow";
@@ -114,7 +115,7 @@ export default function Search() {
           ))}
         </ChipRow>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
+      <KeyboardScroll contentContainerStyle={{ paddingBottom: 40 }}>
         {!query ? (
           <EmptyState icon={IconSearch} title="Search people, posts, stories, communities and tags" />
         ) : error ? (
@@ -194,7 +195,7 @@ export default function Search() {
               : null}
           </>
         )}
-      </ScrollView>
+      </KeyboardScroll>
     </Screen>
   );
 }

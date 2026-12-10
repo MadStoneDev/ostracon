@@ -149,13 +149,13 @@ export function buildRequest(draft: Draft): { path: string; body: Record<string,
 
 /**
  * Saving or publishing a draft that's already on the server: PATCH
- * /api/posts/:id. Every field is sent, so clearing one clears it; tags and
- * the story stay as they were (the route doesn't change them).
+ * /api/posts/:id. Every field is sent, so clearing one clears it. The tags
+ * are sent as they stand (by name) and replace the draft's, removing one
+ * included (F.21); the story stays as it was.
  */
 export function buildDraftUpdate(draft: Draft, id: string, isDraft: boolean): { path: string; body: Record<string, unknown> } {
   const { body } = buildRequest({ ...draft, scheduledFor: isDraft ? null : draft.scheduledFor });
-  delete body.customTags;
-  const out: Record<string, unknown> = { ...body, title: draft.title.trim(), isDraft };
+  const out: Record<string, unknown> = { ...body, title: draft.title.trim(), isDraft, customTags: draft.tags };
   if (draft.mode !== "story") {
     out.communityId = draft.communityId ?? null;
     out.seriesTitle = draft.mode === "thread" ? draft.threadTitle.trim() : null;

@@ -9,7 +9,6 @@ import {
   IconHomeFilled,
   IconMail,
   IconMailFilled,
-  IconPencil,
   IconSearch,
   IconUser,
   IconUserFilled,
@@ -20,7 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/ui/logo";
 import { AccountButton } from "@/components/account/account-button";
-import { writeHrefFor } from "@/components/ui/bottom-nav";
+import { mainActionFor } from "@/components/ui/bottom-nav";
 import type { UnreadCounts } from "@/hooks/use-unread-counts";
 
 type RailItem = {
@@ -41,6 +40,7 @@ type RailItem = {
  */
 export function SideRail({ counts, className }: { counts: UnreadCounts; className?: string }) {
   const pathname = usePathname();
+  const main = mainActionFor(pathname);
 
   const items: RailItem[] = [
     { href: "/explore", label: "Home", icon: IconHome, activeIcon: IconHomeFilled, match: (p) => p.startsWith("/explore") },
@@ -109,12 +109,12 @@ export function SideRail({ counts, className }: { counts: UnreadCounts; classNam
       </ul>
 
       <Link
-        href={writeHrefFor(pathname)}
-        aria-current={pathname.startsWith("/post/new") ? "page" : undefined}
+        href={main.href}
+        aria-current={main.current ? "page" : undefined}
         className="press mt-3.5 flex h-[50px] items-center justify-center gap-2 rounded-pill bg-coral text-ui-lg font-semibold text-on-coral hover:bg-coral/90"
       >
-        <IconPencil size={20} aria-hidden="true" />
-        Write
+        <main.icon size={20} aria-hidden="true" />
+        {main.label}
       </Link>
 
       <div className="flex-1" />

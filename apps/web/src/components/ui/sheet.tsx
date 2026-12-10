@@ -34,6 +34,7 @@ export const SheetContent = React.forwardRef<
     <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ink/30 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
     <DialogPrimitive.Content
       ref={ref}
+      data-keyboard-sheet
       {...(description ? {} : { "aria-describedby": undefined })}
       className={cn(
         "fixed z-50 flex max-h-[88dvh] flex-col bg-sheet text-ink shadow-pop focus:outline-none",

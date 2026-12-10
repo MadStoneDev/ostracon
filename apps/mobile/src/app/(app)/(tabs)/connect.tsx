@@ -1,49 +1,127 @@
 import { useRef, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
-import { listCommunities, type Community } from "@/api/communities";
+import { friendlyError } from "@/api/http";
+import { communitiesApi, listCommunities, type Community } from "@/api/communities";
 import { CommunityRow } from "@/components/CommunityRow";
+import { IconCheck, IconChevronDown } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
-import { Chip, ChipRow, EmptyState, ErrorNote, Loading, Screen, Txt } from "@/components/ui";
-import { CONNECT_FILTERS, CONNECT_FILTER_LABELS, COMMUNITY_CATEGORY_LABELS, isCommunityCategory, joinTypeLabel, type ConnectFilter } from "@ostracon/shared/community-rules";
+import { useToast } from "@/components/toast";
+import { Button, EmptyState, ErrorNote, Icon, Loading, PressScale, Row, Screen, Sheet, TabStrip, Txt } from "@/components/ui";
+import { haptics } from "@/lib/haptics";
+import {
+  ALL_TOPICS_LABEL,
+  COMMUNITY_CATEGORIES,
+  COMMUNITY_CATEGORY_LABELS,
+  CONNECT_TABS,
+  CONNECT_TAB_LABELS,
+  JOIN_STATE_LABELS,
+  isCommunityCategory,
+  joinState,
+  joinTypeLabel,
+  topicLabel,
+  type ConnectTab,
+  type ConnectTopic,
+} from "@ostracon/shared/community-rules";
 import { useSession } from "@/state/accounts";
 import { useCached, useRevalidateOnFocus, useScrollMemory } from "@/state/cache";
 import { useColors } from "@/theme/theme";
-import { SPACE } from "@/theme/tokens";
+import { FONTS, RADII, SPACE } from "@/theme/tokens";
 
-/** Connect: communities you're in, by category, and new ones. */
+type Listing = { communities: Community[]; joined: string[]; requested: string[] };
+
+/**
+ * Connect (Connect.dc.html): two tabs, Joined and Discover. Discover has one
+ * filter, "All topics", that opens a sheet of the categories; its rows have
+ * Join (or Request) buttons.
+ */
 export default function Connect() {
   const c = useColors();
-  const { supabase, userId, privateProfile } = useSession();
-  const [filter, setFilter] = useState<ConnectFilter>("yours");
+  const { supabase, api, userId, privateProfile } = useSession();
+  const toast = useToast();
+  const [tab, setTab] = useState<ConnectTab>("joined");
+  const [topic, setTopic] = useState<ConnectTopic>(null);
+  const [topicsOpen, setTopicsOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [joining, setJoining] = useState<string | null>(null);
   const showNsfw = !!privateProfile?.show_nsfw;
-  // Each filter's list from the cache at once, refreshed quietly (F.20).
-  const key = `communities:${filter}:${showNsfw ? "nsfw" : "sfw"}`;
-  const q = useCached<Community[]>(userId, key, async () =>
-    (await listCommunities(supabase, userId, filter, showNsfw)).filter((x) => showNsfw || !x.is_nsfw),
-  );
+  // Each list from the cache at once, refreshed quietly (F.20).
+  const key = `communities:${tab}:${tab === "discover" ? (topic ?? "all") : "-"}:${showNsfw ? "nsfw" : "sfw"}`;
+  const q = useCached<Listing>(userId, key, async () => {
+    const [list, members, requests] = await Promise.all([
+      listCommunities(supabase, userId, tab, topic, showNsfw),
+      tab === "discover" ? supabase.from("community_members").select("community_id").eq("user_id", userId) : Promise.resolve({ data: [] }),
+      tab === "discover"
+        ? supabase.from("community_join_requests").select("community_id").eq("user_id", userId).eq("status", "pending")
+        : Promise.resolve({ data: [] }),
+    ]);
+    const ids = (rows: unknown) => ((rows ?? []) as { community_id: string }[]).map((r) => r.community_id);
+    return {
+      communities: list.filter((x) => showNsfw || !x.is_nsfw),
+      joined: ids(members.data),
+      requested: ids(requests.data),
+    };
+  });
   useRevalidateOnFocus(userId, key, q.refresh);
-  const list = q.data ?? null;
+  const list = q.data?.communities ?? null;
   const error = q.error ? "Couldn't load communities." : null;
   const reload = () => void q.refresh().finally(() => setRefreshing(false));
   const listRef = useRef<FlatList<Community>>(null);
   const scroll = useScrollMemory(userId, key, listRef);
 
+  async function join(item: Community) {
+    setJoining(item.id);
+    haptics.selection();
+    try {
+      const r = await communitiesApi.join(api, item.name);
+      q.mutate((d) =>
+        d
+          ? r.status === "joined"
+            ? { ...d, joined: [...d.joined, item.id] }
+            : { ...d, requested: [...d.requested, item.id] }
+          : d,
+      );
+      const name = item.display_name ?? item.name;
+      toast(r.status === "joined" ? `Joined ${name}` : "Request sent. A moderator will look at it.");
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setJoining(null);
+    }
+  }
+
   return (
     <Screen edges={["top"]}>
-      <TopBar title="Connect" />
-      <View style={{ paddingVertical: 10 }}>
-        <ChipRow>
-          {CONNECT_FILTERS.map((f) => (
-            <Chip
-              key={f}
-              label={CONNECT_FILTER_LABELS[f]}
-              selected={filter === f}
-              onPress={() => setFilter(f)}
-            />
-          ))}
-        </ChipRow>
-      </View>
+      <TopBar title="Connect" divider={false} />
+      <TabStrip
+        options={CONNECT_TABS.map((t) => ({ value: t, label: CONNECT_TAB_LABELS[t] }))}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === "discover" ? (
+        <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 12, paddingBottom: 4, flexDirection: "row" }}>
+          <PressScale
+            onPress={() => setTopicsOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Topic: ${topicLabel(topic)}. Change topic`}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              height: 36,
+              paddingHorizontal: 14,
+              borderRadius: RADII.pill,
+              borderWidth: 1,
+              borderColor: topic ? c.ink : c.ruleStrong,
+              backgroundColor: topic ? c.ink : "transparent",
+            }}
+          >
+            <Txt variant="small" style={{ fontFamily: FONTS.sansMedium, color: topic ? c.paper : c.ink }}>
+              {topicLabel(topic)}
+            </Txt>
+            <Icon icon={IconChevronDown} size={16} color={topic ? c.paper : c.ink} />
+          </PressScale>
+        </View>
+      ) : null}
       {list === null && !error ? (
         <Loading />
       ) : (
@@ -53,26 +131,49 @@ export default function Connect() {
           {...scroll}
           data={list ?? []}
           keyExtractor={(x) => x.id}
-          renderItem={({ item }) => (
-            <CommunityRow
-              community={{
-                name: item.name,
-                displayName: item.display_name,
-                description: item.description,
-                avatarUrl: item.avatar_url,
-                memberCount: item.member_count,
-                detail: [isCommunityCategory(item.category) ? COMMUNITY_CATEGORY_LABELS[item.category] : null, joinTypeLabel(item.join_type)].filter(Boolean).join(" · "),
-              }}
-            />
-          )}
+          renderItem={({ item }) => {
+            const state = joinState({
+              member: tab === "joined" || !!q.data?.joined.includes(item.id),
+              pendingRequest: !!q.data?.requested.includes(item.id),
+              joinType: item.join_type,
+            });
+            return (
+              <CommunityRow
+                community={{
+                  name: item.name,
+                  displayName: item.display_name,
+                  description: item.description,
+                  avatarUrl: item.avatar_url,
+                  memberCount: item.member_count,
+                  detail: [isCommunityCategory(item.category) ? COMMUNITY_CATEGORY_LABELS[item.category] : null, joinTypeLabel(item.join_type)]
+                    .filter(Boolean)
+                    .join(" · "),
+                }}
+                right={
+                  tab !== "discover" ? null : state === "join" || state === "request" ? (
+                    <Button
+                      label={JOIN_STATE_LABELS[state]}
+                      kind="coral"
+                      size="sm"
+                      loading={joining === item.id}
+                      accessibilityLabel={`${JOIN_STATE_LABELS[state]} ${item.display_name ?? item.name}`}
+                      onPress={() => join(item)}
+                    />
+                  ) : (
+                    <Txt variant="meta">{JOIN_STATE_LABELS[state]}</Txt>
+                  )
+                }
+              />
+            );
+          }}
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.rule, marginLeft: SPACE.screen + 56 }} />}
           ListEmptyComponent={
             error ? (
               <ErrorNote message={error} onRetry={reload} />
-            ) : filter === "yours" ? (
-              <EmptyState title="You haven't joined a community yet" body="Try Venting, Stories or Small wins above." />
+            ) : tab === "joined" ? (
+              <EmptyState title="You haven't joined a community yet" body="Find one on Discover." />
             ) : (
-              <EmptyState title="Nothing here yet" />
+              <EmptyState title={topic ? `No ${COMMUNITY_CATEGORY_LABELS[topic].toLowerCase()} communities yet` : "No communities yet"} />
             )
           }
           ListFooterComponent={
@@ -92,6 +193,22 @@ export default function Connect() {
           }
         />
       )}
+
+      <Sheet open={topicsOpen} onClose={() => setTopicsOpen(false)} title="Topics">
+        {[null, ...COMMUNITY_CATEGORIES].map((t) => (
+          <Row
+            key={t ?? "all"}
+            label={t ? COMMUNITY_CATEGORY_LABELS[t] : ALL_TOPICS_LABEL}
+            tone={t === topic ? "coral" : "ink"}
+            right={t === topic ? <Icon icon={IconCheck} tone="coral" /> : undefined}
+            onPress={() => {
+              haptics.selection();
+              setTopic(t);
+              setTopicsOpen(false);
+            }}
+          />
+        ))}
+      </Sheet>
     </Screen>
   );
 }

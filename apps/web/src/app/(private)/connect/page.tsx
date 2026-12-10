@@ -3,16 +3,19 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import { fetchUserSettings } from "@/utils/supabase/fetch-supabase";
 import {
-  CONNECT_FILTERS,
-  CONNECT_FILTER_LABELS,
-  connectFilter,
+  CONNECT_TABS,
+  CONNECT_TAB_LABELS,
+  COMMUNITY_CATEGORY_LABELS,
+  connectHref,
+  connectTab,
+  connectTopic,
   joinState,
   joinTypeLabel,
   memberCountLabel,
   needsApproval,
-  type ConnectFilter,
 } from "@ostracon/shared/community-rules";
-import { cn } from "@/lib/utils";
+import { Tabs } from "@/components/ui/tabs";
+import ConnectTopicFilter from "@/components/communities/connect-topic-filter";
 import { CreateCommunityModal } from "@/components/communities/create-community-modal";
 import CommunitySearchBar from "@/components/communities/community-search-bar";
 import JoinButton from "@/components/communities/join-button";
@@ -40,17 +43,18 @@ const COLUMNS = "id, name, display_name, description, avatar_url, is_nsfw, membe
 const LIMIT = 50;
 
 interface PageProps {
-  searchParams: Promise<{ q?: string; filter?: string }>;
+  searchParams: Promise<{ q?: string; tab?: string; topic?: string }>;
 }
 
 /**
- * Connect (Connect.dc.html): search, the filter chips (Yours, Venting,
- * Stories, Small wins, New) and community rows with Join / Request /
- * Joined.
+ * Connect (Connect.dc.html): search, two tabs (Joined and Discover),
+ * Discover's one "All topics" filter (a sheet of the categories), and
+ * community rows with Join / Request / Joined.
  */
 export default async function ConnectPage({ searchParams }: PageProps) {
-  const { q = "", filter: rawFilter } = await searchParams;
-  const filter = connectFilter(rawFilter);
+  const { q = "", tab: rawTab, topic: rawTopic } = await searchParams;
+  const tab = connectTab(rawTab);
+  const topic = tab === "discover" ? connectTopic(rawTopic) : null;
   const query = q.trim().slice(0, 100);
   const supabase = await createClient();
   const {
@@ -89,7 +93,7 @@ export default async function ConnectPage({ searchParams }: PageProps) {
       .order("member_count", { ascending: false })
       .limit(LIMIT);
     communities = (data ?? []) as Community[];
-  } else if (filter === "yours") {
+  } else if (tab === "joined") {
     if (memberOf.size > 0) {
       const { data } = await base()
         .in("id", [...memberOf])
@@ -97,32 +101,20 @@ export default async function ConnectPage({ searchParams }: PageProps) {
         .limit(200);
       communities = (data ?? []) as Community[];
     }
-  } else if (filter === "new") {
-    const { data } = await base().order("created_at", { ascending: false }).limit(LIMIT);
-    communities = (data ?? []) as Community[];
   } else {
-    const { data } = await base()
-      .eq("category", filter)
-      .order("member_count", { ascending: false })
-      .limit(LIMIT);
+    let s = base();
+    if (topic) s = s.eq("category", topic);
+    const { data } = await s.order("member_count", { ascending: false }).limit(LIMIT);
     communities = (data ?? []) as Community[];
   }
 
   const heading = query
     ? `Results for “${query}”`
-    : filter === "yours"
+    : tab === "joined"
       ? "Your communities"
-      : filter === "new"
-        ? "New communities"
+      : topic
+        ? COMMUNITY_CATEGORY_LABELS[topic]
         : "Discover";
-
-  const chipHref = (f: ConnectFilter) => {
-    const params = new URLSearchParams();
-    if (f !== "yours") params.set("filter", f);
-    if (query) params.set("q", query);
-    const qs = params.toString();
-    return qs ? `/connect?${qs}` : "/connect";
-  };
 
   return (
     <div className="mx-auto flex w-full max-w-column flex-col gap-3">
@@ -131,30 +123,13 @@ export default async function ConnectPage({ searchParams }: PageProps) {
           <h1 className="font-reading text-h1 font-semibold">Connect</h1>
           {user && <CreateCommunityModal />}
         </div>
-        <CommunitySearchBar initialQuery={query} filter={filter} />
-        <nav aria-label="Filter communities" className="-mx-gutter overflow-x-auto px-gutter md:mx-0 md:px-0">
-          <ul className="flex gap-2 pb-1">
-            {CONNECT_FILTERS.map((f) => {
-              const on = f === filter && !query;
-              return (
-                <li key={f}>
-                  <Link
-                    href={chipHref(f)}
-                    aria-current={on ? "page" : undefined}
-                    className={cn(
-                      "press tap-extend inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-pill border px-3.5 text-ui font-medium transition-colors duration-160 ease-out",
-                      on
-                        ? "border-ink bg-ink text-paper"
-                        : "border-rule-strong bg-transparent text-ink hover:bg-sand",
-                    )}
-                  >
-                    {CONNECT_FILTER_LABELS[f]}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
+        <CommunitySearchBar initialQuery={query} tab={tab} topic={topic} />
+        <Tabs
+          ariaLabel="Communities"
+          value={query ? "" : tab}
+          items={CONNECT_TABS.map((t) => ({ value: t, label: CONNECT_TAB_LABELS[t], href: connectHref(t) }))}
+        />
+        {tab === "discover" && !query && <ConnectTopicFilter topic={topic} query={query} />}
       </header>
 
       <section aria-labelledby="connect-heading" className="flex flex-col">
@@ -166,17 +141,17 @@ export default async function ConnectPage({ searchParams }: PageProps) {
           <p className="py-10 text-center text-ui text-pencil">
             {query ? (
               `No communities match “${query}”.`
-            ) : filter === "yours" ? (
+            ) : tab === "joined" ? (
               <>
                 You haven&apos;t joined a community yet.{" "}
-                <Link href="/connect?filter=new" className="text-coral-ink hover:underline">
-                  See what&apos;s new
+                <Link href={connectHref("discover")} className="text-coral-ink hover:underline">
+                  Discover some
                 </Link>
               </>
-            ) : filter === "new" ? (
-              "No communities yet. Start the first one."
+            ) : topic ? (
+              `No ${COMMUNITY_CATEGORY_LABELS[topic].toLowerCase()} communities yet.`
             ) : (
-              `No ${CONNECT_FILTER_LABELS[filter].toLowerCase()} communities yet.`
+              "No communities yet. Start the first one."
             )}
           </p>
         ) : (

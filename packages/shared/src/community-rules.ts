@@ -3,7 +3,7 @@
  * (migration 011). Import-free for `node --test`; safe in the browser.
  */
 
-/** What a community is mostly for (Connect's filter chips). */
+/** What a community is mostly for (Connect's topic filter). */
 export const COMMUNITY_CATEGORIES = ["venting", "stories", "small_wins"] as const;
 export type CommunityCategory = (typeof COMMUNITY_CATEGORIES)[number];
 
@@ -17,22 +17,44 @@ export function isCommunityCategory(value: unknown): value is CommunityCategory 
   return typeof value === "string" && (COMMUNITY_CATEGORIES as readonly string[]).includes(value);
 }
 
-/** Connect's filter chips, in order. "yours" is the default. */
-export const CONNECT_FILTERS = ["yours", "venting", "stories", "small_wins", "new"] as const;
-export type ConnectFilter = (typeof CONNECT_FILTERS)[number];
+/**
+ * Connect's two tabs: the communities you've joined, and Discover (every
+ * community, most members first). "joined" is the default.
+ */
+export const CONNECT_TABS = ["joined", "discover"] as const;
+export type ConnectTab = (typeof CONNECT_TABS)[number];
 
-export const CONNECT_FILTER_LABELS: Record<ConnectFilter, string> = {
-  yours: "Yours",
-  venting: "Venting",
-  stories: "Stories",
-  small_wins: "Small wins",
-  new: "New",
+export const CONNECT_TAB_LABELS: Record<ConnectTab, string> = {
+  joined: "Joined",
+  discover: "Discover",
 };
 
-export function connectFilter(value: unknown): ConnectFilter {
-  return typeof value === "string" && (CONNECT_FILTERS as readonly string[]).includes(value)
-    ? (value as ConnectFilter)
-    : "yours";
+export function connectTab(value: unknown): ConnectTab {
+  return value === "discover" ? "discover" : "joined";
+}
+
+/** Discover's one filter: a category, or null for every topic. */
+export type ConnectTopic = CommunityCategory | null;
+
+export const ALL_TOPICS_LABEL = "All topics";
+
+export function connectTopic(value: unknown): ConnectTopic {
+  return isCommunityCategory(value) ? value : null;
+}
+
+/** The filter button's label: "All topics", or the category's. */
+export function topicLabel(topic: ConnectTopic): string {
+  return topic ? COMMUNITY_CATEGORY_LABELS[topic] : ALL_TOPICS_LABEL;
+}
+
+/** Connect's address on the web: /connect, /connect?tab=discover&topic=stories. */
+export function connectHref(tab: ConnectTab, topic: ConnectTopic = null, query = ""): string {
+  const params = new URLSearchParams();
+  if (tab === "discover") params.set("tab", "discover");
+  if (tab === "discover" && topic) params.set("topic", topic);
+  if (query) params.set("q", query);
+  const qs = params.toString();
+  return qs ? `/connect?${qs}` : "/connect";
 }
 
 /** A community needs approval to join (communities.join_type). */

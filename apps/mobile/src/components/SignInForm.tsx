@@ -1,7 +1,8 @@
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { Platform, View } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { isEmail, requestCode, verifyCode } from "@/api/auth";
 import { WEBSITE_URL } from "@/config";
 import { haptics } from "@/lib/haptics";
@@ -74,8 +75,7 @@ export function SignInForm({ mode }: { mode: "first" | "add" }) {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 20, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+    <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 20, flexGrow: 1 }}>
         <View
           {...swipe.panHandlers}
           style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 44 }}
@@ -162,7 +162,6 @@ export function SignInForm({ mode }: { mode: "first" | "add" }) {
           </Txt>
           .
         </Txt>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardScroll>
   );
 }

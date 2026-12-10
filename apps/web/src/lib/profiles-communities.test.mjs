@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 
 import { checkDisplayName, personName, MAX_DISPLAY_NAME_LENGTH } from "@ostracon/shared/display-name";
 import {
-  connectFilter,
+  connectHref,
+  connectTab,
+  connectTopic,
+  topicLabel,
   joinState,
   joinTypeLabel,
   memberCountLabel,
@@ -33,10 +36,19 @@ test("one name: the display name, else the handle", () => {
   assert.equal(personName("  ", "saltandsignal"), "@saltandsignal");
 });
 
-test("Connect: filters, join states and labels", () => {
-  assert.equal(connectFilter("stories"), "stories");
-  assert.equal(connectFilter("nope"), "yours");
-  assert.equal(connectFilter(undefined), "yours");
+test("Connect: tabs, the topic filter, join states and labels", () => {
+  assert.equal(connectTab("discover"), "discover");
+  assert.equal(connectTab("nope"), "joined");
+  assert.equal(connectTab(undefined), "joined");
+  assert.equal(connectTopic("stories"), "stories");
+  assert.equal(connectTopic("new"), null);
+  assert.equal(connectTopic(undefined), null);
+  assert.equal(topicLabel(null), "All topics");
+  assert.equal(topicLabel("small_wins"), "Small wins");
+  assert.equal(connectHref("joined"), "/connect");
+  assert.equal(connectHref("joined", "stories"), "/connect", "Joined has no topic");
+  assert.equal(connectHref("discover"), "/connect?tab=discover");
+  assert.equal(connectHref("discover", "venting", "night"), "/connect?tab=discover&topic=venting&q=night");
   assert.equal(joinState({ member: true, pendingRequest: false, joinType: "open" }), "joined");
   assert.equal(joinState({ member: false, pendingRequest: true, joinType: "approval_required" }), "requested");
   assert.equal(joinState({ member: false, pendingRequest: false, joinType: "approval_required" }), "request");

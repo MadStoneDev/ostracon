@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { View } from "react-native";
+import { KeyboardScroll } from "@/components/Keyboard";
 import { TermsCheck } from "@/components/TermsCheck";
 import { Button, Field, Screen, Txt } from "@/components/ui";
 import { useToast } from "@/components/toast";
@@ -69,8 +70,7 @@ export default function Setup() {
 
   return (
     <Screen edges={["top", "bottom"]}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 18 }} keyboardShouldPersistTaps="handled">
+      <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 18 }}>
           <Txt variant="title" accessibilityRole="header">
             Set up your profile
           </Txt>
@@ -131,8 +131,7 @@ export default function Setup() {
           ) : null}
           <Button label="Continue" size="lg" full loading={busy} onPress={save} />
           <Button label="Sign out" kind="ghost" onPress={() => signOut()} style={{ alignSelf: "center" }} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardScroll>
     </Screen>
   );
 }

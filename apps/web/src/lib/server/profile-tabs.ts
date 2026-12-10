@@ -130,11 +130,12 @@ export async function getDraft(supabase: SupabaseClient, userId: string, id: str
 
   const [stories, tags] = await Promise.all([
     storyTitles(supabase, row.story_id ? [row.story_id] : []),
-    supabase.from("fragments_tags").select("tags:tag_id (name)").eq("fragment_id", id),
+    // The column is tags.tag (there's no tags.name).
+    supabase.from("fragments_tags").select("tags:tag_id (tag)").eq("fragment_id", id),
   ]);
-  const tagNames = ((tags.data ?? []) as { tags: { name: string } | { name: string }[] | null }[])
+  const tagNames = ((tags.data ?? []) as { tags: { tag: string } | { tag: string }[] | null }[])
     .flatMap((t) => (Array.isArray(t.tags) ? t.tags : t.tags ? [t.tags] : []))
-    .map((t) => t.name)
+    .map((t) => t.tag)
     .filter(Boolean);
 
   return {

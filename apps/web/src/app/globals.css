@@ -149,6 +149,36 @@
   }
 }
 
+/* The on-screen keyboard on the mobile web (components/system/keyboard-inset.tsx
+   sets these on <html>). While it's up the bottom nav steps aside, boxes
+   docked to the bottom (reply, comment and chapter bars) sit on top of the
+   keyboard, and a chat fills exactly the visible area, so no field or
+   button is ever under the keyboard. Outside @layer: set at runtime. */
+html[data-keyboard="open"] [data-bottom-nav] {
+  display: none;
+}
+html[data-keyboard="open"] [data-keyboard-dock] {
+  bottom: var(--kb-inset, 0px);
+}
+/* Bottom sheets on phones: above the keyboard, and no taller than what's left. */
+@media (max-width: 639.98px) {
+  html[data-keyboard="open"] [data-keyboard-sheet] {
+    bottom: var(--kb-inset, 0px);
+    max-height: calc(var(--vvh, 100dvh) - 0.75rem);
+  }
+}
+@media (max-width: 1023.98px) {
+  html[data-keyboard="open"] [data-keyboard-fit] {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--vv-top, 0px);
+    height: var(--vvh, 100dvh);
+    min-height: 0;
+    z-index: 45;
+    border-radius: 0;
+  }
+}
+
 /* Tabler icons at stroke 1.5 everywhere, including icons that don't set the
    prop (Tabler's default is 2). Outside @layer on purpose: Tailwind drops
    layered rules whose class never appears in the source, and Tabler adds

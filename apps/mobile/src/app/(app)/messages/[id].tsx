@@ -1,7 +1,8 @@
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
+import { Alert, FlatList, View } from "react-native";
+import { KeyboardAvoid } from "@/components/Keyboard";
 import { ApiError, friendlyError } from "@/api/http";
 import {
   loadConversation,
@@ -302,7 +303,7 @@ export default function Conversation() {
   return (
     <Screen edges={["top", "bottom"]}>
       <TopBar back title={name} search={false} right={<IconButton icon={IconDots} label="Conversation options" onPress={() => setMenu(true)} />} />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoid>
         <FlatList
           inverted
           data={rows}
@@ -375,7 +376,7 @@ export default function Conversation() {
             }
           />
         )}
-      </KeyboardAvoidingView>
+      </KeyboardAvoid>
       <ActionMenu
         open={attach}
         onClose={() => setAttach(false)}

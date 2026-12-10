@@ -4,6 +4,9 @@ import { createClient } from "@/utils/supabase/server";
 
 import PostForm from "@/components/feed/post/post-form";
 import { isSupporter } from "@/lib/server/entitlements";
+import type { Database } from "../../../../../../database.types";
+
+type Tag = Database["public"]["Tables"]["tags"]["Row"];
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -84,11 +87,21 @@ export default async function EditPostPage({ params }: PageProps) {
       <div className="flex flex-col items-center justify-center min-h-[50vh] p-4">
         <span className="text-lg font-bold mb-2">Post not found</span>
         <span className="text-sm italic text-center">
-          The post you're looking for doesn't exist or has been removed.
+          The post you&apos;re looking for doesn&apos;t exist or has been removed.
         </span>
       </div>
     );
   }
+
+  // Its tags, to change while editing (F.21; PATCH replaces them).
+  const supabase = await createClient();
+  const [{ data: tagRows }, canSchedule] = await Promise.all([
+    supabase.from("fragments_tags").select("tags:tag_id (*)").eq("fragment_id", postId),
+    isSupporter(currentUser.id),
+  ]);
+  const initialTags = ((tagRows ?? []) as { tags: Tag | Tag[] | null }[]).flatMap((r) =>
+    Array.isArray(r.tags) ? r.tags : r.tags ? [r.tags] : [],
+  );
 
   return (
     <PostForm
@@ -96,7 +109,8 @@ export default async function EditPostPage({ params }: PageProps) {
       postId={postId}
       post={post}
       isEditing={true}
-      canSchedule={await isSupporter(currentUser.id)}
+      canSchedule={canSchedule}
+      initialTags={initialTags}
     />
   );
 }
