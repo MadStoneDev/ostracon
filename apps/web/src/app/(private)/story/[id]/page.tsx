@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/utils/supabase/server";
 import { getStoryView, isHiddenNsfwStory } from "@/lib/server/stories";
+import { ViewableImage } from "@/components/ui/image-viewer";
 import { STORY_STATUS_LABELS, readTimeLabel } from "@ostracon/shared/story-rules";
 import { cn } from "@/lib/utils";
 import { formatCount } from "@ostracon/shared/format-count";
@@ -61,12 +62,19 @@ export default async function StoryPage({ params }: PageProps) {
       {/* Cover */}
       <div className="relative -mx-gutter -mt-2 h-[300px] overflow-hidden md:-mx-6 lg:mx-0 lg:mt-0 lg:rounded-card-lg">
         {story.cover_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <ViewableImage
             src={story.cover_url}
-            alt={`Cover of ${story.title}`}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
+            alt={story.cover_alt}
+            label={`Open the cover of ${story.title}`}
+            className="absolute inset-0 h-full w-full"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={story.cover_url}
+              alt={story.cover_alt || `Cover of ${story.title}`}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          </ViewableImage>
         ) : (
           <div className="absolute inset-0 grid place-items-center bg-sand">
             <StoryCover title={story.title} author={author ? personName(author.display_name, author.username) : null} size="md" />

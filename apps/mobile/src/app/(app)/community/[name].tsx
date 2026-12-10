@@ -1,4 +1,4 @@
-import { Image } from "expo-image";
+import { TappableImage } from "@/components/ImageViewer";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -98,7 +98,9 @@ export default function CommunityPage() {
   const title = community.display_name ?? community.name;
   const header = (
     <View>
-      {community.cover_url ? <Image source={{ uri: community.cover_url }} style={{ height: 110, backgroundColor: c.sand }} contentFit="cover" /> : null}
+      {community.cover_url ? (
+        <TappableImage uri={community.cover_url} label={`${title}'s cover`} style={{ height: 110, backgroundColor: c.sand }} />
+      ) : null}
       <View style={{ padding: SPACE.screen, gap: 10 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Avatar uri={community.avatar_url} name={title} size={56} square />

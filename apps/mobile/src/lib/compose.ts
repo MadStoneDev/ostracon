@@ -38,6 +38,10 @@ export type Draft = {
   tags: string[];
   /** ISO time to publish later, or null for now. */
   scheduledFor: string | null;
+  /** "Allow reposts" (on by default; only public, named posts can be reposted). */
+  allowReposts: boolean;
+  /** A quote post: the post it quotes (new posts only). */
+  quoteOf: string | null;
 };
 
 export const EMPTY_DRAFT: Draft = {
@@ -54,6 +58,8 @@ export const EMPTY_DRAFT: Draft = {
   storyId: null,
   tags: [],
   scheduledFor: null,
+  allowReposts: true,
+  quoteOf: null,
 };
 
 export type DraftCheck = { ok: true } | { ok: false; error: string; field?: keyof Draft };
@@ -61,6 +67,14 @@ export type DraftCheck = { ok: true } | { ok: false; error: string; field?: keyo
 /** Anonymous is only for vents (not threads or stories), public or link-only. */
 export function canBeAnonymous(draft: Pick<Draft, "mode" | "visibility">): boolean {
   return draft.mode === "vent" && (draft.visibility === "public" || draft.visibility === "ghost");
+}
+
+/**
+ * Can "Allow reposts" matter? Only public posts by a named author can be
+ * reposted or quoted; otherwise the switch shows greyed out.
+ */
+export function repostsPossible(draft: Pick<Draft, "visibility" | "anonymous" | "mode">): boolean {
+  return draft.visibility === "public" && !(draft.mode === "vent" && draft.anonymous);
 }
 
 /** Switching mode clears what the new mode can't have. */
@@ -71,6 +85,8 @@ export function withMode(draft: Draft, mode: WriteMode): Draft {
     anonymous: mode === "vent" ? draft.anonymous : false,
     threadTitle: mode === "thread" ? draft.threadTitle : "",
     storyId: mode === "story" ? draft.storyId : null,
+    // A chapter can't quote a post.
+    quoteOf: mode === "story" ? null : draft.quoteOf,
   };
 }
 
@@ -141,6 +157,8 @@ export function buildRequest(draft: Draft): { path: string; body: Record<string,
     isNsfw: draft.isNsfw,
     contentWarning: cw.ok ? cw.value : null,
   };
+  body.allowReposts = draft.allowReposts;
+  if (draft.quoteOf) body.quoteOf = draft.quoteOf;
   if (draft.communityId) body.communityId = draft.communityId;
   if (draft.mode === "thread") body.seriesTitle = draft.threadTitle.trim();
   if (draft.mode === "vent" && draft.anonymous) body.isAnonymous = true;
@@ -156,6 +174,8 @@ export function buildRequest(draft: Draft): { path: string; body: Record<string,
 export function buildDraftUpdate(draft: Draft, id: string, isDraft: boolean): { path: string; body: Record<string, unknown> } {
   const { body } = buildRequest({ ...draft, scheduledFor: isDraft ? null : draft.scheduledFor });
   const out: Record<string, unknown> = { ...body, title: draft.title.trim(), isDraft, customTags: draft.tags };
+  // A quote is made when the post is created; a draft can't add one later.
+  delete out.quoteOf;
   if (draft.mode !== "story") {
     out.communityId = draft.communityId ?? null;
     out.seriesTitle = draft.mode === "thread" ? draft.threadTitle.trim() : null;

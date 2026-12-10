@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { ViewableImage } from "@/components/ui/image-viewer";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -60,6 +61,7 @@ type MessageType = {
   message_type: string;
   media_url: string | null;
   media_type: string | null;
+  media_alt?: string | null;
   is_deleted: boolean | null;
 };
 
@@ -175,9 +177,14 @@ export default function ConversationContent({
 
   // Sent through the server (rate limit, DM safety tiers, attachment
   // checks). Throws with the reason so the box keeps the text and explains.
-  const handleSend = async (content: string | null, messageType: string, mediaUrl: string | null = null) => {
+  const handleSend = async (
+    content: string | null,
+    messageType: string,
+    mediaUrl: string | null = null,
+    mediaAlt: string | null = null,
+  ) => {
     if (!content && !mediaUrl) return;
-    const result = await sendMessage(conversation.id, { content, messageType, mediaUrl });
+    const result = await sendMessage(conversation.id, { content, messageType, mediaUrl, mediaAlt });
     if (result.showCrisisResources) setCrisis(result.success ? "sent" : "blocked");
     if (!result.success || !result.data) throw new Error(result.error || "Your message wasn't sent. Try again.");
     const sent = result.data as MessageType;
@@ -469,14 +476,20 @@ function MessageBubble({
       case "gif":
         return (
           <>
-            <Image
+            <ViewableImage
               src={message.media_url || ""}
-              alt={message.message_type === "gif" ? "GIF" : "Photo"}
-              width={240}
-              height={message.message_type === "gif" ? 200 : 300}
-              className="max-h-[300px] w-auto max-w-full rounded-[12px] object-contain"
-              unoptimized
-            />
+              alt={message.media_alt}
+              label={message.message_type === "gif" ? "Open GIF" : "Open photo"}
+            >
+              <Image
+                src={message.media_url || ""}
+                alt={message.media_alt || (message.message_type === "gif" ? "GIF" : "Photo")}
+                width={240}
+                height={message.message_type === "gif" ? 200 : 300}
+                className="max-h-[300px] w-auto max-w-full rounded-[12px] object-contain"
+                unoptimized
+              />
+            </ViewableImage>
             {caption}
           </>
         );

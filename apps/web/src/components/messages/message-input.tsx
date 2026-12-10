@@ -23,10 +23,16 @@ import GifPicker from "@/components/messages/gif-picker";
 import { MAX_MESSAGE_LENGTH } from "@ostracon/shared/message-rules";
 import { messageAsLabel } from "@ostracon/shared/posting-as";
 import { useCurrentAccount } from "@/components/account/current-account";
+import { MAX_ALT_TEXT_LENGTH } from "@ostracon/shared/uploads";
 
 type MessageInputProps = {
   /** Rejects with an Error whose message is shown to the user. */
-  onSendMessage: (content: string | null, messageType: string, mediaUrl?: string | null) => Promise<void>;
+  onSendMessage: (
+    content: string | null,
+    messageType: string,
+    mediaUrl?: string | null,
+    mediaAlt?: string | null,
+  ) => Promise<void>;
   conversationId: string;
   currentUser: User;
   /** Who you're messaging as (DESIGN.md "Who am I posting as"). */
@@ -49,6 +55,8 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
   const [isSending, setIsSending] = useState(false);
   const [showGifPicker, setShowGifPicker] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // A photo's description for people who can't see it (F.23).
+  const [alt, setAlt] = useState("");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -85,10 +93,17 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
     setIsSending(true);
     setNotice(null);
     try {
-      if (attachment) await onSendMessage(message.trim() || null, attachment.type, attachment.url);
+      if (attachment)
+        await onSendMessage(
+          message.trim() || null,
+          attachment.type,
+          attachment.url,
+          attachment.type === "image" ? alt.trim() || null : null,
+        );
       else await onSendMessage(message.trim(), "text");
       setMessage("");
       setAttachment(null);
+      setAlt("");
     } catch (error) {
       // Keep the text and attachment so they can change it and retry.
       setNotice(error instanceof Error && error.message ? error.message : "Your message wasn't sent. Try again.");
@@ -214,13 +229,29 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
           )}
           <button
             type="button"
-            onClick={() => setAttachment(null)}
+            onClick={() => {
+              setAttachment(null);
+              setAlt("");
+            }}
             aria-label="Remove attachment"
             className="press absolute -right-3 -top-3 grid size-9 place-items-center rounded-full border border-rule bg-sheet text-ink shadow-pressed hover:bg-sand"
           >
             <IconX size={16} aria-hidden="true" />
           </button>
         </div>
+      )}
+
+      {attachment?.type === "image" && (
+        <label className="mb-2 ml-11 flex flex-col gap-1">
+          <span className="text-ui-xs text-pencil">Alt text (describe the photo for people who can&apos;t see it)</span>
+          <input
+            value={alt}
+            onChange={(e) => setAlt(e.target.value)}
+            maxLength={MAX_ALT_TEXT_LENGTH}
+            placeholder="e.g. A grey cat asleep on a windowsill"
+            className="h-10 rounded-[10px] border border-rule-strong bg-paper px-3 text-ui text-ink placeholder:text-pencil/80 focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50"
+          />
+        </label>
       )}
 
       {isRecording && (

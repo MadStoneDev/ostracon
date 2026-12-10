@@ -12,7 +12,6 @@ import React, {
 import { createClient } from "@/utils/supabase/client";
 import { setFragmentReaction, deleteFragment } from "@/actions/fragment-actions";
 import { saveFragment, unsaveFragment } from "@/actions/save-actions";
-import { createRepost, deleteRepost } from "@/actions/repost-actions";
 
 import Link from "next/link";
 import SinglePostReply from "@/components/ui/single-post-reply";
@@ -21,6 +20,11 @@ import { PostMenu } from "@/components/feed/post/post-menu";
 import { PostContent } from "@/components/feed/post/post-content";
 import { PostActions } from "@/components/feed/post/post-actions";
 import { ContentWarningGate } from "@/components/feed/post/content-warning-gate";
+import { RepostLine } from "@/components/feed/post/repost-line";
+import { QuoteCard } from "@/components/feed/post/quote-card";
+import { canRepost } from "@ostracon/shared/post-rules";
+import { extrasFromRow, type PostExtras, type PostExtrasRow } from "@ostracon/shared/post-extras";
+import type { FeedReposter } from "@ostracon/shared/feeds";
 import { Card } from "@/components/ui/card";
 import { CwChip, NsfwChip } from "@/components/ui/chip";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
@@ -80,6 +84,17 @@ type PostProps = {
   onReactionsChange?: (reactions: ReactionSummary) => void;
   initialCommentCount?: number;
   initialUserCommented?: boolean;
+  /** public, followers, mutuals, ghost: a lock in the meta line when not public. */
+  visibility?: string | null;
+  /**
+   * Edited, reposts and a quote post's original (F.23). Left out: the card
+   * loads them itself (fragment_post_extras).
+   */
+  extras?: Partial<PostExtras>;
+  /** Following: "Juno reposted" above the post. */
+  repostedBy?: FeedReposter | null;
+  /** After a repost or undo (the feed keeps its cached copy in step). */
+  onRepostedChange?: (reposted: boolean) => void;
 };
 
 export default function Post({
@@ -109,6 +124,10 @@ export default function Post({
   onReactionsChange,
   initialCommentCount,
   initialUserCommented,
+  visibility: visibilityProp = null,
+  extras: extrasProp,
+  repostedBy = null,
+  onRepostedChange,
 }: PostProps) {
   // Hooks
   const router = useRouter();
@@ -125,9 +144,9 @@ export default function Post({
   const [isDataLoading, setIsDataLoading] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isSaved, setIsSaved] = useState(false);
-  const [hasReposted, setHasReposted] = useState(false);
-  // Repost counts aren't shown on the card; the setter keeps the optimistic toggle honest.
-  const [, setRepostCount] = useState(0);
+  const [fetchedExtras, setFetchedExtras] = useState<Partial<PostExtras> | null>(null);
+  const extras: Partial<PostExtras> = extrasProp ?? fetchedExtras ?? {};
+  const visibility = visibilityProp ?? extras.visibility ?? "public";
   const anonymous = isAnonymousAuthor(authorId);
   const readerPrefs = useReaderPrefs();
   const [cwOpen, setCwOpen] = useState(false);
@@ -282,6 +301,21 @@ export default function Post({
     };
   }, [postId, supabase, initialReactions, initialCommentCount, initialUserCommented]);
 
+  // Edited, reposts and the quoted post, when the page didn't pass them.
+  useEffect(() => {
+    if (extrasProp !== undefined) return;
+    let cancelled = false;
+    supabase
+      .rpc("fragment_post_extras", { p_fragment_ids: [postId] })
+      .then(({ data, error }) => {
+        const row = !error && Array.isArray(data) ? (data[0] as PostExtrasRow | undefined) : undefined;
+        if (!cancelled && row) setFetchedExtras(extrasFromRow(row));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [extrasProp, postId, supabase]);
+
   // Update blurred state when nsfw or blur props change
   useEffect(() => {
     setBlurred(nsfw && blur);
@@ -359,28 +393,6 @@ export default function Post({
     }
   }, [isSaved, postId]);
 
-  const handleRepost = useCallback(async () => {
-    if (!currentUser || authorId === currentUser.id || isCurrentUserPost) return;
-
-    const wasReposted = hasReposted;
-    setHasReposted(!hasReposted);
-    setRepostCount((c) => (wasReposted ? c - 1 : c + 1));
-
-    try {
-      const result = wasReposted
-        ? await deleteRepost(postId)
-        : await createRepost(postId);
-
-      if (!result.success) {
-        setHasReposted(wasReposted);
-        setRepostCount((c) => (wasReposted ? c + 1 : c - 1));
-      }
-    } catch {
-      setHasReposted(wasReposted);
-      setRepostCount((c) => (wasReposted ? c + 1 : c - 1));
-    }
-  }, [hasReposted, postId, currentUser, authorId, isCurrentUserPost]);
-
   const handleCommentAdded = useCallback(() => {
     if (isPending) return;
 
@@ -432,6 +444,7 @@ export default function Post({
         isExpanded ? "p-5" : "px-[18px] pb-2.5 pt-[18px]",
       )}
     >
+      {repostedBy && <RepostLine reposter={repostedBy} viewerId={currentUser?.id} />}
       <header className="flex items-start gap-2">
         <PostAuthor
           postId={postId}
@@ -442,6 +455,8 @@ export default function Post({
           anonymous={anonymous}
           isOwn={isCurrentUserPost}
           community={groupId && groupName ? { name: groupName } : null}
+          visibility={visibility}
+          edited={!!extras.editedAt}
           size={isExpanded ? "page" : "feed"}
         />
         {!referenceOnly && (
@@ -455,12 +470,6 @@ export default function Post({
             anonymous={anonymous}
             isSaved={isSaved}
             onToggleSave={currentUser ? handleToggleSave : undefined}
-            reposted={hasReposted}
-            onRepost={
-              currentUser && authorId !== currentUser.id && !isCurrentUserPost && !anonymous
-                ? handleRepost
-                : undefined
-            }
             onDelete={() => setShowDeleteConfirm(true)}
           />
         )}
@@ -496,6 +505,8 @@ export default function Post({
         />
       )}
 
+      {extras.quote && !cwClosed && !blurred && <QuoteCard quote={extras.quote} blurNsfw={blur} />}
+
       {!referenceOnly && (
         <PostActions
           postId={postId}
@@ -510,6 +521,19 @@ export default function Post({
           variant={isExpanded ? "page" : "feed"}
           hidden={blurred || cwClosed}
           signedIn={!!currentUser}
+          repost={
+            currentUser
+              ? {
+                  canRepost: canRepost({ visibility, isAnonymous: anonymous, allowReposts: extras.allowReposts }),
+                  isOwn: isCurrentUserPost,
+                  reposted: !!extras.viewerReposted,
+                  onRepostedChange: (reposted) => {
+                    setFetchedExtras((e) => ({ ...(extrasProp ?? e ?? {}), viewerReposted: reposted }));
+                    onRepostedChange?.(reposted);
+                  },
+                }
+              : undefined
+          }
         />
       )}
 

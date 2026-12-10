@@ -34,6 +34,8 @@ export async function sendMessage(
     content: string | null;
     messageType: string;
     mediaUrl?: string | null;
+    /** An image's alt text. */
+    mediaAlt?: string | null;
   },
 ): Promise<SendMessageResult> {
   const ctx = await cookieWriteContext();

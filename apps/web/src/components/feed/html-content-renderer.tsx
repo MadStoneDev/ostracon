@@ -1,6 +1,8 @@
 ﻿import React, { useRef, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { sanitizePostHtml } from "@/utils/sanitize-html";
+import { linkMentions } from "@/lib/mention-html";
 
 // Convert ||spoiler text|| (and <<spoiler>>) into collapsible spans.
 // Runs before sanitize; the resulting <span class="spoiler"> is allowed through.
@@ -30,6 +32,7 @@ export default function HtmlContent({
 }: HtmlContentProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const [isTruncated, setIsTruncated] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     // Check if content needs truncation
@@ -51,7 +54,16 @@ export default function HtmlContent({
     }
   }, [content, truncate, isExpanded, maxLines]);
 
-  const sanitizedContent = sanitizePostHtml(transformSpoilers(content));
+  // @mentions become profile links after sanitising (F.23).
+  const sanitizedContent = linkMentions(sanitizePostHtml(transformSpoilers(content)));
+
+  // A mention opens the profile without reloading the page.
+  const onClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a.mention");
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    router.push(link.getAttribute("href") ?? "/");
+  };
 
   // Click-to-reveal on spoiler spans
   useEffect(() => {
@@ -77,7 +89,8 @@ export default function HtmlContent({
     <div className="html-content-container">
       <div
         ref={contentRef}
-        className="text-ink whitespace-pre-wrap break-words [&_a]:text-coral-ink [&_a]:underline [&_a]:underline-offset-2"
+        onClick={onClick}
+        className="text-ink whitespace-pre-wrap break-words [&_a]:text-coral-ink [&_a]:underline [&_a]:underline-offset-2 [&_a.mention]:font-medium [&_a.mention]:no-underline [&_a.mention:hover]:underline"
         style={{
           maxHeight: truncate && !isExpanded ? `${maxLines * 1.5}em` : "none",
           overflow: truncate && !isExpanded ? "hidden" : "visible",

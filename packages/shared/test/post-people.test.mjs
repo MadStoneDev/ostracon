@@ -21,15 +21,19 @@ test("tabs: Comments first, then the set's reactions with counts", () => {
       ["vent.hug", "Hug", 3],
       ["vent.same", "Same", 0],
       ["vent.strength", "Strength", 0],
+      ["reposts", "Reposts", 0],
     ],
   );
   assert.equal(tabs[0].icon, null);
   assert.equal(tabs[2].icon, "heart");
-  assert.equal(peopleTabs("story", null).length, 5);
+  assert.equal(tabs[5].icon, null);
+  assert.equal(peopleTabs("story", null).length, 6);
+  assert.equal(peopleTabs("vent", { reposts: 2 }).at(-1).count, 2);
 });
 
-test("tab: comments or a reaction in the post's set", () => {
+test("tab: comments, reposts or a reaction in the post's set", () => {
   assert.equal(isPeopleTab(COMMENTS_TAB, "vent"), true);
+  assert.equal(isPeopleTab("reposts", "story"), true);
   assert.equal(isPeopleTab("vent.hug", "vent"), true);
   assert.equal(isPeopleTab("vent.hug", "after_dark"), false);
   assert.equal(isPeopleTab("nope", "vent"), false);

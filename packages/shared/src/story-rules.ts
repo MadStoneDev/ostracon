@@ -3,6 +3,8 @@
  * (apps/web/src/lib/server/stories.ts, migration 009). Import-free for `node --test`.
  */
 
+import { normaliseAltText } from "./uploads.ts";
+
 export const STORY_STATUSES = ["ongoing", "complete", "hiatus"] as const;
 export type StoryStatus = (typeof STORY_STATUSES)[number];
 
@@ -55,6 +57,8 @@ export type StoryFields = {
   contentWarning: string | null;
   communityId: string | null;
   coverUrl: string | null;
+  /** The cover's description (alt text); null without a cover. */
+  coverAlt: string | null;
 };
 
 export type StoryFieldsInput = {
@@ -65,6 +69,7 @@ export type StoryFieldsInput = {
   contentWarning?: unknown;
   communityId?: unknown;
   coverUrl?: unknown;
+  coverAlt?: unknown;
 };
 
 const UUID_RE =
@@ -130,13 +135,17 @@ export function normaliseStoryFields(
     coverUrl = input.coverUrl;
   }
 
+  const alt = normaliseAltText(coverUrl ? input.coverAlt : null);
+  if (!alt.ok) return { ok: false, error: alt.error };
+  const coverAlt = alt.value;
+
   if (input.isNsfw !== undefined && typeof input.isNsfw !== "boolean") {
     return { ok: false, error: "NSFW must be true or false" };
   }
 
   return {
     ok: true,
-    value: { title, blurb, status, isNsfw: !!input.isNsfw, contentWarning, communityId, coverUrl },
+    value: { title, blurb, status, isNsfw: !!input.isNsfw, contentWarning, communityId, coverUrl, coverAlt },
   };
 }
 

@@ -36,7 +36,7 @@ export async function getPostPeople(
 
   const tab = query.tab || COMMENTS_TAB;
   if (!isPeopleTab(tab, summary.set)) {
-    return failure("tab must be \"comments\" or one of this post's reactions", 400);
+    return failure("tab must be \"comments\", \"reposts\" or one of this post's reactions", 400);
   }
   const cursor = query.cursor ? decodePeopleCursor(query.cursor) : null;
   if (query.cursor && !cursor) return failure("Invalid cursor", 400);

@@ -44,3 +44,46 @@ test("comments line: text only", async () => {
   assert.equal(commentsLine(false, 0), "Comments off");
   assert.equal(commentsLine(false, 2), "2 comments · Comments off");
 });
+
+// F.23: the meta line, reposts, sharing
+import {
+  QUOTE_UNAVAILABLE,
+  canRepost,
+  isEdited,
+  postShareUrl,
+  repostActionLabel,
+  repostedByLine,
+  visibilityDescription,
+  visibilityLabel,
+} from "../src/post-rules.ts";
+
+test("visibility: public shows nothing; others a short label", () => {
+  assert.equal(visibilityLabel("public"), null);
+  assert.equal(visibilityLabel(undefined), null);
+  assert.equal(visibilityLabel("followers"), "Followers");
+  assert.equal(visibilityLabel("mutuals"), "Mutuals");
+  assert.equal(visibilityLabel("ghost"), "Link only");
+  assert.equal(visibilityLabel("members"), "Members");
+  assert.equal(visibilityDescription("followers"), "Only your followers can see this");
+  assert.equal(visibilityDescription("public"), null);
+});
+
+test("reposts: public, named, allowed", () => {
+  assert.equal(canRepost({ visibility: "public", isAnonymous: false, allowReposts: true }), true);
+  assert.equal(canRepost({ visibility: "public", isAnonymous: false }), true);
+  assert.equal(canRepost({ visibility: "followers", isAnonymous: false }), false);
+  assert.equal(canRepost({ visibility: "public", isAnonymous: true }), false);
+  assert.equal(canRepost({ visibility: "public", allowReposts: false }), false);
+  assert.equal(repostActionLabel(false), "Repost");
+  assert.equal(repostActionLabel(true), "Undo repost");
+  assert.equal(repostedByLine("Juno"), "Juno reposted");
+  assert.equal(repostedByLine("Juno", true), "You reposted");
+  assert.equal(QUOTE_UNAVAILABLE, "This post isn't available");
+});
+
+test("share and edited", () => {
+  assert.equal(postShareUrl("abc"), "https://ostracon.app/post/abc");
+  assert.equal(isEdited({ editedAt: "2026-12-11T00:00:00Z" }), true);
+  assert.equal(isEdited({ editedAt: null }), false);
+  assert.equal(isEdited({}), false);
+});

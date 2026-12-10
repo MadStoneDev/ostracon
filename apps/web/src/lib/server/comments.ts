@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { moderateText } from "@/utils/text-moderation";
+import { notifyMentions } from "@/lib/server/mentions";
 import { validateTextContent } from "@/utils/validation";
 import { sanitizePostHtml } from "@/utils/sanitize-html";
 import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
@@ -167,6 +168,9 @@ export async function createComment(
     after(() => pushReply(ctx.userId, postId, comment.id));
   }
 
+  // People it @mentions (not across a block, only if they can see the post).
+  after(() => notifyMentions({ writerId: ctx.userId, postId, commentId: comment.id, content }).then(() => {}));
+
   revalidatePath(`/post/${postId}`);
   return { success: true, data: { id: comment.id }, showCrisisResources: selfHarm };
 }
@@ -191,7 +195,7 @@ export async function updateComment(
 
   const { data: comment } = await ctx.supabase
     .from("fragment_comments")
-    .select("fragment_id, user_id, deleted_at")
+    .select("fragment_id, user_id, deleted_at, content")
     .eq("id", commentId)
     .maybeSingle();
   if (!comment) return failure("Comment not found", 404);
@@ -200,10 +204,11 @@ export async function updateComment(
   }
   if (comment.deleted_at) return failure("This comment was removed and can't be edited", 403);
 
-  // Edit history is written by the database (track_comment_edit trigger).
+  // Edit history and is_edited ("· edited", only when the words changed)
+  // are written by the database (track_comment_edit trigger).
   const { error } = await createAdminClient()
     .from("fragment_comments")
-    .update({ content, is_edited: true, updated_at: new Date().toISOString() })
+    .update({ content, updated_at: new Date().toISOString() })
     .eq("id", commentId)
     .eq("user_id", comment.user_id);
   if (error) {
@@ -221,6 +226,12 @@ export async function updateComment(
       await queueKeywordFlag(comment.fragment_id, commentId, textMod.reasons, textMod.riskLevel);
     }
   }
+
+  // Only people the edit newly mentions.
+  const previous = (comment as { content?: string | null }).content ?? "";
+  after(() =>
+    notifyMentions({ writerId: ctx.userId, postId: comment.fragment_id, commentId, content, previous }).then(() => {}),
+  );
 
   revalidatePath(`/post/${comment.fragment_id}`);
   return { success: true, data: { id: commentId }, showCrisisResources: selfHarm };

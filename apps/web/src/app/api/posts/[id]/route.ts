@@ -56,6 +56,8 @@ export async function PATCH(request: Request, { params }: Params) {
     contentWarning:
       "contentWarning" in b ? (b.contentWarning as string | null) : post.content_warning,
     publishedAt: post.published_at,
+    // Left out: keeps its current setting (updatePost reads it).
+    allowReposts: bool(b.allowReposts),
   };
   // Tags: either list given replaces them all (an empty pair clears them).
   if ("tagIds" in b || "customTags" in b) {

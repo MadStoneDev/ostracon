@@ -57,6 +57,57 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.23: Hot tab, reposts and quotes, mentions, images (2026-12-11)
+
+Order matters: the migration first, then the web deploy (the new web needs
+the new database functions; the old web keeps working on the new database).
+
+- [ ] **Run migration 022** in Supabase Studio's SQL editor:
+      `supabase/migrations/022_posts_feeds.sql` (one transaction; safe to
+      run twice).
+- [ ] **Deploy the web.**
+- [ ] **Coolify Scheduled Task** (app container) to keep Hot fresh:
+
+      | Name | Frequency | Command |
+      | --- | --- | --- |
+      | Refresh Hot | `*/5 * * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/hot-refresh` |
+
+      Valkey (`REDIS_URL`) must be reachable, as for the rate limits.
+- [ ] **Hot tab**: Following / Hot / Discover. Hot shows "Most reacted to
+      and talked about in the last 24 hours" and posts with recent reactions
+      and comments. Report a post (or let the filter flag one): it leaves
+      Hot within 5 minutes and comes back once you dismiss the report in
+      /admin. A post you've blocked or muted the author of never shows.
+- [ ] **Following**: a community you've joined shows its posts here; every
+      community post says "· in <community>" (feed, post page, profile).
+- [ ] **Lock**: a followers-only post shows a lock and "Followers"; public
+      posts show nothing.
+- [ ] **Edited**: change the words of a live post or comment: "· edited"
+      appears. Changing only the settings doesn't.
+- [ ] **Mentions**: type "@" then a few letters in Write, a comment, a
+      reply or a comment edit: people appear (people you follow first);
+      arrows and Enter pick. The posted @handle is a coral link to their
+      profile, and they get "mentioned you". Someone who blocked you, or
+      can't see the post (followers-only), gets nothing. Mention someone in
+      an anonymous vent: they get it from "Anonymous".
+- [ ] **Reposts**: the repost button (two arrows) on someone's public post:
+      Repost / Quote post / Cancel. Repost, then check a follower's
+      Following: "<you> reposted" above the post. Press again: Undo repost.
+      The author gets "reposted your post". Long-press a reaction: the
+      people sheet has a Reposts tab. Turn "Allow reposts" off in Write
+      (public, named posts only): the button disappears for others.
+- [ ] **Quote post**: Quote post opens Write with the original under the
+      text; post it: the original sits in a quiet card, and its author
+      gets "quoted your post". Delete the original: the card says "This
+      post isn't available".
+- [ ] **Share**: the share button on a phone opens the share sheet; on a
+      desktop it copies `https://ostracon.app/post/<id>` ("Link copied").
+- [ ] **Images**: tap a message photo, a story cover, a profile banner or
+      photo, a community cover: full screen; pinch or wheel to zoom,
+      double-tap, swipe down or Escape to close. Send a photo in Messages
+      with alt text, and give a story cover alt text: an "ALT" badge shows,
+      and VoiceOver reads the description.
+
 ### Phase F.22: app shell: top bar, side drawer, new message (2026-12-11)
 
 No migration. Deploy the web, then check on a phone browser (iPhone
@@ -858,6 +909,29 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.23: Hot tab, reposts and quotes, mentions, images (2026-12-11)
+
+No new build: no native modules or app.json changes, so it runs from Metro
+on the F.19+ dev build. Needs migration 022 and the F.23 web deploy first
+(the app's repost, mentions and Hot calls go to the new routes).
+
+- [ ] **Feed**: Following / Hot / Discover; Hot has its note and fills
+      from recent reactions and comments.
+- [ ] **Post cards**: "<name> reposted", "· in <community>", the lock and
+      "Followers", "· edited", quote cards, @mentions as coral links.
+- [ ] **Repost button**: Repost / Quote post / Cancel; again to undo. On
+      your own post only Quote post. Write with a quote shows the original;
+      the X takes it off. "Allow reposts" switch (greyed out unless public
+      and named).
+- [ ] **Share button**: the system share sheet with the ostracon.app link.
+- [ ] **@-autocomplete** in Write and the reply box.
+- [ ] **Images**: tap a message photo, story cover, banner, profile photo
+      or community cover: pinch, double-tap, pan, swipe down, Android back.
+      Send a photo with alt text (the sheet before sending): ALT badge,
+      TalkBack/VoiceOver read it.
+- [ ] **Not in the app yet**: alt text for a story cover (the app has no
+      story cover upload) and comment editing; both are on the web.
 
 ### F.22: app shell: splash, top bar, side drawer, new message (2026-12-11)
 

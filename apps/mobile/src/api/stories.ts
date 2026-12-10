@@ -8,6 +8,8 @@ export type Story = {
   title: string;
   blurb: string | null;
   coverUrl: string | null;
+  /** The cover's alt text (F.23). */
+  coverAlt?: string | null;
   status: "ongoing" | "complete" | "hiatus" | string;
   isNsfw: boolean;
   contentWarning: string | null;

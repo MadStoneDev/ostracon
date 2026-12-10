@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildRequest, canBeAnonymous, draftFromServer, checkDraft, parseTags, schedulePresets, withAnonymous, withMode } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildRequest, canBeAnonymous, draftFromServer, checkDraft, parseTags, repostsPossible, schedulePresets, withAnonymous, withMode } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -109,4 +109,20 @@ test("drafts: a saved one comes back into the form", () => {
   assert.equal(thread.mode, "thread");
   assert.equal(thread.threadTitle, "Nights");
   assert.equal(draftFromServer({ ...base, kind: "post", storyId: null }).anonymous, true);
+});
+
+// F.23: reposts and quotes
+
+test("allow reposts and quotes go with a new post", () => {
+  const body = buildRequest({ ...draft, allowReposts: false, quoteOf: "q1" }).body;
+  assert.equal(body.allowReposts, false);
+  assert.equal(body.quoteOf, "q1");
+  assert.equal(buildRequest(draft).body.allowReposts, true);
+  assert.equal(buildRequest(draft).body.quoteOf, undefined);
+  // Not on a draft update (a quote is made at creation), nor on a chapter.
+  assert.equal(buildDraftUpdate({ ...draft, quoteOf: "q1" }, "d1", false).body.quoteOf, undefined);
+  assert.equal(withMode({ ...draft, quoteOf: "q1" }, "story").quoteOf, null);
+  assert.equal(repostsPossible({ ...draft, visibility: "public" }), true);
+  assert.equal(repostsPossible({ ...draft, visibility: "followers" }), false);
+  assert.equal(repostsPossible({ ...draft, anonymous: true }), false);
 });

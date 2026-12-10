@@ -144,6 +144,8 @@ export function notificationAction(type: string, reactionLabel?: string | null):
       return "mentioned you";
     case "repost":
       return "reposted your post";
+    case "quote":
+      return "quoted your post";
     case "message":
       return "sent you a message";
     case "community_invite":

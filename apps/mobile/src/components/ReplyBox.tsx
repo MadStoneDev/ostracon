@@ -5,6 +5,7 @@ import { useAccounts } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { FONTS, SPACE } from "@/theme/tokens";
 import { IconX } from "./icons";
+import { MentionSuggestions, useMentions } from "./MentionSuggestions";
 import { Avatar, IconButton, SendButton, Txt } from "./ui";
 
 /**
@@ -23,6 +24,7 @@ export function ReplyBox({
   maxLength = 5000,
   leading,
   autoFocus,
+  mentions,
 }: {
   placeholder: string;
   anonymousAuthor?: boolean;
@@ -35,11 +37,17 @@ export function ReplyBox({
   leading?: React.ReactNode;
   /** Opened from a post's "Reply": the keyboard comes up at once. */
   autoFocus?: boolean;
+  /** @-autocomplete (comments; not in messages). */
+  mentions?: boolean;
 }) {
   const c = useColors();
   const { current } = useAccounts();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  // Set only just after picking a person, to put the cursor after the name.
+  const [forced, setForced] = useState<{ start: number; end: number } | undefined>(undefined);
+  const suggest = useMentions(mentions ? text : "", selection);
 
   async function send() {
     const value = text.trim();
@@ -48,7 +56,10 @@ export function ReplyBox({
     haptics.light();
     const ok = await onSend(value);
     setBusy(false);
-    if (ok) setText("");
+    if (ok) {
+      setText("");
+      setSelection(null);
+    }
   }
 
   if (disabled) {
@@ -71,6 +82,16 @@ export function ReplyBox({
           <IconButton icon={IconX} label="Cancel reply" size={16} tone="pencil" onPress={onCancelReply} />
         </View>
       ) : null}
+      <MentionSuggestions
+        people={suggest.people}
+        onPick={(person) => {
+          const next = suggest.pick(person);
+          if (!next) return;
+          setText(next.text);
+          setSelection(next.selection);
+          setForced(next.selection);
+        }}
+      />
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
         {/* The send button is a coral circle on every reply and chat box (F.21). */}
         {leading}
@@ -81,6 +102,15 @@ export function ReplyBox({
           autoFocus={autoFocus}
           value={text}
           onChangeText={setText}
+          selection={forced}
+          onSelectionChange={
+            mentions
+              ? (e) => {
+                  setSelection(e.nativeEvent.selection);
+                  setForced(undefined);
+                }
+              : undefined
+          }
           placeholder={placeholder}
           placeholderTextColor={c.pencil}
           selectionColor={c.coral}

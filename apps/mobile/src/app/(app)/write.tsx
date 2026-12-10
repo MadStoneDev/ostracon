@@ -8,6 +8,7 @@ import { CrisisPanel } from "@/components/CrisisPanel";
 import { KeyboardScroll } from "@/components/Keyboard";
 import { IconCalendarTime, IconChevronRight, IconX } from "@/components/icons";
 import { PostingAsChip } from "@/components/PostingAsChip";
+import { MentionSuggestions, useMentions } from "@/components/MentionSuggestions";
 import { useToast } from "@/components/toast";
 import {
   Button,
@@ -34,6 +35,7 @@ import {
   canBeAnonymous,
   checkDraft,
   parseTags,
+  repostsPossible,
   schedulePresets,
   withAnonymous,
   withMode,
@@ -49,10 +51,14 @@ import { WRITE_MODES, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared
 import { wordCount } from "@ostracon/shared/reading";
 import type { DraftDetail } from "@ostracon/shared/profile-tabs";
 import { useSession } from "@/state/accounts";
+import { loadPosts, type FeedPost } from "@/api/posts";
+import { quoteCardText } from "@/lib/post-view";
+import { useViewerSettings } from "@/hooks/useViewer";
 import { draftStore } from "@/state/draft";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
 import { closeScreen } from "@/lib/nav";
+import { htmlToPlainText } from "@ostracon/shared/search";
 import { useSwipeDown } from "@/components/useSwipeDown";
 
 type Community = { id: string; name: string; display_name: string | null };
@@ -72,16 +78,23 @@ type Community = { id: string; name: string; display_name: string | null };
  */
 export default function Write() {
   const c = useColors();
-  const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string; draft?: string }>();
+  const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string; draft?: string; quote?: string }>();
   const { api, supabase, userId, account } = useSession();
   const toast = useToast();
   const entitlements = useEntitlements();
   const canSchedule = canUse(entitlements, "schedule");
   const [draft, setDraftState] = useState<Draft>(() => {
     const saved = draftStore.get();
-    if (saved) return saved;
+    // ?quote= always starts a quote of that post.
+    if (saved && (!params.quote || saved.quoteOf === params.quote)) return { ...EMPTY_DRAFT, ...saved };
     const mode: WriteMode = params.story ? "story" : params.mode === "thread" ? "thread" : "vent";
-    return { ...EMPTY_DRAFT, mode, communityId: params.community ?? null, storyId: params.story ?? null };
+    return {
+      ...EMPTY_DRAFT,
+      mode: params.quote ? "vent" : mode,
+      communityId: params.community ?? null,
+      storyId: params.quote ? null : (params.story ?? null),
+      quoteOf: params.quote ?? null,
+    };
   });
   const [tagText, setTagText] = useState(draft.tags.join(", "));
   const [communities, setCommunities] = useState<Community[]>([]);
@@ -102,6 +115,12 @@ export default function Write() {
   const [closeAsk, setCloseAsk] = useState(false);
   // Leaving on purpose (posted, saved, discarded): let the screen go.
   const [exit, setExit] = useState<null | (() => void)>(null);
+  // Quote mode: the post being quoted, shown as a card under the text.
+  const [quoted, setQuoted] = useState<FeedPost | null | "missing">(null);
+  const viewer = useViewerSettings();
+  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  const [forced, setForced] = useState<{ start: number; end: number } | undefined>(undefined);
+  const suggest = useMentions(draft.text, selection);
 
   const setDraft = (d: Draft) => {
     setDraftState(d);
@@ -130,6 +149,18 @@ export default function Write() {
       live = false;
     };
   }, [api, params.draft]);
+
+  useEffect(() => {
+    const id = draft.quoteOf;
+    if (!id) return;
+    let live = true;
+    loadPosts(supabase, [id], userId)
+      .then((list) => live && setQuoted(list[0] ?? "missing"))
+      .catch(() => live && setQuoted("missing"));
+    return () => {
+      live = false;
+    };
+  }, [supabase, userId, draft.quoteOf]);
 
   useEffect(() => {
     supabase
@@ -374,6 +405,11 @@ export default function Write() {
           <TextInput
             value={draft.text}
             onChangeText={(t) => setDraft({ ...draft, text: t })}
+            selection={forced}
+            onSelectionChange={(e) => {
+              setSelection(e.nativeEvent.selection);
+              setForced(undefined);
+            }}
             placeholder={
               draft.mode === "vent"
                 ? "What do you need to put down?"
@@ -389,6 +425,17 @@ export default function Write() {
             textAlignVertical="top"
             style={{ fontFamily: FONTS.serif, fontSize: 19, lineHeight: 30, color: c.ink, minHeight: 200 }}
           />
+          <MentionSuggestions
+            people={suggest.people}
+            onPick={(person) => {
+              const next = suggest.pick(person);
+              if (!next) return;
+              setDraft({ ...draft, text: next.text });
+              setSelection(next.selection);
+              setForced(next.selection);
+            }}
+          />
+          {draft.quoteOf ? <QuoteBox post={quoted} viewer={viewer} onRemove={() => setDraft({ ...draft, quoteOf: null })} /> : null}
           <Txt variant="meta" style={{ alignSelf: "flex-end", fontVariant: ["tabular-nums"] }}>
             {words} {words === 1 ? "word" : "words"}
           </Txt>
@@ -414,6 +461,19 @@ export default function Write() {
               detail={draft.commentsOpen ? "People can reply" : "Reactions only"}
               value={draft.commentsOpen}
               onChange={(v) => setDraft({ ...draft, commentsOpen: v })}
+            />
+            <ToggleRow
+              label="Allow reposts"
+              detail={
+                repostsPossible(draft)
+                  ? draft.allowReposts
+                    ? "People can repost and quote it"
+                    : "No reposts or quotes"
+                  : "Only public posts with your name can be reposted"
+              }
+              value={draft.allowReposts && repostsPossible(draft)}
+              disabled={!repostsPossible(draft)}
+              onChange={(v) => setDraft({ ...draft, allowReposts: v })}
             />
             {/* A chapter takes its story's warning and NSFW flag. */}
             {draft.mode !== "story" ? (
@@ -724,4 +784,77 @@ function ModeSwitch({ value, onChange }: { value: WriteMode; onChange: (m: Write
       })}
     </View>
   );
+}
+
+/** The post being quoted, under the text in quote mode (X takes it off). */
+function QuoteBox({
+  post,
+  viewer,
+  onRemove,
+}: {
+  post: FeedPost | null | "missing";
+  viewer: ReturnType<typeof useViewerSettings>;
+  onRemove: () => void;
+}) {
+  const c = useColors();
+  const card =
+    post && post !== "missing"
+      ? quoteCardText(
+          {
+            id: post.id,
+            available: true,
+            author: {
+              id: post.author?.id ?? "",
+              username: post.author?.username ?? "",
+              displayName: post.isAnonymous ? "Anonymous" : (post.author?.displayName ?? null),
+              avatarUrl: post.author?.avatarUrl ?? null,
+            },
+            title: post.title ?? null,
+            excerpt: htmlExcerpt(post.content),
+            publishedAt: post.publishedAt,
+            contentWarning: post.contentWarning ?? null,
+            isNsfw: !!post.isNsfw,
+          },
+          viewer,
+        )
+      : post === "missing"
+        ? quoteCardText({ id: "", available: false }, viewer)
+        : null;
+  return (
+    <View
+      style={{ flexDirection: "row", gap: 8, borderWidth: 1, borderColor: c.ruleStrong, borderRadius: RADII.card - 4, padding: 12, backgroundColor: c.paper }}
+      accessibilityLabel="Quoting"
+    >
+      <View style={{ flex: 1, gap: 4 }}>
+        <Txt variant="label" tone="pencil">
+          Quoting
+        </Txt>
+        {!card ? (
+          <Txt variant="small" tone="pencil">
+            Loading…
+          </Txt>
+        ) : card.available ? (
+          <>
+            <Txt variant="small" style={{ fontFamily: FONTS.sansSemibold }} numberOfLines={1}>
+              {card.author}
+            </Txt>
+            {card.title ? <Txt variant="uiStrong" numberOfLines={2}>{card.title}</Txt> : null}
+            <Txt variant="small" tone={card.covered ? "pencil" : "ink"} numberOfLines={3}>
+              {card.body}
+            </Txt>
+          </>
+        ) : (
+          <Txt variant="small" tone="pencil">
+            {card.text}
+          </Txt>
+        )}
+      </View>
+      <IconButton icon={IconX} label="Don't quote" tone="pencil" size={16} onPress={onRemove} />
+    </View>
+  );
+}
+
+function htmlExcerpt(html: string): string {
+  const text = htmlToPlainText(html);
+  return text.length > 280 ? `${text.slice(0, 279).trimEnd()}…` : text;
 }

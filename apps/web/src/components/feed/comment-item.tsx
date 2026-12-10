@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import HtmlContent from "@/components/feed/html-content-renderer";
+import { useMentionField } from "@/components/feed/mention-suggestions";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { deleteComment, editComment } from "@/utils/supabase/comment-actions";
 import { toggleCommentReaction } from "@/actions/comment-reaction-actions";
@@ -81,6 +82,7 @@ export default function CommentItem({
   const [isEditing, setIsEditing] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [editContent, setEditContent] = useState(content);
+  const editMention = useMentionField<HTMLTextAreaElement>(editContent, setEditContent);
   const [displayContent, setDisplayContent] = useState(content);
   const [isSaving, setIsSaving] = useState(false);
   const [edited, setEdited] = useState(isEdited);
@@ -190,7 +192,17 @@ export default function CommentItem({
           <div className="flex flex-col gap-2">
             <label>
               <span className="sr-only">Edit your comment</span>
-              <Textarea value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={3} autoFocus />
+              <div className="relative">
+                <Textarea
+                  {...editMention.fieldProps}
+                  onKeyDown={(e) => void editMention.onKeyDown(e)}
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  rows={3}
+                  autoFocus
+                />
+                {editMention.list}
+              </div>
             </label>
             <div className="flex gap-2">
               <Button size="sm" onClick={handleSaveEdit} loading={isSaving}>

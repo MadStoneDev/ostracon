@@ -91,7 +91,7 @@ test("people: signed out 401; unknown post 404; bad tab or cursor 400", async ()
   assert.equal((await get(POST, "?tab=vent.hug&cursor=junk", { as: "bearer:alice" })).status, 400);
 });
 
-test("people: tabs (Comments first) with counts, then pages of people", async () => {
+test("people: tabs (Comments first, Reposts last) with counts, then pages of people", async () => {
   let res = await get(POST, "", { as: "bearer:alice" });
   assert.equal(res.status, 200);
   let body = await json(res);
@@ -102,6 +102,7 @@ test("people: tabs (Comments first) with counts, then pages of people", async ()
     ["vent.hug", "Hug", 31],
     ["vent.same", "Same", 0],
     ["vent.strength", "Strength", 0],
+    ["reposts", "Reposts", 0],
   ]);
   assert.deepEqual(body.people, []);
   assert.equal(body.nextCursor, null);

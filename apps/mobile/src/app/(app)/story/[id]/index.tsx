@@ -1,4 +1,4 @@
-import { Image } from "expo-image";
+import { TappableImage } from "@/components/ImageViewer";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -99,11 +99,11 @@ export default function StoryContents() {
       <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 18, paddingBottom: 40 }}>
         <View style={{ flexDirection: "row", gap: 16 }}>
           {story.coverUrl ? (
-            <Image
-              source={{ uri: story.coverUrl }}
-              style={{ width: 108, height: 156, borderRadius: RADII.cover, backgroundColor: c.sand }}
-              contentFit="cover"
-              accessibilityLabel={`Cover of ${story.title}`}
+            <TappableImage
+              uri={story.coverUrl}
+              alt={story.coverAlt}
+              label={`Cover of ${story.title}`}
+              style={{ width: 108, height: 156, borderRadius: RADII.cover, backgroundColor: c.sand, overflow: "hidden" }}
             />
           ) : (
             <View style={{ width: 108, height: 156, borderRadius: RADII.cover, backgroundColor: c.sand, padding: 10, justifyContent: "flex-end" }}>

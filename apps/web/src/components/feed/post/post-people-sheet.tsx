@@ -104,7 +104,7 @@ export function PostPeopleSheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent title="Comments and reactions" hideTitle className="sm:max-h-[70dvh]">
-        <div role="tablist" aria-label="Comments and reactions" className="flex gap-1 overflow-x-auto border-b border-rule px-gutter sm:px-6">
+        <div role="tablist" aria-label="Comments, reactions and reposts" className="flex gap-1 overflow-x-auto border-b border-rule px-gutter sm:px-6">
           {tabList.map((t) => {
             const selected = t.key === tab;
             return (

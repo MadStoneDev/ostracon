@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FeedPage, FeedPost, FeedTab } from "@ostracon/shared/feeds";
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import type { PostPeoplePage } from "@ostracon/shared/post-people";
+import { extrasFromRow, withExtras, type PostExtras, type PostExtrasRow } from "@ostracon/shared/post-extras";
 import { LIKE_REACTION_TYPE_ID, emptyReactionSummary, normaliseReactionSummary, type ReactionSummary } from "@ostracon/shared/reactions";
 import { postReactionSet } from "@/lib/post-view";
 import { readCommentLike, type CommentLike } from "@/lib/comment-likes";
@@ -37,7 +38,27 @@ export const postsApi = {
     api.post<WriteResult>(`/api/posts/${postId}/comments`, parentId ? { content, parentId } : { content }),
   editComment: (api: Api, commentId: string, content: string) => api.patch<WriteResult>(`/api/comments/${commentId}`, { content }),
   deleteComment: (api: Api, commentId: string) => api.del<{ deleted: boolean }>(`/api/comments/${commentId}`),
+  /** Repost (public, named posts whose author allows it; not your own). */
+  repost: (api: Api, postId: string) => api.put<{ reposted: boolean }>(`/api/posts/${postId}/repost`),
+  unrepost: (api: Api, postId: string) => api.del<{ reposted: boolean }>(`/api/posts/${postId}/repost`),
+  /** People to suggest after "@". */
+  mentions: (api: Api, path: string) => api.get<{ people: MentionPerson[] }>(path),
 };
+
+export type MentionPerson = { id: string; username: string; displayName: string | null; avatarUrl: string | null };
+
+/**
+ * Edited, reposts and a quote post's original card, read as the viewer
+ * (fragment_post_extras, migration 022). Before that migration: none.
+ */
+export async function loadExtras(supabase: SupabaseClient, ids: string[]): Promise<Map<string, PostExtras>> {
+  const out = new Map<string, PostExtras>();
+  if (!ids.length) return out;
+  const { data, error } = await supabase.rpc("fragment_post_extras", { p_fragment_ids: ids });
+  if (error) return out;
+  for (const r of (data ?? []) as PostExtrasRow[]) out.set(r.fragment_id, extrasFromRow(r));
+  return out;
+}
 
 const POST_COLUMNS =
   "id, user_id, title, content, published_at, created_at, visibility, is_nsfw, content_warning, comments_open, reactions_open, post_type, story_id, chapter_position, series_title, community_id, is_draft, deleted_at, is_anonymous";
@@ -76,7 +97,7 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
   const authorIds = [...new Set(posts.map((p) => p.user_id).filter((x): x is string => !!x))];
   const communityIds = [...new Set(posts.map((p) => p.community_id).filter((x): x is string => !!x))];
   const storyIds = [...new Set(posts.map((p) => p.story_id).filter((x): x is string => !!x))];
-  const [profiles, communities, stories, authored, summaries, stats] = await Promise.all([
+  const [profiles, communities, stories, authored, summaries, stats, extras] = await Promise.all([
     authorIds.length
       ? supabase.from("profiles").select("id, username, avatar_url, display_name").in("id", authorIds)
       : Promise.resolve({ data: [] }),
@@ -85,6 +106,7 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
     supabase.from("fragment_authors").select("fragment_id").in("fragment_id", ids),
     supabase.rpc("fragment_reaction_summaries", { p_fragment_ids: ids }),
     commentStats(supabase, ids, viewerId),
+    loadExtras(supabase, ids),
   ]);
   const profileBy = new Map(((profiles.data ?? []) as { id: string; username: string; avatar_url: string | null; display_name: string | null }[]).map((p) => [p.id, p]));
   const communityBy = new Map(((communities.data ?? []) as { id: string; name: string }[]).map((c) => [c.id, c]));
@@ -133,7 +155,10 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
       ];
     }),
   );
-  return ids.map((id) => byId.get(id)).filter((p): p is FeedPost => !!p);
+  return ids
+    .map((id) => byId.get(id))
+    .filter((p): p is FeedPost => !!p)
+    .map((p) => withExtras(p, extras.get(p.id)));
 }
 
 /**

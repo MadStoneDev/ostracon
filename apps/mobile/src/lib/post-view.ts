@@ -6,6 +6,8 @@
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import { reactionSetFor, type ReactionSetId } from "@ostracon/shared/reactions";
 import { personName } from "@ostracon/shared/display-name";
+import { QUOTE_UNAVAILABLE, isEdited, visibilityDescription, visibilityLabel } from "@ostracon/shared/post-rules";
+import type { QuotedPost } from "@ostracon/shared/feeds";
 
 export type ViewerSettings = {
   /** profile_private.settings.expand_content_warnings (default false). */
@@ -132,4 +134,60 @@ export function countsAsNewFollowingPost(
   // Anonymous posts by people you follow are never in Following.
   if (row.is_anonymous || isAnonymousPost(row.user_id)) return false;
   return !!row.user_id && following.has(row.user_id);
+}
+
+// ---------------------------------------------------------------------------
+// F.23: the meta line, quote cards, reposts
+// ---------------------------------------------------------------------------
+
+/**
+ * After the time in a post's meta line (Feed.dc.html): the community, then
+ * a lock with who can see it (not for public posts), then "edited".
+ */
+export function metaParts(post: {
+  community?: { name: string } | null;
+  visibility?: string | null;
+  editedAt?: string | null;
+}): { community: string | null; lock: { label: string; description: string } | null; edited: boolean } {
+  const label = visibilityLabel(post.visibility);
+  const description = visibilityDescription(post.visibility);
+  return {
+    community: post.community?.name ?? null,
+    lock: label ? { label, description: description ?? label } : null,
+    edited: isEdited(post),
+  };
+}
+
+/**
+ * What a quote card shows. An original behind a content warning or the NSFW
+ * blur shows the warning instead of its words (open it to read).
+ */
+export function quoteCardText(
+  quote: QuotedPost | null | undefined,
+  viewer: ViewerSettings,
+): { available: false; text: string } | { available: true; author: string; title: string | null; body: string; covered: boolean } | null {
+  if (!quote) return null;
+  if (!quote.available) return { available: false, text: QUOTE_UNAVAILABLE };
+  const cw = (quote.contentWarning ?? "").trim();
+  const covered = (!!cw && !viewer.expandContentWarnings) || (quote.isNsfw && viewer.blurNsfw);
+  const body = covered ? (cw ? `Content warning: ${cw}` : "Marked sensitive") : quote.excerpt;
+  return {
+    available: true,
+    author: personName(quote.author.displayName, quote.author.username),
+    title: covered ? null : quote.title,
+    body,
+    covered,
+  };
+}
+
+/** The repost sheet: Repost (or Undo repost; never on your own post), Quote post. */
+export function repostChoices(post: { isOwn: boolean; viewerReposted?: boolean }): ("repost" | "quote")[] {
+  return post.isOwn && !post.viewerReposted ? ["quote"] : ["repost", "quote"];
+}
+
+/** A post after reposting or undoing it (optimistic and confirmed). */
+export function withReposted<P extends { viewerReposted?: boolean; repostCount?: number }>(post: P, reposted: boolean): P {
+  if (!!post.viewerReposted === reposted) return post;
+  const count = Math.max(0, (post.repostCount ?? 0) + (reposted ? 1 : -1));
+  return { ...post, viewerReposted: reposted, repostCount: count };
 }

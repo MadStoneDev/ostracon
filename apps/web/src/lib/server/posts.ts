@@ -14,6 +14,8 @@ import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@ostracon/share
 import { postOwner } from "@/lib/server/post-owner";
 import { isSupporter } from "@/lib/server/entitlements";
 import { PLUS_REQUIRED_MESSAGE, schedulesPost } from "@/lib/entitlements";
+import { notifyQuote, repostableOriginal } from "@/lib/server/reposts";
+import { notifyMentions } from "@/lib/server/mentions";
 
 /**
  * Post writes. Shared by the server actions (src/actions/fragment-actions.ts)
@@ -63,6 +65,13 @@ export type PostInput = {
   customTags?: string[];
   /** Updates only: the post's current published_at (kept when re-saving). */
   publishedAt?: string | null;
+  /** "Allow reposts" (on by default): others may repost or quote it. */
+  allowReposts?: boolean;
+  /**
+   * Creates only: a quote post of this post (public, non-anonymous, reposts
+   * allowed; not across a block). Shown under the text as a quiet card.
+   */
+  quoteOf?: string | null;
 };
 
 export const MAX_TAGS_PER_POST = 20;
@@ -376,6 +385,16 @@ export async function createPost(
     }
   }
 
+  // A quote post: the original must be one they can see and quote. Not a
+  // story chapter.
+  let quoteOf: string | null = null;
+  if (input.quoteOf) {
+    if (input.storyId) return failure("A story chapter can't quote a post", 400);
+    const quoted = await repostableOriginal(ctx, input.quoteOf, "quote");
+    if (!quoted.ok) return quoted.failure;
+    quoteOf = quoted.post.id;
+  }
+
   const textMod = moderateText(`${title} ${content}`);
   // Self-harm language (the DM term list): still publishes, but goes to the
   // top of the admin queue and the author sees crisis resources.
@@ -408,12 +427,16 @@ export async function createPost(
       word_count: wordCount(content),
       // The database puts a new chapter at the end.
       story_id: story?.id ?? null,
+      allow_reposts: input.allowReposts ?? true,
+      quote_of: quoteOf,
       ...series,
     })
     .select("id")
     .single();
 
   if (error || !fragment) {
+    // The original stopped being quotable between the check and the insert.
+    if (error?.code === "23514" && quoteOf) return failure("This post can't be quoted", 403);
     console.error("Error creating fragment:", error);
     return failure("Failed to create post", 500);
   }
@@ -438,6 +461,12 @@ export async function createPost(
   // Scheduled ones are pushed by /api/cron/publish-scheduled when they go live.
   if ((story || series.series_slug) && isLive(isDraft, publishedAt)) {
     after(() => pushNewChapter(fragment.id));
+  }
+
+  // Live now: tell the people it mentions, and a quoted post's author.
+  // (Scheduled posts: the cron route, when they go live.)
+  if (isLive(isDraft, publishedAt)) {
+    after(() => notifyPostLive(ctx.userId, fragment.id, `${title} ${content}`));
   }
 
   revalidatePath("/explore");
@@ -479,7 +508,7 @@ export async function updatePost(
   // community); storyId in the input is ignored on updates.
   const { data: current } = await createAdminClient()
     .from("fragments")
-    .select("story_id")
+    .select("story_id, title, content, is_draft, published_at, allow_reposts")
     .eq("id", postId)
     .maybeSingle();
   const story = current?.story_id
@@ -541,6 +570,7 @@ export async function updatePost(
       // The database moves the author in or out of fragment_authors.
       is_anonymous: story ? false : !!input.isAnonymous,
       content_warning: story ? story.content_warning : prepared.contentWarning,
+      allow_reposts: input.allowReposts ?? current?.allow_reposts ?? true,
       updated_at: new Date().toISOString(),
     })
     .eq("id", postId);
@@ -580,6 +610,14 @@ export async function updatePost(
     after(() => pushNewChapter(postId));
   }
 
+  // Mentions: on a post that was already live, only the ones the edit
+  // added; going live from a draft, all of them (and its quote).
+  if (isLive(isDraft, publishedAt)) {
+    const wasLive = !!current && isLive(!!current.is_draft, (current.published_at as string | null) ?? null);
+    const before = wasLive ? `${current?.title ?? ""} ${current?.content ?? ""}` : undefined;
+    after(() => notifyPostLive(ctx.userId, postId, `${title} ${content}`, before));
+  }
+
   revalidatePath(`/post/${postId}`);
   if (story) revalidatePath(`/story/${story.id}`);
   return { success: true, data: { id: postId }, showCrisisResources: selfHarm };
@@ -605,4 +643,24 @@ export async function deletePost(
   }
   revalidatePath("/explore");
   return { success: true };
+}
+
+/**
+ * A post is live (new, published from a draft, or edited): notify the
+ * people it mentions (only newly added ones when `previous` is given) and,
+ * the first time, a quoted post's author. Shared with the scheduled
+ * publishing cron. Never throws.
+ */
+export async function notifyPostLive(
+  writerId: string,
+  postId: string,
+  text: string,
+  previous?: string,
+): Promise<void> {
+  try {
+    await notifyMentions({ writerId, postId, content: text, previous });
+    if (previous === undefined) await notifyQuote(writerId, postId);
+  } catch (error) {
+    console.error("[posts] live notifications failed:", error);
+  }
 }

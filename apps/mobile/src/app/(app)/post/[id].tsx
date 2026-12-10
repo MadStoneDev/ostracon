@@ -150,6 +150,7 @@ export default function PostScreen() {
           keyboardShouldPersistTaps="handled"
         />
         <ReplyBox
+          mentions
           placeholder={replyAsLabel(account.username, asAnonymousAuthor)}
           anonymousAuthor={asAnonymousAuthor}
           replyingTo={replyTo ? commentAuthorLabel(replyTo) : null}

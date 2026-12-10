@@ -1,10 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped RPCs and embeds */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/utils/supabase/admin";
 import { loadReactionSummaries } from "@/lib/reaction-summaries";
 import { emptyReactionSummary, reactionSetFor } from "@ostracon/shared/reactions";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { resolveTagFilters } from "@/utils/tag-filter";
 import { loadCommentStats } from "@/lib/server/comment-stats";
+import { loadPostExtras } from "@/lib/server/post-extras";
+import { hotRanking } from "@/lib/server/hot";
 import {
   chooseFeedTab,
   decodeCursor,
@@ -12,17 +15,20 @@ import {
   FEED_PAGE_SIZE,
   type FeedPage,
   type FeedPost,
+  type FeedReposter,
   type FeedTab,
 } from "@ostracon/shared/feeds";
 
 /**
- * The home feeds (packages/shared/src/feeds.ts, migration 008). Read as the user: the
- * database functions run with their rights, so RLS decides what they can see
- * (visibility, NSFW opt-in, removed posts). Shared by the web app and the
- * JSON API (GET /api/feed/following, GET /api/feed/discover). Server only.
+ * The home feeds (packages/shared/src/feeds.ts, migrations 008 and 022).
+ * Read as the user: the database functions run with their rights, so RLS
+ * decides what they can see (visibility, NSFW opt-in, removed posts). Hot
+ * starts from everyone's cached ranking (src/lib/server/hot.ts) and keeps
+ * what this reader may see. Shared by the web app and the JSON API
+ * (GET /api/feed/following, /hot, /discover). Server only.
  */
 
-type FeedRow = { id: string; published_at: string; score?: number };
+type FeedRow = { id: string; published_at: string; score?: number; sort_at?: string; reposted_by?: string | null };
 
 /** One page. A bad cursor starts from the top. */
 export async function loadFeed(
@@ -40,8 +46,9 @@ export async function loadFeed(
   let rows: FeedRow[];
   let asOf: string | null = null;
   if (tab === "following") {
-    const { data, error } = await supabase.rpc("feed_following", {
-      p_before_published_at: cursor?.t === "following" ? cursor.publishedAt : null,
+    // With reposts by people you follow (migration 022); each post once.
+    const { data, error } = await supabase.rpc("feed_following_items", {
+      p_before_at: cursor?.t === "following" ? cursor.publishedAt : null,
       p_before_id: cursor?.t === "following" ? cursor.id : null,
       p_limit: take,
     });
@@ -50,6 +57,11 @@ export async function loadFeed(
       return { error: "Couldn't load your feed" };
     }
     rows = (data ?? []) as FeedRow[];
+  } else if (tab === "hot") {
+    const hot = await loadHotRows(supabase, cursor?.t === "hot" ? cursor : null, take);
+    if ("error" in hot) return hot;
+    rows = hot.rows;
+    asOf = hot.asOf;
   } else {
     // Scores are worked out as of the first page, so pages don't shift.
     asOf = cursor?.t === "discover" ? cursor.asOf : new Date().toISOString();
@@ -72,11 +84,12 @@ export async function loadFeed(
   const nextCursor =
     hasMore && last
       ? tab === "following"
-        ? encodeCursor({ t: "following", publishedAt: last.published_at, id: last.id })
-        : encodeCursor({ t: "discover", asOf: asOf!, score: Number(last.score), id: last.id })
+        ? encodeCursor({ t: "following", publishedAt: last.sort_at ?? last.published_at, id: last.id })
+        : encodeCursor({ t: tab, asOf: asOf!, score: Number(last.score), id: last.id })
       : null;
 
-  let posts = await hydrate(supabase, userId, page.map((r) => r.id), tab);
+  const reposters = new Map(page.filter((r) => r.reposted_by).map((r) => [r.id, r.reposted_by as string]));
+  let posts = await hydrate(supabase, userId, page.map((r) => r.id), tab, reposters);
   // APP_NSFW=off for an app request: others' NSFW posts are left out (the
   // cursor still comes from the full page, so paging is unchanged). Row-level
   // security does the same for app sessions (migration 015).
@@ -90,10 +103,12 @@ async function hydrate(
   userId: string,
   ids: string[],
   tab: FeedTab,
+  reposters: Map<string, string> = new Map(),
 ): Promise<FeedPost[]> {
   if (ids.length === 0) return [];
 
-  const [postsRes, reactionMap, mineRes, settingsRes] = await Promise.all([
+  const reposterIds = [...new Set(reposters.values())];
+  const [postsRes, reactionMap, mineRes, settingsRes, extras, reposterRes] = await Promise.all([
     supabase
       .from("fragments")
       .select(
@@ -106,7 +121,14 @@ async function hydrate(
     tab === "following"
       ? supabase.from("profile_private").select("settings").eq("user_id", userId).maybeSingle()
       : Promise.resolve({ data: null }),
+    loadPostExtras(supabase, ids),
+    reposterIds.length > 0
+      ? supabase.from("profiles").select("id, username, display_name").in("id", reposterIds)
+      : Promise.resolve({ data: [] }),
   ]);
+  const reposterById = new Map(
+    ((reposterRes.data ?? []) as { id: string; username: string; display_name: string | null }[]).map((p) => [p.id, p]),
+  );
 
   const mine = new Set(((mineRes.data ?? []) as any[]).map((r) => r.fragment_id as string));
 
@@ -175,9 +197,77 @@ async function hydrate(
           ? { id: p.story_id, title: storyTitles.get(p.story_id)!, chapter: p.chapter_position ?? null }
           : null,
       threadTitle: p.post_type === "thread" ? (p.series_title ?? null) : null,
+      ...(extras.get(p.id) ?? {}),
+      repostedBy: reposterFor(reposters.get(p.id), reposterById),
     });
   }
   return out;
+}
+
+function reposterFor(
+  id: string | undefined,
+  profiles: Map<string, { id: string; username: string; display_name: string | null }>,
+): FeedReposter | null {
+  const p = id ? profiles.get(id) : undefined;
+  return p ? { id: p.id, username: p.username, displayName: p.display_name ?? null } : null;
+}
+
+/**
+ * Hot: walk everyone's ranking from the cursor, keeping what this reader
+ * may see (feed_hot_visible: blocks, mutes, filtered tags, NSFW opt-in) and
+ * nothing that went under review since it was ranked, until a page is full.
+ */
+async function loadHotRows(
+  supabase: SupabaseClient,
+  cursor: { asOf: string; score: number; id: string } | null,
+  take: number,
+): Promise<{ rows: FeedRow[]; asOf: string } | { error: string }> {
+  let ranking;
+  try {
+    ranking = await hotRanking(cursor?.asOf ?? null);
+  } catch (error) {
+    console.error("[feeds] hot ranking:", error);
+    return { error: "Couldn't load Hot" };
+  }
+  // Past the cursor: lower score, or the same score and a lower id (the
+  // database's order). On a newer ranking than the cursor's, this is close.
+  let start = 0;
+  if (cursor) {
+    start = ranking.items.findIndex(
+      ([id, score]) => score < cursor.score || (score === cursor.score && id < cursor.id),
+    );
+    if (start < 0) return { rows: [], asOf: ranking.asOf };
+  }
+
+  const admin = createAdminClient();
+  const rows: FeedRow[] = [];
+  const chunk = Math.max(take * 2, 20);
+  for (let i = start; i < ranking.items.length && rows.length < take; i += chunk) {
+    const slice = ranking.items.slice(i, i + chunk);
+    const ids = slice.map(([id]) => id);
+    const [visible, review] = await Promise.all([
+      supabase.rpc("feed_hot_visible", { p_ids: ids }),
+      admin.rpc("fragments_under_review", { p_ids: ids }),
+    ]);
+    if (visible.error) {
+      console.error("[feeds] hot visible:", visible.error);
+      return { error: "Couldn't load Hot" };
+    }
+    const shown = new Set(((visible.data ?? []) as unknown[]).map(rowId));
+    const held = new Set(((review.data ?? []) as unknown[]).map(rowId));
+    for (const [id, score] of slice) {
+      if (shown.has(id) && !held.has(id)) rows.push({ id, published_at: "", score });
+      if (rows.length >= take) break;
+    }
+  }
+  return { rows, asOf: ranking.asOf };
+}
+
+/** A SETOF uuid row: the bare value, or { <function name>: value }. */
+function rowId(row: unknown): string {
+  if (typeof row === "string") return row;
+  const values = row && typeof row === "object" ? Object.values(row as Record<string, unknown>) : [];
+  return typeof values[0] === "string" ? values[0] : "";
 }
 
 /** The tab to open for this user (packages/shared/src/feeds.ts chooseFeedTab). */
@@ -188,7 +278,7 @@ export async function feedTabFor(supabase: SupabaseClient, userId: string): Prom
     .eq("user_id", userId)
     .maybeSingle();
   const saved = (priv as { feed_tab?: string | null } | null)?.feed_tab ?? null;
-  if (saved === "following" || saved === "discover") return saved;
+  if (saved === "following" || saved === "hot" || saved === "discover") return saved;
   const [{ count: follows }, { count: communities }] = await Promise.all([
     supabase.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", userId),
     supabase.from("community_members").select("community_id", { count: "exact", head: true }).eq("user_id", userId),

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { ViewableImage } from "@/components/ui/image-viewer";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import {
@@ -92,8 +93,10 @@ export default function ProfileHeader({
         }
       >
         {profile.cover_url && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={profile.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          <ViewableImage src={profile.cover_url} label="Open banner" className="absolute inset-0 h-full w-full">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={profile.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          </ViewableImage>
         )}
         <div className={profile.cover_url ? "absolute inset-x-3 top-3 flex justify-between" : "contents"}>
           <button
@@ -131,12 +134,13 @@ export default function ProfileHeader({
 
       <div className={profile.cover_url ? "relative -mt-10 flex flex-col gap-2.5 px-0.5" : "flex flex-col gap-2.5 px-0.5 pt-1.5"}>
         <div className="flex items-end justify-between gap-3">
-          <Avatar
-            src={profile.avatar_url}
-            name={profile.username}
-            size="xl"
-            className="ring-4 ring-paper"
-          />
+          {profile.avatar_url ? (
+            <ViewableImage src={profile.avatar_url} label="Open profile photo" className="rounded-full">
+              <Avatar src={profile.avatar_url} name={profile.username} size="xl" className="ring-4 ring-paper" />
+            </ViewableImage>
+          ) : (
+            <Avatar src={profile.avatar_url} name={profile.username} size="xl" className="ring-4 ring-paper" />
+          )}
           {profile.isOwn && (
             <div className="flex gap-2">
               <Button asChild variant="secondary" size="icon-sm" aria-label="Edit profile" title="Edit profile" className="bg-sheet">

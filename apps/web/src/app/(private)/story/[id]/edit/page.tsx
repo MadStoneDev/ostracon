@@ -48,6 +48,7 @@ export default async function EditStoryPage({ params }: { params: Promise<{ id: 
           title: s.title,
           blurb: s.blurb,
           coverUrl: s.cover_url,
+          coverAlt: s.cover_alt ?? null,
           status: s.status,
           isNsfw: s.is_nsfw,
           contentWarning: s.content_warning,

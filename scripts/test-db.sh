@@ -122,4 +122,8 @@ run migrations/021_comment_stats.sql
 echo "== re-running 021 (must be a no-op)"
 run migrations/021_comment_stats.sql
 run tests/021_comment_stats.test.sql
+run migrations/022_posts_feeds.sql
+echo "== re-running 022 (must be a no-op)"
+run migrations/022_posts_feeds.sql
+run tests/022_posts_feeds.test.sql
 echo "All database tests passed."

@@ -182,3 +182,22 @@ test("profile image uploads: own avatar, cover or photo only", () => {
     false,
   );
 });
+
+test("outgoing: an image can carry alt text; other types can't", () => {
+  const ctx = { userId: "u1", r2PublicUrl: "https://cdn.test" };
+  const img = validateOutgoingMessage(
+    { content: null, messageType: "image", mediaUrl: "https://cdn.test/messages/u1/a.jpg", mediaAlt: "  A cat  " },
+    ctx,
+  );
+  if (img.ok) assert.equal(img.message.mediaAlt, "A cat");
+  const gif = validateOutgoingMessage(
+    { content: null, messageType: "gif", mediaUrl: "https://media.giphy.com/media/abc/giphy.gif", mediaAlt: "ignored" },
+    ctx,
+  );
+  if (gif.ok) assert.equal(gif.message.mediaAlt, null);
+  const long = validateOutgoingMessage(
+    { content: null, messageType: "image", mediaUrl: "https://cdn.test/messages/u1/a.jpg", mediaAlt: "x".repeat(1001) },
+    ctx,
+  );
+  assert.equal(long.ok, false);
+});

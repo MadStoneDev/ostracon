@@ -9,6 +9,7 @@ import {
   IconHeart,
   IconMail,
   IconMessage,
+  IconQuote,
   IconRepeat,
   IconShieldCheck,
   IconUserPlus,
@@ -163,6 +164,8 @@ function iconFor(n: NotificationItem, unread: boolean) {
       return <IconMail {...props} />;
     case "repost":
       return <IconRepeat {...props} />;
+    case "quote":
+      return <IconQuote {...props} />;
     case "community_invite":
     case "community_join_approved":
     case "community_join_rejected":

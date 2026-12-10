@@ -38,6 +38,9 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { QuoteCard } from "@/components/feed/post/quote-card";
+import { mentionText } from "@ostracon/shared/mentions";
+import type { QuotedPost } from "@ostracon/shared/feeds";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/components/ui/menu";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
@@ -131,6 +134,12 @@ export default function PostForm({
     post?.comments_open ?? true,
   );
   const [postNSFW, setPostNSFW] = useState(post?.is_nsfw || false);
+  const [allowReposts, setAllowReposts] = useState(
+    (post as { allow_reposts?: boolean } | undefined)?.allow_reposts ?? true,
+  );
+  // A quote post (F.23): /post/new?quote=<id>.
+  const quoteOf = isEditing ? null : searchParams.get("quote");
+  const [quoted, setQuoted] = useState<QuotedPost | null>(null);
   const [anonymous, setAnonymous] = useState(!!post?.is_anonymous);
   const [contentWarning, setContentWarning] = useState(post?.content_warning || "");
   // The content warning switch: off sends none (the text is kept while editing).
@@ -291,6 +300,7 @@ export default function PostForm({
           visibility,
           isAnonymous: anonymous && mode === "vent",
           contentWarning: isStory ? null : cw.value,
+          allowReposts,
           // The tags as they stand now replace the post's (F.21).
           tagIds: selectedTags.map((tag) => tag.id),
           customTags,
@@ -348,6 +358,8 @@ export default function PostForm({
           visibility,
           isAnonymous: anonymous && mode === "vent",
           contentWarning: isStory ? null : cw.value,
+          allowReposts,
+          quoteOf: isStory ? null : quoteOf,
         });
 
         if (!result.success) {
@@ -453,6 +465,40 @@ export default function PostForm({
   }, [isEditing]);
 
   // Check community from URL for new posts
+  // The post being quoted, shown under the text as readers will see it.
+  useEffect(() => {
+    if (!quoteOf) return;
+    let cancelled = false;
+    supabase
+      .from("fragments")
+      .select("id, title, content, published_at, content_warning, is_nsfw, user_id, is_anonymous, profiles:user_id (id, username, display_name, avatar_url)")
+      .eq("id", quoteOf)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled) return;
+        const author = data?.profiles as unknown as
+          | { id: string; username: string; display_name: string | null; avatar_url: string | null }
+          | null;
+        setQuoted(
+          data && author && !data.is_anonymous
+            ? {
+                id: data.id,
+                available: true,
+                author: { id: author.id, username: author.username, displayName: author.display_name, avatarUrl: author.avatar_url },
+                title: data.title || null,
+                excerpt: mentionText(data.content ?? "").slice(0, 400),
+                publishedAt: data.published_at,
+                contentWarning: data.content_warning,
+                isNsfw: !!data.is_nsfw,
+              }
+            : { id: quoteOf, available: false },
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [quoteOf, supabase]);
+
   useEffect(() => {
     async function validateCommunity() {
       if (isEditing) return; // Skip for edit mode
@@ -694,6 +740,12 @@ export default function PostForm({
               }
             />
           </div>
+          {quoteOf && mode !== "story" && quoted && (
+            <section aria-label="Quoting" className="flex flex-col gap-1.5">
+              <span className="text-ui-xs text-pencil">Quoting</span>
+              <QuoteCard quote={quoted} />
+            </section>
+          )}
           <span className="self-end text-ui-xs tabular-nums text-pencil" aria-live="off">
             {words} {words === 1 ? "word" : "words"}
           </span>
@@ -765,6 +817,16 @@ export default function PostForm({
             checked={allowComments}
             onChange={() => handleDefaultSettings("allowComments")}
           />
+          {/* Reposts: public posts with a name only (F.23). */}
+          {visibility === "public" && !postsAnonymously && (
+            <OptionRow
+              id="opt-reposts"
+              label="Allow reposts"
+              hint={allowReposts ? "People can repost it to their followers" : "Reposts are off. It can still be shared by link."}
+              checked={allowReposts}
+              onChange={() => setAllowReposts(!allowReposts)}
+            />
+          )}
           <OptionRow
             id="opt-reactions"
             label="Allow reactions"

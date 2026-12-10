@@ -3,6 +3,7 @@
  * (packages/shared/test/message-rules.test.mjs).
  */
 
+import { normaliseAltText } from "./uploads.ts";
 import { parseR2PublicUrl, type R2BucketName, type R2PublicBases } from "./r2-urls.ts";
 
 export const MAX_MESSAGE_LENGTH = 4000;
@@ -50,6 +51,8 @@ export type OutgoingMessageInput = {
   content: string | null | undefined;
   messageType: string;
   mediaUrl?: string | null;
+  /** An image's description (alt text); images only. */
+  mediaAlt?: string | null;
 };
 
 export type ValidatedMessage = {
@@ -57,6 +60,8 @@ export type ValidatedMessage = {
   messageType: SendableMessageType;
   mediaUrl: string | null;
   mediaType: string | null;
+  /** Images only; null otherwise. */
+  mediaAlt?: string | null;
 };
 
 export type ValidationResult =
@@ -174,6 +179,10 @@ export function validateOutgoingMessage(
 
   if (!allowed) return { ok: false, error: "Attachment not allowed" };
 
+  const alt = type === "image" ? normaliseAltText(input.mediaAlt) : ({ ok: true, value: null } as const);
+  if (!alt.ok) return { ok: false, error: alt.error };
+  const mediaAlt = alt.value;
+
   return {
     ok: true,
     message: {
@@ -181,6 +190,7 @@ export function validateOutgoingMessage(
       messageType: type,
       mediaUrl,
       mediaType: MEDIA_TYPES[type],
+      mediaAlt,
     },
   };
 }

@@ -16,6 +16,7 @@ import { replyAsLabel, useCurrentAccount } from "@/components/account/current-ac
 import { SendButton } from "@/components/ui/send-button";
 import CommentItem from "./comment-item";
 import { personName } from "@ostracon/shared/display-name";
+import { useMentionField } from "@/components/feed/mention-suggestions";
 
 interface Comment {
   id: string;
@@ -75,6 +76,7 @@ export default function PostComments({
   const [showCrisis, setShowCrisis] = useState(false);
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const mention = useMentionField<HTMLInputElement>(newComment, setNewComment, "above", inputRef);
   const threads = useMemo(() => threadComments(comments), [comments]);
 
   const startReply = (comment: Comment) => {
@@ -304,14 +306,15 @@ export default function PostComments({
                 </span>
               )
             )}
-            <label className="flex flex-1">
+            <label className="relative flex flex-1">
               <span className="sr-only">{replyTo ? `Reply to ${replyTo.label}` : "Comment"}</span>
               <input
-                ref={inputRef}
+                {...mention.fieldProps}
                 type="text"
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
                 onKeyDown={(e) => {
+                  if (mention.onKeyDown(e)) return;
                   if (e.key === "Escape" && replyTo) setReplyTo(null);
                 }}
                 placeholder={replyLabel}
@@ -319,6 +322,7 @@ export default function PostComments({
                 aria-describedby={error ? "comment-error" : undefined}
                 className="h-11 flex-1 rounded-pill border border-rule-strong bg-paper px-3.5 text-ui-lg text-ink placeholder:text-pencil/80 focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50"
               />
+              {mention.list}
             </label>
             <SendButton
               disabled={!newComment.trim()}

@@ -10,8 +10,7 @@ import {
   IconDots,
   IconFlag,
   IconPencil,
-  IconRepeat,
-  IconTrash,
+    IconTrash,
   IconUserExclamation,
   IconUsersGroup,
   IconVolume3,
@@ -26,7 +25,8 @@ import ReportButton from "@/components/report-button";
 import { personName } from "@ostracon/shared/display-name";
 
 /**
- * A post's "more" menu: save, repost and who reacted; edit and delete for
+ * A post's "more" menu: save and who reacted (repost and share are
+ * buttons on the card, F.23); edit and delete for
  * your own posts; report the post, and report, mute or block its author
  * (not for anonymous posts: report the post instead).
  */
@@ -40,8 +40,6 @@ export function PostMenu({
   anonymous,
   isSaved,
   onToggleSave,
-  reposted,
-  onRepost,
   onDelete,
 }: {
   postId: string;
@@ -54,8 +52,6 @@ export function PostMenu({
   anonymous: boolean;
   isSaved: boolean;
   onToggleSave?: () => void;
-  reposted: boolean;
-  onRepost?: () => void;
   /** Asks to delete (the card confirms). */
   onDelete?: () => void;
 }) {
@@ -78,11 +74,6 @@ export function PostMenu({
           {onToggleSave && (
             <MenuItem icon={isSaved ? <IconBookmarkFilled /> : <IconBookmark />} onSelect={onToggleSave}>
               {isSaved ? "Saved" : "Save"}
-            </MenuItem>
-          )}
-          {onRepost && (
-            <MenuItem icon={<IconRepeat />} onSelect={onRepost}>
-              {reposted ? "Undo repost" : "Repost"}
             </MenuItem>
           )}
           <MenuItem icon={<IconUsersGroup />} onSelect={() => router.push(`/post/${postId}/likes`)}>

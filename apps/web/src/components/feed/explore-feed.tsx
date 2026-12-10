@@ -13,7 +13,7 @@ import { useCurrentAccount } from "@/components/account/current-account";
 import MutedShade from "@/components/feed/post/muted-shade";
 import { createClient } from "@/utils/supabase/client";
 import { useRouter } from "next/navigation";
-import type { FeedPage, FeedPost, FeedTab } from "@ostracon/shared/feeds";
+import { FEED_TAB_OPTIONS, HOT_TAB_NOTE, type FeedPage, type FeedPost, type FeedTab } from "@ostracon/shared/feeds";
 import {
   appendPage,
   applyPending,
@@ -33,14 +33,14 @@ import {
 } from "@/lib/view-cache";
 
 /**
- * The home feed: Following (newest first) and Discover (ranked). Pages come
- * from the same JSON routes the apps use (GET /api/feed/following,
- * /api/feed/discover), with a cursor. Both tabs come from the cache at once
- * and refresh quietly (F.20, src/lib/view-cache.ts); new posts never move
- * the list, they wait behind the "N new posts" pill.
+ * The home feed: Following (newest first, with reposts by people you
+ * follow), Hot (most reacted to and talked about in the last day) and
+ * Discover (ranked). Pages come from the same JSON routes the apps use
+ * (GET /api/feed/following, /hot, /discover), with a cursor. Every tab
+ * comes from the cache at once and refreshes quietly (F.20,
+ * src/lib/view-cache.ts); new posts never move the list, they wait behind
+ * the "N new posts" pill.
  */
-
-const TAB_LABELS: Record<FeedTab, string> = { following: "Following", discover: "Discover" };
 
 const PostSkeleton = () => (
   <div aria-hidden="true" className="w-full animate-pulse rounded-card-lg border border-rule bg-sheet p-[18px]">
@@ -141,19 +141,21 @@ export default function ExploreFeed({
   const view = feed.data;
   const loaded = view !== undefined;
 
-  // The other tab's first page in the background, so the first switch is instant.
+  // The other tabs' first pages in the background, so the first switch is instant.
   useEffect(() => {
     if (!loaded) return;
-    const other: FeedTab = tab === "following" ? "discover" : "following";
-    const otherKey = feedKey(other);
-    if (isFresh(webCache.get(currentUserId, otherKey), Date.now(), FRESH_MS) || webCache.isLoading(currentUserId, otherKey)) return;
-    webCache
-      .dedupe(currentUserId, otherKey, async () => {
-        const fresh = await firstPage(other);
-        webCache.set(currentUserId, otherKey, receive(webCache.get<FeedView<FeedPost>>(currentUserId, otherKey)?.data, fresh));
-        return fresh;
-      })
-      .catch(() => {});
+    for (const { value: other } of FEED_TAB_OPTIONS) {
+      if (other === tab) continue;
+      const otherKey = feedKey(other);
+      if (isFresh(webCache.get(currentUserId, otherKey), Date.now(), FRESH_MS) || webCache.isLoading(currentUserId, otherKey)) continue;
+      webCache
+        .dedupe(currentUserId, otherKey, async () => {
+          const fresh = await firstPage(other);
+          webCache.set(currentUserId, otherKey, receive(webCache.get<FeedView<FeedPost>>(currentUserId, otherKey)?.data, fresh));
+          return fresh;
+        })
+        .catch(() => {});
+    }
   }, [loaded, tab, currentUserId]);
 
   // Each tab keeps its own scroll position: remembered as you scroll, put
@@ -321,9 +323,10 @@ export default function ExploreFeed({
       idBase="feed"
       value={tab}
       onChange={switchTab}
-      items={(["following", "discover"] as const).map((t) => ({ value: t, label: TAB_LABELS[t] }))}
-      className={cn(UNDER_TOP_BAR, "mb-stack")}
+      items={FEED_TAB_OPTIONS.map((t) => ({ value: t.value, label: t.label }))}
+      className={cn(UNDER_TOP_BAR, tab === "hot" ? "mb-2" : "mb-stack")}
     />
+    {tab === "hot" && <p className="mb-stack px-1 text-ui-xs text-pencil">{HOT_TAB_NOTE}</p>}
     <PullToRefresh onRefresh={refreshNow}>
       <div className="flex w-full flex-col gap-stack">
         <InlineComposer />
@@ -384,6 +387,18 @@ export default function ExploreFeed({
                 }
                 initialCommentCount={post.commentCount}
                 initialUserCommented={post.viewerCommented}
+                visibility={post.visibility}
+                extras={{
+                  visibility: post.visibility,
+                  editedAt: post.editedAt ?? null,
+                  allowReposts: post.allowReposts !== false,
+                  viewerReposted: !!post.viewerReposted,
+                  quote: post.quote ?? null,
+                }}
+                repostedBy={post.repostedBy ?? null}
+                onRepostedChange={(viewerReposted) =>
+                  patchPostEverywhere<FeedPost>(webCache, currentUserId, post.id, (p) => ({ ...p, viewerReposted }))
+                }
               />
             );
             return (
@@ -450,6 +465,10 @@ export default function ExploreFeed({
                     Go to Discover
                   </Button>
                 </>
+              ) : tab === "hot" ? (
+                <p className="max-w-sm font-reading text-body-sm text-pencil">
+                  Nothing&apos;s taking off right now. Posts people react to and talk about show up here.
+                </p>
               ) : (
                 <>
                   <p className="font-reading text-body-sm text-pencil">No posts from the last week yet.</p>

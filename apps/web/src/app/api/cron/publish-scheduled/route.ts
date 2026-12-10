@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { pushNewChapter } from "@/lib/push/events";
+import { notifyPostLive } from "@/lib/server/posts";
+import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 
 /**
  * Revalidate feed paths for posts whose scheduled publish time has just
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
 
   const { data: posts, error } = await supabase
     .from("fragments")
-    .select("id, user_id, community_id, series_slug, story_id")
+    .select("id, user_id, community_id, series_slug, story_id, title, content, created_at, published_at")
     .eq("is_draft", false)
     .is("deleted_at", null)
     .gte("published_at", windowStart)
@@ -62,5 +64,28 @@ export async function GET(request: Request) {
     await pushNewChapter(chapter.id);
   }
 
-  return NextResponse.json({ published: count, chapters: chapters.length });
+  // Scheduled posts (published well after they were written): the people
+  // they mention and a quoted post's author hear about them now. Posts
+  // that went live when written were handled then (and the database never
+  // notifies anyone twice).
+  const scheduled = posts!.filter(
+    (p) => p.created_at && Date.parse(p.published_at as string) - Date.parse(p.created_at as string) > 60_000,
+  );
+  const anonymousIds = scheduled.filter((p) => isAnonymousAuthor(p.user_id)).map((p) => p.id);
+  const realAuthors = new Map<string, string>();
+  if (anonymousIds.length > 0) {
+    const { data: authors } = await supabase
+      .from("fragment_authors")
+      .select("fragment_id, user_id")
+      .in("fragment_id", anonymousIds);
+    for (const a of (authors ?? []) as { fragment_id: string; user_id: string }[]) {
+      realAuthors.set(a.fragment_id, a.user_id);
+    }
+  }
+  for (const post of scheduled) {
+    const writer = isAnonymousAuthor(post.user_id) ? realAuthors.get(post.id) : post.user_id;
+    if (writer) await notifyPostLive(writer, post.id, `${post.title ?? ""} ${post.content ?? ""}`);
+  }
+
+  return NextResponse.json({ published: count, chapters: chapters.length, scheduled: scheduled.length });
 }

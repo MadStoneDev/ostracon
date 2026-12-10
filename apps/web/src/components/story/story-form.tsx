@@ -15,12 +15,15 @@ import {
   normaliseStoryFields,
   type StoryStatus,
 } from "@ostracon/shared/story-rules";
+import { MAX_ALT_TEXT_LENGTH } from "@ostracon/shared/uploads";
 
 export type StoryFormValues = {
   id?: string;
   title: string;
   blurb: string | null;
   coverUrl: string | null;
+  /** The cover's alt text (F.23). */
+  coverAlt?: string | null;
   status: StoryStatus;
   isNsfw: boolean;
   contentWarning: string | null;
@@ -45,6 +48,7 @@ export default function StoryForm({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [blurb, setBlurb] = useState(initial?.blurb ?? "");
   const [coverUrl, setCoverUrl] = useState<string | null>(initial?.coverUrl ?? null);
+  const [coverAlt, setCoverAlt] = useState(initial?.coverAlt ?? "");
   const [status, setStatus] = useState<StoryStatus>(initial?.status ?? "ongoing");
   const [isNsfw, setIsNsfw] = useState(initial?.isNsfw ?? false);
   const [contentWarning, setContentWarning] = useState(initial?.contentWarning ?? "");
@@ -76,6 +80,7 @@ export default function StoryForm({
       title,
       blurb,
       coverUrl,
+      coverAlt: coverUrl ? coverAlt.trim() || null : null,
       status,
       isNsfw,
       contentWarning,
@@ -153,6 +158,20 @@ export default function StoryForm({
           />
         </div>
       </div>
+
+      {coverUrl && (
+        <label className="grid gap-1.5">
+          <span className="text-label uppercase text-pencil">Cover alt text</span>
+          <input
+            type="text"
+            value={coverAlt}
+            onChange={(e) => setCoverAlt(e.target.value)}
+            maxLength={MAX_ALT_TEXT_LENGTH}
+            placeholder="Describe the cover for people who can't see it"
+            className={inputClass}
+          />
+        </label>
+      )}
 
       <label className="grid gap-1.5">
         <span className="text-label uppercase text-pencil">Title</span>

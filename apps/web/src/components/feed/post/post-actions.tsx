@@ -8,12 +8,14 @@ import type { ReactionSummary } from "@ostracon/shared/reactions";
 import { commentCountLabel } from "@ostracon/shared/post-rules";
 import { ReactionBar } from "@/components/ui/reaction-bar";
 import { PostPeopleSheet } from "@/components/feed/post/post-people-sheet";
+import { RepostShare } from "@/components/feed/post/repost-share";
 
 /**
  * Under a post: a thin rule, the reaction set (icon and count only, one
  * line), then on its own line the comments as text ("9 comments", a link to
- * them, and Reply) or "Comments off". A right-click or long press on a
- * reaction opens who reacted and commented.
+ * them, and Reply) or "Comments off", with the repost and share buttons on
+ * the right (Feed.dc.html). A right-click or long press on a reaction opens
+ * who reacted, commented and reposted.
  */
 export function PostActions({
   postId,
@@ -28,6 +30,7 @@ export function PostActions({
   variant = "feed",
   hidden = false,
   signedIn = true,
+  repost,
 }: {
   postId: string;
   reactions: ReactionSummary;
@@ -44,6 +47,13 @@ export function PostActions({
   hidden?: boolean;
   /** Signed out: no people sheet (the route needs a session). */
   signedIn?: boolean;
+  /** Repost and share (signed in). */
+  repost?: {
+    canRepost: boolean;
+    isOwn: boolean;
+    reposted: boolean;
+    onRepostedChange?: (reposted: boolean) => void;
+  };
 }) {
   const [peopleTab, setPeopleTab] = React.useState<string | null>(null);
   const comments = commentCountLabel(commentCount);
@@ -59,6 +69,11 @@ export function PostActions({
         onReact={onReact}
         onPeople={signedIn ? setPeopleTab : undefined}
       />
+      {variant === "page" && repost && (
+        <div className="flex items-center">
+          <RepostShare postId={postId} {...repost} />
+        </div>
+      )}
       {variant === "feed" && (
         <div className="flex items-center gap-1 text-ui-xs text-pencil">
           {commentsAllowed || commentCount > 0 ? (
@@ -89,6 +104,7 @@ export function PostActions({
               Comments off
             </span>
           )}
+          {repost && <RepostShare postId={postId} {...repost} />}
         </div>
       )}
       {signedIn && (

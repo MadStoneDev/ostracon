@@ -1,7 +1,7 @@
-import { Image } from "expo-image";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
 import type { Message } from "@/api/messages";
+import { TappableImage } from "@/components/ImageViewer";
 import { MESSAGE_REACTIONS, type MessageReactionCount, type MessageReactionKey } from "@ostracon/shared/message-reactions";
 import { useColors } from "@/theme/theme";
 import { RADII } from "@/theme/tokens";
@@ -73,12 +73,14 @@ export const MessageBubble = memo(function MessageBubble({
             </Txt>
           ) : media ? (
             <View style={{ gap: 6 }}>
-              <Image
-                source={{ uri: message.media_url! }}
-                style={{ width: 220, height: 220, borderRadius: RADII.card - 4, backgroundColor: c.sand }}
-                contentFit="cover"
+              {/* Tap to open full screen; "ALT" when it has alt text (F.23). */}
+              <TappableImage
+                uri={message.media_url!}
+                alt={message.media_alt}
+                label={message.message_type === "gif" ? "GIF" : "Photo"}
                 autoplay
-                accessibilityLabel={message.message_type === "gif" ? "GIF" : "Photo"}
+                onLongPress={onLongPress}
+                style={{ width: 220, height: 220, borderRadius: RADII.card - 4, backgroundColor: c.sand, overflow: "hidden" }}
               />
               {message.content ? (
                 <Txt variant="ui" style={{ paddingHorizontal: 10, paddingBottom: 4 }}>

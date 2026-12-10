@@ -5,7 +5,7 @@ import { isFeedTab } from "@ostracon/shared/feeds";
 
 /**
  * GET /api/feed/tab: the feed tab to open (last picked, or the default).
- * PUT /api/feed/tab {"tab": "following" | "discover"}: remember a pick.
+ * PUT /api/feed/tab {"tab": "following" | "hot" | "discover"}: remember a pick.
  * See docs/api.md.
  */
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ export async function PUT(request: Request) {
   const parsed = await readJsonBody(request);
   if ("response" in parsed) return parsed.response;
   const tab = parsed.body.tab;
-  if (!isFeedTab(tab)) return jsonError('tab must be "following" or "discover"', 400);
+  if (!isFeedTab(tab)) return jsonError('tab must be "following", "hot" or "discover"', 400);
   const ok = await saveFeedTab(caller.ctx.supabase, caller.ctx.userId, tab);
   return ok ? NextResponse.json({ tab }) : jsonError("Couldn't save that", 500);
 }

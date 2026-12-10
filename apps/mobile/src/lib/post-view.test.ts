@@ -11,6 +11,10 @@ import {
   isMine,
   kickerFor,
   mergePage,
+  metaParts,
+  quoteCardText,
+  repostChoices,
+  withReposted,
   postReactionSet,
   viewerSettingsFrom,
 } from "./post-view.ts";
@@ -102,4 +106,49 @@ test("the new-posts banner counts only what Following would show", () => {
   );
   const future = new Date(Date.now() + 3_600_000).toISOString();
   assert.equal(countsAsNewFollowingPost({ ...row, published_at: future }, "me", following, communities), false);
+});
+
+// F.23
+
+test("meta line: community, a lock for non-public posts, edited", () => {
+  assert.deepEqual(metaParts({ community: { name: "Night Shift" }, visibility: "public", editedAt: null }), {
+    community: "Night Shift",
+    lock: null,
+    edited: false,
+  });
+  assert.deepEqual(metaParts({ visibility: "followers", editedAt: "2026-12-11T00:00:00Z" }), {
+    community: null,
+    lock: { label: "Followers", description: "Only your followers can see this" },
+    edited: true,
+  });
+});
+
+test("quote card: the original's words, its warning, or not available", () => {
+  const q = {
+    id: "q",
+    available: true as const,
+    author: { id: "n", username: "nora", displayName: "Nora", avatarUrl: null },
+    title: null,
+    excerpt: "Lost one tonight.",
+    publishedAt: null,
+    contentWarning: null as string | null,
+    isNsfw: false,
+  };
+  assert.deepEqual(quoteCardText(q, DEFAULT_VIEWER_SETTINGS), { available: true, author: "Nora", title: null, body: "Lost one tonight.", covered: false });
+  assert.equal(quoteCardText({ ...q, contentWarning: "grief" }, DEFAULT_VIEWER_SETTINGS)?.available && "covered", "covered");
+  const cw = quoteCardText({ ...q, contentWarning: "grief" }, DEFAULT_VIEWER_SETTINGS);
+  assert.equal(cw && cw.available ? cw.body : "", "Content warning: grief");
+  const open = quoteCardText({ ...q, contentWarning: "grief" }, { ...DEFAULT_VIEWER_SETTINGS, expandContentWarnings: true });
+  assert.equal(open && open.available ? open.body : "", "Lost one tonight.");
+  assert.deepEqual(quoteCardText({ id: "q", available: false }, DEFAULT_VIEWER_SETTINGS), { available: false, text: "This post isn't available" });
+  assert.equal(quoteCardText(null, DEFAULT_VIEWER_SETTINGS), null);
+});
+
+test("reposts: choices and the optimistic toggle", () => {
+  assert.deepEqual(repostChoices({ isOwn: false }), ["repost", "quote"]);
+  assert.deepEqual(repostChoices({ isOwn: true }), ["quote"]);
+  const p = { viewerReposted: false, repostCount: 2 };
+  assert.deepEqual(withReposted(p, true), { viewerReposted: true, repostCount: 3 });
+  assert.equal(withReposted(p, false), p);
+  assert.deepEqual(withReposted({ viewerReposted: true }, false), { viewerReposted: false, repostCount: 0 });
 });

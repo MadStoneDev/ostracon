@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { postsApi, type FeedPost, type FeedTab } from "@/api/posts";
-import { IconCompass, IconFeather } from "@/components/icons";
+import { IconCompass, IconFeather, IconFlame } from "@/components/icons";
 import { NewPostsPill } from "@/components/NewPostsPill";
 import { PostCard } from "@/components/PostCard";
 import { TopBar } from "@/components/TopBar";
-import { Button, EmptyState, ErrorNote, Loading, Screen, TabStrip } from "@/components/ui";
+import { Button, EmptyState, ErrorNote, Loading, Screen, TabStrip, Txt } from "@/components/ui";
+import { FEED_TAB_OPTIONS, HOT_TAB_NOTE } from "@ostracon/shared/feeds";
 import { countsAsNewFollowingPost } from "@/lib/post-view";
 import { useSession } from "@/state/accounts";
 import { forgetScroll, prefetch, useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
@@ -22,17 +23,14 @@ import {
 import { useColors, useTheme } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 
-const TABS = [
-  { value: "following" as const, label: "Following" },
-  { value: "discover" as const, label: "Discover" },
-];
 
 const TAB_KEY = "feed-tab";
 const feedKey = (tab: FeedTab) => `feed:${tab}`;
 
 /**
- * Home: Following (newest first) and Discover (lightly ranked), paged by
- * cursor. Both tabs come from the cache at once and refresh quietly
+ * Home: Following (newest first; people and joined communities), Hot (most
+ * reacted to and talked about in the last 24 hours) and Discover (lightly
+ * ranked), paged by cursor. Every tab comes from the cache at once and refresh quietly
  * (F.20); each keeps its own list mounted, so switching back keeps its
  * scroll position. New posts never move the list: they wait behind the
  * "N new posts" pill.
@@ -46,17 +44,19 @@ export default function Feed() {
   const [visited, setVisited] = useState<FeedTab[]>([]);
   if (tab && !visited.includes(tab)) setVisited([...visited, tab]);
 
-  // Once a tab has loaded, fetch the other tab's first page in the
+  // Once a tab has loaded, fetch the other tabs' first pages in the
   // background, so the first switch is instant too.
   const firstLoaded = useCallback(
     (which: FeedTab) => {
-      const other: FeedTab = which === "following" ? "discover" : "following";
-      prefetch(userId, feedKey(other), async () => {
-        const page = await postsApi.feed(api, other, null);
-        const old = viewCache.get<FeedView<FeedPost>>(userId, feedKey(other))?.data;
-        const fresh = { items: page.posts, cursor: page.nextCursor };
-        return old ? receiveFirstPage(old, fresh) : replaceWith(fresh);
-      });
+      for (const { value: other } of FEED_TAB_OPTIONS) {
+        if (other === which) continue;
+        prefetch(userId, feedKey(other), async () => {
+          const page = await postsApi.feed(api, other, null);
+          const old = viewCache.get<FeedView<FeedPost>>(userId, feedKey(other))?.data;
+          const fresh = { items: page.posts, cursor: page.nextCursor };
+          return old ? receiveFirstPage(old, fresh) : replaceWith(fresh);
+        });
+      }
     },
     [api, userId],
   );
@@ -71,7 +71,7 @@ export default function Feed() {
     <Screen>
       <TopBar title="Feed" divider={false} />
       {/* Feed.dc.html: underline tabs under the top bar. */}
-      <TabStrip options={TABS} value={tab ?? "following"} onChange={pickTab} />
+      <TabStrip options={FEED_TAB_OPTIONS} value={tab ?? "following"} onChange={pickTab} />
       {!tab ? <Loading /> : null}
       {visited.map((t) => (
         <View key={t} style={{ flex: 1, display: t === tab ? "flex" : "none" }}>
@@ -221,6 +221,13 @@ function FeedTabList({
             onAuthorHidden={(authorId) => feed.mutate((v) => (v ? removeFromFeed(v, (x) => x.author?.id !== authorId) : v))}
           />
         )}
+        ListHeaderComponent={
+          tab === "hot" ? (
+            <Txt variant="meta" style={{ paddingHorizontal: 2, paddingTop: 6 }}>
+              {HOT_TAB_NOTE}
+            </Txt>
+          ) : undefined
+        }
         contentContainerStyle={{ padding: SPACE.screen, paddingTop: 4, gap: SPACE.cardGap, flexGrow: 1 }}
         onEndReached={more}
         onEndReachedThreshold={0.6}
@@ -232,6 +239,13 @@ function FeedTabList({
               icon={IconFeather}
               title="Nothing here yet"
               body="Follow people and join communities, and their posts show up here, newest first."
+              action={<Button label="See Discover" kind="secondary" onPress={onSeeDiscover} />}
+            />
+          ) : tab === "hot" ? (
+            <EmptyState
+              icon={IconFlame}
+              title="Nothing's hot yet"
+              body="Posts people react to and talk about in the last day show up here."
               action={<Button label="See Discover" kind="secondary" onPress={onSeeDiscover} />}
             />
           ) : (

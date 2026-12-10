@@ -236,6 +236,8 @@ Create a post.
 | `seriesPosition` | number | Part number in the thread. |
 | `storyId` | uuid | A chapter of your story (Story mode). Same as `POST /api/stories/:id/chapters`; see Stories. |
 | `scheduledFor` | ISO time | Publish later: an Ostracon+ perk (see Ostracon+). A time in the past publishes now. |
+| `allowReposts` | boolean | Default `true`. Off: nobody can repost it (quotes too). Only matters for public posts with a name. |
+| `quoteOf` | uuid | A quote post: the post it quotes. The original must be public, not anonymous, live, allow reposts, and not blocked either way (`403` "This post can't be quoted"; `404` if you can't see it). Not for chapters. Its author is notified (`quote`) when the quote goes live. Can't be changed later. |
 
 `201`:
 
@@ -247,7 +249,7 @@ Create a post.
 
 Edit your own post (anonymous ones included) or chapter. Send only the fields
 to change (same fields as above, except `storyId`: a chapter stays in its
-story, and a post can't become a chapter); the rest keep their values.
+story, and a post can't become a chapter, and `quoteOf`); the rest keep their values.
 Removed posts can't be edited. Turning `isAnonymous` off puts your
 name back on the post; turning it on hides it.
 
@@ -292,6 +294,30 @@ Delete your own post. `200`: `{ "deleted": true }`
 - **Content warning** (`fragments.content_warning`): show the post collapsed
   ("Content warning: … · Tap to read") unless the reader has
   `profile_private.settings.expand_content_warnings = true`, or it's their own.
+- **Edited** (F.23). `fragments.edited_at` is set by the database when a
+  live post's title or text changes (not when a draft or a scheduled post is
+  edited, or when only settings change). Show "· edited" in the meta line
+  when it's set; comments use `comments.is_edited` the same way (set only
+  when the words change).
+- **Who can see it** (F.23). Public posts show nothing; otherwise a lock and
+  the label from `visibilityLabel()` (`packages/shared/src/post-rules.ts`):
+  Followers, Mutuals, Link only. Screen readers get `visibilityDescription()`.
+- **In a community.** Every community post shows "· in <community>" in its
+  meta line, wherever posts appear.
+- **Mentions** (F.23). `@handle` in a post or comment becomes a link to the
+  profile (coral ink; `splitMentions()` in `packages/shared/src/mentions.ts`).
+  When a post goes live (now, from a draft, or when its scheduled time comes)
+  or a comment is posted, each handle mentioned (up to 20) is notified
+  (`mention`), unless it's you, the account is closed, either of you has
+  blocked the other, or they can't see the post (visibility, NSFW opt-in).
+  Editing notifies only handles that weren't there before; nobody is notified
+  twice for the same post or comment. A mention in an anonymous post or
+  comment arrives from the Anonymous placeholder. Database function
+  (service role): `notify_mentions(actor, post, comment, usernames)`
+  (migration 022).
+- **Share.** A post's address is `https://ostracon.app/post/<id>`
+  (`postShareUrl()`): the native share sheet in the app; Web Share, or copy
+  the link, on the web.
 - **NSFW.** `fragments.is_nsfw` is set by the author or by the keyword check.
   Row-level security hides NSFW posts from anyone whose
   `profile_private.show_nsfw` is false (the default); authors and staff always
@@ -379,7 +405,7 @@ Who commented on the post or reacted to it: the people sheet. Query:
 
 | Param | Default | |
 | --- | --- | --- |
-| `tab` | `comments` | `comments`, or a reaction key of the post's current set (`vent.hug`). |
+| `tab` | `comments` | `comments`, `reposts`, or a reaction key of the post's current set (`vent.hug`). |
 | `cursor` | | `nextCursor` from the previous page. |
 | `limit` | `30` | 1 to 50. |
 
@@ -402,8 +428,10 @@ Who commented on the post or reacted to it: the people sheet. Query:
 }
 ```
 
-Tabs are always Comments first, then the set's reactions in order (show them
-as tabs with counts; swipe between them in the app). People are newest first:
+Tabs are always Comments first, then the set's reactions in order, then
+Reposts (`{ "key": "reposts", "label": "Reposts", "icon": null }`, F.23;
+show them as tabs with counts; swipe between them in the app). Reposts lists
+who reposted it, newest first. People are newest first:
 for Comments, each commenter once, by their latest comment; for a reaction,
 by when they reacted. Show each by one name (`displayName`, else
 `@username`). Anonymous comments and accounts you blocked or muted are left
@@ -413,6 +441,31 @@ page. `400` for a tab not in the post's set or a bad cursor, `401` signed
 out, `404` if you can't see the post. Database functions (migration 019, as
 the caller): `fragment_people(post, tab, before_at, before_user, limit)` and
 `fragment_people_counts(post)`.
+
+### `PUT /api/posts/:id/repost` and `DELETE /api/posts/:id/repost`
+
+Repost a post to your followers, or undo it (F.23). Only public posts with a
+name whose author allows reposts (`allowReposts`), not your own, and not
+when either of you has blocked the other. Both are idempotent: `200`
+`{ "reposted": true | false }`. `403` "This post can't be reposted", `400`
+for your own post, `404` if you can't see it, `429` when writing too fast.
+Reposting notifies the author (`repost`); undoing removes that notification.
+Reposts are written by the server only (the `reposts` table is read-only to
+clients; you can read reposts of posts you can see).
+
+The app's repost button opens Repost (or Undo repost) / Quote post / Cancel;
+Quote post opens Write with the original attached (`quoteOf`). On your own
+post only Quote post is offered.
+
+### Post card extras
+
+Feed posts carry these already (see Feeds). Elsewhere, call
+`fragment_post_extras(p_fragment_ids uuid[])` (migration 022, as the caller,
+up to 200 ids) for each post's `visibility`, `edited_at`, `allow_reposts`,
+`viewer_reposted`, `repost_count` and, for a quote post, the quoted post
+(`quote_of`, `quote_available`, author, title, a 400-character plain-text
+excerpt, content warning and NSFW). `extrasFromRow()` in
+`packages/shared/src/post-extras.ts` turns a row into the feed's shape.
 
 ### Reaction notifications
 
@@ -465,6 +518,7 @@ A user's stories you can see, most recently updated first (default: your own).
   "title": "The Lighthouse Keeper",
   "blurb": "string or null",
   "coverUrl": "https://... or null",
+  "coverAlt": "string or null",
   "status": "ongoing",
   "isNsfw": false,
   "contentWarning": "string or null",
@@ -489,6 +543,7 @@ reads: each first read of a chapter by someone other than the author.
 | `contentWarning` | string | Up to 60 characters. Applies to every chapter. |
 | `communityId` | uuid | Optional. You must be able to post there; chapters are posted there too. |
 | `coverUrl` | string | Optional. Upload it first with `POST /api/upload` (`bucket: ostracon-images`, `prefix: story-covers`): the image is checked by Sightengine before it's stored (`422` if refused). Only your own upload under that prefix is accepted. (Ostracon+ only from Phase F.) |
+| `coverAlt` | string | Optional alt text for the cover, up to 1,000 characters (F.23). Cleared when the cover is removed, or changed without a new `coverAlt`. |
 
 `201`: `{ "id": "uuid" }`
 
@@ -541,7 +596,7 @@ Read a chapter's text with the post itself (`fragments` by id).
 ### `PATCH /api/stories/:id`
 
 Edit your story. Send only the fields to change (same fields as `POST`); a
-`null` clears `blurb`, `contentWarning`, `communityId` or `coverUrl`.
+`null` clears `blurb`, `contentWarning`, `communityId`, `coverUrl` or `coverAlt`.
 `200`: `{ "id": "uuid" }`
 
 ### `DELETE /api/stories/:id`
@@ -678,7 +733,7 @@ If the post stops being anonymous, its author's comments go back to them.
 
 ## Feeds
 
-Two home feeds. Both are read as the caller (row-level security applies:
+Three home feeds: Following, Hot and Discover (in that order). All are read as the caller (row-level security applies:
 visibility, NSFW opt-in, removed posts), return the same post shape, and page
 with an opaque `cursor`: pass `nextCursor` back as `?cursor=` until it is
 `null`. There are no offsets. A cursor from the other feed, or a malformed one,
@@ -689,8 +744,13 @@ Query: `cursor` (optional), `limit` (1-50, default 20).
 ### `GET /api/feed/following`
 
 Strictly newest first, no ranking: posts by people you follow, posts in
-communities you've joined (with "show in feed" on), and your own (anonymous
-ones included). Anonymous posts by people you follow are **not** included, so
+communities you've joined (with "show in feed" on), your own (anonymous
+ones included), and posts reposted by people you follow (or you). A repost
+shows the original with `repostedBy` set ("<name> reposted" above it), at
+the time of the repost; each post appears once, at its latest repost by
+someone you follow, and not again as an original. Reposts of posts by
+people you muted or blocked, or by reposters you muted or blocked, are left
+out, as are posts that are no longer repostable. Anonymous posts by people you follow are **not** included, so
 following someone can't reveal what they posted anonymously; anonymous posts in
 joined communities are. Excludes ghost (unlisted) posts except your own,
 drafts, scheduled posts, people you've muted or blocked, and posts with a tag
@@ -702,6 +762,30 @@ Only this feed has a "new posts" banner. Subscribe to Realtime `INSERT`s on
 `published_at` not in the future), not ghost, not yours, and whose `user_id`
 you follow or whose `community_id` you've joined; on tap, reload the first
 page.
+
+### `GET /api/feed/hot`
+
+What people are reacting to and talking about now (F.23): public posts from
+the last 48 hours, ranked by reactions and comments in the last 24 hours
+(not the author's own), decaying with age:
+`(3 × reactions + 5 × comments) / (hours old + 2)^1.5` (`hotScore()` in
+`packages/shared/src/feeds.ts`). Posts with no activity aren't included.
+Show "Most reacted to and talked about in the last 24 hours" (`HOT_TAB_NOTE`)
+above the list.
+
+Left out until cleared: posts flagged by the safety filters or reported and
+pending or escalated in review (`posts_moderation`, `fragment_flags`), and
+posts hidden by moderators. Per reader, as for Discover: people you've
+muted or blocked (either way), tags on your blocklist or mute list, and NSFW
+posts unless you've opted in. Content-warning posts keep their cover.
+
+The ranking (top 300) is worked out by the server, cached in Valkey
+(`hot:v1:*`) and refreshed every few minutes (`GET /api/cron/hot-refresh`,
+scheduled every 5 minutes; also when a reader finds it more than 5 minutes
+old). The cursor pins the snapshot it started from, so pages don't
+reshuffle as you scroll. Database functions: `hot_candidates(as_of, limit)`
+and `fragments_under_review(ids)` (service role), `feed_hot_visible(ids)`
+(as the caller), migration 022.
 
 ### `GET /api/feed/discover`
 
@@ -743,7 +827,13 @@ can still change between pages, so drop a post you've already shown.
       "mutedTags": [],
       "postType": "vent",
       "story": null,
-      "threadTitle": null
+      "threadTitle": null,
+      "editedAt": "ISO time or null",
+      "allowReposts": true,
+      "viewerReposted": false,
+      "repostCount": 0,
+      "repostedBy": { "id": "uuid", "username": "juno", "displayName": "Juno or null", "avatarUrl": null },
+      "quote": null
     }
   ],
   "nextCursor": "opaque string or null"
@@ -759,16 +849,38 @@ can still change between pages, so drop a post you've already shown.
   in the story); a thread post has `threadTitle`. Show them above the text.
 - Honour `contentWarning` as described in Post rules (collapsed unless the
   reader has `expand_content_warnings`), and the blur setting for `isNsfw`.
+- `editedAt`: show "· edited". `visibility` not `public`: a lock and who can
+  see it (Post rules).
+- `repostedBy` (Following only, else `null`): "<name> reposted" above the
+  post ("You reposted" for your own repost).
+- `quote` (a quote post, else `null`): the original, shown as a quiet card
+  under the text: `{ "id", "available": true, "author": {...}, "title",
+  "excerpt", "publishedAt", "contentWarning", "isNsfw" }`, or
+  `{ "id", "available": false }` when it was deleted, hidden, or is blocked
+  for you: show "This post isn't available".
+- Offer repost only when `canRepost()` says so (public, named,
+  `allowReposts`); `viewerReposted` marks the button.
 
 ### `GET /api/feed/tab` and `PUT /api/feed/tab`
 
-The tab to open. `GET` returns `{ "tab": "following" | "discover" }`: the
+The tab to open. `GET` returns `{ "tab": "following" | "hot" | "discover" }`: the
 last tab the user picked, or, if they've never picked one, `following` once
 they follow at least 5 people or have joined a community and `discover`
 otherwise. When the user switches tabs, send
-`PUT /api/feed/tab` with `{ "tab": "following" }` or `{ "tab": "discover" }`
+`PUT /api/feed/tab` with `{ "tab": "following" }`, `{ "tab": "hot" }` or `{ "tab": "discover" }`
 (`200`: `{ "tab": ... }`; anything else is `400`). It's stored in
 `profile_private.feed_tab`, which apps may also read directly.
+
+### `GET /api/mentions?q=`
+
+People to suggest after "@" in the composer and reply boxes (F.23). `q` is
+what follows the "@" (0 to 30 letters, numbers or `_`; a leading "@" is
+allowed): handles or display names starting with it. Empty `q` lists people
+you follow. People you follow come first; never you, the Anonymous
+placeholder, closed accounts, or anyone either of you has blocked. Up to 8.
+`200`: `{ "people": [{ "id", "username", "displayName", "avatarUrl" }] }`.
+`400` for a bad `q`; limited to 120 a minute. Ask after a short pause in
+typing (the apps wait 150 ms); picking one inserts `@handle `.
 
 ## Messages
 
@@ -809,6 +921,7 @@ neither side may have blocked the other.
 | `content` | string \| null | Up to 4,000 characters. Required for text messages. |
 | `messageType` | string | `text` (default), `image`, `voice` or `gif`. |
 | `mediaUrl` | string | Required for `image` and `voice` (your own upload in our storage) and `gif` (a Giphy URL). |
+| `mediaAlt` | string | Optional, `image` only: alt text, up to 1,000 characters (F.23). Checked with the words by the DM safety rules; returned as `media_alt`. |
 
 `201`:
 
@@ -1280,6 +1393,17 @@ Refusals carry a `code` and a message saying what went wrong; the apps use
 On the web the proxy no longer runs for `/api/*`, so request bodies aren't
 buffered (and cut off) at its 10 MB limit.
 
+### Images and alt text (all clients)
+
+Tapping an image (message photos and GIFs, story covers, profile banners and
+photos, community covers) opens it full screen: pinch (or the mouse wheel) to
+zoom, double-tap to zoom in or out, drag to move when zoomed, swipe down at
+normal size or Escape to close (F.23). Images with alt text (`media_alt` on
+messages, `cover_alt` on stories, migration 022; both up to 1,000
+characters, `normaliseAltText()` in `packages/shared/src/uploads.ts`) show a
+small "ALT" badge, and screen readers read the alt text; the viewer shows it
+under the image. Posts don't carry images.
+
 ## Push
 
 ### `POST /api/push/subscribe`
@@ -1564,6 +1688,7 @@ What the web side has done from the app's list
 | 19 | App Attest / Play Integrity on `POST /api/auth/otp` | Planned for Phase H (see Sign-in) |
 | 20 | Comment likes through the server | Done (F.14): `PUT`/`DELETE /api/comments/:id/reactions`; direct writes to `comment_reactions` refused (migration 018). The app uses the route since F.16 |
 | 21 | Server-only keys in `profile_private.settings` | Done (F.14): the database refuses adding or changing the NSFW, age, moderation, billing and Ostracon+ keys (migration 018; see Settings). Preferences unchanged; read markers stay direct. The app strips the full list since F.16 |
+| — | Reposts through the server (F.23) | Done: `PUT`/`DELETE /api/posts/:id/repost`; direct writes to `reposts` are refused (migration 022). The app uses the route since F.23 |
 
 **E.7: message reaction removals (app change needed).** Removing a
 reaction no longer deletes the row, so removals stop going to every

@@ -33,6 +33,8 @@ export async function POST(request: Request) {
     customTags: Array.isArray(b.customTags)
       ? b.customTags.filter((t): t is string => typeof t === "string")
       : [],
+    allowReposts: bool(b.allowReposts),
+    quoteOf: str(b.quoteOf) ?? null,
   };
 
   const result = await createPost(caller.ctx, input);

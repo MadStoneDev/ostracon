@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/input";
 import { SendButton } from "@/components/ui/send-button";
 import { Avatar } from "@/components/ui/avatar";
 import HtmlContent from "@/components/feed/html-content-renderer";
+import { useMentionField } from "@/components/feed/mention-suggestions";
 import { replyAsLabel, useCurrentAccount } from "@/components/account/current-account";
 
 /**
@@ -33,6 +34,7 @@ export default function SinglePostReply({
   const router = useRouter();
   const { account } = useCurrentAccount();
   const [text, setText] = useState("");
+  const mention = useMentionField<HTMLTextAreaElement>(text, setText);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = replyAsLabel(account?.username);
@@ -83,9 +85,11 @@ export default function SinglePostReply({
         <form onSubmit={submit} className="flex flex-col gap-3" aria-label="Write a comment">
           <div className="flex items-start gap-3">
             {account && <Avatar src={account.avatarUrl} name={account.username} size="md" className="mt-1" />}
-            <label className="flex-1">
+            <label className="relative flex-1">
               <span className="sr-only">Comment</span>
               <Textarea
+                {...mention.fieldProps}
+                onKeyDown={(e) => void mention.onKeyDown(e)}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder={label}
@@ -93,6 +97,7 @@ export default function SinglePostReply({
                 autoFocus
                 invalid={!!error}
               />
+              {mention.list}
             </label>
           </div>
           {error && (

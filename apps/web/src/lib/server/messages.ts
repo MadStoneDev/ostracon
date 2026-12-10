@@ -30,6 +30,7 @@ export type SentMessage = {
   sender_id: string | null;
   message_type: string;
   media_url: string | null;
+  media_alt?: string | null;
   media_type: string | null;
   is_deleted: boolean | null;
 };
@@ -67,6 +68,8 @@ export async function sendDirectMessage(
     content: string | null;
     messageType: string;
     mediaUrl?: string | null;
+    /** An image's alt text. */
+    mediaAlt?: string | null;
   },
 ): Promise<SendMessageResult> {
   if (typeof conversationId !== "string" || !UUID_RE.test(conversationId)) {
@@ -91,7 +94,9 @@ export async function sendDirectMessage(
   if (!validated.ok) return failure(validated.error, 400);
   const msg = validated.message;
 
-  const safety = classifyDirectMessage(msg.content);
+  // The image's alt text is checked with the words (F.23).
+  const checkedText = [msg.content, msg.mediaAlt].filter(Boolean).join("\n") || null;
+  const safety = classifyDirectMessage(checkedText);
 
   // As the user: is this an accepted participant? (The insert policy used to
   // check this; the write below uses the service role.)
@@ -109,7 +114,7 @@ export async function sendDirectMessage(
       senderId: user.id,
       conversationId: isMember === true ? conversationId : null,
       category: safety.blocked,
-      content: msg.content ?? "",
+      content: checkedText ?? "",
       selfHarm: safety.selfHarm,
     });
     // Self-harm language in a blocked message also reaches the report queue
@@ -142,7 +147,7 @@ export async function sendDirectMessage(
   }
 
   const textMod =
-    msg.content && !safety.selfHarm ? moderateText(msg.content) : null;
+    checkedText && !safety.selfHarm ? moderateText(checkedText) : null;
 
   const { data: inserted, error } = await createAdminClient()
     .from("messages")
@@ -153,9 +158,10 @@ export async function sendDirectMessage(
       message_type: msg.messageType,
       media_url: msg.mediaUrl,
       media_type: msg.mediaType,
+      media_alt: msg.mediaAlt ?? null,
     })
     .select(
-      "id, conversation_id, content, created_at, sender_id, message_type, media_url, media_type, is_deleted",
+      "id, conversation_id, content, created_at, sender_id, message_type, media_url, media_type, media_alt, is_deleted",
     )
     .single();
 

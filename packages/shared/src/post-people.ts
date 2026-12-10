@@ -2,7 +2,7 @@
  * Who commented on a post or reacted to it (F.18): the people sheet behind a
  * long press on a reaction (web: right-click or long press), and its route
  * GET /api/posts/:id/people (docs/api.md). Tabs: Comments first, then each
- * reaction of the post's current set, with counts. The database
+ * reaction of the post's current set, then Reposts, with counts. The database
  * (fragment_people(), fragment_people_counts(), migration 019) leaves out
  * the anonymous placeholder and anyone the viewer blocked or muted, in the
  * lists and the counts alike. Import-free for `node --test`.
@@ -10,15 +10,17 @@
 import { REACTION_SETS, isReactionInSet, type ReactionIconName, type ReactionSetId } from "./reactions.ts";
 
 export const COMMENTS_TAB = "comments";
+/** Who reposted it (F.23). */
+export const REPOSTS_TAB = "reposts";
 
 export const PEOPLE_PAGE_SIZE = 30;
 export const MAX_PEOPLE_PAGE_SIZE = 50;
 
 export type PeopleTab = {
-  /** "comments", or a reaction key ("vent.hug"). */
+  /** "comments", "reposts", or a reaction key ("vent.hug"). */
   key: string;
   label: string;
-  /** The reaction's icon; null for Comments. */
+  /** The reaction's icon; null for Comments and Reposts. */
   icon: ReactionIconName | null;
   count: number;
 };
@@ -39,7 +41,7 @@ export type PostPeoplePage = {
   nextCursor: string | null;
 };
 
-/** Comments, then the set's reactions in display order, with counts. */
+/** Comments, then the set's reactions in display order, then Reposts, with counts. */
 export function peopleTabs(
   setId: ReactionSetId,
   counts: Record<string, unknown> | null | undefined,
@@ -51,12 +53,13 @@ export function peopleTabs(
   return [
     { key: COMMENTS_TAB, label: "Comments", icon: null, count: count(COMMENTS_TAB) },
     ...REACTION_SETS[setId].reactions.map((r) => ({ key: r.key, label: r.label, icon: r.icon, count: count(r.key) })),
+    { key: REPOSTS_TAB, label: "Reposts", icon: null, count: count(REPOSTS_TAB) },
   ];
 }
 
-/** "comments" or a reaction of the post's current set. */
+/** "comments", "reposts" or a reaction of the post's current set. */
 export function isPeopleTab(tab: unknown, setId: ReactionSetId): tab is string {
-  return typeof tab === "string" && (tab === COMMENTS_TAB || isReactionInSet(tab, setId));
+  return typeof tab === "string" && (tab === COMMENTS_TAB || tab === REPOSTS_TAB || isReactionInSet(tab, setId));
 }
 
 /** The page size from ?limit= (default 30, 1 to 50). */

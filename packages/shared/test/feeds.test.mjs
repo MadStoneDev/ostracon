@@ -94,3 +94,35 @@ test("anonymous author's comments read 'Anonymous · author'", () => {
   assert.equal(anonymousCommentLabel(ID), null);
   assert.equal(anonymousCommentLabel(null), null);
 });
+
+// F.23: Hot
+import { FEED_TAB_OPTIONS, HOT_TAB_NOTE, hotScore } from "../src/feeds.ts";
+
+test("tabs: Following, Hot, Discover", () => {
+  assert.deepEqual(FEED_TAB_OPTIONS.map((t) => t.label), ["Following", "Hot", "Discover"]);
+  assert.equal(isFeedTab("hot"), true);
+  assert.equal(chooseFeedTab("hot", 0, 0), "hot");
+  assert.match(HOT_TAB_NOTE, /24 hours/);
+});
+
+test("hot score: reactions and comments, decaying with age, as hot_score()", () => {
+  const now = "2026-12-11T12:00:00Z";
+  assert.equal(hotScore(0, 0, now, now), 0);
+  // (3 + 5) / (2 + 2)^1.5 = 1
+  assert.equal(hotScore(1, 1, "2026-12-11T10:00:00Z", now), 1);
+  assert.ok(hotScore(5, 0, "2026-12-11T11:00:00Z", now) > hotScore(5, 0, "2026-12-10T12:00:00Z", now));
+  // A comment counts for more than a reaction.
+  assert.ok(hotScore(0, 1, now, now) > hotScore(1, 0, now, now));
+  // Never negative for a future time.
+  assert.ok(hotScore(1, 0, "2026-12-11T13:00:00Z", now) > 0);
+});
+
+test("cursors: Hot round-trips and stays on its tab", () => {
+  const c = { t: "hot", asOf: "2026-12-11T12:00:00.000Z", score: 0.123456789, id: "f2f2f2f2-0000-0000-0000-000000022001" };
+  const raw = encodeCursor(c);
+  assert.deepEqual(decodeCursor(raw, "hot"), c);
+  assert.equal(decodeCursor(raw, "discover"), null);
+  assert.equal(decodeCursor(raw, "following"), null);
+  const d = encodeCursor({ ...c, t: "discover" });
+  assert.equal(decodeCursor(d, "hot"), null);
+});

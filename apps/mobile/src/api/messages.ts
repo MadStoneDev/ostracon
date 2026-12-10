@@ -14,6 +14,8 @@ export type Message = {
   message_type: string;
   media_url: string | null;
   media_type: string | null;
+  /** A photo's alt text (F.23); absent before migration 022. */
+  media_alt?: string | null;
   is_deleted: boolean | null;
 };
 
@@ -218,7 +220,7 @@ export function markConversationRead(supabase: SupabaseClient, userId: string, c
 export type SendResult = { message: Message; showCrisisResources: boolean };
 
 export const messagesApi = {
-  send: (api: Api, conversationId: string, body: { content: string | null; messageType: "text" | "image" | "gif" | "voice"; mediaUrl?: string | null }) =>
+  send: (api: Api, conversationId: string, body: { content: string | null; messageType: "text" | "image" | "gif" | "voice"; mediaUrl?: string | null; mediaAlt?: string | null }) =>
     api.post<SendResult>(`/api/conversations/${conversationId}/messages`, body),
   remove: (api: Api, id: string) => api.del<{ deleted: boolean }>(`/api/messages/${id}`),
 };

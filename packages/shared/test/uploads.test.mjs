@@ -56,3 +56,16 @@ test("bucket and prefix name one kind", () => {
   assert.equal(uploadKindFor("ostracon-avatars", "messages"), null);
   assert.equal(uploadKindFor("ostracon-images", ""), null);
 });
+
+// F.23: alt text
+import { ALT_BADGE, MAX_ALT_TEXT_LENGTH, normaliseAltText } from "../src/uploads.ts";
+
+test("alt text: trimmed, empty is null, capped", () => {
+  assert.deepEqual(normaliseAltText("  Two   gulls "), { ok: true, value: "Two gulls" });
+  assert.deepEqual(normaliseAltText("   "), { ok: true, value: null });
+  assert.deepEqual(normaliseAltText(undefined), { ok: true, value: null });
+  assert.equal(normaliseAltText("x".repeat(MAX_ALT_TEXT_LENGTH)).ok, true);
+  assert.equal(normaliseAltText("x".repeat(MAX_ALT_TEXT_LENGTH + 1)).ok, false);
+  assert.equal(normaliseAltText(42).ok, false);
+  assert.equal(ALT_BADGE, "ALT");
+});

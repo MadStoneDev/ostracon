@@ -67,3 +67,82 @@ export function commentsLine(open: boolean, count: number): string {
   if (open) return commentCountLabel(count);
   return count > 0 ? `${commentCountLabel(count)} · Comments off` : "Comments off";
 }
+
+// ---------------------------------------------------------------------------
+// The meta line, reposts and sharing (F.23, Feed.dc.html)
+// ---------------------------------------------------------------------------
+
+/**
+ * Who can see a post that isn't public, as the meta line says it after a
+ * lock: "Followers", "Mutuals", "Link only" ("Members" for a members-only
+ * post). null for public posts, which show nothing.
+ */
+export function visibilityLabel(visibility: string | null | undefined): string | null {
+  switch (visibility) {
+    case "followers":
+      return "Followers";
+    case "mutuals":
+      return "Mutuals";
+    case "ghost":
+      return "Link only";
+    case "members":
+      return "Members";
+    default:
+      return null;
+  }
+}
+
+/** The lock's accessible name: "Only your followers can see this". */
+export function visibilityDescription(visibility: string | null | undefined): string | null {
+  switch (visibility) {
+    case "followers":
+      return "Only your followers can see this";
+    case "mutuals":
+      return "Only mutual followers can see this";
+    case "ghost":
+      return "Only people with the link can see this";
+    case "members":
+      return "Only members can see this";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Can this post be reposted or quoted? Public, not anonymous, and the
+ * author allows reposts (on by default). The database checks the same
+ * (migration 022). Your own posts can be quoted but not reposted.
+ */
+export function canRepost(post: {
+  visibility?: string | null;
+  isAnonymous?: boolean;
+  allowReposts?: boolean;
+}): boolean {
+  return (post.visibility ?? "public") === "public" && !post.isAnonymous && post.allowReposts !== false;
+}
+
+/** The repost sheet's first choice: "Repost", or "Undo repost" once you have. */
+export function repostActionLabel(reposted: boolean): string {
+  return reposted ? "Undo repost" : "Repost";
+}
+
+/** "Juno reposted" (or "You reposted"). */
+export function repostedByLine(name: string, isYou = false): string {
+  return isYou ? "You reposted" : `${name} reposted`;
+}
+
+/** What a quote card says when the original can't be shown. */
+export const QUOTE_UNAVAILABLE = "This post isn't available";
+
+/** The site every share link points at. */
+export const SITE_ORIGIN = "https://ostracon.app";
+
+/** A post's address on ostracon.app, for the share sheet and copy link. */
+export function postShareUrl(postId: string): string {
+  return `${SITE_ORIGIN}/post/${encodeURIComponent(postId)}`;
+}
+
+/** Was the post edited after it went live? (editedAt set: "· edited".) */
+export function isEdited(post: { editedAt?: string | null }): boolean {
+  return !!post.editedAt;
+}

@@ -28,6 +28,7 @@ import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPl
 import { TextNode } from "lexical";
 import { CodeNode } from "@lexical/code";
 import { POST_EDITOR_THEME } from "@/lib/editor-theme";
+import { MentionPlugin } from "@/components/feed/mention-plugin";
 
 // Define the basic transformers we want to support
 const BASIC_TRANSFORMERS = [
@@ -207,6 +208,7 @@ export default function PostEditor({
         <HistoryPlugin />
         <MarkdownShortcutPlugin transformers={BASIC_TRANSFORMERS} />
         <OnChangePlugin onChange={onChange} />
+        <MentionPlugin />
         {initialContent && <InitialContentPlugin html={initialContent} />}
         </div>
       </LexicalComposer>

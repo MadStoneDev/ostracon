@@ -12,6 +12,8 @@ export { default as IconBook } from "@tabler/icons-react-native/IconBook";
 export { default as IconFlame } from "@tabler/icons-react-native/IconFlame";
 export { default as IconEye } from "@tabler/icons-react-native/IconEye";
 export { default as IconRepeat } from "@tabler/icons-react-native/IconRepeat";
+export { default as IconShare2 } from "@tabler/icons-react-native/IconShare2";
+export { default as IconQuote } from "@tabler/icons-react-native/IconQuote";
 export { default as IconHome } from "@tabler/icons-react-native/IconHome";
 export { default as IconUsersGroup } from "@tabler/icons-react-native/IconUsersGroup";
 export { default as IconPencil } from "@tabler/icons-react-native/IconPencil";

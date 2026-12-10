@@ -38,6 +38,10 @@ type PostFormData = {
   visibility?: PostVisibility;
   isAnonymous?: boolean;
   contentWarning?: string | null;
+  /** Off: nobody can repost it (F.23). */
+  allowReposts?: boolean;
+  /** A quote post: the original (creates only). */
+  quoteOf?: string | null;
 };
 
 /**

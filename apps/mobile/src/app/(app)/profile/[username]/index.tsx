@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import { TappableImage } from "@/components/ImageViewer";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
@@ -204,21 +205,22 @@ export default function Profile() {
   const header = (
     <View>
       {profile.cover_url ? (
-        <Image
-          source={{ uri: profile.cover_url }}
-          style={{ height: 150, backgroundColor: c.sand }}
-          contentFit="cover"
-          transition={160}
-          accessibilityIgnoresInvertColors
-          accessibilityLabel={`@${profile.username}'s banner`}
-        />
+        <TappableImage uri={profile.cover_url} label={`@${profile.username}'s banner`} style={{ height: 150, backgroundColor: c.sand }} />
       ) : (
         <View style={{ height: 72, backgroundColor: c.sand }} />
       )}
       <View style={{ paddingHorizontal: SPACE.screen, gap: 10, marginTop: -40, paddingBottom: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
           <View style={{ borderWidth: 4, borderColor: c.paper, borderRadius: 999 }}>
-            <Avatar uri={profile.avatar_url} name={profile.username} size={80} />
+            {profile.avatar_url ? (
+              <TappableImage
+                uri={profile.avatar_url}
+                label={`@${profile.username}'s picture`}
+                style={{ width: 80, height: 80, borderRadius: 40, overflow: "hidden", backgroundColor: c.sand }}
+              />
+            ) : (
+              <Avatar uri={null} name={profile.username} size={80} />
+            )}
           </View>
           {self ? (
             <View style={{ borderWidth: 1, borderColor: c.ruleStrong, borderRadius: 999, backgroundColor: c.sheet }}>

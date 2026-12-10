@@ -40,6 +40,7 @@ export type StoryRow = {
   title: string;
   blurb: string | null;
   cover_url: string | null;
+  cover_alt?: string | null;
   status: StoryStatus;
   is_nsfw: boolean;
   content_warning: string | null;
@@ -50,7 +51,7 @@ export type StoryRow = {
 };
 
 const STORY_COLUMNS =
-  "id, user_id, title, blurb, cover_url, status, is_nsfw, content_warning, community_id, read_count, created_at, updated_at";
+  "id, user_id, title, blurb, cover_url, cover_alt, status, is_nsfw, content_warning, community_id, read_count, created_at, updated_at";
 
 /**
  * Story covers. Everyone can add one for now; Phase F limits them to
@@ -163,6 +164,7 @@ export async function createStory(
       title: fields.title,
       blurb: fields.blurb,
       cover_url: fields.coverUrl,
+      cover_alt: fields.coverAlt,
       status: fields.status,
       is_nsfw: fields.isNsfw || textNeedsNsfw(fields),
       content_warning: fields.contentWarning,
@@ -200,6 +202,12 @@ export async function updateStory(
     contentWarning: has("contentWarning") ? input.contentWarning : before.content_warning,
     communityId: has("communityId") ? input.communityId : before.community_id,
     coverUrl: has("coverUrl") ? input.coverUrl : before.cover_url,
+    // A new cover starts without the old one's description.
+    coverAlt: has("coverAlt")
+      ? input.coverAlt
+      : has("coverUrl") && input.coverUrl !== before.cover_url
+        ? null
+        : (before.cover_alt ?? null),
   });
   if (!parsed.ok) return failure(parsed.error, 400);
   const fields = parsed.value;
@@ -212,6 +220,7 @@ export async function updateStory(
       title: fields.title,
       blurb: fields.blurb,
       cover_url: fields.coverUrl,
+      cover_alt: fields.coverAlt,
       status: fields.status,
       is_nsfw: fields.isNsfw || textNeedsNsfw(fields),
       content_warning: fields.contentWarning,

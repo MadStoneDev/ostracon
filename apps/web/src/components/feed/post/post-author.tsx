@@ -1,6 +1,7 @@
 import { personName } from "@ostracon/shared/display-name";
 import Link from "next/link";
-import { IconMask } from "@tabler/icons-react";
+import { IconLock, IconMask } from "@tabler/icons-react";
+import { visibilityDescription, visibilityLabel } from "@ostracon/shared/post-rules";
 
 import { formatTimestamp } from "@/lib/fragments";
 import { ANONYMOUS_LABEL } from "@ostracon/shared/anonymous";
@@ -8,8 +9,10 @@ import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/chip";
 
 /**
- * A post's author line: avatar, @handle, time (a link to the post, which is
- * how keyboard users open it from the feed) and community. Anonymous posts
+ * A post's author line: avatar, @handle, then the meta line: time (a link to
+ * the post, which is how keyboard users open it from the feed), "· in
+ * <community>", a lock and who can see it when it isn't public
+ * ("· Followers"), and "· edited" (Feed.dc.html). Anonymous posts
  * show "Anonymous" with a mask and no profile link; their author also sees
  * "Yours · only you see this".
  */
@@ -22,6 +25,8 @@ export function PostAuthor({
   anonymous,
   isOwn,
   community,
+  visibility = "public",
+  edited = false,
   size = "feed",
 }: {
   postId: string;
@@ -33,9 +38,14 @@ export function PostAuthor({
   anonymous: boolean;
   isOwn: boolean;
   community?: { name: string } | null;
+  /** Not public: a lock and who can see it. */
+  visibility?: string | null;
+  /** Its words changed after it went live. */
+  edited?: boolean;
   size?: "feed" | "page";
 }) {
   const time = timestamp ? formatTimestamp(timestamp) : null;
+  const limited = visibilityLabel(visibility);
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2.5">
       {anonymous ? (
@@ -78,11 +88,20 @@ export function PostAuthor({
           {community?.name && (
             <>
               {" · in "}
-              <Link href={`/connect/${community.name}`} className="hover:text-ink hover:underline">
+              <Link href={`/connect/${community.name}`} className="font-medium hover:text-ink hover:underline">
                 {community.name}
               </Link>
             </>
           )}
+          {limited && (
+            <span title={visibilityDescription(visibility) ?? undefined}>
+              {" · "}
+              <IconLock size={13} aria-hidden="true" className="-mt-0.5 inline-block" />
+              <span className="sr-only">{visibilityDescription(visibility)}</span>
+              <span aria-hidden="true"> {limited}</span>
+            </span>
+          )}
+          {edited && " · edited"}
         </span>
       </div>
     </div>

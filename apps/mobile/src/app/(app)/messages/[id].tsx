@@ -27,7 +27,9 @@ import { REACTION_ICONS } from "@/components/ReactionBar";
 import { ReplyBox } from "@/components/ReplyBox";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
-import { ActionMenu, EmptyState, IconButton, Loading, Screen, Txt, type MenuItem } from "@/components/ui";
+import { ActionMenu, Button, EmptyState, Field, IconButton, Loading, Screen, Sheet, Txt, type MenuItem } from "@/components/ui";
+import { Image } from "expo-image";
+import { MAX_ALT_TEXT_LENGTH, normaliseAltText } from "@ostracon/shared/uploads";
 import { addMessage, chatRows, mergeOlder } from "@/lib/chat";
 import { haptics } from "@/lib/haptics";
 import { conversationRefusal } from "@/lib/requests";
@@ -39,7 +41,7 @@ import { useSession } from "@/state/accounts";
 import { viewCache } from "@/state/cache";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
-import { SPACE } from "@/theme/tokens";
+import { RADII, SPACE } from "@/theme/tokens";
 
 type Chat = Extract<ConversationData, { kind: "chat" }>;
 
@@ -70,6 +72,9 @@ export default function Conversation() {
   const [gifs, setGifs] = useState(false);
   const [voice, setVoice] = useState(false);
   const [uploading, setUploading] = useState(false);
+  // A photo picked, waiting for its alt text (optional) before it's sent.
+  const [photo, setPhoto] = useState<{ uri: string; mime: string | null } | null>(null);
+  const [photoAlt, setPhotoAlt] = useState("");
   const idsRef = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
@@ -173,7 +178,12 @@ export default function Conversation() {
   const name = conversationName(c2.title, c2.isGroup, c2.others);
   const waitingOnMe = !c2.isAccepted && c2.initiatedBy !== userId;
 
-  async function send(body: { content: string | null; messageType: "text" | "image" | "gif" | "voice"; mediaUrl?: string | null }): Promise<boolean> {
+  async function send(body: {
+    content: string | null;
+    messageType: "text" | "image" | "gif" | "voice";
+    mediaUrl?: string | null;
+    mediaAlt?: string | null;
+  }): Promise<boolean> {
     setNotice(null);
     try {
       const r = await messagesApi.send(api, id, body);
@@ -190,11 +200,11 @@ export default function Conversation() {
     }
   }
 
-  async function sendUpload(uri: string, kind: "image" | "voice", mime?: string | null) {
+  async function sendUpload(uri: string, kind: "image" | "voice", mime?: string | null, alt?: string | null) {
     setUploading(true);
     try {
       const url = await uploadMedia(api, uri, kind, mime);
-      await send({ content: null, messageType: kind, mediaUrl: url });
+      await send({ content: null, messageType: kind, mediaUrl: url, ...(alt ? { mediaAlt: alt } : {}) });
     } catch (e) {
       toast(friendlyError(e));
     } finally {
@@ -205,7 +215,20 @@ export default function Conversation() {
   async function pickPhoto() {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8, exif: false });
     if (r.canceled || !r.assets[0]) return;
-    await sendUpload(r.assets[0].uri, "image", r.assets[0].mimeType);
+    setPhotoAlt("");
+    setPhoto({ uri: r.assets[0].uri, mime: r.assets[0].mimeType ?? null });
+  }
+
+  function sendPhoto() {
+    if (!photo) return;
+    const alt = normaliseAltText(photoAlt);
+    if (!alt.ok) {
+      toast(alt.error);
+      return;
+    }
+    const p = photo;
+    setPhoto(null);
+    void sendUpload(p.uri, "image", p.mime, alt.value);
   }
 
   async function react(m: Message, key: MessageReactionKey) {
@@ -397,6 +420,28 @@ export default function Conversation() {
           send({ content: null, messageType: "gif", mediaUrl: g.url });
         }}
       />
+      <Sheet open={!!photo} onClose={() => setPhoto(null)} title="Send a photo">
+        <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 12 }}>
+          {photo ? (
+            <Image
+              source={{ uri: photo.uri }}
+              style={{ width: "100%", height: 200, borderRadius: RADII.card - 4 }}
+              contentFit="contain"
+              accessibilityIgnoresInvertColors
+              accessibilityLabel="The photo you picked"
+            />
+          ) : null}
+          <Field
+            label="Alt text (optional)"
+            value={photoAlt}
+            onChangeText={setPhotoAlt}
+            placeholder="Describe the photo for people who can't see it"
+            maxLength={MAX_ALT_TEXT_LENGTH}
+            multiline
+          />
+          <Button label="Send photo" full onPress={sendPhoto} />
+        </View>
+      </Sheet>
       <VoiceSheet open={voice} onClose={() => setVoice(false)} onSend={(uri) => sendUpload(uri, "voice")} />
     </Screen>
   );

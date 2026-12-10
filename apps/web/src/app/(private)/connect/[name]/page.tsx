@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ViewableImage } from "@/components/ui/image-viewer";
 import { notFound } from "next/navigation";
 import { IconArrowLeft, IconChartBar, IconSettings, IconShield } from "@tabler/icons-react";
 
@@ -148,8 +149,10 @@ export default async function CommunityPage({ params, searchParams }: CommunityP
       {/* Banner */}
       <div className="relative -mx-gutter -mt-2 h-[120px] overflow-hidden bg-sand md:-mx-6 lg:mx-0 lg:mt-0 lg:rounded-card-lg">
         {community.cover_url && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={community.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          <ViewableImage src={community.cover_url} label="Open cover" className="absolute inset-0 h-full w-full">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={community.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          </ViewableImage>
         )}
         <Link
           href="/connect"

@@ -179,3 +179,27 @@ export function uploadExtension(type: string): string {
       return "bin";
   }
 }
+
+// ---------------------------------------------------------------------------
+// Alt text (F.23): images people upload into a message or as a story cover
+// can carry a description, read by screen readers and shown behind "ALT".
+// ---------------------------------------------------------------------------
+
+export const MAX_ALT_TEXT_LENGTH = 1000;
+
+/**
+ * Alt text as stored: trimmed, whitespace collapsed, empty is null. Error
+ * if it isn't text or is too long.
+ */
+export function normaliseAltText(raw: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, value: null };
+  if (typeof raw !== "string") return { ok: false, error: "Alt text must be text" };
+  const value = raw.replace(/\s+/g, " ").trim();
+  if ([...value].length > MAX_ALT_TEXT_LENGTH) {
+    return { ok: false, error: `Alt text must be ${MAX_ALT_TEXT_LENGTH} characters or less` };
+  }
+  return { ok: true, value: value || null };
+}
+
+/** The badge on an image that has alt text. */
+export const ALT_BADGE = "ALT";

@@ -16,7 +16,7 @@
 1. Landing page `/` → "Start Posting" → `/auth` (`/login` and `/register` both redirect there, `next.config.ts`).
 2. Email sign-in with a one-time code or magic link. Links are generated server-side with the Supabase admin API and sent through Resend, with a Cloudflare Turnstile check (`apps/web/src/app/(auth)/auth/actions.ts`).
 3. First login → `/profile/setup` to pick a username, enter date of birth and an optional bio.
-4. If the user is under 21 → `/age-restricted`. Otherwise → `/explore`, which has "Following" and "Discover" feeds.
+4. If the user is under 21 → `/age-restricted`. Otherwise → `/explore`, which has "Following", "Hot" and "Discover" feeds.
 5. From there: write posts (`/post/new`), comment and react, follow people, DM, join communities (`/connect`), search, get notifications, and change settings. Optional extras are 2FA (TOTP) and a PIN "lock screen".
 
 ---
@@ -55,9 +55,9 @@
 "Built" means UI and backend both exist and are wired together. I haven't run the app, so this is based on reading the code.
 
 ### Fully built (code complete, wired up)
-- **Posts:** create, edit and delete; drafts; NSFW flag; comments and reactions can be toggled per post; tags; community targeting; scheduled publish via a future `published_at`; per-post visibility (`public` / `followers` / `mutuals` / `ghost`); reposts; series (ordered post collections). See `apps/web/src/actions/fragment-actions.ts`, `repost-actions.ts`, `series-actions.ts`, `apps/web/src/components/feed/post/*`, and migrations 005, 009 and 012.
+- **Posts:** create, edit and delete; drafts; NSFW flag; comments and reactions can be toggled per post; tags; community targeting; scheduled publish via a future `published_at`; per-post visibility (`public` / `followers` / `mutuals` / `ghost`, shown with a lock); "· edited"; @mentions with autocomplete and notifications; reposts and quote posts (with "Allow reposts" per post); share links; series (ordered post collections). See `apps/web/src/actions/fragment-actions.ts`, `apps/web/src/lib/server/posts.ts`, `reposts.ts`, `mentions.ts`, `series-actions.ts`, `apps/web/src/components/feed/post/*`, and migrations 005, 009, 012 and 022.
 - **Engagement:** likes, comments with edit history and reactions, and saves/bookmarks (`/profile/saved`).
-- **Feeds and discovery:** home feed with Following (newest first) and Discover (lightly ranked) tabs, the last tab remembered per user (`apps/web/src/lib/feeds.ts`, `apps/web/src/lib/server/feeds.ts`, migration 008, `GET /api/feed/*`), search across users, posts, communities and tags (`/search`), pull-to-refresh, and a realtime new-posts banner.
+- **Feeds and discovery:** home feed with Following (newest first, with reposts), Hot (most reacted to and talked about in the last day, cached in Valkey: `apps/web/src/lib/server/hot.ts`) and Discover (lightly ranked) tabs, the last tab remembered per user (`apps/web/src/lib/feeds.ts`, `apps/web/src/lib/server/feeds.ts`, migration 008, `GET /api/feed/*`), search across users, posts, communities and tags (`/search`), pull-to-refresh, and a realtime new-posts banner.
 - **Social graph:** follow/unfollow, block, mute, and sensitive-tag blocklist/mutelist filters (`apps/web/src/utils/social-filter.ts`, `tag-filter.ts`).
 - **Direct messages:** conversations, realtime messages, GIFs, image and voice uploads, message reactions, conversation muting, and a message-request tray for people who don't follow you (migration 015). A DB trigger blocks DMs across a block (migration 014).
 - **Communities (`/connect`):** create, join or leave, join requests, member management, community bans, a post-permission setting, rules editor, settings, analytics, ownership transfer, and a community moderation page.
@@ -149,7 +149,7 @@ moderation_history, moderation_audit_log
 | **Posting** | Rich-text posts, comments, DMs (text, GIF, image, voice), avatars, covers, photo carousel | `post-form.tsx`, `message-input.tsx`, `profile-edit-form.tsx` |
 | **Anonymity** | **Pseudonymous.** Users pick a username, and real names aren't collected. Email and DOB are stored privately. There is no anonymous-posting mode; "ghost" visibility only makes a post unlisted. | `profile-setup-form.tsx`, migration 012 |
 | **Report** | Flag a post (`/post/[id]/flag`), report a post or user (`/post/[id]/report`, profile menu), report a comment (`comment-item.tsx`), report a profile photo, and report a user as underage (`reportUnderage`). **There is no report option on DMs.** | `apps/web/src/actions/report-actions.ts`, `apps/web/src/components/report-button.tsx` |
-| **Block / mute** | Block and mute users; blocks also stop DMs at DB level; mute conversations; filter feeds by tag blocklist/mutelist. Following, Discover and Search respect these filters. | `block-actions.ts`, `mute-actions.ts`, migration 014, `social-filter.ts` |
+| **Block / mute** | Block and mute users; blocks also stop DMs at DB level; mute conversations; filter feeds by tag blocklist/mutelist. Following, Hot, Discover and Search respect these filters. | `block-actions.ts`, `mute-actions.ts`, migration 014, `social-filter.ts` |
 | **DM consent** | Messages from non-followed users land in a Requests tray until accepted | migration 015, `request-item.tsx` |
 | **Automated text moderation** | Keyword regex only: NSFW patterns auto-mark the post NSFW, and harmful patterns go to the `posts_moderation` queue. Runs on **posts and comments only, not DMs**. | `apps/web/src/utils/text-moderation.ts` |
 | **Automated image moderation** | Sightengine runs on **avatars, covers and profile photos only**. DM image and voice uploads go through `/api/upload`, which only checks file size and type. | `apps/web/src/utils/sightengine.ts`, `apps/web/src/app/api/upload/route.ts` |

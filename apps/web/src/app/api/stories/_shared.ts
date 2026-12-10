@@ -10,6 +10,7 @@ export function storyJson(s: StoryRow) {
     title: s.title,
     blurb: s.blurb,
     coverUrl: s.cover_url,
+    coverAlt: s.cover_alt ?? null,
     status: s.status,
     isNsfw: s.is_nsfw,
     contentWarning: s.content_warning,
@@ -60,7 +61,7 @@ export function storyViewJson(v: StoryView) {
 /** The story fields present in a request body (left out = unchanged). */
 export function storyFieldsFrom(b: Record<string, unknown>): StoryFieldsInput {
   const out: StoryFieldsInput = {};
-  for (const k of ["title", "blurb", "status", "isNsfw", "contentWarning", "communityId", "coverUrl"] as const) {
+  for (const k of ["title", "blurb", "status", "isNsfw", "contentWarning", "communityId", "coverUrl", "coverAlt"] as const) {
     if (k in b) out[k] = b[k];
   }
   return out;

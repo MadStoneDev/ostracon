@@ -1,4 +1,6 @@
 import * as WebBrowser from "expo-web-browser";
+import { router } from "expo-router";
+import { splitMentions } from "@ostracon/shared/mentions";
 import { Text, View, type TextStyle } from "react-native";
 import type { Block, Inline } from "@/lib/html";
 import { useColors } from "@/theme/theme";
@@ -28,6 +30,28 @@ export function HtmlContent({
         ...(r.code ? { fontFamily: FONTS.sans, fontSize: size * 0.85, backgroundColor: c.sand } : {}),
         ...(r.href ? { color: c.coralInk } : {}),
       };
+      // "@name" in plain text opens that profile (F.23).
+      const parts = r.href || r.code ? null : splitMentions(r.text);
+      if (parts && parts.some((p) => p.type === "mention")) {
+        return (
+          <Text key={`${key}-${i}`} style={style}>
+            {parts.map((p, j) =>
+              p.type === "mention" ? (
+                <Text
+                  key={j}
+                  style={{ color: c.coralInk }}
+                  accessibilityRole="link"
+                  onPress={() => router.push(`/profile/${p.username}`)}
+                >
+                  {p.text}
+                </Text>
+              ) : (
+                p.text
+              ),
+            )}
+          </Text>
+        );
+      }
       return (
         <Text
           key={`${key}-${i}`}

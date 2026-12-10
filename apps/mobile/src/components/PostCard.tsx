@@ -1,24 +1,29 @@
 import { router } from "expo-router";
 import { memo, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
-import { loadComments, type FeedPost } from "@/api/posts";
-import { commentsKey, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
+import { Pressable, Share, View } from "react-native";
+import { friendlyError } from "@/api/http";
+import { loadComments, postsApi, type FeedPost } from "@/api/posts";
+import { commentsKey, patchPostEverywhere, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
 import { useSession } from "@/state/accounts";
 import { prefetch, seed, viewCache } from "@/state/cache";
 import { useViewerSettings } from "@/hooks/useViewer";
 import { parseHtml, previewBlocks } from "@/lib/html";
-import { authorLine, coversFor, kickerFor } from "@/lib/post-view";
-import { commentsLine } from "@ostracon/shared/post-rules";
+import { authorLine, coversFor, kickerFor, metaParts, quoteCardText, repostChoices, withReposted } from "@/lib/post-view";
+import { haptics } from "@/lib/haptics";
+import { canRepost, commentsLine, postShareUrl, repostActionLabel, repostedByLine } from "@ostracon/shared/post-rules";
+import { personName } from "@ostracon/shared/display-name";
+import { REPOSTS_TAB } from "@ostracon/shared/post-people";
 import { formatTimeAgo } from "@ostracon/shared/format-time";
 import { useColors } from "@/theme/theme";
 import { FONTS, MOTION, RADII } from "@/theme/tokens";
 import { Covered } from "./Covered";
 import { HtmlContent } from "./HtmlContent";
-import { IconDots } from "./icons";
+import { IconDots, IconLock, IconQuote, IconRepeat, IconShare2 } from "./icons";
 import { PostMenu } from "./PostMenu";
 import { PostPeopleSheet } from "./PostPeopleSheet";
 import { ReactionBar } from "./ReactionBar";
-import { Avatar, IconButton, PressScale, Txt } from "./ui";
+import { useToast } from "./toast";
+import { ActionMenu, Avatar, Icon, IconButton, PressScale, Txt, type MenuItem } from "./ui";
 
 /** A post in a list: author, kicker, title, text (behind any covers), reactions, comments. */
 export const PostCard = memo(function PostCard({
@@ -37,12 +42,14 @@ export const PostCard = memo(function PostCard({
   const viewer = useViewerSettings();
   const [menu, setMenu] = useState(false);
   const [peopleTab, setPeopleTab] = useState<string | null>(null);
+  const [repostSheet, setRepostSheet] = useState(false);
+  const toast = useToast();
   const blocks = useMemo(() => parseHtml(post.content), [post.content]);
   const shown = useMemo(() => (full ? { blocks, truncated: false } : previewBlocks(blocks)), [blocks, full]);
   const covers = coversFor(post, viewer);
   const kicker = kickerFor(post);
   const anonymous = post.isAnonymous;
-  const { supabase, userId } = useSession();
+  const { api, supabase, userId } = useSession();
   // Press-in: the post screen gets this copy of the post (so it opens
   // with the post already there) and its comments start loading.
   const warm = () => {
@@ -58,6 +65,43 @@ export const PostCard = memo(function PostCard({
     if (!anonymous && post.author?.username) router.push(`/profile/${post.author.username}`);
   };
   const when = formatTimeAgo(new Date(post.publishedAt));
+  const meta = metaParts(post);
+  const quote = quoteCardText(post.quote, viewer);
+  const repostable = canRepost(post);
+  const reposted = !!post.viewerReposted;
+
+  // Repost / Undo repost: shown at once, in every cached copy, then confirmed.
+  async function toggleRepost() {
+    setRepostSheet(false);
+    const next = !reposted;
+    haptics.light();
+    patchPostEverywhere<FeedPost>(viewCache, userId, post.id, (p) => withReposted(p, next));
+    try {
+      const r = next ? await postsApi.repost(api, post.id) : await postsApi.unrepost(api, post.id);
+      if (r.reposted !== next) patchPostEverywhere<FeedPost>(viewCache, userId, post.id, (p) => withReposted(p, r.reposted));
+      toast(r.reposted ? "Reposted" : "Repost undone");
+    } catch (e) {
+      patchPostEverywhere<FeedPost>(viewCache, userId, post.id, (p) => withReposted(p, !next));
+      toast(friendlyError(e));
+    }
+  }
+  const repostItems: MenuItem[] = repostChoices(post).map((choice) =>
+    choice === "repost"
+      ? { label: repostActionLabel(reposted), icon: IconRepeat, onPress: toggleRepost }
+      : {
+          label: "Quote post",
+          icon: IconQuote,
+          onPress: () => {
+            setRepostSheet(false);
+            router.push({ pathname: "/write", params: { quote: post.id } });
+          },
+        },
+  );
+  repostItems.push({ label: "Cancel", onPress: () => {} });
+  const share = () => {
+    const url = postShareUrl(post.id);
+    void Share.share({ url, message: url }).catch(() => {});
+  };
 
   const body = (
     <View style={{ gap: 10 }}>
@@ -79,6 +123,34 @@ export const PostCard = memo(function PostCard({
           </Txt>
         ) : null}
       </Covered>
+      {quote ? (
+        quote.available ? (
+          <Pressable
+            onPress={() => router.push(`/post/${post.quote!.id}`)}
+            accessibilityRole="link"
+            accessibilityLabel={`Quoted post by ${quote.author}${quote.title ? `: ${quote.title}` : ""}. ${quote.body}`}
+            style={{ borderWidth: 1, borderColor: c.ruleStrong, borderRadius: RADII.card - 4, padding: 12, gap: 4, backgroundColor: c.paper }}
+          >
+            <Txt variant="small" style={{ fontFamily: FONTS.sansSemibold }} numberOfLines={1}>
+              {quote.author}
+            </Txt>
+            {quote.title ? (
+              <Txt variant="uiStrong" numberOfLines={2}>
+                {quote.title}
+              </Txt>
+            ) : null}
+            <Txt variant="small" tone={quote.covered ? "pencil" : "ink"} numberOfLines={4} style={quote.covered ? { fontStyle: "italic" } : undefined}>
+              {quote.body}
+            </Txt>
+          </Pressable>
+        ) : (
+          <View style={{ borderWidth: 1, borderColor: c.rule, borderRadius: RADII.card - 4, padding: 12 }}>
+            <Txt variant="small" tone="pencil">
+              {quote.text}
+            </Txt>
+          </View>
+        )
+      ) : null}
     </View>
   );
 
@@ -93,6 +165,18 @@ export const PostCard = memo(function PostCard({
         gap: 12,
       }}
     >
+      {post.repostedBy ? (
+        <Pressable
+          onPress={() => router.push(`/profile/${post.repostedBy!.username}`)}
+          accessibilityRole="link"
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: -4 }}
+        >
+          <Icon icon={IconRepeat} size={15} tone="pencil" />
+          <Txt variant="meta" numberOfLines={1}>
+            {repostedByLine(personName(post.repostedBy.displayName, post.repostedBy.username), post.repostedBy.id === userId)}
+          </Txt>
+        </Pressable>
+      ) : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Pressable onPress={openAuthor} disabled={anonymous} accessibilityRole={anonymous ? undefined : "link"} hitSlop={4}>
           <Avatar uri={anonymous ? null : post.author?.avatarUrl} name={anonymous ? "A" : post.author?.username} size={36} />
@@ -104,14 +188,24 @@ export const PostCard = memo(function PostCard({
           </Txt>
           <Txt variant="meta" numberOfLines={1}>
             {when}
-            {post.community ? (
-              <Txt variant="meta" onPress={() => router.push(`/community/${post.community!.name}`)}>
+            {meta.community ? (
+              <Txt variant="meta" onPress={() => router.push(`/community/${meta.community}`)} accessibilityRole="link">
                 {" "}
-                · in {post.community.name}
+                · in {meta.community}
               </Txt>
             ) : null}
-            {post.visibility !== "public" ? ` · ${post.visibility === "ghost" ? "link only" : post.visibility}` : ""}
+            {meta.edited ? " · edited" : ""}
           </Txt>
+          {meta.lock ? (
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+              accessible
+              accessibilityLabel={meta.lock.description}
+            >
+              <Icon icon={IconLock} size={13} tone="pencil" />
+              <Txt variant="meta">{meta.lock.label}</Txt>
+            </View>
+          ) : null}
         </View>
         <IconButton icon={IconDots} label="More options" tone="pencil" onPress={() => setMenu(true)} />
       </View>
@@ -160,8 +254,25 @@ export const PostCard = memo(function PostCard({
               </Pressable>
             </>
           ) : null}
+          <View style={{ flex: 1 }} />
+          {repostable ? (
+            <IconButton
+              icon={IconRepeat}
+              label={post.repostCount ? `Repost, ${post.repostCount}` : "Repost"}
+              tone={reposted ? "coral" : "pencil"}
+              size={20}
+              onPress={() => setRepostSheet(true)}
+            />
+          ) : null}
+          {post.repostCount && repostable ? (
+            <Txt variant="small" tone={reposted ? "coral" : "pencil"} style={{ marginLeft: -8 }} onPress={() => setPeopleTab(REPOSTS_TAB)}>
+              {post.repostCount}
+            </Txt>
+          ) : null}
+          <IconButton icon={IconShare2} label="Share" tone="pencil" size={20} onPress={share} />
         </View>
       </View>
+      <ActionMenu open={repostSheet} onClose={() => setRepostSheet(false)} items={repostItems} />
       <PostPeopleSheet postId={post.id} set={post.reactions.set} tab={peopleTab} onClose={() => setPeopleTab(null)} />
       <PostMenu
         post={post}

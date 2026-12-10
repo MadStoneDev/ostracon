@@ -24,6 +24,7 @@ test("story fields: trimmed, defaults, limits", () => {
       contentWarning: "grief",
       communityId: null,
       coverUrl: null,
+      coverAlt: null,
     },
   });
   assert.equal(normaliseStoryFields({ title: "  " }).ok, false);
@@ -94,4 +95,12 @@ test("moving a chapter", () => {
   assert.deepEqual(moveItem([1, 2, 3], 2, 9), [1, 2, 3]);
   assert.deepEqual(moveItem([1, 2, 3], 1, 9), [1, 3, 2]);
   assert.deepEqual(moveItem([1, 2, 3], 0, -1), [1, 2, 3]);
+});
+
+test("story fields: cover alt text, only with a cover", () => {
+  const cover = "https://cdn.test/story-covers/u/x.jpg";
+  assert.equal(normaliseStoryFields({ title: "T", coverUrl: cover, coverAlt: "  A lighthouse   at dusk " }).value.coverAlt, "A lighthouse at dusk");
+  assert.equal(normaliseStoryFields({ title: "T", coverAlt: "No cover" }).value.coverAlt, null);
+  assert.equal(normaliseStoryFields({ title: "T", coverUrl: cover, coverAlt: "x".repeat(1001) }).ok, false);
+  assert.equal(normaliseStoryFields({ title: "T", coverUrl: cover, coverAlt: 5 }).ok, false);
 });
