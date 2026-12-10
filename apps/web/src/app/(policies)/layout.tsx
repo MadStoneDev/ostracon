@@ -24,7 +24,7 @@ export default async function PoliciesLayout({
         {children}
       </main>
 
-      {user ? <BottomNav user={user} /> : null}
+      {user ? <BottomNav /> : null}
     </div>
   );
 }

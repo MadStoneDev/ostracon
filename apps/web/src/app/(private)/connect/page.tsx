@@ -14,7 +14,8 @@ import {
   memberCountLabel,
   needsApproval,
 } from "@ostracon/shared/community-rules";
-import { Tabs } from "@/components/ui/tabs";
+import { Tabs, UNDER_TOP_BAR } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import ConnectTopicFilter from "@/components/communities/connect-topic-filter";
 import { CreateCommunityModal } from "@/components/communities/create-community-modal";
 import CommunitySearchBar from "@/components/communities/community-search-bar";
@@ -118,19 +119,27 @@ export default async function ConnectPage({ searchParams }: PageProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-column flex-col gap-3">
-      <header className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="font-reading text-h1 font-semibold">Connect</h1>
-          {user && <CreateCommunityModal />}
-        </div>
-        <CommunitySearchBar initialQuery={query} tab={tab} topic={topic} />
+      {/* Connect.dc.html: the TopBar names the page on phones. The search
+          field, then the tabs with the topic filter at their end; the tabs
+          stay put under the TopBar while the list scrolls. */}
+      <div className="hidden items-center justify-between gap-3 pt-2 lg:flex">
+        <h1 className="font-reading text-h1 font-semibold">Connect</h1>
+        {user && <CreateCommunityModal />}
+      </div>
+      <CommunitySearchBar initialQuery={query} tab={tab} topic={topic} />
+      <div className={cn(UNDER_TOP_BAR, "mt-0 flex items-end justify-between gap-3 border-b border-rule")}>
         <Tabs
           ariaLabel="Communities"
           value={query ? "" : tab}
           items={CONNECT_TABS.map((t) => ({ value: t, label: CONNECT_TAB_LABELS[t], href: connectHref(t) }))}
+          className="border-b-0"
         />
-        {tab === "discover" && !query && <ConnectTopicFilter topic={topic} query={query} />}
-      </header>
+        {tab === "discover" && !query && (
+          <div className="mb-1 shrink-0">
+            <ConnectTopicFilter topic={topic} query={query} />
+          </div>
+        )}
+      </div>
 
       <section aria-labelledby="connect-heading" className="flex flex-col">
         <h2 id="connect-heading" className="mx-1 mb-1 text-label uppercase text-pencil">
@@ -196,6 +205,11 @@ export default async function ConnectPage({ searchParams }: PageProps) {
               );
             })}
           </ul>
+        )}
+        {user && (
+          <div className="flex justify-center pt-3 lg:hidden">
+            <CreateCommunityModal />
+          </div>
         )}
       </section>
     </div>

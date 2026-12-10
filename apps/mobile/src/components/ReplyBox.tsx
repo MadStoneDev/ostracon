@@ -22,6 +22,7 @@ export function ReplyBox({
   disabledText,
   maxLength = 5000,
   leading,
+  autoFocus,
 }: {
   placeholder: string;
   anonymousAuthor?: boolean;
@@ -32,6 +33,8 @@ export function ReplyBox({
   disabledText?: string;
   maxLength?: number;
   leading?: React.ReactNode;
+  /** Opened from a post's "Reply": the keyboard comes up at once. */
+  autoFocus?: boolean;
 }) {
   const c = useColors();
   const { current } = useAccounts();
@@ -75,6 +78,7 @@ export function ReplyBox({
           <Avatar uri={anonymousAuthor ? null : current?.avatarUrl} name={anonymousAuthor ? "A" : current?.username} size={32} />
         </View>
         <TextInput
+          autoFocus={autoFocus}
           value={text}
           onChangeText={setText}
           placeholder={placeholder}

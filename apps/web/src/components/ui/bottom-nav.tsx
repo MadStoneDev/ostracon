@@ -4,8 +4,6 @@ import Link from "next/link";
 import React from "react";
 import { usePathname } from "next/navigation";
 import {
-  IconBell,
-  IconBellFilled,
   IconHome,
   IconHomeFilled,
   IconMail,
@@ -16,9 +14,11 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 
-import { User } from "@supabase/supabase-js";
 import { cn } from "@/lib/utils";
-import { useUnreadCounts, type UnreadCounts } from "@/hooks/use-unread-counts";
+import { Avatar } from "@/components/ui/avatar";
+import { useCurrentAccount } from "@/components/account/current-account";
+import { useAppUnreadCounts, type UnreadCounts } from "@/hooks/use-unread-counts";
+import { isFullScreenPage } from "@/lib/shell";
 
 type Item = {
   href: string;
@@ -48,52 +48,44 @@ export function mainActionFor(pathname: string): { href: string; label: string; 
 }
 
 /**
- * The phone bottom nav (DESIGN.md "Layout"): Home, Communities,
- * Notifications and Messages, and the main button: a 64px coral circle of
- * its own (not one of the links) breaking through the top of the bar,
- * ringed in the bar's colour. It writes, or starts a message in Messages.
- * The current section gets a sand circle. Unread counts come from AppNav (shared with the desktop
- * rail); given only a user, it loads them itself. With `desktopRail` it
- * hides from 1024px, where the rail takes over.
+ * The phone bottom nav (DESIGN.md Layout, Feed.dc.html): Home, Connect, the
+ * main button, Messages, and your avatar (your profile). Notifications live
+ * in the TopBar. The main button is a 64px coral circle of its own (not one
+ * of the links) breaking through the top of the bar, ringed in the bar's
+ * colour; it writes, or starts a message in Messages. It's placed with
+ * left/top, not transforms, so pressing it only scales it in place. The
+ * current section gets a sand circle. With `desktopRail` it hides from
+ * 1024px, where the rail takes over; full-screen pages (Write, New message)
+ * hide it.
  */
 export default function BottomNav({
-  user = null,
   counts,
   desktopRail = false,
 }: {
-  user?: User | null;
   counts?: UnreadCounts;
   desktopRail?: boolean;
 }) {
   const pathname = usePathname();
-  const own = useUnreadCounts(counts ? null : user?.id);
-  const unreadNotifications = (counts ?? own).notifications;
-  const unreadMessages = (counts ?? own).messages;
+  const shared = useAppUnreadCounts();
+  const { account } = useCurrentAccount();
+  const unreadMessages = (counts ?? shared).messages;
   const main = mainActionFor(pathname);
   const MainIcon = main.icon;
+  if (isFullScreenPage(pathname)) return null;
 
   const left: Item[] = [
     { href: "/explore", label: "Home", icon: IconHome, activeIcon: IconHomeFilled, match: (p) => p.startsWith("/explore") },
-    { href: "/connect", label: "Communities", icon: IconUsers, activeIcon: IconUsers, match: (p) => p.startsWith("/connect") },
+    { href: "/connect", label: "Connect", icon: IconUsers, activeIcon: IconUsers, match: (p) => p.startsWith("/connect") },
   ];
-  const right: Item[] = [
-    {
-      href: "/notifications",
-      label: "Notifications",
-      icon: IconBell,
-      activeIcon: IconBellFilled,
-      match: (p) => p.startsWith("/notifications"),
-      badge: unreadNotifications,
-    },
-    {
-      href: "/messages",
-      label: "Messages",
-      icon: IconMail,
-      activeIcon: IconMailFilled,
-      match: (p) => p.startsWith("/messages"),
-      badge: unreadMessages,
-    },
-  ];
+  const messages: Item = {
+    href: "/messages",
+    label: "Messages",
+    icon: IconMail,
+    activeIcon: IconMailFilled,
+    match: (p) => p.startsWith("/messages"),
+    badge: unreadMessages,
+  };
+  const onProfile = pathname === "/profile" || (!!account && pathname === `/profile/${account.username}`);
 
   return (
     <nav
@@ -105,21 +97,34 @@ export default function BottomNav({
       )}
     >
       <div className="relative mx-auto max-w-column">
-        <ul className="flex h-[76px] items-center justify-around px-4 pb-2 pt-2">
+        <ul className="flex h-[76px] items-center justify-around px-3 pb-2 pt-2">
           {left.map((item) => (
             <NavItem key={item.href} item={item} active={item.match(pathname)} />
           ))}
           {/* Room for the main button, which sits over the middle. */}
           <li aria-hidden="true" className="w-16 shrink-0" />
-          {right.map((item) => (
-            <NavItem key={item.href} item={item} active={item.match(pathname)} />
-          ))}
+          <NavItem item={messages} active={messages.match(pathname)} />
+          <li>
+            <Link
+              href="/profile"
+              aria-label="Your profile"
+              aria-current={onProfile ? "page" : undefined}
+              className={cn("press grid size-12 place-items-center rounded-full", onProfile && "bg-sand")}
+            >
+              <Avatar
+                src={account?.avatarUrl}
+                name={account?.username || "You"}
+                size="sm"
+                className="size-[30px] ring-2 ring-sheet"
+              />
+            </Link>
+          </li>
         </ul>
         <Link
           href={main.href}
           aria-label={main.label}
           aria-current={main.current ? "page" : undefined}
-          className="press absolute left-1/2 top-0 grid size-16 -translate-x-1/2 -translate-y-[38%] place-items-center rounded-full bg-coral text-on-coral shadow-write ring-[5px] ring-sheet hover:bg-coral/90"
+          className="press absolute left-[calc(50%-2rem)] top-[-26px] grid size-16 place-items-center rounded-full border-4 border-sheet bg-coral text-on-coral shadow-write hover:bg-coral/90"
         >
           <MainIcon size={26} stroke={1.75} aria-hidden="true" />
         </Link>

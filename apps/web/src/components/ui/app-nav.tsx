@@ -2,18 +2,19 @@
 
 import BottomNav from "@/components/ui/bottom-nav";
 import { SideRail } from "@/components/ui/side-rail";
-import { useUnreadCounts } from "@/hooks/use-unread-counts";
+import { useAppUnreadCounts } from "@/hooks/use-unread-counts";
 
 /**
  * The app's navigation: the desktop rail (from 1024px) and the phone bottom
- * nav (below it), sharing one set of live unread counts. The rail sits in
- * the shell's first grid column; the bottom nav is fixed.
+ * nav (below it), sharing the page's live unread counts (the TopBar's bell
+ * reads them too). The rail sits in the shell's first grid column; the
+ * bottom nav is fixed.
  */
-export default function AppNav({ userId }: { userId: string }) {
-  const counts = useUnreadCounts(userId);
+export default function AppNav({ version }: { version: string }) {
+  const counts = useAppUnreadCounts();
   return (
     <>
-      <SideRail counts={counts} className="hidden lg:flex" />
+      <SideRail counts={counts} version={version} className="hidden lg:flex" />
       <BottomNav counts={counts} desktopRail />
     </>
   );

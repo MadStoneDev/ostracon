@@ -5,7 +5,8 @@ import Link from "next/link";
 import PullToRefresh from "react-simple-pull-to-refresh";
 import { IconArrowUp, IconPencil } from "@tabler/icons-react";
 import Post from "@/components/feed/single-post";
-import { Tabs, tabId, tabPanelId } from "@/components/ui/tabs";
+import { Tabs, UNDER_TOP_BAR, tabId, tabPanelId } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { useCurrentAccount } from "@/components/account/current-account";
@@ -312,17 +313,19 @@ export default function ExploreFeed({
   const label = newPostsLabel(pillCount);
 
   return (
+    <>
+    {/* The tabs sit right under the TopBar and stay put, outside the
+        pull-to-refresh (which moves and clips what's inside it). */}
+    <Tabs
+      ariaLabel="Feed"
+      idBase="feed"
+      value={tab}
+      onChange={switchTab}
+      items={(["following", "discover"] as const).map((t) => ({ value: t, label: TAB_LABELS[t] }))}
+      className={cn(UNDER_TOP_BAR, "mb-stack")}
+    />
     <PullToRefresh onRefresh={refreshNow}>
       <div className="flex w-full flex-col gap-stack">
-        <Tabs
-          ariaLabel="Feed"
-          idBase="feed"
-          value={tab}
-          onChange={switchTab}
-          items={(["following", "discover"] as const).map((t) => ({ value: t, label: TAB_LABELS[t] }))}
-          className="sticky top-16 z-10 -mx-gutter bg-paper/95 px-gutter backdrop-blur md:-mx-6 md:px-6 lg:top-0 lg:mx-0 lg:px-0"
-        />
-
         <InlineComposer />
 
         <section
@@ -336,7 +339,7 @@ export default function ExploreFeed({
             <Button
               variant="accent"
               size="sm"
-              className="sticky top-32 z-10 self-center shadow-pop lg:top-16"
+              className="sticky top-[6.75rem] z-20 self-center shadow-pop lg:top-16"
               onClick={showNew}
             >
               <IconArrowUp aria-hidden="true" />
@@ -463,5 +466,6 @@ export default function ExploreFeed({
         </section>
       </div>
     </PullToRefresh>
+    </>
   );
 }

@@ -127,18 +127,40 @@ export const PostCard = memo(function PostCard({
       {/* A thin rule between the content and the reactions. */}
       <View style={{ gap: 2, borderTopWidth: 1, borderTopColor: c.rule, paddingTop: 4 }}>
         <ReactionBar postId={post.id} summary={post.reactions} open={post.reactionsOpen} onPeople={setPeopleTab} />
-        <Pressable
-          onPressIn={full ? undefined : warm}
-          onPress={full ? undefined : open}
-          disabled={full}
-          accessibilityRole={full ? "text" : "button"}
-          style={{ alignSelf: "flex-start", justifyContent: "center", minHeight: full ? 24 : 32 }}
-          hitSlop={full ? undefined : 6}
-        >
-          <Txt variant="small" tone="pencil" style={{ fontFamily: FONTS.sansMedium }}>
-            {commentsLine(post.commentsOpen, post.commentCount)}
-          </Txt>
-        </Pressable>
+        {/* "9 comments · Reply", or "Comments off" (Feed.dc.html). */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Pressable
+            onPressIn={full ? undefined : warm}
+            onPress={full ? undefined : open}
+            disabled={full}
+            accessibilityRole={full ? "text" : "button"}
+            style={{ justifyContent: "center", minHeight: full ? 24 : 40 }}
+            hitSlop={full ? undefined : 4}
+          >
+            <Txt variant="small" tone="pencil">
+              {commentsLine(post.commentsOpen, post.commentCount)}
+            </Txt>
+          </Pressable>
+          {!full && post.commentsOpen ? (
+            <>
+              <Txt variant="small" tone="pencil" importantForAccessibility="no" accessibilityElementsHidden>
+                ·
+              </Txt>
+              <Pressable
+                onPressIn={warm}
+                onPress={() => router.push({ pathname: "/post/[id]", params: { id: post.id, reply: "1" } })}
+                accessibilityRole="button"
+                accessibilityLabel="Reply"
+                style={{ justifyContent: "center", minHeight: 40 }}
+                hitSlop={4}
+              >
+                <Txt variant="small" tone="pencil" style={{ fontFamily: FONTS.sansMedium }}>
+                  Reply
+                </Txt>
+              </Pressable>
+            </>
+          ) : null}
+        </View>
       </View>
       <PostPeopleSheet postId={post.id} set={post.reactions.set} tab={peopleTab} onClose={() => setPeopleTab(null)} />
       <PostMenu

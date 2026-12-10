@@ -16,6 +16,8 @@ import { fontVariables } from "@/app/fonts";
 import type { Account } from "@/components/account/current-account";
 import { AccountsProvider } from "@/components/account/accounts-provider";
 import { keptAccounts, multiAccountEnabled } from "@/lib/server/accounts";
+import { UnreadCountsProvider } from "@/hooks/use-unread-counts";
+import { WEB_VERSION } from "@/lib/version";
 
 /**
  * Nothing is indexed unless a page says so: only the marketing pages do
@@ -42,7 +44,7 @@ export default async function RootLayout({
   if (user) {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("username, display_name, avatar_url")
+      .select("username, display_name, avatar_url, is_admin, is_moderator")
       .eq("id", user.id)
       .single();
     if (profile?.username) {
@@ -51,6 +53,7 @@ export default async function RootLayout({
         username: profile.username,
         displayName: (profile as { display_name?: string | null }).display_name ?? null,
         avatarUrl: profile.avatar_url ?? null,
+        staff: !!(profile.is_admin || profile.is_moderator),
       };
     }
   }
@@ -79,8 +82,9 @@ export default async function RootLayout({
           <div className="app-frame relative mx-auto flex min-h-dvh w-full max-w-4xl flex-col">
             <RealtimeProvider userId={user?.id || null}>
               <AccountsProvider userId={user?.id ?? null} account={account} otherAccounts={otherAccounts} canAdd={multiAccountEnabled()}>
+              <UnreadCountsProvider userId={account ? user!.id : null}>
               <TooltipProvider>
-                <TopBar signedIn={!!user} />
+                <TopBar signedIn={!!user} version={WEB_VERSION} />
                 {user && <CommandPalette username={account?.username} />}
 
                 {children}
@@ -88,6 +92,7 @@ export default async function RootLayout({
                 <ServiceWorkerRegister />
                 <KeyboardInset />
               </TooltipProvider>
+              </UnreadCountsProvider>
               </AccountsProvider>
             </RealtimeProvider>
           </div>

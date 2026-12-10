@@ -125,3 +125,40 @@ export function inboxTime(iso: string | null | undefined, now: Date = new Date()
 
 /** Messages per page in a conversation (the newest page, then "Load older messages"). */
 export const MESSAGE_PAGE_SIZE = 50;
+
+// ---------------------------------------------------------------------------
+// New message (NewMessage.dc.html): a full-screen modal on the web and in
+// the app. Pick one person for a chat, two or more for a group.
+
+/** The most people one new message can go to (the server's MAX_GROUP_INVITES is higher). */
+export const NEW_MESSAGE_MAX_PEOPLE = 10;
+
+/** "New message", or "New group" once two or more people are picked. */
+export function newMessageHeading(pickedCount: number): string {
+  return pickedCount > 1 ? "New group" : "New message";
+}
+
+/** Picking someone again takes them off; past the limit nothing is added. */
+export function togglePick<T extends { id: string }>(picked: readonly T[], person: T, max = NEW_MESSAGE_MAX_PEOPLE): T[] {
+  if (picked.some((p) => p.id === person.id)) return picked.filter((p) => p.id !== person.id);
+  if (picked.length >= max) return [...picked];
+  return [...picked, person];
+}
+
+/**
+ * The suggested people: those you follow, then whoever you've messaged,
+ * once each (anyone picked stays in the list, ticked), up to `limit`.
+ */
+export function suggestedPeople<T extends { id: string }>(lists: readonly (readonly T[])[], limit = 12): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const list of lists) {
+    for (const p of list) {
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      out.push(p);
+      if (out.length >= limit) return out;
+    }
+  }
+  return out;
+}

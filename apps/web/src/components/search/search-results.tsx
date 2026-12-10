@@ -84,7 +84,7 @@ export default function SearchResults({ query, tab, results }: { query: string; 
 
   return (
     <div className="flex flex-col gap-3 pt-2">
-      <h1 className="sr-only">Search</h1>
+      <h1 className="hidden lg:block lg:sr-only">Search</h1>
       <form
         role="search"
         onSubmit={(e) => {

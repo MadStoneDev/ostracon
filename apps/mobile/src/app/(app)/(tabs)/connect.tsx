@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
-import { FlatList, RefreshControl, View } from "react-native";
+import { router } from "expo-router";
+import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { communitiesApi, listCommunities, type Community } from "@/api/communities";
 import { CommunityRow } from "@/components/CommunityRow";
-import { IconCheck, IconChevronDown } from "@/components/icons";
+import { IconCheck, IconChevronDown, IconSearch } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
 import { Button, EmptyState, ErrorNote, Icon, Loading, PressScale, Row, Screen, Sheet, TabStrip, Txt } from "@/components/ui";
@@ -92,36 +93,62 @@ export default function Connect() {
   return (
     <Screen edges={["top"]}>
       <TopBar title="Connect" divider={false} />
-      <TabStrip
-        options={CONNECT_TABS.map((t) => ({ value: t, label: CONNECT_TAB_LABELS[t] }))}
-        value={tab}
-        onChange={setTab}
-      />
-      {tab === "discover" ? (
-        <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 12, paddingBottom: 4, flexDirection: "row" }}>
-          <PressScale
-            onPress={() => setTopicsOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel={`Topic: ${topicLabel(topic)}. Change topic`}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-              height: 36,
-              paddingHorizontal: 14,
-              borderRadius: RADII.pill,
-              borderWidth: 1,
-              borderColor: topic ? c.ink : c.ruleStrong,
-              backgroundColor: topic ? c.ink : "transparent",
-            }}
-          >
-            <Txt variant="small" style={{ fontFamily: FONTS.sansMedium, color: topic ? c.paper : c.ink }}>
-              {topicLabel(topic)}
-            </Txt>
-            <Icon icon={IconChevronDown} size={16} color={topic ? c.paper : c.ink} />
-          </PressScale>
+      {/* Connect.dc.html: a search field, then the tabs with the topic filter at their end (Discover). */}
+      <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 14 }}>
+        <Pressable
+          onPress={() => router.push({ pathname: "/search", params: { tab: "communities" } })}
+          accessibilityRole="search"
+          accessibilityLabel="Search communities"
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            height: 46,
+            paddingHorizontal: 14,
+            borderRadius: RADII.input,
+            borderWidth: 1,
+            borderColor: c.rule,
+            backgroundColor: c.sheet,
+          }}
+        >
+          <Icon icon={IconSearch} size={18} tone="pencil" />
+          <Txt variant="ui" tone="pencil">
+            Search communities
+          </Txt>
+        </Pressable>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: c.rule }}>
+          <TabStrip
+            options={CONNECT_TABS.map((t) => ({ value: t, label: CONNECT_TAB_LABELS[t] }))}
+            value={tab}
+            onChange={setTab}
+            style={{ borderBottomWidth: 0, paddingHorizontal: 0 }}
+          />
+          {tab === "discover" ? (
+            <PressScale
+              onPress={() => setTopicsOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Topic: ${topicLabel(topic)}. Change topic`}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                height: 36,
+                marginBottom: 4,
+                paddingHorizontal: 12,
+                borderRadius: RADII.pill,
+                borderWidth: 1,
+                borderColor: topic ? c.ink : c.rule,
+                backgroundColor: topic ? c.ink : c.sheet,
+              }}
+            >
+              <Txt variant="small" style={{ fontFamily: FONTS.sansMedium, color: topic ? c.paper : c.ink }}>
+                {topicLabel(topic)}
+              </Txt>
+              <Icon icon={IconChevronDown} size={16} color={topic ? c.paper : c.ink} />
+            </PressScale>
+          ) : null}
         </View>
-      ) : null}
+      </View>
       {list === null && !error ? (
         <Loading />
       ) : (

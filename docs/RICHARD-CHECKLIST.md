@@ -57,6 +57,45 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.22: app shell: top bar, side drawer, new message (2026-12-11)
+
+No migration. Deploy the web, then check on a phone browser (iPhone
+Safari and Chrome on Android) and a desktop.
+
+- [ ] **Top bar** (phone width, every page): the logo on the left, the
+      page's name (Feed, Connect, Notifications, Messages, Settings…),
+      then search and a bell with a coral dot when something's unread (no
+      bell on Notifications itself). No second heading inside the page.
+      Scroll: the bar and the tabs under it stay put.
+- [ ] **Home tabs**: Following / Discover sit right under the bar and no
+      longer drop over the first post (pull to refresh too).
+- [ ] **Side drawer**: tap the logo. Your avatar, name and @handle; your
+      other accounts with unread counts (tap one to switch); Add another
+      account; a line; Your profile, Ostracon+, Settings, Help, Lock
+      Ostracon (only with a PIN), Night (switches the theme), Admin (staff
+      only); at the bottom Need help now?, Sign out of @handle and the
+      version. It closes with a tap outside, the browser's back button,
+      Escape and a swipe left. Back closes only the drawer, not the page.
+- [ ] **Bottom nav**: Home, Connect, the main button, Messages, your
+      avatar (your profile). Notifications is only in the top bar now.
+- [ ] **Main button**: press and hold it: it shrinks slightly in place and
+      doesn't jump sideways or down.
+- [ ] **Desktop**: the rail is as before; its account menu now also has
+      Ostracon+, Help, Lock Ostracon (with a PIN), Night, Admin (staff),
+      Need help now?, Sign out and the version.
+- [ ] **New message** (main button in Messages): full screen like Write.
+      X, "New message" (or "New group" once two people are picked), send.
+      To with chips (tap one to take it off), suggested people (who you
+      follow) with ticks, a search, Group name from two people, and the
+      first message at the bottom as @handle. Send opens the conversation
+      with your first message in it.
+- [ ] **Write**: on a phone the header (X / Vent / Thread / Story / send)
+      is at the very top of the screen, with no gap above it; no top bar
+      or bottom nav while writing. Same on tablet and desktop widths.
+- [ ] **Reactions**: the row spans the post's width: four equal pills,
+      4px apart, each with a faint border; yours fills coral. Check at
+      320px wide (no wrapping).
+
 ### Phase F.21: app shell, composer header, keyboard, Connect tabs (2026-12-10)
 
 No migration. Deploy the web (the app's draft tags and profile Communities
@@ -819,6 +858,49 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.22: app shell: splash, top bar, side drawer, new message (2026-12-11)
+
+**A new build is needed for the splash** (app.json changed: the splash
+image and its colour are native). Everything else runs from Metro on the
+F.19+ dev build. Needs the F.22 web deploy only for the website pages
+the drawer opens (Help, Admin).
+
+- [ ] **Splash**: night charcoal (#171513) with the logo and "Ostracon"
+      under it, centred, in both day and night phone settings. It goes as
+      soon as the first screen shows (no blank paper in between). On
+      Android 12+, check nothing is cut off by the round icon mask.
+- [ ] **Top bar** on Home (Feed), Connect, Messages and Notifications: the
+      logo (opens the drawer), the page name, search, and the bell with a
+      coral dot when unread (no bell on Notifications). Screens opened on
+      top (a post, a profile, Settings) keep Back and their title.
+- [ ] **Side drawer**: from the logo, or a swipe in from the left edge on
+      the four tab screens. Avatar, name and @handle; other accounts with
+      unread counts (tap to switch); Add another account; a line; Your
+      profile, Settings, Help (the website), Lock Ostracon (only with a
+      PIN), Night, Admin (staff only, the website); at the bottom Need
+      help now?, Sign out of @handle and "Ostracon 0.6.0". Closes with a
+      tap outside, Android's back button and a swipe left. **No Ostracon+
+      item in the app** (docs/mobile/STORE.md › Selling Ostracon+: no
+      purchase links in the app); tell me if you want it anyway.
+- [ ] **Bottom nav**: Home, Connect, the main button, Messages, your
+      avatar (opens your profile). **The main button shows on Android now**
+      (it was placed below the bar): tap it at its top edge, its middle
+      and its sides; each opens Write (New message in Messages).
+- [ ] **Connect**: a "Search communities" field (opens Search on
+      Communities), then Joined / Discover with the topic button at the
+      end of the tabs on Discover.
+- [ ] **Notifications**: the filters with Mark all read at their end,
+      under the top bar.
+- [ ] **New message** (main button in Messages): a full-screen modal like
+      Write: X, "New message" / "New group", send; To with chips,
+      suggested people (who you follow), search, Group name from two
+      people, the first message at the bottom above the keyboard. Send
+      opens the conversation with the message in it. A profile's message
+      button opens it with that person already picked.
+- [ ] **Reactions**: four equal pills across the post, each with a faint
+      border; yours fills coral. Under them "9 comments · Reply"; Reply
+      opens the post with the keyboard up in the reply box.
 
 ### F.21: app shell, Write header, keyboard, Connect, profile communities (2026-12-10)
 

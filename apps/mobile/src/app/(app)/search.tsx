@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { KeyboardScroll } from "@/components/Keyboard";
@@ -10,7 +10,7 @@ import { IconChevronLeft, IconHash, IconSearch, IconX } from "@/components/icons
 import { PersonRow } from "@/components/PersonRow";
 import { Chip, ChipRow, EmptyState, ErrorNote, Icon, IconButton, Loading, Screen, Txt } from "@/components/ui";
 import { formatCount } from "@ostracon/shared/format-count";
-import { SEARCH_TABS, normaliseQuery, type SearchTab } from "@ostracon/shared/search";
+import { SEARCH_TABS, normaliseQuery, parseSearchTab, type SearchTab } from "@ostracon/shared/search";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
 import { useSession } from "@/state/accounts";
 import { FRESH_MS, viewCache } from "@/state/cache";
@@ -23,13 +23,17 @@ import { personName } from "@ostracon/shared/display-name";
 export default function Search() {
   const c = useColors();
   const { api, userId } = useSession();
+  // Connect's "Search communities" opens it on Communities (?tab=communities).
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const asked = params.tab ? parseSearchTab(params.tab) : null;
   // Opening search again: the last search and its results, at once (F.20).
   const [last] = useState(() => viewCache.get<{ text: string; tab: SearchTab }>(userId, "search:last")?.data);
   const [text, setText] = useState(last?.text ?? "");
-  const [tab, setTab] = useState<SearchTab>(last?.tab ?? "all");
+  const [tab, setTab] = useState<SearchTab>(asked ?? last?.tab ?? "all");
   const [results, setResults] = useState<SearchResults | null>(() => {
     const q = normaliseQuery(last?.text ?? "");
-    return q ? (viewCache.get<SearchResults>(userId, `search:${last?.tab ?? "all"}:${q}`)?.data ?? null) : null;
+    const t = asked ?? last?.tab ?? "all";
+    return q ? (viewCache.get<SearchResults>(userId, `search:${t}:${q}`)?.data ?? null) : null;
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

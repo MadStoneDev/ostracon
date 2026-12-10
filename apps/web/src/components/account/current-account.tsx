@@ -24,6 +24,8 @@ export type Account = {
   unread?: number;
   /** False for an account that hasn't finished profile setup. */
   ready?: boolean;
+  /** Admin or moderator: the drawer and account menu show Admin. */
+  staff?: boolean;
 };
 
 export type CurrentAccountValue = {

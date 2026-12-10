@@ -10,7 +10,11 @@ import {
   isConversationUnread,
   latestMessage,
   messagePreview,
+  NEW_MESSAGE_MAX_PEOPLE,
+  newMessageHeading,
   requestKindLine,
+  suggestedPeople,
+  togglePick,
 } from "../src/inbox.ts";
 
 const msg = (over = {}) => ({
@@ -79,4 +83,26 @@ test("inbox times", () => {
   assert.equal(inboxTime(new Date(2026, 11, 7, 22, 0).toISOString(), now), "Yesterday");
   assert.equal(inboxTime(new Date(2026, 11, 7 - 2, 9).toISOString(), now), "Sat");
   assert.equal(inboxTime(new Date(2026, 10, 3, 9).toISOString(), now), "3 Nov");
+});
+
+test("new message: the heading says group from two people", () => {
+  assert.equal(newMessageHeading(0), "New message");
+  assert.equal(newMessageHeading(1), "New message");
+  assert.equal(newMessageHeading(2), "New group");
+});
+
+test("new message: picking toggles, up to the limit", () => {
+  const a = { id: "a" }, b = { id: "b" };
+  assert.deepEqual(togglePick([], a), [a]);
+  assert.deepEqual(togglePick([a, b], a), [b]);
+  const full = Array.from({ length: NEW_MESSAGE_MAX_PEOPLE }, (_, i) => ({ id: `p${i}` }));
+  assert.equal(togglePick(full, { id: "x" }).length, NEW_MESSAGE_MAX_PEOPLE);
+  assert.equal(togglePick(full, full[0]).length, NEW_MESSAGE_MAX_PEOPLE - 1, "taking someone off still works at the limit");
+});
+
+test("new message: suggestions are followed people then chats, once each", () => {
+  const follows = [{ id: "a" }, { id: "b" }];
+  const chats = [{ id: "b" }, { id: "c" }];
+  assert.deepEqual(suggestedPeople([follows, chats]).map((p) => p.id), ["a", "b", "c"]);
+  assert.deepEqual(suggestedPeople([follows, chats], 2).map((p) => p.id), ["a", "b"]);
 });

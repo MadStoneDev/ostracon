@@ -94,9 +94,11 @@ export default function Inbox({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-col gap-3 px-1 pb-0 pt-2 lg:px-4 lg:pt-4">
-        {/* New message is the main button (bottom nav, or the rail on desktop). */}
-        <h1 className="font-reading text-h1 font-medium">Messages</h1>
+      {/* Inbox.dc.html: on phones the TopBar names the page and the tabs sit
+          right under it, staying put; the desktop pane keeps its heading.
+          New message is the main button (bottom nav, or the rail). */}
+      <header className="sticky top-14 z-30 -mx-gutter -mt-2 flex flex-col gap-3 bg-paper px-gutter md:-mx-6 md:px-6 lg:static lg:mx-0 lg:mt-0 lg:bg-transparent lg:px-4 lg:pt-4">
+        <h1 className="hidden font-reading text-h1 font-medium lg:block">Messages</h1>
         <Tabs<Tab>
           ariaLabel="Messages"
           idBase="inbox"

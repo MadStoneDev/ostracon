@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { countUnreadConversations } from "@ostracon/shared/unread-counts";
 
@@ -8,8 +8,9 @@ export type UnreadCounts = { notifications: number; messages: number };
 
 /**
  * Unread notifications and conversations for the signed-in user, kept live
- * over Supabase realtime. Call it once per page (AppNav does) and pass the
- * counts to the rail and the bottom nav: each call opens its own channel.
+ * over Supabase realtime. Each call opens its own channel: the app calls it
+ * once, in UnreadCountsProvider (the root layout), and the TopBar's bell,
+ * the bottom nav and the rail read the counts with useAppUnreadCounts().
  */
 export function useUnreadCounts(userId: string | null | undefined): UnreadCounts {
   const supabase = useMemo(() => createClient(), []);
@@ -61,4 +62,18 @@ export function useUnreadCounts(userId: string | null | undefined): UnreadCounts
   }, [userId, supabase]);
 
   return { notifications, messages };
+}
+
+const UnreadCountsContext = createContext<UnreadCounts>({ notifications: 0, messages: 0 });
+
+/** One live set of unread counts for the whole page (src/app/layout.tsx). */
+export function UnreadCountsProvider({ userId, children }: { userId: string | null; children: ReactNode }) {
+  const counts = useUnreadCounts(userId);
+  const value = useMemo(() => counts, [counts.notifications, counts.messages]); // eslint-disable-line react-hooks/exhaustive-deps
+  return createElement(UnreadCountsContext.Provider, { value }, children);
+}
+
+/** The signed-in account's unread notifications and conversations. */
+export function useAppUnreadCounts(): UnreadCounts {
+  return useContext(UnreadCountsContext);
 }

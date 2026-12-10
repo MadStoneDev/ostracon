@@ -15,6 +15,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useState } from "react";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { RefusalPrompt } from "@/components/RefusalPrompt";
 import { ToastProvider } from "@/components/toast";
@@ -27,6 +28,7 @@ import type { Gate } from "@/lib/gate";
 import { GATED_SCREENS, gateHref } from "@/lib/root-stack";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+let splashHidden = false;
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -68,9 +70,13 @@ function Shell() {
     SystemUI.setBackgroundColorAsync(colors.paper).catch(() => {});
   }, [colors.paper]);
 
-  useEffect(() => {
-    if (g) SplashScreen.hideAsync().catch(() => {});
-  }, [g]);
+  // The splash (night charcoal, the logo and "Ostracon": app.json) stays up
+  // until the first screen has laid out, then goes at once.
+  const firstScreenReady = () => {
+    if (splashHidden) return;
+    splashHidden = true;
+    SplashScreen.hideAsync().catch(() => {});
+  };
 
   // The two-step and Terms gate screens take over from a pending prompt
   // (the screens behind it are gone), so its requests give up.
@@ -83,7 +89,7 @@ function Shell() {
   const home = gateHref(g);
 
   return (
-    <>
+    <View style={{ flex: 1 }} onLayout={firstScreenReady}>
       <StatusBar style={scheme === "night" ? "light" : "dark"} />
       <Stack
         key={current?.userId ?? "signed-out"}
@@ -103,6 +109,6 @@ function Shell() {
         <Stack.Screen name="help" options={{ presentation: "modal" }} />
       </Stack>
       {gateScreen ? null : <RefusalPrompt />}
-    </>
+    </View>
   );
 }

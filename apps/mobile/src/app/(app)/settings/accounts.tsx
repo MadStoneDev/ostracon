@@ -16,7 +16,7 @@ export default function Accounts() {
       <TopBar back title="Signed-in accounts" search={false} />
       <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 20 }}>
         <Txt variant="ui" tone="pencil">
-          You can be signed in to up to {MAX_ACCOUNTS} accounts on this phone and switch between them from your avatar.
+          You can be signed in to up to {MAX_ACCOUNTS} accounts on this phone and switch between them from the menu (tap the logo).
           Each one keeps its own sign-in, PIN and notifications.
         </Txt>
         <Section title="Accounts">

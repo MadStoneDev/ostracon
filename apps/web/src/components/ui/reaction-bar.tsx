@@ -14,7 +14,9 @@ const LONG_PRESS_MS = 450;
  * A post's reactions: the set that fits the post (Vent, Story or After dark,
  * packages/shared/src/reactions.ts), four Tabler icons with a count each and
  * no labels (the label is the accessible name). One line that never wraps,
- * fitting a 320px-wide screen. The viewer's pick fills with coral, settles
+ * fitting a 320px-wide screen: four equal buttons that grow to fill the
+ * post's width (inside its padding), 4px apart, each a 44px pill with a
+ * faint rule border (DESIGN.md Reactions). The viewer's pick fills with coral, settles
  * with a small press and its count ticks over. Tapping your pick removes it;
  * tapping another replaces it (one reaction per person per post).
  *
@@ -56,7 +58,7 @@ export function ReactionBar({
       role="group"
       aria-label={`${set.name} reactions`}
       aria-busy={busy || undefined}
-      className={cn("flex flex-nowrap items-center gap-1", className)}
+      className={cn("flex w-full flex-nowrap items-center gap-1", className)}
     >
       {set.reactions.map((r) => {
         const mine = summary.viewerReaction === r.key;
@@ -106,10 +108,10 @@ export function ReactionBar({
             aria-haspopup={onPeople ? "dialog" : undefined}
             title={mine ? `${r.label} (tap to remove)` : r.label}
             className={cn(
-              "press-reaction inline-flex h-11 min-w-tap shrink-0 select-none items-center justify-center gap-1 rounded-pill border px-2 font-sans text-ui-xs font-medium [-webkit-touch-callout:none]",
+              "press-reaction inline-flex h-11 min-w-0 flex-1 basis-0 select-none items-center justify-center gap-1 rounded-pill border px-1.5 font-sans text-ui-xs font-medium [-webkit-touch-callout:none]",
               mine
                 ? "border-coral bg-coral text-on-coral"
-                : "border-transparent bg-transparent text-pencil hover:bg-sand hover:text-ink",
+                : "border-rule bg-transparent text-pencil hover:bg-sand hover:text-ink",
               !canTap && !mine && "cursor-default",
               !allowed && !mine && "opacity-60",
               busy && "opacity-70",

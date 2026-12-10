@@ -142,6 +142,8 @@ const config: Config = {
         "fade-out": "ost-fade-out 160ms cubic-bezier(0.22, 0.61, 0.36, 1) both",
         "sheet-in": "ost-sheet-in 240ms cubic-bezier(0.22, 0.61, 0.36, 1) both",
         "sheet-out": "ost-sheet-out 200ms cubic-bezier(0.22, 0.61, 0.36, 1) both",
+        "drawer-in": "ost-drawer-in 240ms cubic-bezier(0.22, 0.61, 0.36, 1) both",
+        "drawer-out": "ost-drawer-out 200ms cubic-bezier(0.22, 0.61, 0.36, 1) both",
         "pop-in": "ost-pop-in 180ms cubic-bezier(0.22, 0.61, 0.36, 1) both",
         "pop-out": "ost-pop-out 160ms cubic-bezier(0.22, 0.61, 0.36, 1) both",
       },

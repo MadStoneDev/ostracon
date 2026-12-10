@@ -13,7 +13,7 @@ export default function AccountsSettingsPage() {
     <SettingsPage>
       <SettingsPageHeader
         title="Signed-in accounts"
-        description={`Stay signed in to up to ${MAX_ACCOUNTS} accounts on this browser and switch from your avatar. Each account's sign-in is kept separately and can't be read by the page.`}
+        description={`Stay signed in to up to ${MAX_ACCOUNTS} accounts on this browser and switch from the menu. Each account's sign-in is kept separately and can't be read by the page.`}
       />
       <SignedInAccounts />
     </SettingsPage>

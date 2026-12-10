@@ -180,7 +180,8 @@ export function SettingsPageHeader({
         <IconChevronLeft size={18} aria-hidden="true" />
         Settings
       </Link>
-      <h1 className="font-reading text-h1 font-medium">{title}</h1>
+      {/* The TopBar names the page on phones. */}
+      <h1 className="hidden font-reading text-h1 font-medium lg:block">{title}</h1>
       {description && <p className="text-ui text-pencil">{description}</p>}
     </header>
   );

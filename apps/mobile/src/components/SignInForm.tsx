@@ -37,7 +37,7 @@ export function SignInForm({ mode }: { mode: "first" | "add" }) {
       return;
     }
     if (list.accounts.some((a) => a.email.toLowerCase() === email.trim().toLowerCase())) {
-      setError("You're already signed in to that account. Switch to it from your avatar.");
+      setError("You're already signed in to that account. Switch to it from the menu (tap the logo).");
       return;
     }
     setBusy(true);

@@ -1,45 +1,49 @@
 import { router } from "expo-router";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { useAccounts } from "@/state/accounts";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
-import { SPACE } from "@/theme/tokens";
-import { AccountSwitcher } from "./AccountSwitcher";
-import { IconChevronLeft, IconSearch } from "./icons";
-import { Avatar, IconButton, Logo, Txt } from "./ui";
+import { FONTS } from "@/theme/tokens";
+import { useDrawer } from "./Drawer";
+import { IconBell, IconChevronLeft, IconSearch } from "./icons";
+import { IconButton, Logo, Txt } from "./ui";
 
 /**
- * The phone TopBar: logo (or back + title), search, and your avatar, which
- * opens the account menu. The avatar is always there so you know who you are.
+ * The top bar on every screen (DESIGN.md Layout, Feed.dc.html): the logo as
+ * a button that opens the side drawer, the page heading (Feed, Connect,
+ * Messages…), then search and Notifications with an unread dot. Screens
+ * pushed on top (a post, a profile, settings) show Back and their title
+ * instead of the logo. It never scrolls: screens put it, and any tabs
+ * right under it, above their list.
  */
 export function TopBar({
   title,
   back,
   right,
   search = true,
+  notifications = true,
   divider = true,
 }: {
   title?: string;
   back?: boolean;
   right?: ReactNode;
   search?: boolean;
+  /** The bell; off on Notifications itself. */
+  notifications?: boolean;
   /** False when tabs follow: their hairline is the only one (Feed.dc.html). */
   divider?: boolean;
 }) {
   const c = useColors();
-  const { current } = useAccounts();
   const unread = useUnread();
-  const [open, setOpen] = useState(false);
-  const otherUnread = Object.values(unread.others).some((n) => n > 0);
+  const drawer = useDrawer();
   return (
     <View
       style={{
         flexDirection: "row",
         alignItems: "center",
         height: 56,
-        paddingHorizontal: SPACE.screen - 8,
-        gap: 4,
+        paddingHorizontal: 8,
+        gap: 6,
         borderBottomWidth: divider ? 1 : 0,
         borderBottomColor: c.rule,
         backgroundColor: c.paper,
@@ -48,42 +52,67 @@ export function TopBar({
       {back ? (
         <IconButton icon={IconChevronLeft} label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />
       ) : (
-        <View style={{ paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Logo size={28} />
-          {!title ? (
-            <Txt variant="heading" style={{ fontSize: 21 }}>
-              Ostracon
-            </Txt>
-          ) : null}
-        </View>
+        <Pressable
+          onPress={drawer.open}
+          accessibilityRole="button"
+          accessibilityLabel="Open menu"
+          hitSlop={4}
+          style={({ pressed }) => ({
+            width: 44,
+            height: 44,
+            borderRadius: 12,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: pressed ? c.sand : "transparent",
+          })}
+        >
+          <Logo size={30} />
+        </Pressable>
       )}
       <View style={{ flex: 1 }}>
         {title ? (
-          <Txt variant="uiStrong" numberOfLines={1} accessibilityRole="header" style={{ paddingHorizontal: 4 }}>
-            {title}
-          </Txt>
+          back ? (
+            <Txt variant="uiStrong" numberOfLines={1} accessibilityRole="header" style={{ paddingHorizontal: 4 }}>
+              {title}
+            </Txt>
+          ) : (
+            <Txt
+              variant="heading"
+              numberOfLines={1}
+              accessibilityRole="header"
+              style={{ fontFamily: FONTS.serifSemibold, fontSize: 22, lineHeight: 28 }}
+            >
+              {title}
+            </Txt>
+          )
         ) : null}
       </View>
       {right}
       {search ? <IconButton icon={IconSearch} label="Search" onPress={() => router.push("/search")} /> : null}
-      {current ? (
+      {!back && notifications ? (
         <Pressable
-          onPress={() => setOpen(true)}
+          onPress={() => router.navigate("/notifications")}
           accessibilityRole="button"
-          accessibilityLabel={`Account menu, signed in as @${current.username}`}
-          hitSlop={6}
-          style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+          accessibilityLabel={unread.notifications ? `Notifications, ${unread.notifications} new` : "Notifications"}
+          style={({ pressed }) => ({
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: pressed ? c.sand : "transparent",
+          })}
         >
-          <Avatar uri={current.avatarUrl} name={current.username} size={32} />
-          {otherUnread ? (
+          <IconBell size={22} color={c.ink} strokeWidth={1.5} />
+          {unread.notifications > 0 ? (
             <View
               style={{
                 position: "absolute",
-                top: 6,
-                right: 4,
-                width: 10,
-                height: 10,
-                borderRadius: 5,
+                top: 10,
+                right: 11,
+                width: 12,
+                height: 12,
+                borderRadius: 6,
                 backgroundColor: c.coral,
                 borderWidth: 2,
                 borderColor: c.paper,
@@ -92,7 +121,6 @@ export function TopBar({
           ) : null}
         </Pressable>
       ) : null}
-      <AccountSwitcher open={open} onClose={() => setOpen(false)} />
     </View>
   );
 }

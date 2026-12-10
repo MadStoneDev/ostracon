@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
 import {
   IconCheck,
   IconHeartHandshake,
@@ -9,12 +10,16 @@ import {
   IconLoader2,
   IconLock,
   IconLogout,
+  IconMoon,
+  IconRosetteDiscountCheck,
   IconSettings,
+  IconShieldLock,
   IconUser,
   IconUserPlus,
 } from "@tabler/icons-react";
 
 import { createClient } from "@/utils/supabase/client";
+import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { CrisisDialog } from "@/components/crisis/need-help-now";
@@ -28,7 +33,7 @@ import { wipeActiveWebCache } from "@/lib/view-cache";
  * What the account menu does: switch accounts, add one, profile, settings,
  * help, the crisis lines, locking (if a PIN is set) and signing out of the
  * active account. Shared by the desktop rail's account button (a menu) and
- * the phone TopBar's account sheet.
+ * the phone side drawer (side-drawer.tsx).
  */
 export function useAccountActions(signedIn: boolean) {
   const router = useRouter();
@@ -121,9 +126,12 @@ export function AccountRowBody({
 export function AccountMenuItems({
   actions,
   showSwitcher = true,
+  version,
 }: {
   actions: ReturnType<typeof useAccountActions>;
   showSwitcher?: boolean;
+  /** The website's version, at the foot (src/lib/version.ts). */
+  version?: string;
 }) {
   const { account, otherAccounts, switchAccount, addAccount, limitReached, switchingTo } = useCurrentAccount();
   const switching = showSwitcher && !!account && !!switchAccount;
@@ -175,8 +183,12 @@ export function AccountMenuItems({
           <MenuSeparator />
         </>
       )}
+      {/* The same items as the phone's side drawer (DESIGN.md Layout). */}
       <MenuItem icon={<IconUser />} onSelect={() => actions.go("/profile")}>
         {account ? `Your profile` : "Profile"}
+      </MenuItem>
+      <MenuItem icon={<IconRosetteDiscountCheck />} onSelect={() => actions.go("/settings/subscription")}>
+        Ostracon+
       </MenuItem>
       <MenuItem icon={<IconSettings />} onSelect={() => actions.go("/settings")}>
         Settings
@@ -184,19 +196,56 @@ export function AccountMenuItems({
       <MenuItem icon={<IconLifebuoy />} onSelect={() => actions.go("/support")}>
         Help
       </MenuItem>
-      <MenuItem icon={<IconHeartHandshake />} onSelect={() => actions.setCrisisOpen(true)}>
-        Need help now?
-      </MenuItem>
-      <MenuSeparator />
       {actions.hasPin && (
         <MenuItem icon={<IconLock />} onSelect={actions.lock}>
           Lock Ostracon
         </MenuItem>
       )}
+      <NightMenuItem />
+      {account?.staff && (
+        <MenuItem icon={<IconShieldLock />} onSelect={() => actions.go("/admin")}>
+          Admin
+        </MenuItem>
+      )}
+      <MenuSeparator />
+      <MenuItem icon={<IconHeartHandshake />} className="text-coral-ink" onSelect={() => actions.setCrisisOpen(true)}>
+        Need help now?
+      </MenuItem>
       <MenuItem icon={<IconLogout />} onSelect={actions.signOut}>
         {signOutLabel(account?.username, switching)}
       </MenuItem>
+      {version && <p className="px-3 pb-1 pt-1.5 text-ui-xs text-pencil">Ostracon {version}</p>}
     </>
+  );
+}
+
+/** Night on or off, as a switch that keeps the menu open. */
+function NightMenuItem() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const night = resolvedTheme === "dark";
+  return (
+    <MenuItem
+      icon={<IconMoon />}
+      role="menuitemcheckbox"
+      aria-checked={night}
+      onSelect={(e) => {
+        e.preventDefault();
+        setTheme(night ? "light" : "dark");
+      }}
+    >
+      <span className="flex flex-1 items-center justify-between gap-3">
+        Night
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex h-[22px] w-9 shrink-0 rounded-pill p-[3px] transition-colors duration-180 ease-out",
+            night ? "justify-end bg-coral" : "justify-start bg-rule",
+          )}
+        >
+          <span className="size-4 rounded-full bg-sheet shadow-sm" />
+        </span>
+      </span>
+    </MenuItem>
   );
 }
 

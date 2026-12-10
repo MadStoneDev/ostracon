@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/utils/supabase/client";
 import { markAllNotificationsRead, markNotificationsRead } from "@/actions/notification-actions";
 import { FilterChips } from "@/components/ui/filter-chips";
+import { UNDER_TOP_BAR } from "@/components/ui/tabs";
 import { ReactionIcon } from "@/components/ui/reaction-icon";
 import { reactionByKey } from "@ostracon/shared/reactions";
 import {
@@ -100,24 +101,26 @@ export default function NotificationList({
 
   return (
     <div className="flex flex-col">
-      <header className="flex flex-col gap-3 pb-2.5 pt-2">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="font-reading text-h1 font-medium">Notifications</h1>
-          <button
-            type="button"
-            onClick={markAll}
-            disabled={!anyUnread || marking}
-            className="press tap-extend h-9 rounded-pill px-3 text-ui-sm font-medium text-coral-ink hover:bg-sheet disabled:text-pencil disabled:opacity-60"
-          >
-            Mark all read
-          </button>
+      {/* Notifications.dc.html: the TopBar names the page on phones; the
+          filters and Mark all read sit under it and stay put. */}
+      <h1 className="hidden pt-2 font-reading text-h1 font-medium lg:block">Notifications</h1>
+      <header className={cn(UNDER_TOP_BAR, "flex items-center gap-2 pb-2.5 pt-1 lg:pt-3")}>
+        <div className="min-w-0 flex-1">
+          <FilterChips<NotificationFilter>
+            ariaLabel="Show"
+            items={NOTIFICATION_FILTERS}
+            value={filter}
+            onChange={setFilter}
+          />
         </div>
-        <FilterChips<NotificationFilter>
-          ariaLabel="Show"
-          items={NOTIFICATION_FILTERS}
-          value={filter}
-          onChange={setFilter}
-        />
+        <button
+          type="button"
+          onClick={markAll}
+          disabled={!anyUnread || marking}
+          className="press tap-extend h-9 shrink-0 rounded-pill px-3 text-ui-sm font-medium text-coral-ink hover:bg-sheet disabled:text-pencil disabled:opacity-60"
+        >
+          Mark all read
+        </button>
       </header>
 
       {groups.length === 0 ? (

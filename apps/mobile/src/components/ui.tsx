@@ -96,11 +96,18 @@ export function Icon({
 export function PressScale({
   scale = MOTION.pressCard,
   style,
+  containerStyle,
   children,
   onPressIn,
   onPressOut,
   ...rest
-}: PressableProps & { scale?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+}: PressableProps & {
+  scale?: number;
+  style?: StyleProp<ViewStyle>;
+  /** The touch target around what scales (flex sizing in a row). */
+  containerStyle?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
   const { reduceMotion } = useTheme();
   const [v] = useState(() => new Animated.Value(0));
   const to = (value: number) =>
@@ -117,6 +124,7 @@ export function PressScale({
   return (
     <Pressable
       {...rest}
+      style={containerStyle}
       onPressIn={(e) => {
         to(1);
         onPressIn?.(e);

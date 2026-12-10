@@ -23,7 +23,7 @@ import { useSession } from "@/state/accounts";
 import { useCached, useRevalidateOnFocus, useScrollMemory } from "@/state/cache";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
-import { SPACE } from "@/theme/tokens";
+import { FONTS, SPACE } from "@/theme/tokens";
 
 /** Notifications: filters, grouped reactions, unread dots, mark all read. */
 export default function Notifications() {
@@ -70,29 +70,34 @@ export default function Notifications() {
 
   return (
     <Screen edges={["top"]}>
-      <TopBar
-        title="Notifications"
-        right={
-          anyUnread ? (
-            <Txt variant="small" tone="coral" onPress={readAll} accessibilityRole="button" style={{ paddingHorizontal: 8 }}>
+      <TopBar title="Notifications" notifications={false} divider={false} />
+      {/* Notifications.dc.html: the filters, then Mark all read, under the top bar. */}
+      <View style={{ flexDirection: "row", alignItems: "center", paddingTop: 4, paddingBottom: 10 }}>
+        <View style={{ flex: 1 }}>
+          <ChipRow>
+            {NOTIFICATION_FILTERS.map((f) => (
+              <Chip
+                key={f.value}
+                label={f.label}
+                selected={filter === f.value}
+                onPress={() => {
+                  setFilter(f.value);
+                }}
+              />
+            ))}
+          </ChipRow>
+        </View>
+        {anyUnread ? (
+          <Pressable
+            onPress={readAll}
+            accessibilityRole="button"
+            style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, marginRight: SPACE.screen - 12 }}
+          >
+            <Txt variant="small" tone="coral" style={{ fontFamily: FONTS.sansMedium }}>
               Mark all read
             </Txt>
-          ) : undefined
-        }
-      />
-      <View style={{ paddingVertical: 10 }}>
-        <ChipRow>
-          {NOTIFICATION_FILTERS.map((f) => (
-            <Chip
-              key={f.value}
-              label={f.label}
-              selected={filter === f.value}
-              onPress={() => {
-                setFilter(f.value);
-              }}
-            />
-          ))}
-        </ChipRow>
+          </Pressable>
+        ) : null}
       </View>
       {items === null ? (
         <Loading />

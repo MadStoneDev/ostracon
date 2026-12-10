@@ -89,7 +89,8 @@ export default function SettingsHome({
 
   return (
     <SettingsPage>
-      <h1 className="pt-2 font-reading text-h1 font-medium">Settings</h1>
+      {/* The TopBar names the page on phones. */}
+      <h1 className="hidden pt-2 font-reading text-h1 font-medium lg:block">Settings</h1>
 
       <CrisisDialog
         open={helpOpen}

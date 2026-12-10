@@ -17,3 +17,34 @@ export function isSwipeDown(dx: number, dy: number): boolean {
 export function closesOnRelease(dy: number, vy: number): boolean {
   return dy >= SWIPE_CLOSE_DISTANCE || (dy > 24 && vy >= SWIPE_CLOSE_VELOCITY);
 }
+
+// ---------------------------------------------------------------------------
+// The side drawer (src/components/Drawer.tsx): a swipe in from the left edge
+// opens it, a swipe left closes it.
+
+/** Points from the screen's left edge where a swipe right opens the drawer. */
+export const DRAWER_EDGE = 24;
+/** Points dragged (either way) before letting go opens or closes it. */
+export const DRAWER_SWIPE_DISTANCE = 72;
+/** Points per millisecond: a quick flick counts from a shorter drag. */
+export const DRAWER_SWIPE_VELOCITY = 0.5;
+
+/** A mostly sideways drag to the right that started at the left edge. */
+export function isEdgeSwipeOpen(x0: number, dx: number, dy: number): boolean {
+  return x0 <= DRAWER_EDGE && dx > 10 && dx > Math.abs(dy) * 1.5;
+}
+
+/** A mostly sideways drag to the left (on the open drawer). */
+export function isSwipeLeft(dx: number, dy: number): boolean {
+  return dx < -10 && -dx > Math.abs(dy) * 1.5;
+}
+
+/** Letting go of an edge swipe opens the drawer. */
+export function opensOnRelease(dx: number, vx: number): boolean {
+  return dx >= DRAWER_SWIPE_DISTANCE || (dx > 24 && vx >= DRAWER_SWIPE_VELOCITY);
+}
+
+/** Letting go of a swipe left on the drawer closes it. */
+export function closesLeftOnRelease(dx: number, vx: number): boolean {
+  return dx <= -DRAWER_SWIPE_DISTANCE || (dx < -24 && vx <= -DRAWER_SWIPE_VELOCITY);
+}

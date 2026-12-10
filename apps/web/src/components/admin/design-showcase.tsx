@@ -432,7 +432,7 @@ function Cards() {
           noting it here so it exists somewhere.
         </p>
         <div className="flex flex-col gap-1 border-t border-rule pt-1.5">
-          <ReactionBar summary={summary} onReact={react} className="-ml-2" />
+          <ReactionBar summary={summary} onReact={react} />
           <span className="text-ui-xs text-pencil">9 comments</span>
         </div>
       </Card>
@@ -545,7 +545,7 @@ function Shell() {
       <Logo />
       {/* transform makes these fixed/sticky bars position inside the frame. */}
       <div className="relative h-[220px] overflow-hidden rounded-card border border-rule bg-paper [transform:translateZ(0)]">
-        <TopBar signedIn />
+        <TopBar signedIn version="preview" />
         <BottomNav />
       </div>
     </div>

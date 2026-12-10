@@ -601,10 +601,13 @@ export default function PostForm({
       {/* Not a <form>: the pickers and editor toolbar hold plain buttons. */}
       <section
         aria-label={isEditing ? "Edit post" : "Write"}
-        className="flex flex-grow flex-col overflow-hidden rounded-card-lg border border-rule bg-sheet shadow-raised"
+        data-full-screen
+        className="-mx-gutter -mt-2 flex flex-grow flex-col overflow-clip bg-sheet md:-mx-6 lg:mx-0 lg:mt-0 lg:rounded-card-lg lg:border lg:border-rule lg:shadow-raised"
       >
-        {/* Header (Write.dc.html): close, Vent / Thread / Story, and the send icon. */}
-        <header className="sticky top-16 z-20 grid grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 border-b border-sand bg-sheet px-3 py-2.5 lg:top-0">
+        {/* Header (Write.dc.html): close, Vent / Thread / Story, and the send
+            icon. On phones Write is full screen (no TopBar or bottom nav:
+            src/lib/shell.ts), so the header sits at the very top. */}
+        <header className="sticky top-0 z-20 grid grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 border-b border-sand bg-sheet px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] lg:pt-2.5">
           <button
             type="button"
             onClick={requestClose}

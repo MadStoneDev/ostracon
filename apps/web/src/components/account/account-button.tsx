@@ -17,10 +17,11 @@ import { personName } from "@ostracon/shared/display-name";
  * The account button at the bottom of the desktop rail (Desktop.dc.html):
  * the current account's avatar and handle, and the up/down chevron. It opens
  * the account menu upwards, with the switcher (other accounts and their
- * unread counts, "Add another account", "Sign out of @handle") at the top.
+ * unread counts, "Add another account") at the top, then the same items as
+ * the phone's side drawer, "Sign out of @handle" and the version.
  * A coral dot means another account has something unread.
  */
-export function AccountButton({ className }: { className?: string }) {
+export function AccountButton({ className, version }: { className?: string; version?: string }) {
   const { account, otherAccounts, refreshUnread } = useCurrentAccount();
   const actions = useAccountActions(!!account);
   if (!account) return null;
@@ -53,7 +54,7 @@ export function AccountButton({ className }: { className?: string }) {
           <IconSelector size={18} className="shrink-0 text-pencil" aria-hidden="true" />
         </MenuTrigger>
         <MenuContent side="top" align="start" className="w-[max(var(--radix-dropdown-menu-trigger-width),17rem)]">
-          <AccountMenuItems actions={actions} />
+          <AccountMenuItems actions={actions} version={version} />
         </MenuContent>
       </Menu>
       <AccountCrisisDialog actions={actions} />

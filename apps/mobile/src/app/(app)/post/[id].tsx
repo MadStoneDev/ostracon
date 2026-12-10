@@ -24,7 +24,7 @@ type Item = { kind: "comment"; comment: CommentRow; isReply: boolean };
 
 /** A post and its comments (replies one level deep), with the reply box. */
 export default function PostScreen() {
-  const { id, care, comment: target } = useLocalSearchParams<{ id: string; care?: string; comment?: string }>();
+  const { id, care, comment: target, reply } = useLocalSearchParams<{ id: string; care?: string; comment?: string; reply?: string }>();
   const listRef = useRef<FlatList<Item>>(null);
   const c = useColors();
   const { reduceMotion } = useTheme();
@@ -157,6 +157,7 @@ export default function PostScreen() {
           onSend={send}
           disabled={!post.commentsOpen}
           disabledText="Comments are off for this post."
+          autoFocus={reply === "1"}
         />
       </KeyboardAvoid>
     </Screen>

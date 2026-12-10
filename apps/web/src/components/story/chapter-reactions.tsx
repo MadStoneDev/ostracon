@@ -48,13 +48,12 @@ export default function ChapterReactions({
   };
 
   return (
-    <div className="mt-2 border-t border-rule pt-1.5">
+    <div className="mt-2 border-t border-rule pt-2.5">
       <ReactionBar
         summary={summary}
         onReact={react}
         onPeople={signedIn ? setPeopleTab : undefined}
         allowed={allowed}
-        className="-ml-2"
       />
       {signedIn && (
         <PostPeopleSheet

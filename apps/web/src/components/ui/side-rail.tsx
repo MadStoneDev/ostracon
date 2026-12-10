@@ -38,7 +38,7 @@ type RailItem = {
  * The page marks itself with data-app-rail so the phone TopBar steps aside
  * (globals.css).
  */
-export function SideRail({ counts, className }: { counts: UnreadCounts; className?: string }) {
+export function SideRail({ counts, version, className }: { counts: UnreadCounts; version?: string; className?: string }) {
   const pathname = usePathname();
   const main = mainActionFor(pathname);
 
@@ -119,7 +119,7 @@ export function SideRail({ counts, className }: { counts: UnreadCounts; classNam
 
       <div className="flex-1" />
 
-      <AccountButton />
+      <AccountButton version={version} />
     </nav>
   );
 }

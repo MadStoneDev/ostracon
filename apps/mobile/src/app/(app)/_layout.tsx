@@ -1,5 +1,6 @@
 import { Stack, router } from "expo-router";
 import { useEffect } from "react";
+import { DrawerProvider } from "@/components/Drawer";
 import { openPath } from "@/lib/open";
 import { draftStore } from "@/state/draft";
 import { pendingLink } from "@/state/links";
@@ -17,6 +18,7 @@ export default function AppLayout() {
     if (link) setTimeout(() => openPath(link), 0);
   }, []);
   return (
+    <DrawerProvider>
     <Stack
       screenOptions={{
         headerShown: false,
@@ -28,7 +30,9 @@ export default function AppLayout() {
       <Stack.Screen name="add-account" options={{ presentation: "modal" }} />
       <Stack.Screen name="write" options={{ presentation: "modal" }} />
       <Stack.Screen name="report" options={{ presentation: "modal" }} />
+      <Stack.Screen name="messages/new" options={{ presentation: "modal" }} />
     </Stack>
+    </DrawerProvider>
   );
 }
 

@@ -117,5 +117,15 @@ export function Tabs<T extends string>({
   );
 }
 
+/**
+ * A page's tabs (or the strip they sit in) right under the phone TopBar
+ * (DESIGN.md Layout): they stay put while the page scrolls. On phones they
+ * reach the screen's edges and cancel <main>'s top padding, so nothing
+ * shows between the bar and the tabs; on desktop (no TopBar) they stick to
+ * the top of the column.
+ */
+export const UNDER_TOP_BAR =
+  "sticky top-14 z-30 -mx-gutter -mt-2 bg-paper px-gutter md:-mx-6 md:px-6 lg:top-0 lg:z-10 lg:mx-0 lg:mt-0 lg:px-0";
+
 export const tabId = (idBase: string, value: string) => `${idBase}-tab-${value}`;
 export const tabPanelId = (idBase: string, value: string) => `${idBase}-panel-${value}`;

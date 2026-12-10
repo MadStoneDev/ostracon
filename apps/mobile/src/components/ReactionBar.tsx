@@ -36,7 +36,9 @@ export const REACTION_ICONS: Record<ReactionIconName, TablerIcon> = {
 /**
  * The post's four reactions (its set follows the post; authors never pick),
  * each as its icon and count only (the label is the accessible name), on one
- * line that never wraps and fits a 320pt-wide screen. One reaction per
+ * line that never wraps and fits a 320pt-wide screen: four equal buttons
+ * across the post's full width, 4pt apart, each a 44pt pill with a faint
+ * rule border; a picked one fills coral (DESIGN.md Reactions). One reaction per
  * person per post: tap to pick, tap another to replace it, tap yours to
  * remove it. Optimistic, with a light haptic; the server's answer replaces
  * the guess. A long press opens who reacted (onPeople, on that tab).
@@ -94,7 +96,7 @@ export function ReactionBar({
   }
 
   return (
-    <View style={{ flexDirection: "row", gap: 2, flexWrap: "nowrap", marginLeft: -6 }} accessibilityRole="toolbar" accessibilityLabel="Reactions">
+    <View style={{ flexDirection: "row", gap: 4, flexWrap: "nowrap" }} accessibilityRole="toolbar" accessibilityLabel="Reactions">
       {REACTION_SETS[state.set].reactions.map((r) => {
         const on = state.viewerReaction === r.key;
         const count = state.counts[r.key] ?? 0;
@@ -103,6 +105,7 @@ export function ReactionBar({
             key={r.key}
             scale={MOTION.pressReaction}
             onPress={() => tap(r.key)}
+            containerStyle={{ flex: 1, minWidth: 0 }}
             onLongPress={
               onPeople
                 ? () => {
@@ -124,9 +127,10 @@ export function ReactionBar({
               justifyContent: "center",
               gap: 4,
               height: TOUCH,
-              minWidth: TOUCH,
               paddingHorizontal: 6,
               borderRadius: RADII.pill,
+              borderWidth: 1,
+              borderColor: on ? c.coral : c.rule,
               backgroundColor: on ? c.coral : "transparent",
               opacity: !open && !on ? 0.5 : 1,
             }}

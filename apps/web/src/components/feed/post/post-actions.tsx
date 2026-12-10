@@ -49,7 +49,7 @@ export function PostActions({
   const comments = commentCountLabel(commentCount);
   return (
     <div
-      className={cn("flex flex-col gap-1 border-t border-rule pt-1.5", hidden && "pointer-events-none opacity-40")}
+      className={cn("flex flex-col gap-1 border-t border-rule pt-2.5", hidden && "pointer-events-none opacity-40")}
       aria-hidden={hidden || undefined}
     >
       <ReactionBar
@@ -58,7 +58,6 @@ export function PostActions({
         busy={busy}
         onReact={onReact}
         onPeople={signedIn ? setPeopleTab : undefined}
-        className="-ml-2"
       />
       {variant === "feed" && (
         <div className="flex items-center gap-1 text-ui-xs text-pencil">

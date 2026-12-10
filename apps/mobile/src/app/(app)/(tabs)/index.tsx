@@ -69,7 +69,7 @@ export default function Feed() {
 
   return (
     <Screen>
-      <TopBar divider={false} />
+      <TopBar title="Feed" divider={false} />
       {/* Feed.dc.html: underline tabs under the top bar. */}
       <TabStrip options={TABS} value={tab ?? "following"} onChange={pickTab} />
       {!tab ? <Loading /> : null}

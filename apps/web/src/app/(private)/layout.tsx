@@ -9,6 +9,7 @@ import { createClient } from "@/utils/supabase/server";
 import { getRequestUser } from "@/lib/server/request-user";
 import { isCurrentlyRestricted } from "@ostracon/shared/account-access";
 import RestrictedAccountBar from "@/components/restricted-account-bar";
+import { WEB_VERSION } from "@/lib/version";
 
 export default async function PrivateLayout({
   children,
@@ -58,7 +59,7 @@ export default async function PrivateLayout({
           "lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start lg:gap-8 lg:pr-6 xl:grid-cols-[260px_minmax(0,640px)_300px] xl:justify-center xl:pr-0",
       )}
     >
-      {shell && <AppNav userId={user!.id} />}
+      {shell && <AppNav version={WEB_VERSION} />}
       <div className="flex min-h-full min-w-0 flex-grow flex-col">
       {ageWarning && (
         <AgeWarningBanner
