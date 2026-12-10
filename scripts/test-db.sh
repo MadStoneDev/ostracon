@@ -118,4 +118,8 @@ run migrations/020_profile_tabs.sql
 echo "== re-running 020 (must be a no-op)"
 run migrations/020_profile_tabs.sql
 run tests/020_profile_tabs.test.sql
+run migrations/021_comment_stats.sql
+echo "== re-running 021 (must be a no-op)"
+run migrations/021_comment_stats.sql
+run tests/021_comment_stats.test.sql
 echo "All database tests passed."

@@ -4,6 +4,7 @@ import { loadReactionSummaries } from "@/lib/reaction-summaries";
 import { emptyReactionSummary, reactionSetFor } from "@ostracon/shared/reactions";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { resolveTagFilters } from "@/utils/tag-filter";
+import { loadCommentStats } from "@/lib/server/comment-stats";
 import {
   chooseFeedTab,
   decodeCursor,
@@ -92,15 +93,14 @@ async function hydrate(
 ): Promise<FeedPost[]> {
   if (ids.length === 0) return [];
 
-  const [postsRes, reactionMap, commentsRes, mineRes, settingsRes] = await Promise.all([
+  const [postsRes, reactionMap, mineRes, settingsRes] = await Promise.all([
     supabase
       .from("fragments")
       .select(
-        "id, user_id, title, content, published_at, visibility, is_anonymous, is_nsfw, post_type, story_id, chapter_position, series_title, content_warning, comments_open, reactions_open, community_id, profiles:user_id (username, display_name, avatar_url), communities:community_id (name)",
+        "id, user_id, title, content, published_at, visibility, is_anonymous, is_nsfw, post_type, story_id, chapter_position, series_title, content_warning, comments_open, reactions_open, community_id, profiles:user_id (username, display_name, avatar_url), communities:community_id (name), stories:story_id (title)",
       )
       .in("id", ids),
     loadReactionSummaries(supabase, ids),
-    supabase.from("fragment_comments").select("fragment_id, user_id").in("fragment_id", ids),
     // The viewer's own anonymous posts among these (only theirs are readable).
     supabase.from("fragment_authors").select("fragment_id").in("fragment_id", ids),
     tab === "following"
@@ -109,40 +109,30 @@ async function hydrate(
   ]);
 
   const mine = new Set(((mineRes.data ?? []) as any[]).map((r) => r.fragment_id as string));
-  const comments = new Map<string, number>();
-  const commented = new Set<string>();
-  for (const r of (commentsRes.data ?? []) as any[]) {
-    comments.set(r.fragment_id, (comments.get(r.fragment_id) ?? 0) + 1);
-    // On their own anonymous post the author comments as the placeholder.
-    if (r.user_id === userId || (isAnonymousAuthor(r.user_id) && mine.has(r.fragment_id))) {
-      commented.add(r.fragment_id);
-    }
-  }
 
   // Following: muted tags collapse the post (blocked tags never get here).
-  let mutedLabels = new Map<string, string[]>();
-  if (tab === "following") {
-    const settings = ((settingsRes as any).data?.settings ?? {}) as {
-      content_tag_mutelist?: unknown;
-    };
-    const mutelist = Array.isArray(settings.content_tag_mutelist)
+  const settings = ((settingsRes as any).data?.settings ?? {}) as {
+    content_tag_mutelist?: unknown;
+  };
+  const mutelist =
+    tab === "following" && Array.isArray(settings.content_tag_mutelist)
       ? settings.content_tag_mutelist.filter((t): t is string => typeof t === "string")
       : [];
-    if (mutelist.length > 0) {
-      mutedLabels = (await resolveTagFilters(supabase, ids, [], mutelist)).muteLabelsByPost;
-    }
-  }
+  // Comment counts and muted tags side by side (F.20).
+  const [{ counts: comments, commented }, mutedLabels] = await Promise.all([
+    loadCommentStats(supabase, ids, userId, mine),
+    mutelist.length > 0
+      ? resolveTagFilters(supabase, ids, [], mutelist).then((r) => r.muteLabelsByPost)
+      : Promise.resolve(new Map<string, string[]>()),
+  ]);
 
   const byId = new Map(((postsRes.data ?? []) as any[]).map((p) => [p.id as string, p]));
 
-  // Chapters: their stories' titles (the card's kicker).
-  const storyIds = [
-    ...new Set(((postsRes.data ?? []) as any[]).map((p) => p.story_id).filter(Boolean) as string[]),
-  ];
+  // Chapters: their stories' titles (the card's kicker), embedded above.
   const storyTitles = new Map<string, string>();
-  if (storyIds.length > 0) {
-    const { data: stories } = await supabase.from("stories").select("id, title").in("id", storyIds);
-    for (const s of (stories ?? []) as any[]) storyTitles.set(s.id, s.title);
+  for (const p of (postsRes.data ?? []) as any[]) {
+    const story = Array.isArray(p.stories) ? p.stories[0] : p.stories;
+    if (p.story_id && story?.title) storyTitles.set(p.story_id, story.title);
   }
   const out: FeedPost[] = [];
   for (const id of ids) {

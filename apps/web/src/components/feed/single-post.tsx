@@ -76,6 +76,8 @@ type PostProps = {
   // Pre-fetched data props
   /** The post's reactions (loaded here if not given). */
   initialReactions?: ReactionSummary;
+  /** After a reaction is saved (the feed keeps its cached copy in step, F.20). */
+  onReactionsChange?: (reactions: ReactionSummary) => void;
   initialCommentCount?: number;
   initialUserCommented?: boolean;
 };
@@ -104,6 +106,7 @@ export default function Post({
   kicker = null,
   isOwnHint = false,
   initialReactions,
+  onReactionsChange,
   initialCommentCount,
   initialUserCommented,
 }: PostProps) {
@@ -319,6 +322,7 @@ export default function Post({
         }
         const confirmed = result.data.reactions;
         setBaseState((prev) => ({ ...prev, reactions: confirmed }));
+        onReactionsChange?.(confirmed);
       } catch {
         setBaseState((prev) => ({ ...prev, reactions: previous }));
         startTransition(() => {
@@ -328,6 +332,7 @@ export default function Post({
     },
     [
       reactionsAllowed,
+      onReactionsChange,
       isPending,
       supabase,
       router,

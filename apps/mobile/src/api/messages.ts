@@ -128,8 +128,19 @@ export type ConversationData =
       muted: boolean;
     };
 
+/**
+ * A conversation: an invite, or the chat with its newest messages. Reads
+ * only (the screen marks it read when it's opened), so it can be fetched
+ * ahead on press-in. The membership check runs alongside the first reads
+ * (row-level security already limits them to members).
+ */
 export async function loadConversation(supabase: SupabaseClient, userId: string, id: string): Promise<ConversationData> {
-  const { data: participant } = await supabase.from("conversation_participants").select("status").eq("conversation_id", id).eq("user_id", userId).maybeSingle();
+  const [{ data: participant }, { data: conversation }, { data: newest }, { data: mutedRow }] = await Promise.all([
+    supabase.from("conversation_participants").select("status").eq("conversation_id", id).eq("user_id", userId).maybeSingle(),
+    supabase.from("conversations").select("id, title, is_group, is_accepted, initiated_by, conversation_participants!inner (user_id)").eq("id", id).maybeSingle(),
+    supabase.from("messages").select("*").eq("conversation_id", id).order("created_at", { ascending: false }).limit(MESSAGE_PAGE_SIZE),
+    supabase.from("muted_conversations").select("user_id").eq("user_id", userId).eq("conversation_id", id).maybeSingle(),
+  ]);
   if (!participant) return { kind: "missing" };
   if ((participant as { status: string | null }).status === "pending") {
     const { data: invites } = await supabase.rpc("get_my_group_requests");
@@ -150,11 +161,6 @@ export async function loadConversation(supabase: SupabaseClient, userId: string,
       },
     };
   }
-  const [{ data: conversation }, { data: newest }, { data: mutedRow }] = await Promise.all([
-    supabase.from("conversations").select("id, title, is_group, is_accepted, initiated_by, conversation_participants!inner (user_id)").eq("id", id).single(),
-    supabase.from("messages").select("*").eq("conversation_id", id).order("created_at", { ascending: false }).limit(MESSAGE_PAGE_SIZE),
-    supabase.from("muted_conversations").select("user_id").eq("user_id", userId).eq("conversation_id", id).maybeSingle(),
-  ]);
   if (!conversation) return { kind: "missing" };
   const c = conversation as Row;
   const messages = [...((newest ?? []) as Message[])].reverse();
@@ -163,7 +169,6 @@ export async function loadConversation(supabase: SupabaseClient, userId: string,
     otherIds.length ? supabase.from("profiles").select("id, username, display_name, avatar_url").in("id", otherIds) : Promise.resolve({ data: [] }),
     loadReactions(supabase, userId, messages.map((m) => m.id)),
   ]);
-  markConversationRead(supabase, userId, id);
   return {
     kind: "chat",
     id,

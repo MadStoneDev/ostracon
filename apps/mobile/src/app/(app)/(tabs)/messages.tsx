@@ -1,14 +1,15 @@
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { router } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { friendlyError } from "@/api/http";
-import { loadInbox, type InboxChat, type InboxRequest } from "@/api/messages";
+import { loadConversation, loadInbox, type InboxChat, type InboxRequest } from "@/api/messages";
 import { IconMessage, IconPencil, IconVolumeOff } from "@/components/icons";
 import { RequestCard } from "@/components/messages/RequestCard";
 import { TopBar } from "@/components/TopBar";
 import { Avatar, EmptyState, ErrorNote, Icon, IconButton, Loading, Screen, Segmented, Txt } from "@/components/ui";
 import { chatRowPreview, conversationName, inboxTime, isConversationUnread } from "@ostracon/shared/inbox";
 import { useSession } from "@/state/accounts";
+import { prefetch, useCached, useRevalidateOnFocus, useScrollMemory } from "@/state/cache";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
@@ -19,29 +20,25 @@ export default function Inbox() {
   const { supabase, userId } = useSession();
   const unread = useUnread();
   const [tab, setTab] = useState<"chats" | "requests">("chats");
-  const [chats, setChats] = useState<InboxChat[] | null>(null);
-  const [requests, setRequests] = useState<InboxRequest[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const r = await loadInbox(supabase, userId);
-      setChats(r.chats);
-      setRequests(r.requests);
-      setError(null);
-    } catch (e) {
-      setError(friendlyError(e));
-    } finally {
-      setRefreshing(false);
-    }
-  }, [supabase, userId]);
-
-  useFocusEffect(
-    useCallback(() => {
-      load();
-    }, [load]),
-  );
+  // The inbox from memory at once (never on disk: message contents), then
+  // quietly again each time the tab comes into view (F.20).
+  const inbox = useCached<{ chats: InboxChat[]; requests: InboxRequest[] }>(userId, "inbox", () => loadInbox(supabase, userId));
+  useRevalidateOnFocus(userId, "inbox", inbox.refresh, 0);
+  const chats = inbox.data?.chats ?? null;
+  const requests = inbox.data?.requests ?? [];
+  const error = inbox.error ? friendlyError(inbox.error) : null;
+  const setRequests = (fn: (rs: InboxRequest[]) => InboxRequest[]) => inbox.mutate((d) => (d ? { ...d, requests: fn(d.requests) } : d));
+  const refreshInbox = inbox.refresh;
+  const load = useCallback(() => {
+    void refreshInbox().finally(() => setRefreshing(false));
+  }, [refreshInbox]);
+  // Press-in on a chat: start loading it (reads only; opening it marks it read).
+  const warmConversation = (id: string) => prefetch(userId, `conversation:${id}`, () => loadConversation(supabase, userId, id));
+  const chatsRef = useRef<FlatList<InboxChat>>(null);
+  const requestsRef = useRef<FlatList<InboxRequest>>(null);
+  const chatsScroll = useScrollMemory(userId, "inbox:chats", chatsRef);
+  const requestsScroll = useScrollMemory(userId, "inbox:requests", requestsRef);
 
   // New messages anywhere: reload the list.
   useEffect(() => {
@@ -84,6 +81,8 @@ export default function Inbox() {
         <ErrorNote message={error} onRetry={load} />
       ) : tab === "chats" ? (
         <FlatList
+          ref={chatsRef}
+          {...chatsScroll}
           data={chats ?? []}
           keyExtractor={(x) => x.id}
           refreshControl={refresh}
@@ -94,6 +93,7 @@ export default function Inbox() {
             return (
               <Pressable
                 onPress={() => router.push(`/messages/${item.id}`)}
+                onPressIn={() => warmConversation(item.id)}
                 accessibilityRole="button"
                 accessibilityLabel={`${isUnread ? "Unread. " : ""}${name}. ${preview}. ${inboxTime(item.lastMessageAt)}${item.muted ? ". Muted" : ""}`}
                 style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: SPACE.screen, paddingVertical: 12, backgroundColor: pressed ? c.sand : "transparent" })}
@@ -120,6 +120,8 @@ export default function Inbox() {
         />
       ) : (
         <FlatList
+          ref={requestsRef}
+          {...requestsScroll}
           data={requests}
           keyExtractor={(x) => x.id}
           refreshControl={refresh}

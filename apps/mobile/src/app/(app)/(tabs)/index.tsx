@@ -1,75 +1,181 @@
+import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { postsApi, type FeedPost, type FeedTab } from "@/api/posts";
 import { IconCompass, IconFeather } from "@/components/icons";
+import { NewPostsPill } from "@/components/NewPostsPill";
 import { PostCard } from "@/components/PostCard";
 import { TopBar } from "@/components/TopBar";
-import { Button, EmptyState, ErrorNote, FadeIn, Loading, PressScale, Screen, Segmented, Txt } from "@/components/ui";
-import { countsAsNewFollowingPost, mergePage } from "@/lib/post-view";
+import { Button, EmptyState, ErrorNote, Loading, Screen, Segmented } from "@/components/ui";
+import { countsAsNewFollowingPost } from "@/lib/post-view";
 import { useSession } from "@/state/accounts";
+import { forgetScroll, prefetch, useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
+import {
+  appendPage,
+  applyPending,
+  receiveFirstPage,
+  removeFromFeed,
+  replaceWith,
+  type FeedView,
+} from "@ostracon/shared/feed-refresh";
 import { useColors, useTheme } from "@/theme/theme";
-import { RADII, SPACE } from "@/theme/tokens";
-import { router } from "expo-router";
+import { SPACE } from "@/theme/tokens";
 
 const TABS = [
   { value: "following" as const, label: "Following" },
   { value: "discover" as const, label: "Discover" },
 ];
 
-/** Home: Following (newest first) and Discover (lightly ranked), with paging by cursor. */
+const TAB_KEY = "feed-tab";
+const feedKey = (tab: FeedTab) => `feed:${tab}`;
+
+/**
+ * Home: Following (newest first) and Discover (lightly ranked), paged by
+ * cursor. Both tabs come from the cache at once and refresh quietly
+ * (F.20); each keeps its own list mounted, so switching back keeps its
+ * scroll position. New posts never move the list: they wait behind the
+ * "N new posts" pill.
+ */
 export default function Feed() {
+  const { api, userId } = useSession();
+  // The tab to open: the last one picked (cached), else the server's default.
+  const saved = useCached<FeedTab>(userId, TAB_KEY, () => postsApi.getTab(api).then((r) => r.tab), { maxAge: 10 * 60_000 });
+  const [picked, setPicked] = useState<FeedTab | null>(null);
+  const tab: FeedTab | null = picked ?? saved.data ?? (saved.loading ? null : "following");
+  const [visited, setVisited] = useState<FeedTab[]>([]);
+  if (tab && !visited.includes(tab)) setVisited([...visited, tab]);
+
+  // Once a tab has loaded, fetch the other tab's first page in the
+  // background, so the first switch is instant too.
+  const firstLoaded = useCallback(
+    (which: FeedTab) => {
+      const other: FeedTab = which === "following" ? "discover" : "following";
+      prefetch(userId, feedKey(other), async () => {
+        const page = await postsApi.feed(api, other, null);
+        const old = viewCache.get<FeedView<FeedPost>>(userId, feedKey(other))?.data;
+        const fresh = { items: page.posts, cursor: page.nextCursor };
+        return old ? receiveFirstPage(old, fresh) : replaceWith(fresh);
+      });
+    },
+    [api, userId],
+  );
+
+  function pickTab(next: FeedTab) {
+    setPicked(next);
+    viewCache.set(userId, TAB_KEY, next);
+    postsApi.putTab(api, next).catch(() => {});
+  }
+
+  return (
+    <Screen>
+      <TopBar />
+      <View style={{ paddingHorizontal: SPACE.screen, paddingVertical: 10 }}>
+        <Segmented options={TABS} value={tab ?? "following"} onChange={pickTab} />
+      </View>
+      {!tab ? <Loading /> : null}
+      {visited.map((t) => (
+        <View key={t} style={{ flex: 1, display: t === tab ? "flex" : "none" }}>
+          <FeedTabList tab={t} active={t === tab} onLoaded={firstLoaded} onSeeDiscover={() => pickTab("discover")} />
+        </View>
+      ))}
+    </Screen>
+  );
+}
+
+function FeedTabList({
+  tab,
+  active,
+  onLoaded,
+  onSeeDiscover,
+}: {
+  tab: FeedTab;
+  active: boolean;
+  onLoaded: (tab: FeedTab) => void;
+  onSeeDiscover: () => void;
+}) {
   const c = useColors();
   const { reduceMotion } = useTheme();
   const { api, supabase, userId } = useSession();
-  const [tab, setTab] = useState<FeedTab | null>(null);
-  const [posts, setPosts] = useState<FeedPost[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [newCount, setNewCount] = useState(0);
+  const key = feedKey(tab);
   const list = useRef<FlatList<FeedPost>>(null);
-  const requestId = useRef(0);
+  const scroll = useScrollMemory(userId, key, list);
+  const [pulling, setPulling] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+  const [liveCount, setLiveCount] = useState(0);
 
-  const load = useCallback(
-    async (which: FeedTab, mode: "first" | "refresh") => {
-      const id = ++requestId.current;
-      if (mode === "first") setLoading(true);
-      else setRefreshing(true);
-      setError(null);
-      try {
-        const page = await postsApi.feed(api, which, null);
-        if (id !== requestId.current) return;
-        setPosts(page.posts);
-        setCursor(page.nextCursor);
-        setNewCount(0);
-      } catch (e) {
-        if (id === requestId.current) setError(friendlyError(e));
-      } finally {
-        if (id === requestId.current) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
+  const feed = useCached<FeedView<FeedPost>>(
+    userId,
+    key,
+    async () => {
+      const page = await postsApi.feed(api, tab, null);
+      return replaceWith({ items: page.posts, cursor: page.nextCursor });
     },
-    [api],
+    // In the background: posts on screen update where they are, new ones wait.
+    { receive: (old, fresh) => (old ? receiveFirstPage(old, { items: fresh.items, cursor: fresh.cursor }) : fresh) },
   );
+  useRevalidateOnFocus(userId, active ? key : null, feed.refresh);
+  const view = feed.data;
 
-  // The tab to open: the last one picked, or the server's default.
+  const loadedOnce = useRef(false);
   useEffect(() => {
-    postsApi
-      .getTab(api)
-      .then((r) => setTab(r.tab))
-      .catch(() => setTab("following"));
-  }, [api]);
+    if (view && !loadedOnce.current) {
+      loadedOnce.current = true;
+      onLoaded(tab);
+    }
+  }, [view, onLoaded, tab]);
 
-  useEffect(() => {
-    if (tab) load(tab, "first");
-  }, [tab, load]);
+  const toTop = useCallback(() => {
+    forgetScroll(userId, key);
+    list.current?.scrollToOffset({ offset: 0, animated: !reduceMotion });
+  }, [userId, key, reduceMotion]);
 
-  // Following's "new posts" banner (Realtime INSERTs on fragments).
+  /** Pull to refresh, or the pill with only Realtime news: the first page, shown now. */
+  const refreshNow = useCallback(async () => {
+    const page = await postsApi.feed(api, tab, null);
+    viewCache.set(userId, key, replaceWith({ items: page.posts, cursor: page.nextCursor }));
+    setLiveCount(0);
+  }, [api, tab, userId, key]);
+
+  async function pull() {
+    setPulling(true);
+    try {
+      await refreshNow();
+      toTop();
+    } catch {
+      // Keep what's on screen.
+    } finally {
+      setPulling(false);
+    }
+  }
+
+  async function showNew() {
+    if (view?.pending && view.newCount >= liveCount) {
+      feed.mutate((v) => (v ? applyPending(v) : v));
+      setLiveCount(0);
+    } else {
+      await refreshNow().catch(() => {});
+    }
+    toTop();
+  }
+
+  async function more() {
+    if (!view?.cursor || loadingMore) return;
+    setLoadingMore(true);
+    setMoreError(false);
+    try {
+      const page = await postsApi.feed(api, tab, view.cursor);
+      feed.mutate((v) => (v ? appendPage(v, { items: page.posts, cursor: page.nextCursor }) : v));
+    } catch {
+      // Leave the cursor so the next scroll tries again.
+      setMoreError(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  // Following: new posts from people you follow, live (Realtime INSERTs).
   useEffect(() => {
     if (tab !== "following") return;
     let following = new Set<string>();
@@ -89,7 +195,7 @@ export default function Feed() {
       .channel(`feed-new:${userId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "fragments" }, (payload) => {
         const row = payload.new as Parameters<typeof countsAsNewFollowingPost>[0];
-        if (countsAsNewFollowingPost(row, userId, following, communities)) setNewCount((n) => n + 1);
+        if (countsAsNewFollowingPost(row, userId, following, communities)) setLiveCount((n) => n + 1);
       })
       .subscribe();
     return () => {
@@ -97,92 +203,48 @@ export default function Feed() {
     };
   }, [tab, supabase, userId]);
 
-  async function more() {
-    if (!tab || !cursor || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      const page = await postsApi.feed(api, tab, cursor);
-      setPosts((p) => mergePage(p, page.posts));
-      setCursor(page.nextCursor);
-    } catch {
-      // Leave the cursor so the next scroll tries again.
-    } finally {
-      setLoadingMore(false);
-    }
-  }
-
-  function pickTab(next: FeedTab) {
-    setTab(next);
-    setPosts([]);
-    setCursor(null);
-    postsApi.putTab(api, next).catch(() => {});
+  if (!view) {
+    return feed.error ? <ErrorNote message={friendlyError(feed.error)} onRetry={() => void feed.refresh()} /> : <Loading />;
   }
 
   return (
-    <Screen>
-      <TopBar />
-      <View style={{ paddingHorizontal: SPACE.screen, paddingVertical: 10 }}>
-        <Segmented options={TABS} value={tab ?? "following"} onChange={pickTab} />
-      </View>
-      {newCount > 0 && tab === "following" ? (
-        <FadeIn style={{ position: "absolute", top: 124, alignSelf: "center", zIndex: 2 }}>
-          <PressScale
-            onPress={() => {
-              list.current?.scrollToOffset({ offset: 0, animated: !reduceMotion });
-              load("following", "refresh");
-            }}
-            accessibilityRole="button"
-            style={{ backgroundColor: c.ink, borderRadius: RADII.pill, paddingHorizontal: 16, height: 38, justifyContent: "center" }}
-          >
-            <Txt variant="small" tone="paper">
-              {newCount === 1 ? "1 new post" : `${newCount} new posts`}
-            </Txt>
-          </PressScale>
-        </FadeIn>
-      ) : null}
-      {loading && !posts.length ? (
-        <Loading />
-      ) : (
-        <FlatList
-          ref={list}
-          data={posts}
-          keyExtractor={(p) => p.id}
-          renderItem={({ item }) => (
-            <PostCard
-              post={item}
-              onRemoved={(id) => setPosts((p) => p.filter((x) => x.id !== id))}
-              onAuthorHidden={(authorId) => setPosts((p) => p.filter((x) => x.author?.id !== authorId))}
+    <View style={{ flex: 1 }}>
+      <NewPostsPill count={Math.max(view.newCount, liveCount)} onPress={showNew} />
+      <FlatList
+        ref={list}
+        {...scroll}
+        data={view.items}
+        keyExtractor={(p) => p.id}
+        renderItem={({ item }) => (
+          <PostCard
+            post={item}
+            onRemoved={(id) => feed.mutate((v) => (v ? removeFromFeed(v, (x) => x.id !== id) : v))}
+            onAuthorHidden={(authorId) => feed.mutate((v) => (v ? removeFromFeed(v, (x) => x.author?.id !== authorId) : v))}
+          />
+        )}
+        contentContainerStyle={{ padding: SPACE.screen, paddingTop: 4, gap: SPACE.cardGap, flexGrow: 1 }}
+        onEndReached={more}
+        onEndReachedThreshold={0.6}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.pencil} colors={[c.coral]} />}
+        ListFooterComponent={loadingMore ? <Loading /> : moreError ? <ErrorNote message="Couldn't load more posts." onRetry={more} /> : undefined}
+        ListEmptyComponent={
+          tab === "following" ? (
+            <EmptyState
+              icon={IconFeather}
+              title="Nothing here yet"
+              body="Follow people and join communities, and their posts show up here, newest first."
+              action={<Button label="See Discover" kind="secondary" onPress={onSeeDiscover} />}
             />
-          )}
-          contentContainerStyle={{ padding: SPACE.screen, paddingTop: 4, gap: SPACE.cardGap, flexGrow: 1 }}
-          onEndReached={more}
-          onEndReachedThreshold={0.6}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => {
-                if (tab) load(tab, "refresh");
-              }} tintColor={c.pencil} colors={[c.coral]} />
-          }
-          ListHeaderComponent={error ? <ErrorNote message={error} onRetry={() => tab && load(tab, "first")} /> : undefined}
-          ListFooterComponent={loadingMore ? <Loading /> : undefined}
-          ListEmptyComponent={
-            error ? undefined : tab === "following" ? (
-              <EmptyState
-                icon={IconFeather}
-                title="Nothing here yet"
-                body="Follow people and join communities, and their posts show up here, newest first."
-                action={<Button label="See Discover" kind="secondary" onPress={() => pickTab("discover")} />}
-              />
-            ) : (
-              <EmptyState
-                icon={IconCompass}
-                title="Quiet for now"
-                body="Recent public posts show up here. Why not write the first?"
-                action={<Button label="Write" kind="coral" onPress={() => router.push("/write")} />}
-              />
-            )
-          }
-        />
-      )}
-    </Screen>
+          ) : (
+            <EmptyState
+              icon={IconCompass}
+              title="Quiet for now"
+              body="Recent public posts show up here. Why not write the first?"
+              action={<Button label="Write" kind="coral" onPress={() => router.push("/write")} />}
+            />
+          )
+        }
+      />
+    </View>
   );
 }

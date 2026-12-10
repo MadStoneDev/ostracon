@@ -22,8 +22,19 @@ import { hasPin } from "@/lib/pin-store";
 import { shouldLockOnResume } from "@/lib/pin";
 import { isPrompt, PromptQueue, type Prompt, type Refusal } from "@/lib/refusal";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
+import { hydrateAccount, viewCache, wipeAccountCache } from "./cache";
 
 const LIST_KEY = "ostracon.accounts";
+
+/**
+ * The gate as last worked out, kept in the account's view cache (F.20): a
+ * cold start for an account that was in the app opens the app straight
+ * away while the gate is checked again in the background (any change, such
+ * as a suspension or new Terms, takes over as soon as it's known). The
+ * date of birth isn't kept.
+ */
+const GATE_KEY = "gate";
+type CachedGate = { gate: Gate; profile: Profile | null; privateProfile: PrivateProfile | null };
 
 export type Profile = {
   id: string;
@@ -147,20 +158,34 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       const saved = parseAccountList(await SecureStore.getItemAsync(LIST_KEY));
-      // Drop any account whose session has gone (signed out elsewhere, expired).
+      // Drop any account whose session has gone (signed out elsewhere,
+      // expired). The sessions are read side by side, not one by one.
+      const sessions = await Promise.all(
+        saved.accounts.map(async (a) => ({ a, ok: !!(await clientFor(a.userId).auth.getSession()).data.session })),
+      );
       let next = saved;
-      for (const a of saved.accounts) {
-        const { data } = await clientFor(a.userId).auth.getSession();
-        if (!data.session) {
+      for (const { a, ok } of sessions) {
+        if (!ok) {
           next = removeAccount(next, a.userId);
           dropClient(a.userId);
+          wipeAccountCache(a.userId);
+        }
+      }
+      const cur = currentAccount(next);
+      const [, pin] = await Promise.all([next !== saved ? saveList(next) : null, cur ? hasPin(cur.userId) : false]);
+      if (cur) {
+        // What this account saw last time, before its first screen renders.
+        hydrateAccount(cur.userId);
+        const last = viewCache.get<CachedGate>(cur.userId, GATE_KEY)?.data;
+        if (last?.gate === "app") {
+          setProfile(last.profile);
+          setPrivateProfile(last.privateProfile);
+          setGateState({ userId: cur.userId, gate: "app" });
         }
       }
       listRef.current = next;
       setList(next);
-      if (next !== saved) await saveList(next);
-      const cur = currentAccount(next);
-      setLocked(cur ? await hasPin(cur.userId) : false);
+      setLocked(pin);
       setReady(true);
     })();
   }, []);
@@ -197,16 +222,19 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       : null;
     setProfile(p);
     setPrivateProfile(pp);
-    setGateState({
-      userId: acct.userId,
-      gate: gateFor({
-        hasSession: true,
-        needsMfa,
-        locked: false,
-        profile: p,
-        dateOfBirth: pp?.date_of_birth ?? null,
-        termsAccepted: accepted,
-      }),
+    const gate = gateFor({
+      hasSession: true,
+      needsMfa,
+      locked: false,
+      profile: p,
+      dateOfBirth: pp?.date_of_birth ?? null,
+      termsAccepted: accepted,
+    });
+    setGateState({ userId: acct.userId, gate });
+    viewCache.set<CachedGate>(acct.userId, GATE_KEY, {
+      gate,
+      profile: p,
+      privateProfile: pp ? { ...pp, date_of_birth: null } : null,
     });
     if (p && (p.username !== acct.username || p.avatar_url !== acct.avatarUrl || p.display_name !== acct.displayName)) {
       await commit(
@@ -227,6 +255,13 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready) return;
     setForegroundClient(currentId);
+    // After a switch: the app at once if that's where the account was.
+    const last = currentId ? viewCache.get<CachedGate>(currentId, GATE_KEY)?.data : undefined;
+    if (currentId && last?.gate === "app") {
+      setProfile(last.profile);
+      setPrivateProfile(last.privateProfile);
+      setGateState({ userId: currentId, gate: "app" });
+    }
     loadGate().catch(() => setGateState({ userId: currentId, gate: currentId ? "app" : "sign-in" }));
   }, [ready, currentId, loadGate]);
 
@@ -287,6 +322,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
     async (userId: string) => {
       if (userId === listRef.current.currentId) return;
       settlePrompt(false);
+      hydrateAccount(userId);
       setLocked(await hasPin(userId));
       await commit(switchAccount(listRef.current, userId));
     },
@@ -306,6 +342,8 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
         // Signed out locally either way.
       }
       dropClient(id);
+      // Everything this account saw goes with it, on disk and in memory.
+      wipeAccountCache(id);
       const next = removeAccount(listRef.current, id);
       const nextCurrent = currentAccount(next);
       setLocked(nextCurrent ? await hasPin(nextCurrent.userId) : false);

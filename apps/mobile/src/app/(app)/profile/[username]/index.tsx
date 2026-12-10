@@ -1,16 +1,16 @@
 import { Image } from "expo-image";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
 import { friendlyError } from "@/api/http";
 import { block, follow, mute, unblock, unfollow, unmute } from "@/api/people";
-import { profileByUsername, profilePostIds, relationship, type PublicProfile, type Relationship } from "@/api/profiles";
+import { profilePostIds, profileWithRelationship, type PublicProfile, type Relationship } from "@/api/profiles";
 import { storiesApi, type StoryListItem } from "@/api/stories";
 import { IconBan, IconDots, IconFlag, IconMessage, IconPencil, IconVolumeOff } from "@/components/icons";
 import { NameBadges } from "@/components/Badges";
 import { BioText } from "@/components/BioText";
 import { DraftsList } from "@/components/DraftsList";
-import { PostList } from "@/components/PostList";
+import { PostList, byPageNumber, type IdPage } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
 import { ActionMenu, Avatar, Button, EmptyState, IconButton, Loading, Screen, Segmented, Txt } from "@/components/ui";
@@ -19,6 +19,7 @@ import { formatCount } from "@ostracon/shared/format-count";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
 import { PROFILE_TAB_LABELS, profileTabs, type ProfileTab, type ReactedPage } from "@ostracon/shared/profile-tabs";
 import { useSession } from "@/state/accounts";
+import { useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
 import { profileUpdates } from "@/state/profile-updates";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
@@ -27,6 +28,9 @@ import { FONTS, RADII, SPACE } from "@/theme/tokens";
 type Tab = Exclude<ProfileTab, "communities">;
 
 const PAGE = 20;
+
+/** The tab last open on each profile (per account), for coming back to it. */
+const lastTab = new Map<string, Tab>();
 
 /**
  * A profile (PlusProfile.dc.html): banner, avatar, name, bio, counts,
@@ -40,77 +44,75 @@ export default function Profile() {
   const { username } = useLocalSearchParams<{ username: string }>();
   const { supabase, api, userId, privateProfile } = useSession();
   const toast = useToast();
-  const [profile, setProfile] = useState<PublicProfile | null | undefined>(undefined);
-  const [rel, setRel] = useState<Relationship | null>(null);
-  const [tab, setTab] = useState<Tab>("posts");
-  const [visited, setVisited] = useState<Tab[]>(["posts"]);
-  const [stories, setStories] = useState<StoryListItem[] | null>(null);
+  // The profile and your relationship to it: from the cache at once, and
+  // again (quietly) whenever the screen comes back into view (F.20).
+  const headKey = `profile:${username}`;
+  const head = useCached<{ profile: PublicProfile | null; rel: Relationship | null }>(userId, headKey, () =>
+    profileWithRelationship(supabase, username, userId),
+  );
+  useRevalidateOnFocus(userId, headKey, head.refresh, 0);
+  const profile: PublicProfile | null | undefined = head.data ? head.data.profile : head.error ? null : undefined;
+  const rel = head.data?.rel ?? null;
+  const setRel = (r: Relationship) => head.mutate((h) => (h ? { ...h, rel: r } : h));
+  // The tab you were on, when you come back to this profile.
+  const [tab, setTab] = useState<Tab>(() => lastTab.get(`${userId}|${username}`) ?? "posts");
+  const [visited, setVisited] = useState<Tab[]>(() => [tab]);
   const [menu, setMenu] = useState(false);
   const [focusCount, setFocusCount] = useState(0);
+  const storiesRef = useRef<ScrollViewInstance>(null);
+  const storiesScroll = useScrollMemory(userId, `profile:${username}:stories`, storiesRef);
 
-  // Every time the screen comes into view: the profile as it is now.
   useFocusEffect(
     useCallback(() => {
-      let live = true;
-      profileByUsername(supabase, username)
-        .then(async (p) => {
-          if (!live) return;
-          setProfile(p);
-          if (p) {
-            const r = await relationship(supabase, userId, p.id);
-            if (live) setRel(r);
-          }
-        })
-        .catch(() => setProfile((old) => (old === undefined ? null : old)));
       setFocusCount((n) => n + 1);
-      return () => {
-        live = false;
-      };
-    }, [supabase, username, userId]),
+    }, []),
   );
 
-  // Your own edits, the moment they're saved.
+  // Your own edits, the moment they're saved (in the cached copy too).
   useEffect(
     () =>
       profileUpdates.subscribe((saved) =>
-        setProfile((p) =>
-          p && p.id === saved.id
-            ? { ...p, display_name: saved.displayName, bio: saved.bio, avatar_url: saved.avatarUrl, cover_url: saved.coverUrl }
-            : p,
+        viewCache.update<{ profile: PublicProfile | null; rel: Relationship | null }>(userId, headKey, (h) =>
+          h?.profile && h.profile.id === saved.id
+            ? {
+                ...h,
+                profile: { ...h.profile, display_name: saved.displayName, bio: saved.bio, avatar_url: saved.avatarUrl, cover_url: saved.coverUrl },
+              }
+            : h,
         ),
       ),
-    [],
+    [userId, headKey],
   );
 
   function switchTab(t: Tab) {
     setTab(t);
+    lastTab.set(`${userId}|${username}`, t);
     setVisited((v) => (v.includes(t) ? v : [...v, t]));
   }
 
-  // Reacted: keyset pages from GET /api/me/reacted, loaded in order.
-  const reactedCursor = useRef<string | null>(null);
+  // Reacted: keyset pages from GET /api/me/reacted.
   const fetchReacted = useCallback(
-    async (page: number) => {
-      if (page === 0) reactedCursor.current = null;
-      else if (!reactedCursor.current) return [];
-      const q = reactedCursor.current ? `&cursor=${encodeURIComponent(reactedCursor.current)}` : "";
+    async (cursor: string | null): Promise<IdPage> => {
+      const q = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
       const r = await api.get<ReactedPage>(`/api/me/reacted?limit=${PAGE}${q}`);
-      reactedCursor.current = r.nextCursor;
-      return r.items.map((i) => i.postId);
+      return { ids: r.items.map((i) => i.postId), next: r.nextCursor };
     },
     [api],
   );
 
-  useEffect(() => {
-    if (!visited.includes("stories") || !profile || stories) return;
-    storiesApi
-      .byUser(api, profile.id)
-      .then((r) => setStories(r.stories.filter((s) => privateProfile?.show_nsfw || !s.isNsfw)))
-      .catch(() => setStories([]));
-  }, [visited, profile, stories, api, privateProfile?.show_nsfw]);
-
   const profileId = profile?.id;
-  const fetchIds = useCallback((page: number) => (profileId ? profilePostIds(supabase, profileId, page) : Promise.resolve([])), [supabase, profileId]);
+  const showNsfw = !!privateProfile?.show_nsfw;
+  const storiesQ = useCached<StoryListItem[]>(
+    userId,
+    visited.includes("stories") && profileId ? `stories:${profileId}` : null,
+    async () => (await storiesApi.byUser(api, profileId!)).stories,
+  );
+  const stories = storiesQ.data ? storiesQ.data.filter((s) => showNsfw || !s.isNsfw) : storiesQ.error ? [] : null;
+
+  const fetchIds = useMemo(
+    () => byPageNumber((page) => (profileId ? profilePostIds(supabase, profileId, page) : Promise.resolve([]))),
+    [supabase, profileId],
+  );
 
   if (profile === undefined) {
     return (
@@ -250,7 +252,7 @@ export default function Profile() {
   );
 
   const storiesTab = (
-    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView ref={storiesRef} {...storiesScroll} contentContainerStyle={{ paddingBottom: 40 }}>
       {header}
       {stories === null ? (
         <Loading />
@@ -305,9 +307,9 @@ export default function Profile() {
           .map((t) => (
             <View key={t} style={{ flex: 1, display: t === tab ? "flex" : "none" }}>
               {t === "posts" ? (
-                <PostList fetchIds={fetchIds} header={header} empty={{ title: self ? "You haven't posted yet" : "No posts yet" }} />
+                <PostList cacheKey={`profile-posts:${profile.id}`} fetchIds={fetchIds} header={header} empty={{ title: self ? "You haven't posted yet" : "No posts yet" }} />
               ) : t === "reacted" ? (
-                <PostList fetchIds={fetchReacted} header={header} empty={{ title: "Nothing yet", body: "Posts you react to show here, newest first. Only you can see this." }} />
+                <PostList cacheKey="me-reacted" fetchIds={fetchReacted} header={header} empty={{ title: "Nothing yet", body: "Posts you react to show here, newest first. Only you can see this." }} />
               ) : t === "drafts" ? (
                 <DraftsList header={header} reloadKey={focusCount} />
               ) : (

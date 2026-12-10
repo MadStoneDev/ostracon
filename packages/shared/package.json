@@ -16,6 +16,7 @@
     "./crisis-resources": "./src/crisis-resources.ts",
     "./display-name": "./src/display-name.ts",
     "./dm-safety-terms": "./src/dm-safety-terms.ts",
+    "./feed-refresh": "./src/feed-refresh.ts",
     "./feeds": "./src/feeds.ts",
     "./format-count": "./src/format-count.ts",
     "./format-time": "./src/format-time.ts",
@@ -40,7 +41,8 @@
     "./story-rules": "./src/story-rules.ts",
     "./unread-counts": "./src/unread-counts.ts",
     "./uploads": "./src/uploads.ts",
-    "./usernames": "./src/usernames.ts"
+    "./usernames": "./src/usernames.ts",
+    "./view-cache": "./src/view-cache.ts"
   },
   "scripts": {
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"test/*.test.mjs\"",

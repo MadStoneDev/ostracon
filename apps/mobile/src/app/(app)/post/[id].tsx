@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { loadComments, loadPosts, postsApi, type CommentRow, type FeedPost } from "@/api/posts";
@@ -14,6 +14,8 @@ import { textToHtml } from "@/lib/html";
 import { threadComments } from "@ostracon/shared/comment-threads";
 import { replyAsLabel } from "@ostracon/shared/posting-as";
 import { useSession } from "@/state/accounts";
+import { useCached, viewCache } from "@/state/cache";
+import { commentsKey, patchPostEverywhere, postKey } from "@ostracon/shared/view-cache";
 import { useColors, useTheme } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 
@@ -27,32 +29,20 @@ export default function PostScreen() {
   const { reduceMotion } = useTheme();
   const { api, supabase, userId, account } = useSession();
   const toast = useToast();
-  const [post, setPost] = useState<FeedPost | null>(null);
-  const [comments, setComments] = useState<CommentRow[]>([]);
-  const [state, setState] = useState<"loading" | "ready" | "missing" | "error">("loading");
-  const [error, setError] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<CommentRow | null>(null);
   const [crisis, setCrisis] = useState<"post" | "comment" | null>(care === "post" || care === "comment" ? care : null);
 
-  const load = useCallback(async () => {
-    try {
-      const [p] = await loadPosts(supabase, [id], userId);
-      if (!p) {
-        setState("missing");
-        return;
-      }
-      setPost(p);
-      setComments(await loadComments(supabase, id, userId));
-      setState("ready");
-    } catch (e) {
-      setError(friendlyError(e));
-      setState("error");
-    }
-  }, [id, supabase, userId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  // The post from the cache at once (the feed's copy, seeded on press-in),
+  // and the post and its comments fetched side by side (F.20).
+  const postQ = useCached<FeedPost | null>(userId, postKey(id), async () => (await loadPosts(supabase, [id], userId))[0] ?? null);
+  const commentsQ = useCached<CommentRow[]>(userId, commentsKey(id), () => loadComments(supabase, id, userId));
+  const post = postQ.data ?? null;
+  const comments = useMemo(() => commentsQ.data ?? [], [commentsQ.data]);
+  const setComments = commentsQ.mutate;
+  const state: "loading" | "ready" | "missing" | "error" =
+    postQ.data ? "ready" : postQ.data === null ? "missing" : postQ.error ? "error" : "loading";
+  const error = postQ.error ? friendlyError(postQ.error) : null;
+  const load = () => void postQ.refresh().then(() => commentsQ.refresh());
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
@@ -65,12 +55,12 @@ export default function PostScreen() {
 
   // From a notification: bring that comment into view.
   useEffect(() => {
-    if (state !== "ready" || !target) return;
+    if (state !== "ready" || !target || !commentsQ.data) return;
     const index = items.findIndex((it) => it.comment.id === target);
     if (index < 0) return;
     const t = setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.3, animated: !reduceMotion }), 300);
     return () => clearTimeout(t);
-  }, [state, target, items, reduceMotion]);
+  }, [state, target, items, reduceMotion, commentsQ.data]);
 
   if (state === "loading") {
     return (
@@ -94,13 +84,18 @@ export default function PostScreen() {
   }
 
   const asAnonymousAuthor = post.isAnonymous && post.isOwn;
+  // Until the comments arrive, the count the feed had (no jump to "0").
+  const commentTotal = commentsQ.data ? comments.length : post.commentCount;
 
   async function send(text: string): Promise<boolean> {
     try {
       const res = await postsApi.comment(api, id, textToHtml(text), replyTo?.id ?? null);
       if (res.showCrisisResources) setCrisis("comment");
       setReplyTo(null);
-      setComments(await loadComments(supabase, id, userId));
+      const fresh = await loadComments(supabase, id, userId);
+      viewCache.set(userId, commentsKey(id), fresh);
+      // The count on every cached copy of the post (the feed behind this screen).
+      patchPostEverywhere<FeedPost>(viewCache, userId, id, (p) => ({ ...p, commentCount: fresh.length, viewerCommented: true }));
       return true;
     } catch (e) {
       toast(friendlyError(e));
@@ -127,7 +122,7 @@ export default function PostScreen() {
               ) : null}
               <Divider />
               <Txt variant="label" style={{ paddingHorizontal: SPACE.screen }}>
-                {comments.length === 1 ? "1 comment" : `${comments.length} comments`}
+                {commentTotal === 1 ? "1 comment" : `${commentTotal} comments`}
               </Txt>
             </View>
           }
@@ -137,12 +132,14 @@ export default function PostScreen() {
                 comment={item.comment}
                 isReply={item.isReply}
                 onReply={post.commentsOpen ? () => setReplyTo(item.comment) : undefined}
-                onDeleted={() => setComments((cs) => cs.filter((x) => x.id !== item.comment.id && x.parent_id !== item.comment.id))}
+                onDeleted={() => setComments((cs) => cs?.filter((x) => x.id !== item.comment.id && x.parent_id !== item.comment.id))}
               />
             </View>
           )}
           ListEmptyComponent={
-            post.commentsOpen ? (
+            commentsQ.loading ? (
+              <Loading label="Loading comments" />
+            ) : post.commentsOpen ? (
               <Txt variant="meta" style={{ textAlign: "center", padding: 24 }}>
                 No comments yet.
               </Txt>

@@ -35,6 +35,7 @@ import { applyReactionToggle, MESSAGE_REACTIONS, type MessageReactionKey } from 
 import { MAX_MESSAGE_LENGTH } from "@ostracon/shared/message-rules";
 import { messageAsLabel } from "@ostracon/shared/posting-as";
 import { useSession } from "@/state/accounts";
+import { viewCache } from "@/state/cache";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
@@ -48,12 +49,18 @@ export default function Conversation() {
   const { supabase, api, userId, account } = useSession();
   const unread = useUnread();
   const toast = useToast();
-  const [data, setData] = useState<ConversationData | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [reactions, setReactions] = useState<Chat["reactions"]>({});
-  const [hasOlder, setHasOlder] = useState(false);
+  // What this conversation showed last time (or a press-in prefetch), in
+  // memory only (F.20: message contents never go to disk), shown at once
+  // while it's fetched again.
+  const cacheKey = `conversation:${id}`;
+  const [cached] = useState(() => viewCache.get<ConversationData>(userId, cacheKey)?.data ?? null);
+  const cachedChat = cached?.kind === "chat" ? cached : null;
+  const [data, setData] = useState<ConversationData | null>(cached);
+  const [messages, setMessages] = useState<Message[]>(cachedChat?.messages ?? []);
+  const [reactions, setReactions] = useState<Chat["reactions"]>(cachedChat?.reactions ?? {});
+  const [hasOlder, setHasOlder] = useState(cachedChat?.hasOlder ?? false);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(cachedChat?.muted ?? false);
   const [crisis, setCrisis] = useState<null | "sent" | "blocked">(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<Message | null>(null);
@@ -65,21 +72,32 @@ export default function Conversation() {
   const idsRef = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
-    const d = await loadConversation(supabase, userId, id);
+    // Shares a press-in prefetch that's still running.
+    const d = await viewCache.dedupe(userId, cacheKey, () => loadConversation(supabase, userId, id));
     setData(d);
     if (d.kind === "chat") {
       setMessages(d.messages);
       setReactions(d.reactions);
       setHasOlder(d.hasOlder);
       setMuted(d.muted);
-      unread.refresh();
+      markConversationRead(supabase, userId, id).then(unread.refresh);
     }
-  }, [supabase, userId, id, unread]);
+  }, [supabase, userId, id, cacheKey, unread]);
 
   useEffect(() => {
-    load().catch(() => setData({ kind: "missing" }));
+    load().catch(() => setData((d) => d ?? { kind: "missing" }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per conversation; unread.refresh changes identity
   }, [supabase, userId, id]);
+
+  // Keep the memory copy in step with what's on screen (live messages,
+  // reactions), for the next time it's opened.
+  useEffect(() => {
+    if (data?.kind !== "chat") {
+      if (data) viewCache.set(userId, cacheKey, data);
+      return;
+    }
+    viewCache.set<ConversationData>(userId, cacheKey, { ...data, messages, reactions, hasOlder, muted });
+  }, [data, messages, reactions, hasOlder, muted, userId, cacheKey]);
 
   useEffect(() => {
     idsRef.current = new Set(messages.map((m) => m.id));

@@ -7,6 +7,7 @@ import { Button, type ButtonProps } from "@/components/ui/button";
 import { signOutCurrentAccount } from "@/actions/account-actions";
 import { browserPushToken } from "@/lib/push/browser";
 import { AFTER_SWITCH_PATH, loadFresh } from "@/lib/accounts/switching";
+import { wipeActiveWebCache } from "@/lib/view-cache";
 
 /**
  * Signs out of the active account only (other accounts on this browser stay
@@ -38,6 +39,8 @@ export default function SignOutButton({
       className={className}
       onClick={async () => {
         setBusy(true);
+        // What this account saw on this tab goes too (F.20).
+        wipeActiveWebCache();
         try {
           const { next } = await signOutCurrentAccount(await browserPushToken());
           loadFresh(next ? AFTER_SWITCH_PATH : "/");

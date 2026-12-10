@@ -12,11 +12,11 @@ export default function Tag() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { supabase } = useSession();
   // One page: tags list the latest 40.
-  const fetchIds = useCallback((page: number) => (page === 0 ? taggedPostIds(supabase, slug) : Promise.resolve([])), [supabase, slug]);
+  const fetchIds = useCallback(async () => ({ ids: await taggedPostIds(supabase, slug), next: null }), [supabase, slug]);
   return (
     <Screen>
       <TopBar back title={isExplicitTag({ tag: slug }) ? "Tag" : `#${slug}`} search={false} />
-      <PostList fetchIds={fetchIds} empty={{ title: "No posts with this tag" }} />
+      <PostList cacheKey={`tag:${slug}`} fetchIds={fetchIds} empty={{ title: "No posts with this tag" }} />
     </Screen>
   );
 }

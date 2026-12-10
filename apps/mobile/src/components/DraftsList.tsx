@@ -6,6 +6,7 @@ import { IconDots } from "@/components/icons";
 import { useToast } from "@/components/toast";
 import { EmptyState, ErrorNote, IconButton, Loading, Txt } from "@/components/ui";
 import { useSession } from "@/state/accounts";
+import { useScrollMemory, viewCache } from "@/state/cache";
 import { useColors } from "@/theme/theme";
 import { FONTS, SPACE } from "@/theme/tokens";
 import { formatTimeAgo } from "@ostracon/shared/format-time";
@@ -18,11 +19,15 @@ import { draftContext, type DraftSummary, type DraftsPage } from "@ostracon/shar
  */
 export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloadKey?: number }) {
   const c = useColors();
-  const { api } = useSession();
+  const { api, userId } = useSession();
   const toast = useToast();
-  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  // The first page as last seen, at once (F.20); refreshed below.
+  const [cached] = useState(() => viewCache.get<DraftsPage>(userId, "me-drafts")?.data);
+  const [drafts, setDrafts] = useState<DraftSummary[]>(cached?.drafts ?? []);
+  const [cursor, setCursor] = useState<string | null>(cached?.nextCursor ?? null);
+  const [loading, setLoading] = useState(!cached);
+  const listRef = useRef<FlatList<DraftSummary>>(null);
+  const scroll = useScrollMemory(userId, "me-drafts", listRef);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
@@ -33,6 +38,7 @@ export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloa
       setError(null);
       try {
         const r = await api.get<DraftsPage>("/api/me/drafts?limit=20");
+        viewCache.set(userId, "me-drafts", r);
         setDrafts(r.drafts);
         setCursor(r.nextCursor);
       } catch (e) {
@@ -42,7 +48,7 @@ export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloa
         setRefreshing(false);
       }
     },
-    [api],
+    [api, userId],
   );
 
   // Quietly again when the profile comes back into view (a draft saved or
@@ -76,6 +82,7 @@ export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloa
             .del(`/api/me/drafts/${d.id}`)
             .then(() => {
               setDrafts((list) => list.filter((x) => x.id !== d.id));
+              viewCache.update<DraftsPage>(userId, "me-drafts", (page) => (page ? { ...page, drafts: page.drafts.filter((x) => x.id !== d.id) } : page));
               toast("Draft deleted");
             })
             .catch((e) => toast(friendlyError(e))),
@@ -85,6 +92,8 @@ export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloa
 
   return (
     <FlatList
+      ref={listRef}
+      {...scroll}
       data={drafts}
       keyExtractor={(d) => d.id}
       renderItem={({ item }) => (

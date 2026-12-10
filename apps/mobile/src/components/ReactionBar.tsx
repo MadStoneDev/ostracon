@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { patchPostEverywhere } from "@ostracon/shared/view-cache";
+import { viewCache } from "@/state/cache";
 import { View } from "react-native";
 import { ApiError } from "@/api/http";
-import { postsApi } from "@/api/posts";
+import { postsApi, type FeedPost } from "@/api/posts";
 import { haptics } from "@/lib/haptics";
 import { formatCount } from "@ostracon/shared/format-count";
 import {
@@ -54,7 +56,7 @@ export function ReactionBar({
   onPeople?: (key: string) => void;
 }) {
   const c = useColors();
-  const { api } = useAccounts();
+  const { api, current } = useAccounts();
   const toast = useToast();
   const [state, setState] = useState(summary);
   const [busy, setBusy] = useState(false);
@@ -81,6 +83,8 @@ export function ReactionBar({
       const res = next ? await postsApi.react(api, postId, next) : await postsApi.unreact(api, postId);
       setState(res.reactions);
       onChange?.(res.reactions);
+      // Every cached copy of this post (feeds, profile tabs, the post screen).
+      if (current) patchPostEverywhere<FeedPost>(viewCache, current.userId, postId, (p) => ({ ...p, reactions: res.reactions }));
     } catch (e) {
       setState(before);
       toast(e instanceof ApiError && e.status === 403 ? "Reactions are off for this post." : "Couldn't save that reaction.");

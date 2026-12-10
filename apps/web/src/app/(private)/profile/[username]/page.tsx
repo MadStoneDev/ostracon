@@ -2,6 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import ProfileContent from "@/components/ui/profile-content";
+import QuietRefresh from "@/components/system/quiet-refresh";
 import { createClient } from "@/utils/supabase/server";
 import { listUserStories } from "@/lib/server/stories";
 import { getProfileHeader, listUserCommunities } from "@/lib/server/profiles";
@@ -52,11 +53,14 @@ export default async function ProfilePage({
 
   const supabase = (await createClient()) as unknown as SupabaseClient;
   // The Anonymous placeholder isn't a person: no profile page.
-  const header = await getProfileHeader(supabase, currentUser.id, username);
+  // The header and the viewer's settings side by side (F.20).
+  const [header, settingsRow] = await Promise.all([
+    getProfileHeader(supabase, currentUser.id, username),
+    fetchUserSettings(),
+  ]);
   if (!header) notFound();
   const own = header.isOwn;
 
-  const settingsRow = await fetchUserSettings();
   const showNsfw = !!(settingsRow?.settings as { show_nsfw?: boolean } | undefined)?.show_nsfw;
 
   const [postedFeed, reacted, drafts, stories, communities, { data: profileRow }] =
@@ -86,6 +90,8 @@ export default async function ProfilePage({
   const userProfiles = await fetchUserProfilesByIds([...new Set(authorIds)]);
 
   return (
+    <>
+    <QuietRefresh token={crypto.randomUUID()} />
     <ProfileContent
       currentUser={currentUser}
       header={header}
@@ -99,5 +105,6 @@ export default async function ProfilePage({
       stories={stories}
       communities={communities}
     />
+    </>
   );
 }

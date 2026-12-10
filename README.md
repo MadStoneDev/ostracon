@@ -52,7 +52,7 @@ runs it with type stripping). It holds every pure rule both apps use:
 reactions and message reactions, feeds, notifications, post, story,
 community and message rules, reports, search, inbox wording, legal
 versions, age, anonymous posts, display names, settings keys, usernames,
-formatting helpers and the API types (one file each in
+formatting helpers, the view cache and feed refresh (F.20), and the API types (one file each in
 `packages/shared/src/`, listed in its `package.json` `exports`). Code only
 one app uses stays in that app. `dm-safety-terms` is server only: the app
 imports `crisis-resources`, so the word lists never ship in the app

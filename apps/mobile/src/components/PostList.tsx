@@ -1,79 +1,94 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useRef, useState, type ReactElement } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { loadPosts, type FeedPost } from "@/api/posts";
+import { NewPostsPill } from "@/components/NewPostsPill";
 import { PostCard } from "@/components/PostCard";
 import { EmptyState, ErrorNote, Loading } from "@/components/ui";
 import { friendlyError } from "@/api/http";
-import { mergePage } from "@/lib/post-view";
 import { useSession } from "@/state/accounts";
-import { useColors } from "@/theme/theme";
+import { forgetScroll, useCached, useScrollMemory, viewCache } from "@/state/cache";
+import { appendPage, applyPending, receiveFirstPage, removeFromFeed, replaceWith, type FeedView } from "@ostracon/shared/feed-refresh";
+import { useColors, useTheme } from "@/theme/theme";
 
 const PAGE = 20;
 
+export type IdPage = { ids: string[]; next: string | null };
+
+/** Page-numbered id lists (profiles, communities) as cursor pages: the cursor is the next page number. */
+export function byPageNumber(fetch: (page: number) => Promise<string[]>, size = PAGE) {
+  return async (cursor: string | null): Promise<IdPage> => {
+    const page = Number(cursor ?? 0) || 0;
+    const ids = await fetch(page);
+    return { ids, next: ids.length < size ? null : String(page + 1) };
+  };
+}
+
 /**
- * Posts by id page (profiles, communities, tags), read as the account so
- * RLS hides what they can't see. NSFW posts are dropped without the opt-in.
+ * Posts by id page (profile tabs, communities, tags), read as the account
+ * so RLS hides what they can't see. NSFW posts are dropped without the
+ * opt-in. Cached under `cacheKey` (F.20): shown at once when opened again,
+ * refreshed quietly, new posts behind the pill, and the scroll position
+ * kept.
  */
 export function PostList({
+  cacheKey,
   fetchIds,
   header,
   empty,
 }: {
-  fetchIds: (page: number) => Promise<string[]>;
+  /** Unique per list, e.g. `profile-posts:<username>`. Null while what it needs is loading. */
+  cacheKey: string | null;
+  fetchIds: (cursor: string | null) => Promise<IdPage>;
   header?: ReactElement;
   empty: { title: string; body?: string };
 }) {
   const c = useColors();
+  const { reduceMotion } = useTheme();
   const { supabase, userId, privateProfile } = useSession();
   const showNsfw = !!privateProfile?.show_nsfw;
-  const [posts, setPosts] = useState<FeedPost[]>([]);
-  const [page, setPage] = useState(0);
-  const [done, setDone] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [pulling, setPulling] = useState(false);
   const busy = useRef(false);
+  const list = useRef<FlatList<FeedPost>>(null);
+  const scroll = useScrollMemory(userId, `list:${cacheKey}`, list);
 
   const fetchPage = useCallback(
-    async (n: number) => {
-      const ids = await fetchIds(n);
-      const loaded = await loadPosts(supabase, ids, userId);
-      return { posts: loaded.filter((p) => showNsfw || !p.isNsfw), done: ids.length < PAGE };
+    async (cursor: string | null) => {
+      const page = await fetchIds(cursor);
+      const loaded = await loadPosts(supabase, page.ids, userId);
+      return { items: loaded.filter((p) => showNsfw || !p.isNsfw), cursor: page.next };
     },
     [fetchIds, supabase, userId, showNsfw],
   );
 
-  const reload = useCallback(
-    async (refresh: boolean) => {
-      if (refresh) setRefreshing(true);
-      setError(null);
-      try {
-        const r = await fetchPage(0);
-        setPosts(r.posts);
-        setDone(r.done);
-        setPage(0);
-      } catch (e) {
-        setError(friendlyError(e));
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [fetchPage],
-  );
+  const feed = useCached<FeedView<FeedPost>>(userId, cacheKey, async () => replaceWith(await fetchPage(null)), {
+    receive: (old, fresh) => (old ? receiveFirstPage(old, { items: fresh.items, cursor: fresh.cursor }) : fresh),
+  });
+  const view = feed.data;
 
-  useEffect(() => {
-    reload(false);
-  }, [reload]);
+  const toTop = () => {
+    if (cacheKey) forgetScroll(userId, `list:${cacheKey}`);
+    list.current?.scrollToOffset({ offset: 0, animated: !reduceMotion });
+  };
+
+  async function pull() {
+    if (!cacheKey) return;
+    setPulling(true);
+    try {
+      viewCache.set(userId, cacheKey, replaceWith(await fetchPage(null)));
+      toTop();
+    } catch {
+      // Keep what's on screen.
+    } finally {
+      setPulling(false);
+    }
+  }
 
   async function more() {
-    if (done || busy.current || loading) return;
+    if (!view?.cursor || busy.current) return;
     busy.current = true;
     try {
-      const r = await fetchPage(page + 1);
-      setPosts((p) => mergePage(p, r.posts));
-      setDone(r.done);
-      setPage(page + 1);
+      const page = await fetchPage(view.cursor);
+      feed.mutate((v) => (v ? appendPage(v, page) : v));
     } catch {
       // Try again on the next scroll.
     } finally {
@@ -81,20 +96,43 @@ export function PostList({
     }
   }
 
+  const remove = (keep: (p: FeedPost) => boolean) => feed.mutate((v) => (v ? removeFromFeed(v, keep) : v));
+
   return (
-    <FlatList
-      data={posts}
-      keyExtractor={(p) => p.id}
-      renderItem={({ item }) => (
-        <PostCard post={item} onRemoved={(id) => setPosts((p) => p.filter((x) => x.id !== id))} onAuthorHidden={(a) => setPosts((p) => p.filter((x) => x.author?.id !== a))} />
-      )}
-      ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.rule }} />}
-      ListHeaderComponent={header}
-      ListEmptyComponent={loading ? <Loading /> : error ? <ErrorNote message={error} onRetry={() => reload(false)} /> : <EmptyState title={empty.title} body={empty.body} />}
-      onEndReached={more}
-      onEndReachedThreshold={0.6}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void reload(true)} tintColor={c.pencil} />}
-      contentContainerStyle={{ paddingBottom: 40 }}
-    />
+    <View style={{ flex: 1 }}>
+      <FlatList
+        ref={list}
+        {...scroll}
+        data={view?.items ?? []}
+        keyExtractor={(p) => p.id}
+        renderItem={({ item }) => (
+          <PostCard post={item} onRemoved={(id) => remove((x) => x.id !== id)} onAuthorHidden={(a) => remove((x) => x.author?.id !== a)} />
+        )}
+        ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.rule }} />}
+        ListHeaderComponent={header}
+        ListEmptyComponent={
+          !view ? (
+            feed.error ? (
+              <ErrorNote message={friendlyError(feed.error)} onRetry={() => void feed.refresh()} />
+            ) : (
+              <Loading />
+            )
+          ) : (
+            <EmptyState title={empty.title} body={empty.body} />
+          )
+        }
+        onEndReached={more}
+        onEndReachedThreshold={0.6}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void pull()} tintColor={c.pencil} />}
+        contentContainerStyle={{ paddingBottom: 40 }}
+      />
+      <NewPostsPill
+        count={view?.newCount ?? 0}
+        onPress={() => {
+          feed.mutate((v) => (v ? applyPending(v) : v));
+          toTop();
+        }}
+      />
+    </View>
   );
 }

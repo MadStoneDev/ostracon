@@ -1,6 +1,8 @@
 ﻿"use server";
 
 import { createClient } from "@/utils/supabase/server";
+import { getRequestUser } from "@/lib/server/request-user";
+import { loadCommentStats } from "@/lib/server/comment-stats";
 import { Database } from "../../../database.types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ReactionSummary } from "@ostracon/shared/reactions";
@@ -36,11 +38,8 @@ function reactionsFor(
 }
 
 export async function fetchCurrentUser() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
+  // Once per request (src/lib/server/request-user.ts).
+  return getRequestUser();
 }
 
 export async function fetchUserSettings() {
@@ -105,46 +104,16 @@ export async function fetchProfileById(userId: string) {
 async function fetchInteractionData(postIds: string[], currentUserId?: string) {
   const supabase = await createClient();
 
-  // 1. Reactions: each post's current set, counts and the viewer's
-  const reactionMap = await loadReactionSummaries(
-    supabase as unknown as SupabaseClient,
-    postIds,
+  // Side by side (F.20): reactions (each post's set, counts and the
+  // viewer's) and comment counts, one row per post (migration 021).
+  const [reactionMap, { counts, commented }] = await Promise.all([
+    loadReactionSummaries(supabase as unknown as SupabaseClient, postIds),
+    loadCommentStats(supabase as unknown as SupabaseClient, postIds, currentUserId),
+  ]);
+  const commentCountMap: Record<string, number> = Object.fromEntries(counts);
+  const userCommentedMap: Record<string, boolean> = Object.fromEntries(
+    [...commented].map((id) => [id, true]),
   );
-
-  // 2. Fetch all comments for these posts
-  const { data: allComments } = await supabase
-    .from("fragment_comments")
-    .select("fragment_id, user_id")
-    .in("fragment_id", postIds);
-
-  // Process the results manually in JavaScript
-
-  // Count comments per post
-  const commentCountMap: Record<string, number> = {};
-  const userCommentedMap: Record<string, boolean> = {};
-
-  if (allComments && allComments.length > 0) {
-    // Track which posts we've already seen this user comment on
-    const userCommentedPosts = new Set<string>();
-
-    for (const comment of allComments) {
-      if (comment.fragment_id) {
-        // Increment comment count
-        commentCountMap[comment.fragment_id] =
-          (commentCountMap[comment.fragment_id] || 0) + 1;
-
-        // Check if current user commented on this post (but only count once per post)
-        if (
-          currentUserId &&
-          comment.user_id === currentUserId &&
-          !userCommentedPosts.has(comment.fragment_id)
-        ) {
-          userCommentedMap[comment.fragment_id] = true;
-          userCommentedPosts.add(comment.fragment_id);
-        }
-      }
-    }
-  }
 
   return {
     reactionMap,

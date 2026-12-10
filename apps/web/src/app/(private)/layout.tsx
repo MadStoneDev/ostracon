@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import AgeWarningBanner from "@/components/age-warning-banner";
 import ModerationWarningBanner from "@/components/moderation-warning-banner";
 import { createClient } from "@/utils/supabase/server";
+import { getRequestUser } from "@/lib/server/request-user";
 import { isCurrentlyRestricted } from "@ostracon/shared/account-access";
 import RestrictedAccountBar from "@/components/restricted-account-bar";
 
@@ -14,39 +15,32 @@ export default async function PrivateLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const supabase = await createClient();
+  const [supabase, user] = await Promise.all([createClient(), getRequestUser()]);
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user!.id)
-    .single();
+  // Side by side (F.20): the account's status, an open age warning, and the
+  // latest warning they haven't acknowledged (the rule and the note).
+  const [{ data: profile }, { data: ageWarning }, { data: warning }] = await Promise.all([
+    supabase.from("profiles").select("account_status, suspended_until").eq("id", user!.id).single(),
+    supabase
+      .from("age_verification_warnings")
+      .select("reason, issued_at")
+      .eq("user_id", user!.id)
+      .is("resolved_at", null)
+      .maybeSingle(),
+    supabase
+      .from("user_warnings")
+      .select("id, reason, rule, note, created_at, communities:community_id (display_name, name)")
+      .eq("user_id", user!.id)
+      .is("acknowledged_at", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
 
   const restricted = isCurrentlyRestricted(
     profile?.account_status,
     profile?.suspended_until ?? null,
   );
-
-  const { data: ageWarning } = await supabase
-    .from("age_verification_warnings")
-    .select("reason, issued_at")
-    .eq("user_id", user!.id)
-    .is("resolved_at", null)
-    .maybeSingle();
-
-  // The latest warning they haven't acknowledged: the rule and the note.
-  const { data: warning } = await supabase
-    .from("user_warnings")
-    .select("id, reason, rule, note, created_at, communities:community_id (display_name, name)")
-    .eq("user_id", user!.id)
-    .is("acknowledged_at", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
   const warningCommunity = (
     Array.isArray(warning?.communities) ? warning?.communities[0] : warning?.communities
   ) as { display_name?: string | null; name?: string | null } | null | undefined;

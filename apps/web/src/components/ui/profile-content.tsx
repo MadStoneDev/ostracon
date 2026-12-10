@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { savedScroll, saveScroll } from "@/lib/view-cache";
 import type { User } from "@supabase/supabase-js";
 
 import type { ReactionSummary } from "@ostracon/shared/reactions";
@@ -75,10 +76,29 @@ export default function ProfileContent({
   // Tabs opened so far: they stay mounted.
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set([tab]));
 
+  // Each tab keeps its own scroll position (F.20), and the URL says which
+  // tab is open, so Back and Forward come back to it.
+  const scrollKey = (which: Tab) => `profile:${header.username}:${which}`;
+  const switched = useRef(false);
   const choose = (next: Tab) => {
+    if (next === tab) return;
+    saveScroll(currentUser.id, scrollKey(tab), window.scrollY);
+    switched.current = true;
     setTab(next);
     setVisited((prev) => (prev.has(next) ? prev : new Set(prev).add(next)));
+    const url = new URL(window.location.href);
+    if (next === "posts") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   };
+  useLayoutEffect(() => {
+    if (!switched.current) return;
+    switched.current = false;
+    // Back where this tab was left; a tab not opened before stays where you are.
+    const y = savedScroll(currentUser.id, scrollKey(tab));
+    if (y !== undefined) window.scrollTo({ top: y, behavior: "instant" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on tab change only
+  }, [tab]);
 
   const items: TabItem<Tab>[] = available.map((value) => ({ value, label: PROFILE_TAB_LABELS[value] }));
   const blurSensitive = !!(settings as { blur_sensitive_content?: boolean } | null)?.blur_sensitive_content;

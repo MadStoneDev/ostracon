@@ -1,5 +1,4 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { loadNotifications, markAllRead, markRead } from "@/api/notifications";
 import { IconBell } from "@/components/icons";
@@ -21,6 +20,7 @@ import {
 } from "@ostracon/shared/notifications";
 import { reactionByKey } from "@ostracon/shared/reactions";
 import { useSession } from "@/state/accounts";
+import { useCached, useRevalidateOnFocus, useScrollMemory } from "@/state/cache";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
@@ -30,25 +30,19 @@ export default function Notifications() {
   const c = useColors();
   const { supabase, userId } = useSession();
   const unread = useUnread();
-  const [items, setItems] = useState<NotificationItem[] | null>(null);
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const [refreshing, setRefreshing] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setItems(await loadNotifications(supabase, userId));
-    } catch {
-      setItems((x) => x ?? []);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [supabase, userId]);
-
-  useFocusEffect(
-    useCallback(() => {
-      load();
-    }, [load]),
-  );
+  // From the cache at once, then quietly again each time the tab comes into view (F.20).
+  const q = useCached<NotificationItem[]>(userId, "notifications", () => loadNotifications(supabase, userId));
+  useRevalidateOnFocus(userId, "notifications", q.refresh, 0);
+  const items = useMemo(() => q.data ?? (q.error ? [] : null), [q.data, q.error]);
+  const setItems = (fn: (list: NotificationItem[] | null) => NotificationItem[] | null) => q.mutate((list) => fn(list ?? null) ?? undefined);
+  const refreshList = q.refresh;
+  const load = useCallback(() => {
+    void refreshList().finally(() => setRefreshing(false));
+  }, [refreshList]);
+  const listRef = useRef<FlatList<NotificationGroup>>(null);
+  const scroll = useScrollMemory(userId, "notifications", listRef);
 
   const groups = useMemo(() => groupNotifications((items ?? []).filter((n) => notificationMatches(n, filter))), [items, filter]);
   const anyUnread = (items ?? []).some((n) => !n.read);
@@ -104,6 +98,8 @@ export default function Notifications() {
         <Loading />
       ) : (
         <FlatList
+          ref={listRef}
+          {...scroll}
           data={groups}
           keyExtractor={(g) => g.id}
           renderItem={({ item: g }) => {

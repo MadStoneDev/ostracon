@@ -1,7 +1,10 @@
 import { router } from "expo-router";
 import { memo, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
-import type { FeedPost } from "@/api/posts";
+import { loadComments, type FeedPost } from "@/api/posts";
+import { commentsKey, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
+import { useSession } from "@/state/accounts";
+import { prefetch, seed, viewCache } from "@/state/cache";
 import { useViewerSettings } from "@/hooks/useViewer";
 import { parseHtml, previewBlocks } from "@/lib/html";
 import { authorLine, coversFor, kickerFor } from "@/lib/post-view";
@@ -39,7 +42,18 @@ export const PostCard = memo(function PostCard({
   const covers = coversFor(post, viewer);
   const kicker = kickerFor(post);
   const anonymous = post.isAnonymous;
-  const open = () => router.push(`/post/${post.id}`);
+  const { supabase, userId } = useSession();
+  // Press-in: the post screen gets this copy of the post (so it opens
+  // with the post already there) and its comments start loading.
+  const warm = () => {
+    if (full) return;
+    seed(userId, postKey(post.id), post);
+    prefetch(userId, commentsKey(post.id), () => loadComments(supabase, post.id, userId));
+  };
+  const open = () => {
+    warm();
+    router.push(`/post/${post.id}`);
+  };
   const openAuthor = () => {
     if (!anonymous && post.author?.username) router.push(`/profile/${post.author.username}`);
   };
@@ -105,7 +119,7 @@ export const PostCard = memo(function PostCard({
       {full ? (
         body
       ) : (
-        <PressScale scale={MOTION.pressCard} onPress={open} accessibilityRole="button" accessibilityHint="Opens the post and its comments">
+        <PressScale scale={MOTION.pressCard} onPressIn={warm} onPress={open} accessibilityRole="button" accessibilityHint="Opens the post and its comments">
           {body}
         </PressScale>
       )}
@@ -114,6 +128,7 @@ export const PostCard = memo(function PostCard({
       <View style={{ gap: 2, borderTopWidth: 1, borderTopColor: c.rule, paddingTop: 4 }}>
         <ReactionBar postId={post.id} summary={post.reactions} open={post.reactionsOpen} onPeople={setPeopleTab} />
         <Pressable
+          onPressIn={full ? undefined : warm}
           onPress={full ? undefined : open}
           disabled={full}
           accessibilityRole={full ? "text" : "button"}
@@ -130,7 +145,11 @@ export const PostCard = memo(function PostCard({
         post={post}
         open={menu}
         onClose={() => setMenu(false)}
-        onRemoved={() => onRemoved?.(post.id)}
+        onRemoved={() => {
+          // Out of every cached list too, so going back doesn't show it.
+          removePostEverywhere(viewCache, userId, post.id);
+          onRemoved?.(post.id);
+        }}
         onAuthorHidden={onAuthorHidden}
       />
     </View>

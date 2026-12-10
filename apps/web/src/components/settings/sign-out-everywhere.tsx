@@ -8,6 +8,7 @@ import { SettingsLinkRow, SettingsSection } from "@/components/settings/settings
 import { useCurrentAccount } from "@/components/account/current-account";
 import { signOutEverywhere } from "@/actions/account-actions";
 import { AFTER_SWITCH_PATH, loadFresh } from "@/lib/accounts/switching";
+import { wipeActiveWebCache } from "@/lib/view-cache";
 import { toast } from "@/hooks/use-toast";
 
 /**
@@ -49,6 +50,7 @@ export default function SignOutEverywhere() {
         isLoading={busy}
         onConfirm={async () => {
           setBusy(true);
+          wipeActiveWebCache();
           try {
             const result = await signOutEverywhere();
             if (result.ok) {

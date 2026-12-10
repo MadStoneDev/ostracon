@@ -76,7 +76,7 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
   const authorIds = [...new Set(posts.map((p) => p.user_id).filter((x): x is string => !!x))];
   const communityIds = [...new Set(posts.map((p) => p.community_id).filter((x): x is string => !!x))];
   const storyIds = [...new Set(posts.map((p) => p.story_id).filter((x): x is string => !!x))];
-  const [profiles, communities, stories, authored, summaries, comments, mine] = await Promise.all([
+  const [profiles, communities, stories, authored, summaries, stats] = await Promise.all([
     authorIds.length
       ? supabase.from("profiles").select("id, username, avatar_url, display_name").in("id", authorIds)
       : Promise.resolve({ data: [] }),
@@ -84,8 +84,7 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
     storyIds.length ? supabase.from("stories").select("id, title").in("id", storyIds) : Promise.resolve({ data: [] }),
     supabase.from("fragment_authors").select("fragment_id").in("fragment_id", ids),
     supabase.rpc("fragment_reaction_summaries", { p_fragment_ids: ids }),
-    supabase.from("fragment_comments").select("fragment_id").in("fragment_id", ids).is("deleted_at", null),
-    supabase.from("fragment_comments").select("fragment_id").in("fragment_id", ids).eq("user_id", viewerId).is("deleted_at", null),
+    commentStats(supabase, ids, viewerId),
   ]);
   const profileBy = new Map(((profiles.data ?? []) as { id: string; username: string; avatar_url: string | null; display_name: string | null }[]).map((p) => [p.id, p]));
   const communityBy = new Map(((communities.data ?? []) as { id: string; name: string }[]).map((c) => [c.id, c]));
@@ -94,9 +93,7 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
   const summaryBy = new Map(
     ((summaries.data ?? []) as { fragment_id: string; reaction_set: string; counts: unknown; viewer_reaction: string | null }[]).map((r) => [r.fragment_id, r]),
   );
-  const commentCount = new Map<string, number>();
-  for (const r of (comments.data ?? []) as { fragment_id: string }[]) commentCount.set(r.fragment_id, (commentCount.get(r.fragment_id) ?? 0) + 1);
-  const commented = new Set(((mine.data ?? []) as { fragment_id: string }[]).map((r) => r.fragment_id));
+  const { counts: commentCount, commented } = stats;
 
   const byId = new Map(
     posts.map((p): [string, FeedPost] => {
@@ -139,6 +136,34 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
   return ids.map((id) => byId.get(id)).filter((p): p is FeedPost => !!p);
 }
 
+/**
+ * Comment counts and whether the viewer commented, one row per post
+ * (fragment_comment_stats, migration 021). Before that migration is run,
+ * falls back to counting comment rows.
+ */
+export async function commentStats(
+  supabase: SupabaseClient,
+  ids: string[],
+  viewerId: string,
+): Promise<{ counts: Map<string, number>; commented: Set<string> }> {
+  const counts = new Map<string, number>();
+  const commented = new Set<string>();
+  const { data, error } = await supabase.rpc("fragment_comment_stats", { p_fragment_ids: ids });
+  if (!error) {
+    for (const r of (data ?? []) as { fragment_id: string; comment_count: number; viewer_commented: boolean }[]) {
+      counts.set(r.fragment_id, r.comment_count);
+      if (r.viewer_commented) commented.add(r.fragment_id);
+    }
+    return { counts, commented };
+  }
+  const { data: rows } = await supabase.from("fragment_comments").select("fragment_id, user_id").in("fragment_id", ids).is("deleted_at", null);
+  for (const r of (rows ?? []) as { fragment_id: string; user_id: string }[]) {
+    counts.set(r.fragment_id, (counts.get(r.fragment_id) ?? 0) + 1);
+    if (r.user_id === viewerId) commented.add(r.fragment_id);
+  }
+  return { counts, commented };
+}
+
 export type CommentRow = {
   id: string;
   fragment_id: string;
@@ -173,11 +198,18 @@ export async function loadComments(supabase: SupabaseClient, postId: string, vie
   const profileBy = new Map(((profiles.data ?? []) as NonNullable<CommentRow["author"]>[]).map((p) => [p.id, p]));
   const likeRows = (likes.data ?? []) as { comment_id: string; user_id: string }[];
   const authoredSet = new Set(((authored.data ?? []) as { comment_id: string }[]).map((r) => r.comment_id));
+  // One pass over the likes, not one per comment.
+  const likeCount = new Map<string, number>();
+  const likedByMe = new Set<string>();
+  for (const l of likeRows) {
+    likeCount.set(l.comment_id, (likeCount.get(l.comment_id) ?? 0) + 1);
+    if (l.user_id === viewerId) likedByMe.add(l.comment_id);
+  }
   return rows.map((r) => ({
     ...r,
     author: profileBy.get(r.user_id) ?? null,
-    likeCount: likeRows.filter((l) => l.comment_id === r.id).length,
-    likedByMe: likeRows.some((l) => l.comment_id === r.id && l.user_id === viewerId),
+    likeCount: likeCount.get(r.id) ?? 0,
+    likedByMe: likedByMe.has(r.id),
     isMine: r.user_id === viewerId || authoredSet.has(r.id),
   }));
 }

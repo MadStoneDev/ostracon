@@ -12,6 +12,8 @@ import { formatCount } from "@ostracon/shared/format-count";
 import { SEARCH_TABS, normaliseQuery, type SearchTab } from "@ostracon/shared/search";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
 import { useSession } from "@/state/accounts";
+import { FRESH_MS, viewCache } from "@/state/cache";
+import { isFresh } from "@ostracon/shared/view-cache";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
 import { personName } from "@ostracon/shared/display-name";
@@ -19,10 +21,15 @@ import { personName } from "@ostracon/shared/display-name";
 /** Search people, posts, stories, communities and tags. */
 export default function Search() {
   const c = useColors();
-  const { api } = useSession();
-  const [text, setText] = useState("");
-  const [tab, setTab] = useState<SearchTab>("all");
-  const [results, setResults] = useState<SearchResults | null>(null);
+  const { api, userId } = useSession();
+  // Opening search again: the last search and its results, at once (F.20).
+  const [last] = useState(() => viewCache.get<{ text: string; tab: SearchTab }>(userId, "search:last")?.data);
+  const [text, setText] = useState(last?.text ?? "");
+  const [tab, setTab] = useState<SearchTab>(last?.tab ?? "all");
+  const [results, setResults] = useState<SearchResults | null>(() => {
+    const q = normaliseQuery(last?.text ?? "");
+    return q ? (viewCache.get<SearchResults>(userId, `search:${last?.tab ?? "all"}:${q}`)?.data ?? null) : null;
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
@@ -34,16 +41,25 @@ export default function Search() {
       return;
     }
     const id = ++request.current;
+    const key = `search:${tab}:${query}`;
+    // A search already made shows straight away; a fresh one isn't sent again.
+    const hit = viewCache.get<SearchResults>(userId, key);
+    if (hit) setResults(hit.data);
+    if (isFresh(hit, Date.now(), FRESH_MS)) return;
     const t = setTimeout(() => {
       setLoading(true);
       setError(null);
+      viewCache.set(userId, "search:last", { text: query, tab });
       search(api, query, tab)
-        .then((r) => id === request.current && setResults(r))
+        .then((r) => {
+          viewCache.set(userId, key, r);
+          if (id === request.current) setResults(r);
+        })
         .catch((e) => id === request.current && setError(friendlyError(e)))
         .finally(() => id === request.current && setLoading(false));
-    }, 300);
+    }, hit ? 0 : 300);
     return () => clearTimeout(t);
-  }, [query, tab, api]);
+  }, [query, tab, api, userId]);
 
   const show = (k: Exclude<SearchTab, "all">) => tab === "all" || tab === k;
   const nothing =

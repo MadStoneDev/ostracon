@@ -1,11 +1,11 @@
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { communitiesApi, communityByName, communityPostIds, membership, moderators, type Community, type Membership } from "@/api/communities";
 import { friendlyError } from "@/api/http";
 import { IconDots, IconFlag, IconPencil } from "@/components/icons";
-import { PostList } from "@/components/PostList";
+import { PostList, byPageNumber } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
 import { ActionMenu, Avatar, Button, EmptyState, IconButton, Loading, Screen, Segmented, Txt } from "@/components/ui";
@@ -13,6 +13,7 @@ import { haptics } from "@/lib/haptics";
 import { openWebsite } from "@/lib/open";
 import { COMMUNITY_CATEGORY_LABELS, JOIN_STATE_LABELS, isCommunityCategory, joinState, memberCountLabel, parseCommunityRules } from "@ostracon/shared/community-rules";
 import { useSession } from "@/state/accounts";
+import { useCached } from "@/state/cache";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 import { personName } from "@ostracon/shared/display-name";
@@ -25,27 +26,33 @@ export default function CommunityPage() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const { supabase, api, userId, privateProfile } = useSession();
   const toast = useToast();
-  const [community, setCommunity] = useState<Community | null | undefined>(undefined);
-  const [member, setMember] = useState<Membership>({ status: "none", role: null });
-  const [mods, setMods] = useState<Mods>([]);
+  // The community, your membership and its moderators: cached (F.20).
+  const showNsfw = !!privateProfile?.show_nsfw;
+  const head = useCached<{ community: Community | null; member: Membership; mods: Mods }>(
+    userId,
+    `community:${name}:${showNsfw ? "nsfw" : "sfw"}`,
+    async () => {
+      const x = await communityByName(supabase, name);
+      // NSFW communities stay hidden without the website opt-in.
+      const visible = x && (!x.is_nsfw || showNsfw) ? x : null;
+      if (!visible) return { community: null, member: { status: "none", role: null }, mods: [] };
+      const [m, md] = await Promise.all([membership(supabase, visible.id, userId), moderators(supabase, visible.id)]);
+      return { community: visible, member: m, mods: md };
+    },
+  );
+  const community = head.data ? head.data.community : head.error ? null : undefined;
+  const member = head.data?.member ?? { status: "none" as const, role: null };
+  const mods = head.data?.mods ?? [];
+  const setMember = (m: Membership) => head.mutate((h) => (h ? { ...h, member: m } : h));
   const [tab, setTab] = useState<"posts" | "about">("posts");
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState(false);
 
-  useEffect(() => {
-    communityByName(supabase, name).then(async (x) => {
-      // NSFW communities stay hidden without the website opt-in.
-      const visible = x && (!x.is_nsfw || privateProfile?.show_nsfw) ? x : null;
-      setCommunity(visible);
-      if (visible) {
-        const [m, md] = await Promise.all([membership(supabase, visible.id, userId), moderators(supabase, visible.id)]);
-        setMember(m);
-        setMods(md);
-      }
-    });
-  }, [supabase, name, userId, privateProfile?.show_nsfw]);
-
-  const fetchIds = useCallback((page: number) => (community ? communityPostIds(supabase, community.id, page) : Promise.resolve([])), [supabase, community]);
+  const communityId = community?.id;
+  const fetchIds = useMemo(
+    () => byPageNumber((page) => (communityId ? communityPostIds(supabase, communityId, page) : Promise.resolve([]))),
+    [supabase, communityId],
+  );
 
   if (community === undefined) {
     return (
@@ -160,7 +167,7 @@ export default function CommunityPage() {
     <Screen>
       <TopBar back title={title} search={false} right={<IconButton icon={IconDots} label="More" onPress={() => setMenu(true)} />} />
       {tab === "posts" ? (
-        <PostList fetchIds={fetchIds} header={header} empty={{ title: "No posts here yet", body: member.status === "member" ? "Be the first: tap Write here." : undefined }} />
+        <PostList cacheKey={communityId ? `community-posts:${communityId}` : null} fetchIds={fetchIds} header={header} empty={{ title: "No posts here yet", body: member.status === "member" ? "Be the first: tap Write here." : undefined }} />
       ) : (
         <ScrollView>
           {header}

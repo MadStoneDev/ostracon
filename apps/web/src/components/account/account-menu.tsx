@@ -22,6 +22,7 @@ import { useCurrentAccount, type Account } from "@/components/account/current-ac
 import { signOutLabel, unreadBadge, loadFresh } from "@/lib/accounts/switching";
 import { MAX_ACCOUNTS } from "@/lib/accounts/vault";
 import { personName } from "@ostracon/shared/display-name";
+import { wipeActiveWebCache } from "@/lib/view-cache";
 
 /**
  * What the account menu does: switch accounts, add one, profile, settings,
@@ -62,6 +63,7 @@ export function useAccountActions(signedIn: boolean) {
   /** Signs out of the active account only; another signed-in account takes over. */
   const signOut = async () => {
     setBusy(true);
+    wipeActiveWebCache();
     if (ctx.signOutCurrent) {
       await ctx.signOutCurrent();
       return;

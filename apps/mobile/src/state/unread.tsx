@@ -40,20 +40,23 @@ export function UnreadProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!supabase || !current) return;
+    const mine = countsFor(supabase, current.userId);
     try {
-      setState(await countsFor(supabase, current.userId));
+      setState(await mine);
     } catch {
       // Keep the last counts.
     }
-    const next: Record<string, number> = {};
-    for (const a of otherAccounts(listRef.current)) {
-      try {
-        next[a.userId] = switcherUnread(await countsFor(clientFor(a.userId), a.userId));
-      } catch {
-        next[a.userId] = 0;
-      }
-    }
-    setOthers(next);
+    // Other accounts side by side, not one after another.
+    const entries = await Promise.all(
+      otherAccounts(listRef.current).map(async (a) => {
+        try {
+          return [a.userId, switcherUnread(await countsFor(clientFor(a.userId), a.userId))] as const;
+        } catch {
+          return [a.userId, 0] as const;
+        }
+      }),
+    );
+    setOthers(Object.fromEntries(entries));
   }, [supabase, current]);
 
   useEffect(() => {

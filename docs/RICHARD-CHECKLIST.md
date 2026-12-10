@@ -57,6 +57,44 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.20: speed: cached screens, new-posts pill, fewer round trips (2026-12-10)
+
+What changed: screens you've seen open from a copy at once and refresh
+behind it; the feed never moves on its own ("N new posts" pill instead);
+tabs and lists keep their scroll position; the post page shows the feed's
+copy of the post while it loads. On the server, the signed-in user is asked
+of Supabase Auth once per request (it was once per helper), the app layout
+and the post and profile pages read side by side instead of one after
+another, and comment counts come from one database row per post instead of
+every comment row.
+
+- [ ] **Run the migration**: paste and run
+      `supabase/migrations/021_comment_stats.sql` (after 020) in Supabase
+      Studio. One transaction, safe to run twice. It adds
+      `fragment_comment_stats()`. The web and the app fall back to the old
+      counting until it's there, so the order doesn't matter, but run it
+      before judging the speed.
+- [ ] **Regenerate the types** after 021 (`database.types.ts`), as after 018.
+- [ ] **Deploy the web.** `next.config.ts` turns on `staleTimes` (pages
+      you've seen in the last 5 minutes come back at once from the browser's
+      copy, then refresh quietly). Account switches and sign-outs still load
+      the page fresh.
+- [ ] **Try it on the web** (DevTools → Network, "Fast 4G" to see it):
+      1. Home: scroll Following, switch to Discover and back: both tabs
+         appear at once and Following is where you left it.
+      2. Open a post from the feed: the post shows straight away with
+         "Loading comments…", then the comments. Press Back: the feed is
+         where you were (also with the browser's Back and Forward buttons).
+      3. With the feed open, post from another account you follow: a
+         "1 new post" pill appears and nothing moves; tap it and the post is
+         at the top. Pull to refresh (phone width) does the same.
+      4. A profile: scroll Posts, open Reacted, go back to Posts: same place.
+         Reload with `?tab=reacted` in the address: Reacted opens.
+      5. Messages and Notifications: open, go elsewhere, come back: they
+         appear at once and update in place.
+      6. Sign out: open DevTools → Application → Session Storage: no
+         `ostracon.view-cache.<your id>` entry is left.
+
 ### Phase F.19: profiles: uploads, banner, bio, drafts, reacted (2026-12-10)
 
 Why avatar uploads failed: the app sent the photo as React Native's
@@ -745,6 +783,38 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.20: speed: cached screens, new-posts pill, scroll kept (2026-12-10)
+
+Every screen you've seen opens from a copy at once and refreshes behind it.
+The copy is kept on the phone across restarts, one file per account in the
+app's documents folder (`expo-file-system`, already in the F.19 build: **no
+new native module**), except messages and conversations, which stay in
+memory only. Signing an account out (or "Sign out everywhere" on the web,
+once the app notices the session is gone) deletes that account's copy.
+
+- [ ] **Do the web's F.20 steps first** (migration 021, deploy).
+- [ ] **Ship it**: if your installed build already has F.19's
+      `expo-file-system`, an OTA update (`eas update`) is enough; otherwise
+      build as for F.19.
+- [ ] **Try it on a phone** (a slow network makes the difference obvious:
+      iOS Settings → Developer → Network Link Conditioner, or Android
+      emulator → Cellular → network type):
+      1. Home: scroll Following, switch to Discover and back: instant, and
+         Following is where you left it.
+      2. Tap a post: it's there at once, comments follow. Back: the feed
+         hasn't moved.
+      3. Post from another account you follow while the feed is open: the
+         "N new posts" pill shows and the list doesn't move; tap it (or pull
+         to refresh) and it scrolls to the top with the new post.
+      4. Open Messages, a chat, a profile (switch its tabs), Notifications,
+         a community and a search; leave each and come back: all instant,
+         each tab and list where you left it.
+      5. Force-quit and reopen the app: the feed shows straight away (no
+         spinner), then updates quietly. Messages load fresh after a restart
+         (they're never written to the phone).
+      6. Sign out of an account and sign back in: nothing from before shows
+         until it loads (the copy was deleted).
 
 ### F.19: profiles: uploads, banner, bio, drafts, reacted (2026-12-10)
 

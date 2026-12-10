@@ -1,19 +1,19 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped embeds */
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
+import { getRequestUser } from "@/lib/server/request-user";
 import NotificationList from "@/components/notifications/notification-list";
 import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { excerpt, type NotificationItem } from "@ostracon/shared/notifications";
+import QuietRefresh from "@/components/system/quiet-refresh";
 import { htmlToPlainText } from "@ostracon/shared/search";
 
 /** How many notifications the page loads (grouped reactions count each one). */
 const NOTIFICATIONS_LIMIT = 100;
 
 export default async function NotificationsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // The user once per request (shared with the layout), alongside the client.
+  const [supabase, user] = await Promise.all([createClient(), getRequestUser()]);
   if (!user) redirect("/auth");
 
   const { data: rows } = await supabase
@@ -76,5 +76,10 @@ export default async function NotificationsPage() {
     };
   });
 
-  return <NotificationList notifications={items} currentUserId={user.id} />;
+  return (
+    <>
+      <QuietRefresh token={crypto.randomUUID()} />
+      <NotificationList notifications={items} currentUserId={user.id} />
+    </>
+  );
 }

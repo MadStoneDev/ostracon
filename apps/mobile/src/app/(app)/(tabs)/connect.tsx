@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { listCommunities, type Community } from "@/api/communities";
 import { CommunityRow } from "@/components/CommunityRow";
@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { Chip, ChipRow, EmptyState, ErrorNote, Loading, Screen, Txt } from "@/components/ui";
 import { CONNECT_FILTERS, CONNECT_FILTER_LABELS, COMMUNITY_CATEGORY_LABELS, isCommunityCategory, joinTypeLabel, type ConnectFilter } from "@ostracon/shared/community-rules";
 import { useSession } from "@/state/accounts";
+import { useCached, useRevalidateOnFocus, useScrollMemory } from "@/state/cache";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 
@@ -14,23 +15,19 @@ export default function Connect() {
   const c = useColors();
   const { supabase, userId, privateProfile } = useSession();
   const [filter, setFilter] = useState<ConnectFilter>("yours");
-  const [list, setList] = useState<Community[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [nonce, setNonce] = useState(0);
   const showNsfw = !!privateProfile?.show_nsfw;
-
-  useEffect(() => {
-    let live = true;
-    setError(null);
-    listCommunities(supabase, userId, filter, showNsfw)
-      .then((r) => live && setList(r.filter((x) => showNsfw || !x.is_nsfw)))
-      .catch(() => live && setError("Couldn't load communities."))
-      .finally(() => live && setRefreshing(false));
-    return () => {
-      live = false;
-    };
-  }, [supabase, userId, filter, showNsfw, nonce]);
+  // Each filter's list from the cache at once, refreshed quietly (F.20).
+  const key = `communities:${filter}:${showNsfw ? "nsfw" : "sfw"}`;
+  const q = useCached<Community[]>(userId, key, async () =>
+    (await listCommunities(supabase, userId, filter, showNsfw)).filter((x) => showNsfw || !x.is_nsfw),
+  );
+  useRevalidateOnFocus(userId, key, q.refresh);
+  const list = q.data ?? null;
+  const error = q.error ? "Couldn't load communities." : null;
+  const reload = () => void q.refresh().finally(() => setRefreshing(false));
+  const listRef = useRef<FlatList<Community>>(null);
+  const scroll = useScrollMemory(userId, key, listRef);
 
   return (
     <Screen edges={["top"]}>
@@ -42,10 +39,7 @@ export default function Connect() {
               key={f}
               label={CONNECT_FILTER_LABELS[f]}
               selected={filter === f}
-              onPress={() => {
-                setList(null);
-                setFilter(f);
-              }}
+              onPress={() => setFilter(f)}
             />
           ))}
         </ChipRow>
@@ -54,6 +48,9 @@ export default function Connect() {
         <Loading />
       ) : (
         <FlatList
+          key={key}
+          ref={listRef}
+          {...scroll}
           data={list ?? []}
           keyExtractor={(x) => x.id}
           renderItem={({ item }) => (
@@ -71,7 +68,7 @@ export default function Connect() {
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.rule, marginLeft: SPACE.screen + 56 }} />}
           ListEmptyComponent={
             error ? (
-              <ErrorNote message={error} onRetry={() => setNonce((n) => n + 1)} />
+              <ErrorNote message={error} onRetry={reload} />
             ) : filter === "yours" ? (
               <EmptyState title="You haven't joined a community yet" body="Try Venting, Stories or Small wins above." />
             ) : (
@@ -88,7 +85,7 @@ export default function Connect() {
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                setNonce((n) => n + 1);
+                reload();
               }}
               tintColor={c.pencil}
             />

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import ExploreFeed from "@/components/feed/explore-feed";
 import { createClient } from "@/utils/supabase/server";
+import { getRequestUser } from "@/lib/server/request-user";
 import { feedTabFor } from "@/lib/server/feeds";
 import { isFeedTab } from "@ostracon/shared/feeds";
 
@@ -14,10 +15,8 @@ export default async function Explore({
 }: {
   searchParams: Promise<{ tab?: string }>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // The user once per request (shared with the layout), alongside the client.
+  const [supabase, user] = await Promise.all([createClient(), getRequestUser()]);
   if (!user) redirect("/auth");
 
   const requested = (await searchParams).tab;

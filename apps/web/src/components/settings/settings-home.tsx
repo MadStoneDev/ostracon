@@ -4,6 +4,7 @@ import { useState } from "react";
 import { IconHeart } from "@tabler/icons-react";
 
 import { signOutCurrentAccount } from "@/actions/account-actions";
+import { wipeActiveWebCache } from "@/lib/view-cache";
 import { browserPushToken } from "@/lib/push/browser";
 import { AFTER_SWITCH_PATH, signOutLabel, loadFresh } from "@/lib/accounts/switching";
 import { useCurrentAccount } from "@/components/account/current-account";
@@ -72,6 +73,7 @@ export default function SettingsHome({
   // The active account only; another account on this browser takes over.
   const signOut = async () => {
     setSigningOut(true);
+    wipeActiveWebCache();
     try {
       const { next } = await signOutCurrentAccount(await browserPushToken());
       loadFresh(next ? AFTER_SWITCH_PATH : "/");

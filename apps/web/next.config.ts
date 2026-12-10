@@ -17,6 +17,14 @@ const r2Sources = [...new Set(r2Hosts)].join(" ");
 const nextConfig: NextConfig = {
   // Rules and types shared with the app (packages/shared, plain TypeScript).
   transpilePackages: ["@ostracon/shared"],
+  experimental: {
+    // F.20: pages already seen open at once from the client router cache
+    // (Back/Forward, links to them again) for this long; <QuietRefresh />
+    // (src/components/system/quiet-refresh.tsx) then fetches them again in
+    // the background. Account switches and sign-outs load the page fresh,
+    // which empties this cache.
+    staleTimes: { dynamic: 300 },
+  },
   images: {
     remotePatterns: [
       {

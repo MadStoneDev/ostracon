@@ -1,7 +1,8 @@
-import React from "react";
+import React, { cache } from "react";
 
 import Link from "next/link";
 import PostScreen from "@/components/feed/post-screen";
+import QuietRefresh from "@/components/system/quiet-refresh";
 import SeriesNav from "@/components/feed/post/series-nav";
 import ChapterOfStory from "@/components/story/chapter-of-story";
 import { getStoryView } from "@/lib/server/stories";
@@ -19,6 +20,14 @@ import { isAgeVerifiedAdult, NSFW_MIN_AGE } from "@ostracon/shared/age";
 import { getVisibilityContext, canViewByVisibility } from "@/utils/visibility";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
+
+/**
+ * The post with its counts, once per request: generateMetadata and the
+ * page used to fetch it twice (F.20).
+ */
+const getPost = cache((postId: string, viewerId: string | undefined) =>
+  fetchSinglePostWithInteractions(postId, viewerId),
+);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -49,8 +58,8 @@ export async function generateMetadata({
 }) {
   const postId = (await params).id;
 
-  // Fetch post data server-side
-  const post = await fetchSinglePostWithInteractions(postId);
+  const currentUser = await fetchCurrentUser();
+  const post = await getPost(postId, currentUser?.id);
 
   return {
     title: `${post?.title || "Post"} | Ostracon`,
@@ -65,12 +74,28 @@ export default async function PostPage({
 }) {
   const postId = (await params).id;
 
-  // Fetch current user first as we need the ID for interactions
+  // The user (once per request), then the post and everything else the
+  // page needs side by side (F.20): settings, comments, the series around
+  // it (dropped for a story chapter) and whether the viewer wrote it.
   const currentUser = await fetchCurrentUser();
   const currentUserId = currentUser?.id;
 
-  // Fetch post data with interaction metrics
-  const post = await fetchSinglePostWithInteractions(postId, currentUserId);
+  const [post, userSettings, comments, seriesMaybe, authoredByViewer] = await Promise.all([
+    getPost(postId, currentUserId),
+    fetchUserSettings(),
+    fetchPostComments(postId),
+    getSeriesContext(postId),
+    currentUserId
+      ? createClient().then(async (supabase) => {
+          const { data } = await supabase
+            .from("fragment_authors")
+            .select("fragment_id")
+            .eq("fragment_id", postId)
+            .maybeSingle();
+          return !!data;
+        })
+      : Promise.resolve(false),
+  ]);
 
   if (!post && (await isHiddenNsfw(postId))) {
     return <NsfwNotice />;
@@ -90,18 +115,14 @@ export default async function PostPage({
     );
   }
 
-  // Fetch remaining data in parallel for better performance
+  // A story chapter: its story (needs the story id from the post).
   const storyId = (post as { story_id?: string | null }).story_id ?? null;
-  const [userSettings, comments, seriesContext, storyView] = await Promise.all([
-    fetchUserSettings(),
-    fetchPostComments(postId),
-    storyId ? Promise.resolve(null) : getSeriesContext(postId),
-    storyId
-      ? createClient().then((c) =>
-          getStoryView(c as unknown as SupabaseClient, currentUserId ?? null, storyId),
-        )
-      : Promise.resolve(null),
-  ]);
+  const seriesContext = storyId ? null : seriesMaybe;
+  const storyView = storyId
+    ? await createClient().then((c) =>
+        getStoryView(c as unknown as SupabaseClient, currentUserId ?? null, storyId),
+      )
+    : null;
 
   const authenticated = !!currentUser;
   const authorUsername =
@@ -129,16 +150,7 @@ export default async function PostPage({
   // Age gate: NSFW posts need the viewer's opt-in (Settings, web only) and a
   // date of birth. The database already hides them otherwise; this is the
   // friendly version. Authors always see their own (anonymous ones too).
-  let isOwn = currentUser?.id === post.user_id;
-  if (!isOwn && currentUser) {
-    const supabase = await createClient();
-    const { data: mine } = await supabase
-      .from("fragment_authors")
-      .select("fragment_id")
-      .eq("fragment_id", postId)
-      .maybeSingle();
-    isOwn = !!mine;
-  }
+  const isOwn = currentUser?.id === post.user_id || authoredByViewer;
   if (post.is_nsfw && !isOwn) {
     const s = (userSettings as { settings?: { date_of_birth?: string; show_nsfw?: boolean } } | null)?.settings ?? null;
     if (!isAgeVerifiedAdult(s?.date_of_birth) || !s?.show_nsfw) {
@@ -148,6 +160,7 @@ export default async function PostPage({
 
   return (
     <>
+      <QuietRefresh token={crypto.randomUUID()} />
       <CrisisNotice />
       {seriesContext && authorUsername && (
         <SeriesNav context={seriesContext} authorUsername={authorUsername} />

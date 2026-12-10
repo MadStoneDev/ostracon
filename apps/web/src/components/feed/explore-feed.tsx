@@ -11,31 +11,33 @@ import { Avatar } from "@/components/ui/avatar";
 import { useCurrentAccount } from "@/components/account/current-account";
 import MutedShade from "@/components/feed/post/muted-shade";
 import { createClient } from "@/utils/supabase/client";
+import { useRouter } from "next/navigation";
 import type { FeedPage, FeedPost, FeedTab } from "@ostracon/shared/feeds";
+import {
+  appendPage,
+  applyPending,
+  newPostsLabel,
+  receiveFirstPage,
+  replaceWith,
+  type FeedView,
+} from "@ostracon/shared/feed-refresh";
+import { isFresh, patchPostEverywhere, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
+import {
+  FRESH_MS,
+  savedScroll,
+  saveScroll,
+  seedWebCache,
+  useWebCached,
+  webCache,
+} from "@/lib/view-cache";
 
 /**
- * The home feed: Following (newest first, with a "new posts" banner) and
- * Discover (ranked). Pages come from the same JSON routes the apps use
- * (GET /api/feed/following, /api/feed/discover), with a cursor.
+ * The home feed: Following (newest first) and Discover (ranked). Pages come
+ * from the same JSON routes the apps use (GET /api/feed/following,
+ * /api/feed/discover), with a cursor. Both tabs come from the cache at once
+ * and refresh quietly (F.20, src/lib/view-cache.ts); new posts never move
+ * the list, they wait behind the "N new posts" pill.
  */
-
-type TabState = {
-  posts: FeedPost[];
-  cursor: string | null;
-  done: boolean;
-  loaded: boolean;
-  loading: boolean;
-  error: string | null;
-};
-
-const EMPTY: TabState = {
-  posts: [],
-  cursor: null,
-  done: false,
-  loaded: false,
-  loading: false,
-  error: null,
-};
 
 const TAB_LABELS: Record<FeedTab, string> = { following: "Following", discover: "Discover" };
 
@@ -99,6 +101,17 @@ async function fetchPage(tab: FeedTab, cursor: string | null): Promise<FeedPage>
   return res.json();
 }
 
+async function firstPage(tab: FeedTab): Promise<FeedView<FeedPost>> {
+  const page = await fetchPage(tab, null);
+  return replaceWith({ items: page.posts, cursor: page.nextCursor });
+}
+
+const feedKey = (tab: FeedTab) => `feed:${tab}`;
+
+/** In the background: posts on screen update where they are, new ones wait behind the pill. */
+const receive = (old: FeedView<FeedPost> | undefined, fresh: FeedView<FeedPost>) =>
+  old ? receiveFirstPage(old, { items: fresh.items, cursor: fresh.cursor }) : fresh;
+
 export default function ExploreFeed({
   initialTab,
   blur = true,
@@ -109,74 +122,65 @@ export default function ExploreFeed({
   currentUserId: string;
 }) {
   const supabase = useMemo(() => createClient(), []);
-  const [tab, setTab] = useState<FeedTab>(initialTab);
-  const [feeds, setFeeds] = useState<Record<FeedTab, TabState>>({
-    following: EMPTY,
-    discover: EMPTY,
-  });
-  const [newPosts, setNewPosts] = useState(0);
-  const loadingRef = useRef<HTMLDivElement>(null);
-  // Guards against double loads (observer + button) for the same tab.
-  const inFlight = useRef<Record<FeedTab, boolean>>({ following: false, discover: false });
-
-  const current = feeds[tab];
-  // The latest state for load() (setState updaters may run later).
-  const feedsRef = useRef(feeds);
-  feedsRef.current = feeds;
-
-  const load = useCallback(
-    async (which: FeedTab, reset: boolean) => {
-      if (inFlight.current[which]) return;
-      inFlight.current[which] = true;
-      const cursor = reset ? null : feedsRef.current[which].cursor;
-      setFeeds((prev) => ({
-        ...prev,
-        [which]: { ...prev[which], loading: true, error: null },
-      }));
-      try {
-        const page = await fetchPage(which, cursor);
-        setFeeds((prev) => {
-          const before = reset ? [] : prev[which].posts;
-          const seen = new Set(before.map((p) => p.id));
-          // Discover scores can move between pages: never show a post twice.
-          const merged = [...before, ...page.posts.filter((p) => !seen.has(p.id))];
-          return {
-            ...prev,
-            [which]: {
-              posts: merged,
-              cursor: page.nextCursor,
-              done: !page.nextCursor,
-              loaded: true,
-              loading: false,
-              error: null,
-            },
-          };
-        });
-        if (reset && which === "following") setNewPosts(0);
-      } catch (e) {
-        setFeeds((prev) => ({
-          ...prev,
-          [which]: {
-            ...prev[which],
-            loaded: true,
-            loading: false,
-            error: e instanceof Error ? e.message : "Couldn't load posts",
-          },
-        }));
-      } finally {
-        inFlight.current[which] = false;
-      }
-    },
-    [],
+  const router = useRouter();
+  const { otherAccounts } = useCurrentAccount();
+  const signedIn = useMemo(
+    () => [currentUserId, ...otherAccounts.map((a) => a.id)].filter((id, i, all) => all.indexOf(id) === i),
+    [currentUserId, otherAccounts],
   );
+  const [tab, setTab] = useState<FeedTab>(initialTab);
+  const [liveCount, setLiveCount] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const loadingRef = useRef<HTMLDivElement>(null);
+  const key = feedKey(tab);
 
-  // First page of the open tab.
+  // Each tab from the cache at once (F.20), refreshed quietly.
+  const feed = useWebCached<FeedView<FeedPost>>(currentUserId, key, () => firstPage(tab), { receive, signedIn });
+  const view = feed.data;
+  const loaded = view !== undefined;
+
+  // The other tab's first page in the background, so the first switch is instant.
   useEffect(() => {
-    if (!feeds[tab].loaded && !feeds[tab].loading) load(tab, true);
-  }, [tab, feeds, load]);
+    if (!loaded) return;
+    const other: FeedTab = tab === "following" ? "discover" : "following";
+    const otherKey = feedKey(other);
+    if (isFresh(webCache.get(currentUserId, otherKey), Date.now(), FRESH_MS) || webCache.isLoading(currentUserId, otherKey)) return;
+    webCache
+      .dedupe(currentUserId, otherKey, async () => {
+        const fresh = await firstPage(other);
+        webCache.set(currentUserId, otherKey, receive(webCache.get<FeedView<FeedPost>>(currentUserId, otherKey)?.data, fresh));
+        return fresh;
+      })
+      .catch(() => {});
+  }, [loaded, tab, currentUserId]);
+
+  // Each tab keeps its own scroll position: remembered as you scroll, put
+  // back when you return to the tab or to the feed (Back, the Home link).
+  useEffect(() => {
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => saveScroll(currentUserId, key, window.scrollY));
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [currentUserId, key]);
+  const restoredFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!loaded || restoredFor.current === key) return;
+    restoredFor.current = key;
+    const y = savedScroll(currentUserId, key);
+    // After the router's own scroll handling for this navigation.
+    if (y !== undefined) requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" }));
+  }, [loaded, key, currentUserId]);
 
   const switchTab = (next: FeedTab) => {
     if (next === tab) return;
+    saveScroll(currentUserId, key, window.scrollY);
     setTab(next);
     // Shallow: the URL follows the tab without reloading the page.
     window.history.replaceState(null, "", `/explore?tab=${next}`);
@@ -188,11 +192,20 @@ export default function ExploreFeed({
     }).catch(() => {});
   };
 
-  const loadMore = useCallback(() => {
-    const state = feeds[tab];
-    if (state.loading || state.done || !state.loaded || state.error) return;
-    load(tab, false);
-  }, [feeds, tab, load]);
+  const { mutate } = feed;
+  const cursor = view?.cursor ?? null;
+  const loadMore = useCallback(async () => {
+    if (!cursor || loadingMore || moreError) return;
+    setLoadingMore(true);
+    try {
+      const page = await fetchPage(tab, cursor);
+      mutate((v) => (v ? appendPage(v, { items: page.posts, cursor: page.nextCursor }) : v));
+    } catch (e) {
+      setMoreError(e instanceof Error ? e.message : "Couldn't load posts");
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [cursor, loadingMore, moreError, tab, mutate]);
 
   // Infinite scroll.
   useEffect(() => {
@@ -200,7 +213,7 @@ export default function ExploreFeed({
     if (!el) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting) loadMore();
+        if (entries[0].isIntersecting) void loadMore();
       },
       { rootMargin: "400px 0px" },
     );
@@ -208,8 +221,8 @@ export default function ExploreFeed({
     return () => observer.disconnect();
   }, [loadMore]);
 
-  // "New posts" banner, Following only: new posts from people you follow or
-  // in communities you've joined (Realtime only sends rows you can read).
+  // "New posts", Following: new posts from people you follow or in
+  // communities you've joined (Realtime only sends rows you can read).
   useEffect(() => {
     if (tab !== "following") return;
     let alive = true;
@@ -251,7 +264,7 @@ export default function ExploreFeed({
           const relevant =
             (p.user_id && following.has(p.user_id)) ||
             (p.community_id && communities.has(p.community_id));
-          if (relevant) setNewPosts((n) => n + 1);
+          if (relevant) setLiveCount((n) => n + 1);
         },
       )
       .subscribe();
@@ -263,21 +276,43 @@ export default function ExploreFeed({
   }, [tab, supabase, currentUserId]);
 
   const handleDeletePost = useCallback(
-    (id: string) => {
-      setFeeds((prev) => ({
-        ...prev,
-        [tab]: { ...prev[tab], posts: prev[tab].posts.filter((p) => p.id !== id) },
-      }));
-    },
-    [tab],
+    (id: string) => removePostEverywhere(webCache, currentUserId, id),
+    [currentUserId],
   );
 
-  const refresh = useCallback(async () => {
-    await load(tab, true);
-  }, [load, tab]);
+  /** Pull to refresh, or the pill with only Realtime news: the first page, shown now, at the top. */
+  const refreshNow = useCallback(async () => {
+    const fresh = await firstPage(tab);
+    webCache.set(currentUserId, key, fresh);
+    if (tab === "following") setLiveCount(0);
+    setMoreError(null);
+    saveScroll(currentUserId, key, 0);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [tab, currentUserId, key]);
+
+  const pillCount = Math.max(view?.newCount ?? 0, tab === "following" ? liveCount : 0);
+  const showNew = () => {
+    if (view?.pending && view.newCount >= liveCount) {
+      feed.mutate((v) => (v ? applyPending(v) : v));
+      setLiveCount(0);
+      saveScroll(currentUserId, key, 0);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      void refreshNow().catch(() => {});
+    }
+  };
+
+  /** Hover, focus or press on a card: its page gets this copy of the post, and its route warms up. */
+  const warm = (post: FeedPost) => {
+    seedWebCache(currentUserId, postKey(post.id), post);
+    router.prefetch(`/post/${post.id}`);
+  };
+
+  const posts = view?.items ?? [];
+  const label = newPostsLabel(pillCount);
 
   return (
-    <PullToRefresh onRefresh={refresh}>
+    <PullToRefresh onRefresh={refreshNow}>
       <div className="flex w-full flex-col gap-stack">
         <Tabs
           ariaLabel="Feed"
@@ -294,25 +329,22 @@ export default function ExploreFeed({
           role="tabpanel"
           id={tabPanelId("feed", tab)}
           aria-labelledby={tabId("feed", tab)}
-          aria-busy={current.loading || undefined}
+          aria-busy={feed.fetching || undefined}
           className="flex flex-col gap-stack"
         >
-          {tab === "following" && newPosts > 0 && (
+          {label && (
             <Button
               variant="accent"
               size="sm"
               className="sticky top-32 z-10 self-center shadow-pop lg:top-16"
-              onClick={() => {
-                window.scrollTo({ top: 0, behavior: "smooth" });
-                load("following", true);
-              }}
+              onClick={showNew}
             >
               <IconArrowUp aria-hidden="true" />
-              {newPosts} new {newPosts === 1 ? "post" : "posts"}
+              {label}
             </Button>
           )}
 
-          {!current.loaded && (
+          {!loaded && !feed.error && (
             <>
               <PostSkeleton />
               <PostSkeleton />
@@ -321,7 +353,7 @@ export default function ExploreFeed({
             </>
           )}
 
-          {current.posts.map((post) => {
+          {posts.map((post) => {
             const card = (
               <Post
                 postId={post.id}
@@ -344,12 +376,21 @@ export default function ExploreFeed({
                 kicker={kickerFor(post)}
                 isOwnHint={post.isOwn}
                 initialReactions={post.reactions}
+                onReactionsChange={(reactions) =>
+                  patchPostEverywhere<FeedPost>(webCache, currentUserId, post.id, (p) => ({ ...p, reactions }))
+                }
                 initialCommentCount={post.commentCount}
                 initialUserCommented={post.viewerCommented}
               />
             );
             return (
-              <div key={`${tab}-${post.id}`} className="w-full">
+              <div
+                key={`${tab}-${post.id}`}
+                className="w-full"
+                onPointerEnter={() => warm(post)}
+                onPointerDown={() => warm(post)}
+                onFocusCapture={() => warm(post)}
+              >
                 {post.mutedTags.length > 0 ? (
                   <MutedShade labels={post.mutedTags}>{card}</MutedShade>
                 ) : (
@@ -359,21 +400,33 @@ export default function ExploreFeed({
             );
           })}
 
-          {current.loaded && current.error && (
+          {!loaded && feed.error && (
             <div role="alert" className="flex flex-col items-center gap-3 p-6 text-center">
-              <p className="text-ui-lg">{current.error}</p>
-              <Button variant="secondary" onClick={() => load(tab, current.posts.length === 0)}>
+              <p className="text-ui-lg">{feed.error}</p>
+              <Button variant="secondary" onClick={() => void feed.refresh()}>
                 Try again
               </Button>
             </div>
           )}
 
-          {current.loaded && !current.error && current.posts.length > 0 && (
+          {loaded && posts.length > 0 && (
             <div ref={loadingRef} className="py-4 text-center text-ui text-pencil">
-              {current.loading ? (
+              {loadingMore ? (
                 <span>Loading more posts…</span>
-              ) : !current.done ? (
-                <Button variant="ghost" size="sm" onClick={loadMore}>
+              ) : moreError ? (
+                <div role="alert" className="flex flex-col items-center gap-3">
+                  <p className="text-ui-lg text-ink">{moreError}</p>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setMoreError(null);
+                    }}
+                  >
+                    Try again
+                  </Button>
+                </div>
+              ) : view?.cursor ? (
+                <Button variant="ghost" size="sm" onClick={() => void loadMore()}>
                   Load more posts
                 </Button>
               ) : (
@@ -382,7 +435,7 @@ export default function ExploreFeed({
             </div>
           )}
 
-          {current.loaded && !current.error && current.posts.length === 0 && (
+          {loaded && posts.length === 0 && (
             <div className="flex flex-col items-center gap-4 px-4 py-10 text-center">
               {tab === "following" ? (
                 <>

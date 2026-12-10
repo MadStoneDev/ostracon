@@ -342,6 +342,13 @@ set, or `null`. For other lists of posts, call the database function
 to 200 ids): one row per post you can see with `reaction_set`, `counts` (only
 keys with reactions) and `viewer_reaction`.
 
+Comment counts for a list of posts: `fragment_comment_stats(p_fragment_ids
+uuid[])` (migration 021, up to 200 ids), one row per post you can see that
+has comments, with `comment_count` (deleted comments don't count) and
+`viewer_commented` (you, or you anonymously on your own anonymous post).
+Posts with no row have no comments. Don't download comment rows to count
+them.
+
 ### `GET /api/posts/:id/reaction`
 
 `200`: `{ "reactions": { ... } }`. `404` if you can't see the post.

@@ -25,15 +25,35 @@ export type Relationship = {
 };
 
 export async function profileByUsername(supabase: SupabaseClient, username: string): Promise<PublicProfile | null> {
+  const profile = await profileRow(supabase, username);
+  if (!profile) return null;
+  return { ...profile, supporter: await isSupporter(supabase, profile.id) };
+}
+
+/**
+ * A profile with the viewer's relationship to it: the supporter check and
+ * the relationship run side by side once the id is known (two round trips,
+ * not three).
+ */
+export async function profileWithRelationship(
+  supabase: SupabaseClient,
+  username: string,
+  viewerId: string,
+): Promise<{ profile: PublicProfile | null; rel: Relationship | null }> {
+  const row = await profileRow(supabase, username);
+  if (!row) return { profile: null, rel: null };
+  const [supporter, rel] = await Promise.all([isSupporter(supabase, row.id), relationship(supabase, viewerId, row.id)]);
+  return { profile: { ...row, supporter }, rel };
+}
+
+async function profileRow(supabase: SupabaseClient, username: string): Promise<PublicProfile | null> {
   const { data } = await supabase
     .from("profiles")
     .select("id, username, display_name, avatar_url, cover_url, bio, is_private, is_verified, created_at")
     .eq("username", username)
     .neq("id", ANONYMOUS_USER_ID)
     .maybeSingle();
-  const profile = (data as PublicProfile | null) ?? null;
-  if (!profile) return null;
-  return { ...profile, supporter: await isSupporter(supabase, profile.id) };
+  return (data as PublicProfile | null) ?? null;
 }
 
 /** Whether someone is an Ostracon+ supporter now (public; false if the check fails). */

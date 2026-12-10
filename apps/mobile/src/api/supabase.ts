@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/config";
 import { sessionKey } from "@/lib/accounts";
 import { supabaseStorage } from "@/lib/secure-storage";
+import { wipeAccountCache } from "@/state/cache";
 import { CLIENT_HEADERS } from "./client";
 
 /**
@@ -27,6 +28,11 @@ export function clientFor(userId: string): SupabaseClient {
       global: { headers: CLIENT_HEADERS },
     });
     clients.set(userId, client);
+    // Signed out from elsewhere ("Sign out everywhere", a revoked session):
+    // what this account saw is wiped too.
+    client.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") wipeAccountCache(userId);
+    });
   }
   return client;
 }
