@@ -61,3 +61,24 @@ export function formatDateForGrouping(date: Date): string {
     });
   }
 }
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * A post's or comment's time in its meta line, as the web shows it and the
+ * boards draw it (Feed.dc.html): "45s", "12m", "3h", "2d", then "09 Dec"
+ * ("09 Dec 2025" in another year). No "ago".
+ */
+export function formatPostTime(date: Date, now: Date = new Date()): string {
+  const seconds = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d`;
+  const day = date.getDate().toString().padStart(2, "0");
+  const month = SHORT_MONTHS[date.getMonth()];
+  return date.getFullYear() === now.getFullYear() ? `${day} ${month}` : `${day} ${month} ${date.getFullYear()}`;
+}

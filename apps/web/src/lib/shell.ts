@@ -7,12 +7,21 @@
 const SETTINGS_TITLES: Record<string, string> = {
   accounts: "Signed-in accounts",
   content: "Blocked & muted tags",
+  "muted-words": "Muted words",
   notifications: "Notifications",
   people: "Blocked & muted people",
   profile: "Display name & profile",
   security: "Security",
   subscription: "Ostracon+",
 };
+
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
 
 /** The page heading in the TopBar: Feed, Connect, Notifications, Messages… */
 export function pageTitleFor(path: string | null | undefined): string {
@@ -42,6 +51,8 @@ export function pageTitleFor(path: string | null | undefined): string {
       return "Comment";
     case "story":
       return second === "new" ? "New story" : "Story";
+    case "tag":
+      return second ? `#${safeDecode(second)}` : "Tag";
     case "appeal":
       return "Appeals";
     case "admin":
@@ -55,10 +66,11 @@ export function pageTitleFor(path: string | null | undefined): string {
 
 /**
  * Pages that open full screen, like a modal (Write.dc.html,
- * NewMessage.dc.html): on phones the TopBar and bottom nav step aside and
+ * NewMessage.dc.html, Conversation.dc.html): on phones the TopBar and bottom nav step aside and
  * the page's own header (X, title, send) sits at the very top.
  */
 export function isFullScreenPage(path: string | null | undefined): boolean {
   const p = (path ?? "").split("?")[0].replace(/\/+$/, "");
-  return p === "/post/new" || p === "/messages/new" || /^\/post\/[^/]+\/edit$/.test(p);
+  // A conversation (/messages/:id) too, like the app's: its own header and message box.
+  return p === "/post/new" || /^\/messages\/[^/]+$/.test(p) || /^\/post\/[^/]+\/edit$/.test(p);
 }

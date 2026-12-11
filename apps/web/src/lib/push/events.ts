@@ -5,11 +5,13 @@ import { emailStaffPriorityAlert } from "@/lib/admin/alerts";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { reactionNotificationText } from "@ostracon/shared/reactions";
 import { personName } from "@ostracon/shared/display-name";
+import { mutedFor } from "@/lib/server/muted-words";
 
 /**
  * The pushes the app sends. Each looks up what it needs with the service role
  * and hands events to queuePushes(), which applies settings, mutes, blocks
- * and batching. Call these inside after() so the user isn't kept waiting;
+ * and batching; replies skip anyone whose muted words they contain.
+ * Call these inside after() so the user isn't kept waiting;
  * none of them throw.
  *
  * Push text never includes message content or post text that could be
@@ -152,6 +154,8 @@ export async function pushReply(
       if (!author || author.user_id === commenterId) return;
       authorId = author.user_id as string;
     }
+    // The author muted words in this comment (migration 023).
+    if (commentId && (await mutedFor(authorId, fragmentId, commentId))) return;
     await queuePushes([
       {
         userId: authorId,
@@ -200,6 +204,8 @@ export async function pushCommentReply(replierId: string, fragmentId: string, re
       recipient = author.user_id as string;
     }
     if (recipient === replierId) return;
+    // The recipient muted words in this reply (migration 023).
+    if (await mutedFor(recipient, fragmentId, replyId)) return;
     const name = isAnonymousAuthor(reply.user_id as string) ? "Anonymous" : await usernameOf(replierId);
     await queuePushes([
       {

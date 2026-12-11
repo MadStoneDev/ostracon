@@ -2,19 +2,20 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { Alert, FlatList, Pressable, RefreshControl, View } from "react-native";
 import { friendlyError } from "@/api/http";
-import { IconDots } from "@/components/icons";
+import { IconTrash } from "@/components/icons";
 import { useToast } from "@/components/toast";
-import { EmptyState, ErrorNote, IconButton, Loading, Txt } from "@/components/ui";
+import { Button, EmptyState, ErrorNote, IconButton, Loading, Txt } from "@/components/ui";
 import { useSession } from "@/state/accounts";
 import { useScrollMemory, viewCache } from "@/state/cache";
 import { useColors } from "@/theme/theme";
 import { FONTS, SPACE } from "@/theme/tokens";
 import { formatTimeAgo } from "@ostracon/shared/format-time";
 import { draftContext, type DraftSummary, type DraftsPage } from "@ostracon/shared/profile-tabs";
+import { DELETE_DRAFT_CONFIRM, DRAFTS_EMPTY, DRAFTS_NOTE } from "@ostracon/shared/profile-copy";
 
 /**
  * Your drafts (GET /api/me/drafts): posts and story chapters saved from
- * Write, here and on the web. Tap one to carry on with it; the menu throws
+ * Write, here and on the web. Tap one to carry on with it; the bin throws
  * it away. Only you see this tab.
  */
 export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloadKey?: number }) {
@@ -72,10 +73,10 @@ export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloa
   }
 
   function confirmDelete(d: DraftSummary) {
-    Alert.alert("Delete this draft?", "It's gone for good, here and on the website.", [
+    Alert.alert(DELETE_DRAFT_CONFIRM.title, DELETE_DRAFT_CONFIRM.body, [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Delete",
+        text: DELETE_DRAFT_CONFIRM.confirm,
         style: "destructive",
         onPress: () =>
           api
@@ -126,18 +127,31 @@ export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloa
               </Txt>
             ) : null}
           </View>
-          <IconButton icon={IconDots} label={`Delete ${item.title || "this draft"}`} tone="pencil" onPress={() => confirmDelete(item)} />
+          <IconButton icon={IconTrash} label={`Delete draft ${item.title || "Untitled"}`} tone="pencil" onPress={() => confirmDelete(item)} />
         </Pressable>
       )}
       ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.rule }} />}
-      ListHeaderComponent={header}
+      ListHeaderComponent={
+        <>
+          {header}
+          {drafts.length > 0 ? (
+            <Txt variant="meta" style={{ paddingHorizontal: SPACE.screen, paddingTop: 12 }}>
+              {DRAFTS_NOTE}
+            </Txt>
+          ) : null}
+        </>
+      }
       ListEmptyComponent={
         loading ? (
           <Loading />
         ) : error ? (
           <ErrorNote message={error} onRetry={() => load(false)} />
         ) : (
-          <EmptyState title="No drafts" body="Save a draft from Write and it waits here, on the website too." />
+          <EmptyState
+            title={DRAFTS_EMPTY.title}
+            body={DRAFTS_EMPTY.body}
+            action={<Button label={DRAFTS_EMPTY.action!} kind="secondary" onPress={() => router.push("/write")} />}
+          />
         )
       }
       onEndReached={more}

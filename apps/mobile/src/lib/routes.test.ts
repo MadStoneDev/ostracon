@@ -20,6 +20,8 @@ test("posts, comments, chats, stories and people open in the app", () => {
 test("pages the app doesn't have go to the website", () => {
   assert.deepEqual(destinationFor("/appeal"), { kind: "web", path: "/appeal" });
   assert.deepEqual(destinationFor("/settings/subscription"), { kind: "web", path: "/settings/subscription" });
+  assert.deepEqual(destinationFor("/settings/muted-words"), { kind: "app", href: "/settings/muted-words" });
+  assert.deepEqual(destinationFor("/welcome"), { kind: "app", href: "/welcome" });
   assert.deepEqual(destinationFor("javascript:alert(1)"), { kind: "app", href: "/" });
   assert.deepEqual(destinationFor(null), { kind: "app", href: "/" });
 });

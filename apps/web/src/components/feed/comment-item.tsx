@@ -8,6 +8,7 @@ import {
   IconFlag,
   IconHeart,
   IconHeartFilled,
+  IconMask,
   IconArrowBackUp,
   IconPencil,
   IconTrash,
@@ -17,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { formatTimestamp } from "@/lib/fragments";
 import { ANONYMOUS_LABEL } from "@ostracon/shared/anonymous";
 import { personName } from "@ostracon/shared/display-name";
+import { deleteCommentConfirm } from "@ostracon/shared/post-rules";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
@@ -128,6 +130,7 @@ export default function CommentItem({
 
   const name = anonymousLabel ? ANONYMOUS_LABEL : personName(displayName, username);
   const time = formatTimestamp(timestamp);
+  const deleting = deleteCommentConfirm(isReply);
 
   return (
     <article
@@ -136,10 +139,16 @@ export default function CommentItem({
       aria-label={`${isReply ? "Reply" : "Comment"} by ${name}`}
     >
       {anonymousLabel ? (
-        <Avatar name="Anonymous" size={isReply ? "xs" : "sm"} className="mt-0.5" />
+        <span
+          aria-hidden="true"
+          className={cn("mt-0.5 grid shrink-0 place-items-center rounded-full bg-ink text-paper", isReply ? "size-7" : "size-[34px]")}
+        >
+          <IconMask size={isReply ? 14 : 17} />
+        </span>
       ) : (
         <Link href={`/profile/${username}`} tabIndex={-1} aria-hidden="true" className="mt-0.5 shrink-0">
-          <Avatar src={avatarUrl} name={username} size={isReply ? "xs" : "sm"} />
+          {/* 34px, replies 28px (PostDetail.dc.html), as in the app. */}
+          <Avatar src={avatarUrl} name={username} size="sm" className={isReply ? "size-7" : "size-[34px]"} />
         </Link>
       )}
 
@@ -253,9 +262,11 @@ export default function CommentItem({
             ) : (
               <IconHeart size={16} aria-hidden="true" />
             )}
-            <span className="tabular-nums" aria-hidden="true">
-              {count}
-            </span>
+            {count > 0 && (
+              <span className="tabular-nums" aria-hidden="true">
+                {count}
+              </span>
+            )}
           </button>
           {onReply && !pending && (
             <button
@@ -274,9 +285,9 @@ export default function CommentItem({
       <ConfirmDialog
         open={showDeleteConfirm}
         onOpenChange={setShowDeleteConfirm}
-        title="Delete this comment?"
-        description="It's removed for everyone. This can't be undone."
-        confirmLabel="Delete"
+        title={deleting.title}
+        description={deleting.body}
+        confirmLabel={deleting.confirm}
         variant="destructive"
         onConfirm={async () => {
           const result = await deleteComment(comment.id);

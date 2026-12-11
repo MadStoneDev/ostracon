@@ -12,7 +12,15 @@ import { FilterChips } from "@/components/ui/filter-chips";
 import { CwChip, NsfwChip } from "@/components/ui/chip";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
 import { formatCount } from "@ostracon/shared/format-count";
-import { SEARCH_TABS, highlightParts, type SearchTab } from "@ostracon/shared/search";
+import {
+  SEARCH_PLACEHOLDER,
+  SEARCH_PRIVACY_NOTE,
+  SEARCH_PROMPT,
+  SEARCH_TABS,
+  highlightParts,
+  nothingFound,
+  type SearchTab,
+} from "@ostracon/shared/search";
 import type {
   CommunityResult,
   PersonResult,
@@ -105,7 +113,7 @@ export default function SearchResults({ query, tab, results }: { query: string; 
               typed.current = true;
               setInput(e.target.value);
             }}
-            placeholder="Search people, posts, stories, tags"
+            placeholder={SEARCH_PLACEHOLDER}
             enterKeyHint="search"
             className="h-full min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-pencil focus:outline-none"
           />
@@ -120,11 +128,9 @@ export default function SearchResults({ query, tab, results }: { query: string; 
 
       <div className="flex flex-col gap-2.5 pt-1.5" aria-live="polite">
         {!query ? (
-          <p className="py-10 text-center text-ui text-pencil">Search for people, posts, stories, communities and tags.</p>
+          <p className="py-10 text-center text-ui text-pencil">{SEARCH_PROMPT}</p>
         ) : nothing ? (
-          <p className="py-10 text-center text-ui text-pencil">
-            Nothing found for &ldquo;{query}&rdquo;{tab !== "all" ? ` in ${SEARCH_TABS.find((t) => t.value === tab)?.label}` : ""}.
-          </p>
+          <p className="py-10 text-center text-ui text-pencil">{nothingFound(query, tab)}</p>
         ) : tab === "all" ? (
           <>
             <Section title="Stories" more={results.more.stories && href(query, "stories")} show={results.stories.length > 0}>
@@ -170,9 +176,7 @@ export default function SearchResults({ query, tab, results }: { query: string; 
           </ul>
         )}
 
-        <p className="mt-2 text-ui-xs leading-relaxed text-pencil">
-          Search hides people you&apos;ve muted or blocked, your blocked tags, and NSFW unless you&apos;ve opted in.
-        </p>
+        <p className="mt-2 text-ui-xs leading-relaxed text-pencil">{SEARCH_PRIVACY_NOTE}</p>
       </div>
     </div>
   );
@@ -329,7 +333,7 @@ function TagList({ tags, query }: { tags: TagResult[]; query: string }) {
       {tags.map((t) => (
         <Link
           key={t.id}
-          href={href(t.tag, "posts")}
+          href={`/tag/${encodeURIComponent(t.slug)}`}
           className="press tap-extend inline-flex h-9 items-center gap-1 rounded-pill bg-sand px-3.5 text-ui-sm font-medium text-ink hover:bg-ink/10"
         >
           <IconHash size={14} className="text-pencil" aria-hidden="true" />

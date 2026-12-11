@@ -6,7 +6,7 @@ import { IconChevronLeft } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
 import ConversationContent from "@/components/messages/conversation-content";
 import RequestCard from "@/components/messages/request-card";
-import { MESSAGE_PAGE_SIZE, conversationName, groupMemberCount } from "@ostracon/shared/inbox";
+import { INBOX_WORDS, MESSAGE_PAGE_SIZE, conversationName, groupMemberCount } from "@ostracon/shared/inbox";
 import { summariseMessageReactions } from "@ostracon/shared/message-reactions";
 
 type Person = { id: string; username: string; display_name: string | null; avatar_url: string | null };
@@ -42,7 +42,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
   ]);
 
   if (!profile) return <Unavailable>We couldn&apos;t load your profile. Try again.</Unavailable>;
-  if (!participant) return <Unavailable>This conversation isn&apos;t available.</Unavailable>;
+  if (!participant) return <Unavailable>{INBOX_WORDS.unavailable}</Unavailable>;
 
   // A pending group invite: no messages until accepted (the database hides
   // them), so show the invite.
@@ -99,7 +99,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
   const [{ data: conversation }, { data: newest }, { data: mutedRow }] = await Promise.all([
     supabase
       .from("conversations")
-      .select("id, title, is_group, conversation_participants!inner (user_id)")
+      .select("id, title, is_group, is_accepted, initiated_by, conversation_participants!inner (user_id)")
       .eq("id", conversationId)
       .single(),
     // The newest page; older ones load on request.
@@ -117,7 +117,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
       .maybeSingle(),
   ]);
 
-  if (!conversation) return <Unavailable>This conversation isn&apos;t available.</Unavailable>;
+  if (!conversation) return <Unavailable>{INBOX_WORDS.unavailable}</Unavailable>;
 
   const messages = [...(newest ?? [])].reverse();
   const otherIds = (conversation.conversation_participants as { user_id: string }[])
@@ -162,6 +162,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
       initialMuted={!!mutedRow}
       reactionsMap={summariseMessageReactions(reactionRows ?? [], user.id)}
       hasOlder={messages.length === MESSAGE_PAGE_SIZE}
+      waitingOnMe={!conversation.is_group && conversation.is_accepted === false && !!conversation.initiated_by && conversation.initiated_by !== user.id}
     />
   );
 }

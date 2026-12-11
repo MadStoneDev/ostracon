@@ -6,6 +6,7 @@ import {
   CONNECT_TABS,
   CONNECT_TAB_LABELS,
   COMMUNITY_CATEGORY_LABELS,
+  connectHeading,
   connectHref,
   connectTab,
   connectTopic,
@@ -111,11 +112,7 @@ export default async function ConnectPage({ searchParams }: PageProps) {
 
   const heading = query
     ? `Results for “${query}”`
-    : tab === "joined"
-      ? "Your communities"
-      : topic
-        ? COMMUNITY_CATEGORY_LABELS[topic]
-        : "Discover";
+    : connectHeading(tab, topic);
 
   return (
     <div className="mx-auto flex w-full max-w-column flex-col gap-3">

@@ -21,12 +21,12 @@ export function CreateCommunityModal() {
       <DialogTrigger asChild>
         <Button variant="secondary" size="sm">
           <IconPlus aria-hidden="true" />
-          New community
+          Start a community
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[525px]">
         <DialogHeader>
-          <DialogTitle>Create a Community</DialogTitle>
+          <DialogTitle>Start a community</DialogTitle>
           <DialogDescription>
             Create a new community for people to connect and share interests.
           </DialogDescription>

@@ -9,6 +9,9 @@ import {
   TERMS_VERSION,
   safeNextPath,
 } from "@ostracon/shared/legal";
+import { SystemHeading, SystemPage } from "@/components/system/system-page";
+import SignOutButton from "@/components/auth/sign-out-button";
+import { TERMS_UPDATE } from "@ostracon/shared/account-copy";
 import AcceptTermsForm from "./accept-terms-form";
 
 export const metadata = {
@@ -51,49 +54,42 @@ export default async function AcceptTermsPage({
   if (accepted) redirect(next);
 
   return (
-    <main
-      className="flex-grow flex flex-col h-full bg-paper text-ink"
-      style={{ paddingTop: "60px" }}
-    >
-      <section className="flex-grow px-[25px] grid grid-cols-1 items-center">
-        <article className="max-w-md">
-          <h1 className="font-reading text-4xl font-semibold">
-            We&apos;ve updated our terms
-          </h1>
-          <p className="mt-4 text-ui-lg">
+    <SystemPage logo="inline">
+      <div className="flex max-w-md flex-col gap-4">
+        <SystemHeading title={TERMS_UPDATE.title}>
+          <p>
             To keep using Ostracon, please read and accept our updated{" "}
-            <Link
-              href="/terms-of-service"
-              target="_blank"
-              className="font-semibold text-coral-ink underline underline-offset-2"
-            >
+            <Link href="/terms-of-service" target="_blank" className="font-semibold text-coral-ink underline underline-offset-2">
               Terms of Service
             </Link>{" "}
             (updated {TERMS_LAST_UPDATED}) and{" "}
-            <Link
-              href="/privacy-policy"
-              target="_blank"
-              className="font-semibold text-coral-ink underline underline-offset-2"
-            >
+            <Link href="/privacy-policy" target="_blank" className="font-semibold text-coral-ink underline underline-offset-2">
               Privacy Policy
             </Link>{" "}
             (updated {PRIVACY_LAST_UPDATED}).
           </p>
-          <p className="mt-2 text-ui text-pencil">
-            Questions? Email{" "}
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-coral-ink underline underline-offset-2">
-              {SUPPORT_EMAIL}
-            </a>
-            . If you don&apos;t accept, you can{" "}
-            <Link href="/support" className="font-semibold text-coral-ink underline underline-offset-2">
-              contact us
-            </Link>{" "}
-            about closing your account.
-          </p>
+        </SystemHeading>
+        <p className="text-ui text-pencil">
+          Questions? Email{" "}
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-coral-ink underline underline-offset-2">
+            {SUPPORT_EMAIL}
+          </a>
+          . If you don&apos;t accept, you can{" "}
+          <Link href="/support" className="font-semibold text-coral-ink underline underline-offset-2">
+            contact us
+          </Link>{" "}
+          about closing your account.
+        </p>
 
-          <AcceptTermsForm next={next} />
-        </article>
-      </section>
-    </main>
+        <AcceptTermsForm next={next} />
+        <SignOutButton
+          variant="ghost"
+          size="sm"
+          icon={false}
+          label={TERMS_UPDATE.signOut}
+          className="h-11 self-start px-0 text-ui font-normal text-pencil hover:bg-transparent hover:text-ink"
+        />
+      </div>
+    </SystemPage>
   );
 }

@@ -24,7 +24,7 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptics } from "@/lib/haptics";
-import { IconSend, IconX } from "./icons";
+import { IconChevronRight, IconSend, IconX } from "./icons";
 import { useSwipeDown } from "./useSwipeDown";
 import { KeyboardAvoid, KeyboardScroll } from "./Keyboard";
 import { useColors, useTheme } from "@/theme/theme";
@@ -365,7 +365,7 @@ export function Segmented<T extends string>({
   value,
   onChange,
 }: {
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; icon?: TablerIcon }[];
   value: T;
   onChange: (v: T) => void;
 }) {
@@ -394,9 +394,12 @@ export function Segmented<T extends string>({
               borderRadius: RADII.pill,
               alignItems: "center",
               justifyContent: "center",
+              flexDirection: "row",
+              gap: 6,
               backgroundColor: on ? c.sheet : "transparent",
             }}
           >
+            {o.icon ? <Icon icon={o.icon} size={18} tone={on ? "ink" : "pencil"} /> : null}
             <Txt variant="small" tone={on ? "ink" : "pencil"} style={{ fontFamily: on ? FONTS.sansSemibold : FONTS.sansMedium }}>
               {o.label}
             </Txt>
@@ -538,6 +541,8 @@ export function Row({
   tone = "ink",
   right,
   accessibilityHint,
+  value,
+  link,
 }: {
   icon?: TablerIcon;
   label: string;
@@ -546,10 +551,14 @@ export function Row({
   tone?: "ink" | "danger" | "coral";
   right?: ReactNode;
   accessibilityHint?: string;
+  /** Settings.dc.html rows: a value on the right ("People I follow", "2"). */
+  value?: string;
+  /** Settings.dc.html rows: 56px tall, with › on the right when it opens something. */
+  link?: boolean;
 }) {
   const c = useColors();
   const content = (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: link ? 56 : 52, paddingHorizontal: 16, paddingVertical: 10 }}>
       {icon ? <Icon icon={icon} size={20} color={tone === "danger" ? c.danger : tone === "coral" ? c.coralInk : c.ink} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <Txt variant="ui" tone={tone === "danger" ? "danger" : tone === "coral" ? "coral" : "ink"}>
@@ -558,6 +567,16 @@ export function Row({
         {detail ? <Txt variant="meta">{detail}</Txt> : null}
       </View>
       {right}
+      {value || (link && onPress && tone !== "danger") ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, maxWidth: "50%" }}>
+          {value ? (
+            <Txt variant="ui" tone="pencil" numberOfLines={1} style={{ fontSize: 14, flexShrink: 1 }}>
+              {value}
+            </Txt>
+          ) : null}
+          {link && onPress && tone !== "danger" ? <Icon icon={IconChevronRight} size={16} tone="pencil" /> : null}
+        </View>
+      ) : null}
     </View>
   );
   if (!onPress) return content;
@@ -565,6 +584,7 @@ export function Row({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={value ? `${label}, ${value}` : undefined}
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => ({ backgroundColor: pressed ? c.sand : "transparent" })}
     >

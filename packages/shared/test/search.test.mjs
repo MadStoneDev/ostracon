@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  nothingFound,
   excerptAround,
   highlightParts,
   htmlToPlainText,
@@ -50,4 +51,9 @@ test("post HTML becomes plain text; excerpts keep the match in view", () => {
   assert.ok(ex.startsWith("…") && ex.endsWith("…"));
   assert.ok(ex.length <= 84);
   assert.equal(excerptAround("short text", "x"), "short text");
+});
+
+test("nothing found names the tab", () => {
+  assert.equal(nothingFound("lamp", "all"), "Nothing found for “lamp”.");
+  assert.equal(nothingFound("lamp", "people"), "Nothing found for “lamp” in People.");
 });

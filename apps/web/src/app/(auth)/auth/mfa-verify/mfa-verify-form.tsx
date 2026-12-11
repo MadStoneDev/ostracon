@@ -1,5 +1,6 @@
 "use client";
 
+import { TWO_STEP } from "@ostracon/shared/account-copy";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
@@ -46,7 +47,7 @@ export default function MfaVerifyForm() {
 
       if (verifyError) {
         toast({
-          title: "Invalid code. Please try again.",
+          title: "That code didn't work. Check your authenticator app and try again.",
           variant: "destructive",
         });
         setCode("");
@@ -88,7 +89,7 @@ export default function MfaVerifyForm() {
         disabled={isLoading || code.length !== 6}
         className={buttonVariants({ variant: "primary", size: "lg", block: true })}
       >
-        {isLoading ? "Verifying..." : "Verify"}
+        {isLoading ? "Checking…" : TWO_STEP.verify}
       </button>
 
       <button
@@ -99,7 +100,7 @@ export default function MfaVerifyForm() {
         }}
         className="inline-flex min-h-tap w-full items-center justify-center rounded-pill text-ui text-pencil transition-colors duration-200 ease-out hover:text-ink"
       >
-        Sign out instead
+        {TWO_STEP.signOut}
       </button>
     </form>
   );

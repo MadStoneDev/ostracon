@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
+import type { ReactNode } from "react";
 import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
@@ -7,14 +8,18 @@ import { loadPosts, type FeedPost } from "@/api/posts";
 import { storiesApi, type StoryDetail } from "@/api/stories";
 import { Covered } from "@/components/Covered";
 import { HtmlContent } from "@/components/HtmlContent";
-import { IconChevronLeft, IconListDetails, IconMessageCircle, IconMoon, IconSun, IconTextSize } from "@/components/icons";
+import { FollowStoryButton } from "@/components/FollowStoryButton";
+import { IconChevronLeft, IconListDetails, IconMessage, IconMoon, IconSun, IconTextSize } from "@/components/icons";
+import { Tag } from "@/components/PostBits";
 import { ReactionBar } from "@/components/ReactionBar";
-import { Button, Divider, EmptyState, ErrorNote, IconButton, Loading, Screen, Txt } from "@/components/ui";
+import { Button, Divider, EmptyState, ErrorNote, IconButton, Loading, PressScale, Screen, Txt } from "@/components/ui";
 import { useViewerSettings } from "@/hooks/useViewer";
 import { parseHtml } from "@/lib/html";
 import { haptics } from "@/lib/haptics";
 import { coversFor } from "@/lib/post-view";
-import { chapterLabel, minutesLabel, neighbours, offsetFor, scrollPosition, shouldSendProgress, type ProgressSaver } from "@/lib/reading";
+import { minutesLabel, neighbours, offsetFor, scrollPosition, shouldSendProgress, type ProgressSaver } from "@/lib/reading";
+import { chapterCommentsLabel, chapterEndLabel, chapterTitle } from "@ostracon/shared/story-rules";
+import { personName } from "@ostracon/shared/display-name";
 import {
   READER_TEXT_LABELS,
   READER_TEXT_PX,
@@ -25,11 +30,16 @@ import {
 } from "@ostracon/shared/reader-text-size";
 import { useSession } from "@/state/accounts";
 import { useColors, useTheme } from "@/theme/theme";
-import { SPACE } from "@/theme/tokens";
+import { FONTS, RADII, SPACE } from "@/theme/tokens";
 
 const SIZE_KEY = READER_TEXT_SIZE_KEY.replace(/:/g, ".");
 
-/** The chapter reader: text size, night, progress saved as you read, next chapter. */
+/**
+ * The chapter reader (Reader.dc.html, as the web's
+ * apps/web/src/app/(private)/story/[id]/[chapter]/page.tsx): "Chapter 4 of
+ * 9" with text size and night, a progress bar through the story, progress
+ * saved as you read, and Previous / Next at the bottom.
+ */
 export default function Reader() {
   const c = useColors();
   const { scheme, setAppearance } = useTheme();
@@ -125,11 +135,12 @@ export default function Reader() {
     SecureStore.setItemAsync(SIZE_KEY, next);
   }
 
+  const place = story ? neighbours(story.chapters, chapterId) : { prev: null, next: null, index: -1, total: 0 };
   const header = (
     <View style={{ flexDirection: "row", alignItems: "center", height: 52, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: c.rule }}>
       <IconButton icon={IconChevronLeft} label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace(`/story/${id}`))} />
-      <Txt variant="small" tone="pencil" numberOfLines={1} style={{ flex: 1, textAlign: "center" }}>
-        {story?.story.title ?? ""}
+      <Txt variant="small" tone="pencil" numberOfLines={1} style={{ flex: 1, textAlign: "center", fontVariant: ["tabular-nums"] }}>
+        {place.index >= 0 ? `Chapter ${place.index + 1} of ${place.total}` : ""}
       </Txt>
       <IconButton icon={IconTextSize} label={`Text size: ${READER_TEXT_LABELS[size]}. Tap to change`} onPress={changeSize} />
       <IconButton
@@ -160,14 +171,30 @@ export default function Reader() {
   }
 
   const meta = story.chapters.find((x) => x.id === chapterId);
-  const { next, prev } = neighbours(story.chapters, chapterId);
+  const { next, prev, index, total } = place;
+  const number = index >= 0 ? index + 1 : (meta?.number ?? null);
   const px = READER_TEXT_PX[size];
+  // Through the whole story: the chapters before this one, plus this far in.
+  const overall = total > 0 && index >= 0 ? Math.min(100, ((index + progress) / total) * 100) : progress * 100;
+  const author = story.author;
+  const minutes = minutesLabel(meta?.minutesToRead ?? null);
+  const goNext = () => {
+    if (!next) return;
+    position.current = 1;
+    save(true);
+    router.replace(`/story/${id}/${next.id}`);
+  };
 
   return (
-    <Screen>
+    <Screen edges={["top", "bottom"]}>
       {header}
-      <View style={{ height: 2, backgroundColor: c.rule }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
-        <View style={{ height: 2, width: `${Math.round(progress * 100)}%`, backgroundColor: c.coral }} />
+      <View
+        style={{ height: 3, backgroundColor: c.rule }}
+        accessibilityRole="progressbar"
+        accessibilityLabel="Progress through the story"
+        accessibilityValue={{ min: 0, max: 100, now: Math.round(overall) }}
+      >
+        <View style={{ height: 3, width: `${Math.round(overall)}%`, backgroundColor: c.coral, borderRadius: RADII.pill }} />
       </View>
       <ScrollView
         ref={scroll}
@@ -175,43 +202,107 @@ export default function Reader() {
         scrollEventThrottle={250}
         onLayout={(e) => (layout.current.viewport = e.nativeEvent.layout.height)}
         onContentSizeChange={(_, h) => restore(h)}
-        contentContainerStyle={{ paddingHorizontal: SPACE.screen + 4, paddingTop: 28, paddingBottom: 48, gap: 20 }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.screen + 4, paddingTop: 26, paddingBottom: 32, gap: 18 }}
       >
-        <View style={{ gap: 6 }}>
-          <Txt variant="label" tone="coral">
-            {meta ? chapterLabel({ ...meta, title: null }) : "Chapter"}
-            {meta?.minutesToRead ? ` · ${minutesLabel(meta.minutesToRead)}` : ""}
+        <View style={{ gap: 8 }}>
+          <Txt variant="label" tone="coral" onPress={() => router.replace(`/story/${id}`)} accessibilityRole="link">
+            {story.story.title}
           </Txt>
           <Txt variant="title" accessibilityRole="header">
-            {chapter.title ?? meta?.title ?? story.story.title}
+            {chapterTitle(chapter.title ?? meta?.title, number)}
           </Txt>
+          <Txt variant="small" tone="pencil">
+            {author ? (
+              <Txt variant="small" tone="pencil" onPress={() => router.push(`/profile/${author.username}`)} accessibilityRole="link">
+                {personName(author.displayName, author.username)}
+              </Txt>
+            ) : null}
+            {author && minutes ? " · " : ""}
+            {minutes ?? ""}
+          </Txt>
+          {story.story.contentWarning ? (
+            <Tag label={`CW · ${story.story.contentWarning}`} accessibilityLabel={`Content warning: ${story.story.contentWarning}`} />
+          ) : null}
         </View>
         <Covered covers={coversFor(chapter, viewer)}>
           <HtmlContent blocks={blocks} size={px} lineHeight={1.65} selectable />
         </Covered>
         <Divider />
         <ReactionBar postId={chapter.id} summary={chapter.reactions} open={chapter.reactionsOpen} />
-        <Button
-          label={chapter.commentsOpen ? `Comments (${chapter.commentCount})` : "Comments are off"}
-          kind="ghost"
-          icon={IconMessageCircle}
-          onPress={() => router.push(`/post/${chapter.id}`)}
-        />
-        <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
-          {prev ? <Button label="Previous" kind="secondary" onPress={() => router.replace(`/story/${id}/${prev.id}`)} /> : null}
-          {next ? (
-            <Button label={`Next: ${chapterLabel(next)}`} kind="coral" onPress={() => {
-              position.current = 1;
-              save(true);
-              router.replace(`/story/${id}/${next.id}`);
-            }} />
-          ) : (
-            <Txt variant="meta" style={{ alignSelf: "center" }}>
-              {story.story.status === "complete" ? "The end." : "That's the latest chapter. Follow the story to hear about the next."}
-            </Txt>
-          )}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <Button
+            label={chapterCommentsLabel(chapter.commentsOpen, chapter.commentCount)}
+            kind="ghost"
+            icon={IconMessage}
+            onPress={() => router.push(`/post/${chapter.id}`)}
+          />
+          {!story.isOwner && !next ? <FollowStoryButton storyId={id} initialFollowing={story.following} /> : null}
         </View>
       </ScrollView>
+
+      {/* Previous / Next, kept at the bottom (Reader.dc.html). */}
+      <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, borderTopWidth: 1, borderTopColor: c.rule, backgroundColor: c.paper }}>
+        {prev ? (
+          <NavButton
+            flex={1}
+            kind="outline"
+            label="Previous"
+            accessibilityLabel={`Previous chapter: ${chapterTitle(prev.title, index)}`}
+            onPress={() => router.replace(`/story/${id}/${prev.id}`)}
+          />
+        ) : (
+          <NavButton flex={1} kind="outline" label="Contents" onPress={() => router.replace(`/story/${id}`)} />
+        )}
+        {next ? (
+          <NavButton flex={2} kind="coral" label={`Next · ${chapterTitle(next.title, index + 2)}`} onPress={goNext} />
+        ) : (
+          <NavButton flex={2} kind="ink" label={chapterEndLabel(story.story.status)} onPress={() => router.replace(`/story/${id}`)} />
+        )}
+      </View>
     </Screen>
+  );
+}
+
+/** One of the reader's bottom buttons: one line, cut short if it's long. */
+function NavButton({
+  label,
+  kind,
+  flex,
+  onPress,
+  accessibilityLabel,
+}: {
+  label: string;
+  kind: "outline" | "coral" | "ink";
+  flex: number;
+  onPress: () => void;
+  accessibilityLabel?: string;
+}): ReactNode {
+  const c = useColors();
+  const palette = {
+    outline: { bg: "transparent", fg: c.ink, border: c.ruleStrong },
+    coral: { bg: c.coral, fg: c.onCoral, border: c.coral },
+    ink: { bg: c.ink, fg: c.paper, border: c.ink },
+  }[kind];
+  return (
+    <PressScale
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      containerStyle={{ flex, minWidth: 0 }}
+      style={{
+        height: 48,
+        paddingHorizontal: 16,
+        borderRadius: RADII.pill,
+        borderWidth: 1,
+        borderColor: palette.border,
+        backgroundColor: palette.bg,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Txt numberOfLines={1} style={{ fontFamily: FONTS.sansMedium, fontSize: 15, color: palette.fg }}>
+        {label}
+      </Txt>
+    </PressScale>
   );
 }

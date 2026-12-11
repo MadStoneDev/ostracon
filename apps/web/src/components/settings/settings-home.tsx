@@ -28,12 +28,8 @@ import {
 } from "@/components/settings/settings-ui";
 import { useUserSettings } from "@/components/settings/use-user-settings";
 import type { UserSettings } from "@/types/settings.types";
+import { SETTINGS, WHO_CAN_MESSAGE } from "@ostracon/shared/account-copy";
 
-const WHO_CAN_MESSAGE: Record<UserSettings["allow_messages"], string> = {
-  none: "No one",
-  followers: "People I follow",
-  everyone: "Everyone",
-};
 
 /**
  * Settings (Settings.dc.html): "Need help now?" first, then Appearance,
@@ -49,7 +45,7 @@ export default function SettingsHome({
 }: {
   username: string;
   displayName: string | null;
-  counts: { tags?: number; people: number };
+  counts: { tags?: number; people: number; mutedWords?: number | null };
   security: { twoFactor: boolean; pin: boolean };
   plus: { active: boolean; priceLabel: string };
 }) {
@@ -100,10 +96,10 @@ export default function SettingsHome({
             type="button"
             className="press-card flex items-center gap-3 rounded-card border border-coral/60 bg-coral-tint px-4 py-3.5 text-left"
           >
-            <IconHeart size={22} className="shrink-0 text-ink" aria-hidden="true" />
+            <IconHeart size={22} className="shrink-0 text-coral-ink" aria-hidden="true" />
             <span className="flex flex-col">
-              <span className="text-ui-lg font-semibold">Need help now?</span>
-              <span className="text-ui-sm text-ink">Lifeline 13 11 14 · Emergency 000</span>
+              <span className="text-ui-lg font-semibold">{SETTINGS.help.title}</span>
+              <span className="text-ui-sm text-ink">{SETTINGS.help.detail}</span>
             </span>
           </button>
         }
@@ -128,9 +124,9 @@ export default function SettingsHome({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(WHO_CAN_MESSAGE) as UserSettings["allow_messages"][]).map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {WHO_CAN_MESSAGE[k]}
+                  {WHO_CAN_MESSAGE.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -140,9 +136,7 @@ export default function SettingsHome({
               id="show-nsfw"
               label="Show NSFW posts"
               hint={
-                settings.date_of_birth
-                  ? "Web only. Your apps follow this setting."
-                  : "Web only. Add your date of birth (Display name & profile) first."
+                settings.date_of_birth ? SETTINGS.nsfw.hint : SETTINGS.nsfw.hintNeedsDob
               }
               checked={!!settings.allow_sensitive_content}
               onChange={toggleNsfw}
@@ -170,7 +164,12 @@ export default function SettingsHome({
               checked={!!settings.make_profile_private}
               onChange={(on) => update({ make_profile_private: on })}
             />
-            <SettingsLinkRow label="Blocked & muted tags" value={tagCount ?? undefined} href="/settings/content" />
+            <SettingsLinkRow label={SETTINGS.tags} value={tagCount ?? undefined} href="/settings/content" />
+            <SettingsLinkRow
+              label={SETTINGS.mutedWords}
+              value={counts.mutedWords ?? undefined}
+              href="/settings/muted-words"
+            />
             <SettingsLinkRow label="Blocked & muted people" value={counts.people} href="/settings/people" />
           </>
         )}

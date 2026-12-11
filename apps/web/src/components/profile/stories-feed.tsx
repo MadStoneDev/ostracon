@@ -2,6 +2,7 @@ import Link from "next/link";
 import { IconPlus } from "@tabler/icons-react";
 import StoryCover from "@/components/story/story-cover";
 import { STORY_STATUS_LABELS, type StoryStatus } from "@ostracon/shared/story-rules";
+import { NEW_STORY_LABEL, storiesEmpty } from "@ostracon/shared/profile-copy";
 
 export type ProfileStory = {
   id: string;
@@ -32,12 +33,12 @@ export default function StoriesFeed({
           className="press inline-flex h-9 w-fit items-center gap-1.5 rounded-pill border border-rule-strong px-4 text-ui font-medium hover:bg-sand"
         >
           <IconPlus size={16} stroke={1.5} />
-          New story
+          {NEW_STORY_LABEL}
         </Link>
       )}
       {stories.length === 0 ? (
         <p className="py-6 text-center text-ui text-pencil">
-          {isOwnProfile ? "You haven't started a story yet." : `@${username} hasn't posted a story yet.`}
+          {storiesEmpty(isOwnProfile, username).title}.
         </p>
       ) : (
         <ul className="flex flex-col gap-3">

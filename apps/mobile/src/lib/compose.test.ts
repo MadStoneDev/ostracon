@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildRequest, canBeAnonymous, draftFromServer, checkDraft, parseTags, repostsPossible, schedulePresets, withAnonymous, withMode } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, draftFromPost, canBeAnonymous, draftFromServer, checkDraft, parseTags, repostsPossible, schedulePresets, withAnonymous, withMode } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -125,4 +125,27 @@ test("allow reposts and quotes go with a new post", () => {
   assert.equal(repostsPossible({ ...draft, visibility: "public" }), true);
   assert.equal(repostsPossible({ ...draft, visibility: "followers" }), false);
   assert.equal(repostsPossible({ ...draft, anonymous: true }), false);
+});
+
+test("Allow reactions goes in the request, on by default", () => {
+  assert.equal(buildRequest({ ...EMPTY_DRAFT, text: "hi" }).body.reactionsOpen, true);
+  assert.equal(buildRequest({ ...EMPTY_DRAFT, text: "hi", reactionsOpen: false }).body.reactionsOpen, false);
+});
+
+test("a published post comes back to Write to edit, and saves in place", () => {
+  const d = draftFromPost({
+    title: null, content: "<p>Hi</p>", comments_open: true, reactions_open: false, is_nsfw: false, is_anonymous: true,
+    visibility: "public", content_warning: null, community_id: null, series_title: null, story_id: null, allow_reposts: false, tags: ["sea"],
+  });
+  assert.equal(d.mode, "vent");
+  assert.equal(d.text, "Hi");
+  assert.equal(d.anonymous, true);
+  assert.equal(d.reactionsOpen, false);
+  assert.equal(d.allowReposts, false);
+  const r = buildPostEdit(d, "abc");
+  assert.equal(r.path, "/api/posts/abc");
+  assert.equal(r.body.isDraft, false);
+  assert.equal(r.body.reactionsOpen, false);
+  assert.equal("scheduledFor" in r.body, false);
+  assert.equal("quoteOf" in r.body, false);
 });

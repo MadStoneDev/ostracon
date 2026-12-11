@@ -1,5 +1,5 @@
 /**
- * Wording for the system pages (System). Import-free for `node --test`.
+ * Wording for the system pages (System). For `node --test`; the help lines come from @ostracon/shared.
  */
 
 /** "Friday 12 December, 3:00 pm" in Brisbane time (how the app counts days). */
@@ -30,10 +30,5 @@ export function safeNext(raw: string | string[] | undefined, fallback = "/explor
   return typeof next === "string" && /^\/(?![/\\])/.test(next) ? next : fallback;
 }
 
-/** Help lines for people under 21 (Australia). */
-export const YOUNG_PEOPLE_HELP_LINES = [
-  { name: "Kids Helpline", detail: "Ages 5 to 25, any time, free", phone: "1800 55 1800", tel: "1800551800", web: "https://kidshelpline.com.au" },
-  { name: "headspace", detail: "Ages 12 to 25, online and phone support", phone: "1800 650 890", tel: "1800650890", web: "https://headspace.org.au" },
-  { name: "Lifeline", detail: "Crisis support, any time", phone: "13 11 14", tel: "131114", web: "https://www.lifeline.org.au" },
-  { name: "Emergency", detail: "If you or someone else is in danger", phone: "000", tel: "000", web: null },
-] as const;
+/** Help lines for people under 21 (Australia), shared with the app. */
+export { YOUNG_PEOPLE_HELP_LINES } from "@ostracon/shared/crisis-resources";

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { cn } from "@/lib/utils";
-import { JOIN_STATE_LABELS, type JoinState } from "@ostracon/shared/community-rules";
+import { COMMUNITY_TEXT, JOIN_STATE_LABELS, type JoinState } from "@ostracon/shared/community-rules";
 import { toast } from "@/hooks/use-toast";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 
@@ -49,11 +49,11 @@ export default function JoinButton({
       if (method === "POST") {
         setState(data.status === "requested" ? "requested" : "joined");
         toast({
-          title: data.status === "requested" ? `Asked to join ${displayName}` : `Joined ${displayName}`,
+          title: data.status === "requested" ? COMMUNITY_TEXT.requestSent : COMMUNITY_TEXT.joined(displayName),
         });
       } else {
         setState(approval ? "request" : "join");
-        toast({ title: state === "requested" ? "Request withdrawn" : `Left ${displayName}` });
+        toast({ title: state === "requested" ? COMMUNITY_TEXT.requestWithdrawn : COMMUNITY_TEXT.left(displayName) });
       }
       router.refresh();
     } catch (error) {
@@ -70,7 +70,7 @@ export default function JoinButton({
     if (busy) return;
     if (state === "joined") {
       if (isCreator) {
-        toast({ title: "You created this community. Transfer it in Settings before leaving." });
+        toast({ title: COMMUNITY_TEXT.creatorCantLeave });
         return;
       }
       setConfirmLeave(true);
@@ -107,9 +107,9 @@ export default function JoinButton({
       <ConfirmDialog
         open={confirmLeave}
         onOpenChange={setConfirmLeave}
-        title={`Leave ${displayName}?`}
-        description="Its posts stop showing in your feed. You can join again later."
-        confirmLabel="Leave"
+        title={COMMUNITY_TEXT.leaveTitle(displayName)}
+        description={COMMUNITY_TEXT.leaveBody}
+        confirmLabel={COMMUNITY_TEXT.leaveConfirm}
         onConfirm={() => call("DELETE")}
       />
     </>

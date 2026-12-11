@@ -20,11 +20,12 @@ const OWNER = {
   saved_fragments: "user_id",
   fragment_reactions: "user_id",
   muted_conversations: "user_id",
+  muted_words: "user_id",
 };
 /** Tables only the server (service role) writes (comment likes: migration 018). */
 const SERVER_WRITES = new Set(["comment_reactions"]);
 /** Tables only the owner can read. */
-const PRIVATE = new Set(["muted_conversations", "push_tokens", "profile_private", "blocked_users", "muted_users", "notifications", "saved_fragments"]);
+const PRIVATE = new Set(["muted_conversations", "push_tokens", "profile_private", "blocked_users", "muted_users", "notifications", "saved_fragments", "muted_words"]);
 const UNIQUE = {
   follows: ["follower_id", "following_id"],
   blocked_users: ["blocker_id", "blocked_id"],
@@ -192,6 +193,7 @@ function condMatches(cond, row) {
     case "ilike": return typeof row[col] === "string" && likeToRegex(val).test(row[col]);
     case "in": return val.replace(/^\(|\)$/g, "").split(",").includes(String(row[col]));
     case "is": return val === "null" ? row[col] == null : String(row[col]) === val;
+    case "gt": return row[col] != null && String(row[col]) > val;
     default: return true;
   }
 }

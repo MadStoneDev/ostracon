@@ -3,6 +3,7 @@
  * (apps/web/src/lib/server/stories.ts, migration 009). Import-free for `node --test`.
  */
 
+import { formatCount } from "./format-count.ts";
 import { normaliseAltText } from "./uploads.ts";
 
 export const STORY_STATUSES = ["ongoing", "complete", "hiatus"] as const;
@@ -275,4 +276,66 @@ export function minutesToRead(words: number | null | undefined): number | null {
 export function readTimeLabel(words: number | null | undefined): string | null {
   const m = minutesToRead(words);
   return m === null ? null : `${m} min read`;
+}
+
+// Contents page and reader wording (StoryContents.dc.html, Reader.dc.html),
+// the same on the web and in the app.
+
+/** "Continue · Chapter 4", or "Start reading" before the first one. */
+export function resumeLabel(resume: { number: number; started: boolean } | null): string | null {
+  if (!resume) return null;
+  return resume.started ? `Continue · Chapter ${resume.number}` : "Start reading";
+}
+
+/** A chapter's title, or "Chapter 4" (or "Untitled chapter" when it has no number). */
+export function chapterTitle(title: string | null | undefined, number: number | null | undefined): string {
+  const name = title?.trim();
+  if (name) return name;
+  return typeof number === "number" ? `Chapter ${number}` : "Untitled chapter";
+}
+
+/** "9 chapters · 1.3k reads · 214 followers". */
+export function storyStatsLabel(chapters: number, reads: number, followers: number): string {
+  return [
+    `${chapters} ${chapters === 1 ? "chapter" : "chapters"}`,
+    `${formatCount(reads)} ${reads === 1 ? "read" : "reads"}`,
+    `${formatCount(followers)} ${followers === 1 ? "follower" : "followers"}`,
+  ].join(" · ");
+}
+
+/** The reader's comments link: "Comments off", "Comment" or "9 comments". */
+export function chapterCommentsLabel(open: boolean, count: number): string {
+  if (!open) return "Comments off";
+  if (!count) return "Comment";
+  return `${count} ${count === 1 ? "comment" : "comments"}`;
+}
+
+/** The reader's last button, after the latest chapter. */
+export function chapterEndLabel(status: string | null | undefined): string {
+  return status === "complete" ? "The end · Back to contents" : "You're up to date · Contents";
+}
+
+/** "12 Dec 2026", for chapter rows. */
+export function chapterDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/**
+ * A chapter row's second line on the contents page: "12 Dec 2026 · 9 min
+ * read" when it's live; for the author, "Draft · only you can see it",
+ * "Scheduled · 20 Dec 2026" or "Removed".
+ */
+export function chapterRowMeta(c: {
+  live: boolean;
+  isRemoved: boolean;
+  isDraft: boolean;
+  publishedAt: string | null;
+  readTime: string | null;
+}): string {
+  if (c.live) return [chapterDate(c.publishedAt), c.readTime].filter(Boolean).join(" · ");
+  if (c.isRemoved) return "Removed";
+  if (c.isDraft) return "Draft · only you can see it";
+  return `Scheduled · ${chapterDate(c.publishedAt)}`;
 }

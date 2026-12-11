@@ -5,16 +5,30 @@ import { haptics } from "@/lib/haptics";
 import { useColors } from "@/theme/theme";
 import { IconCheck } from "./icons";
 import { Icon, Txt } from "./ui";
+import { MIN_AGE } from "@ostracon/shared/age";
+import { SETUP } from "@ostracon/shared/account-copy";
 
-/** "I agree to the Terms of Service and Privacy Policy", as on the web. */
-export function TermsCheck({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+/**
+ * The Terms tick. In profile setup (`confirmAge`) it's the web's one tick
+ * for "I'm 21 or older and I accept the Terms and Privacy Policy"
+ * (Setup.dc.html); the zero-tolerance line is for the App Store (1.2).
+ */
+export function TermsCheck({
+  checked,
+  onChange,
+  confirmAge = false,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  confirmAge?: boolean;
+}) {
   const c = useColors();
   return (
     <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
       <Pressable
         accessibilityRole="checkbox"
         accessibilityState={{ checked }}
-        accessibilityLabel="I agree to the Terms of Service and Privacy Policy, including zero tolerance for abusive or objectionable content"
+        accessibilityLabel={`${confirmAge ? SETUP.agree.before(MIN_AGE) : "I agree to the"} Terms of Service and Privacy Policy, including zero tolerance for abusive or objectionable content`}
         onPress={() => {
           haptics.selection();
           onChange(!checked);
@@ -35,7 +49,7 @@ export function TermsCheck({ checked, onChange }: { checked: boolean; onChange: 
         {checked ? <Icon icon={IconCheck} size={18} tone="onCoral" /> : null}
       </Pressable>
       <Txt variant="ui" style={{ flex: 1 }}>
-        I agree to the{" "}
+        {confirmAge ? SETUP.agree.before(MIN_AGE) : "I agree to the"}{" "}
         <Txt tone="coral" accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${WEBSITE_URL}/terms-of-service`)}>
           Terms of Service
         </Txt>{" "}

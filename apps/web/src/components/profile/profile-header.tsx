@@ -12,9 +12,7 @@ import {
   IconChartBar,
   IconDots,
   IconFlag,
-  IconMessage,
   IconPencil,
-  IconSettings,
   IconVolume,
   IconVolume3,
 } from "@tabler/icons-react";
@@ -22,7 +20,8 @@ import {
 import { formatCount } from "@ostracon/shared/format-count";
 import { createConversation } from "@/actions/conversation-actions";
 import { muteUser, unmuteUser } from "@/actions/mute-actions";
-import { blockUser } from "@/actions/block-actions";
+import { blockUser, unblockUser } from "@/actions/block-actions";
+import { BLOCK_CONFIRM, muteToast } from "@ostracon/shared/profile-copy";
 import { toast } from "@/hooks/use-toast";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -40,9 +39,10 @@ import type { ProfileHeader as ProfileHeaderData } from "@/lib/server/profiles";
  * A profile's header (Profile.dc.html, PlusProfile.dc.html): optional
  * cover, avatar, display name and @handle with the supporter and verified
  * badges, "Follows you", bio, follower and following counts (links to the
- * lists), Follow / Message, and the "more" menu (mute, block, report). On
- * your own profile: an Edit profile (pencil) button instead. The banner is
- * 150px with the photo overlapping it (PlusProfile.dc.html).
+ * lists), Follow / Message, and the "more" menu (mute, block or unblock,
+ * report). On your own profile: an Edit profile (pencil) button instead.
+ * A cover is 150px edge to edge (PlusProfile.dc.html); without one, a sand
+ * 120px banner (Profile.dc.html). The photo overlaps either.
  */
 export default function ProfileHeader({
   profile,
@@ -54,6 +54,7 @@ export default function ProfileHeader({
   const router = useRouter();
   const [followers, setFollowers] = useState(profile.followersCount);
   const [muted, setMuted] = useState(profile.muted);
+  const [blocked, setBlocked] = useState(profile.blocked);
   const [messaging, setMessaging] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
@@ -76,7 +77,18 @@ export default function ProfileHeader({
     const result = muted ? await unmuteUser(profile.id) : await muteUser(profile.id);
     if (result.success) {
       setMuted(!muted);
-      toast({ title: muted ? `Unmuted ${handle}` : `Muted ${handle}` });
+      toast({ title: muteToast(profile.username, !muted) });
+    } else {
+      toast({ title: result.error ?? "Something went wrong", variant: "destructive" });
+    }
+  };
+
+  const unblock = async () => {
+    const result = await unblockUser(profile.id);
+    if (result.success) {
+      setBlocked(false);
+      toast({ title: `Unblocked ${handle}` });
+      router.refresh();
     } else {
       toast({ title: result.error ?? "Something went wrong", variant: "destructive" });
     }
@@ -89,7 +101,7 @@ export default function ProfileHeader({
         className={
           profile.cover_url
             ? "relative -mx-gutter -mt-2 h-[150px] overflow-hidden bg-sand md:-mx-6 lg:mx-0 lg:mt-0 lg:rounded-card-lg"
-            : "flex justify-between"
+            : "relative mt-1 h-[120px] overflow-hidden rounded-card-lg bg-sand"
         }
       >
         {profile.cover_url && (
@@ -98,7 +110,7 @@ export default function ProfileHeader({
             <img src={profile.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
           </ViewableImage>
         )}
-        <div className={profile.cover_url ? "absolute inset-x-3 top-3 flex justify-between" : "contents"}>
+        <div className="absolute inset-x-3 top-3 flex justify-between">
           <button
             type="button"
             onClick={() => router.back()}
@@ -119,8 +131,8 @@ export default function ProfileHeader({
                 <MenuItem icon={muted ? <IconVolume /> : <IconVolume3 />} onSelect={toggleMute}>
                   {muted ? `Unmute ${handle}` : `Mute ${handle}`}
                 </MenuItem>
-                <MenuItem icon={<IconBan />} onSelect={() => setConfirmBlock(true)}>
-                  Block
+                <MenuItem icon={<IconBan />} onSelect={blocked ? unblock : () => setConfirmBlock(true)}>
+                  {blocked ? `Unblock ${handle}` : "Block"}
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem icon={<IconFlag />} danger onSelect={() => setReportOpen(true)}>
@@ -132,7 +144,7 @@ export default function ProfileHeader({
         </div>
       </div>
 
-      <div className={profile.cover_url ? "relative -mt-10 flex flex-col gap-2.5 px-0.5" : "flex flex-col gap-2.5 px-0.5 pt-1.5"}>
+      <div className="relative -mt-10 flex flex-col gap-2.5 px-0.5">
         <div className="flex items-end justify-between gap-3">
           {profile.avatar_url ? (
             <ViewableImage src={profile.avatar_url} label="Open profile photo" className="rounded-full">
@@ -142,18 +154,11 @@ export default function ProfileHeader({
             <Avatar src={profile.avatar_url} name={profile.username} size="xl" className="ring-4 ring-paper" />
           )}
           {profile.isOwn && (
-            <div className="flex gap-2">
-              <Button asChild variant="secondary" size="icon-sm" aria-label="Edit profile" title="Edit profile" className="bg-sheet">
-                <Link href="/profile/edit">
-                  <IconPencil aria-hidden="true" />
-                </Link>
-              </Button>
-              <Button asChild variant="ghost" size="icon-sm" aria-label="Settings">
-                <Link href="/settings">
-                  <IconSettings aria-hidden="true" />
-                </Link>
-              </Button>
-            </div>
+            <Button asChild variant="secondary" size="icon-sm" aria-label="Edit profile" title="Edit profile" className="bg-sheet">
+              <Link href="/profile/edit">
+                <IconPencil aria-hidden="true" />
+              </Link>
+            </Button>
           )}
         </div>
 
@@ -165,7 +170,9 @@ export default function ProfileHeader({
           </h1>
           <div className="flex flex-wrap items-center gap-2">
             {name && <span className="text-ui text-pencil">{handle}</span>}
-            {profile.followsYou && <Chip className="h-[22px] px-2 text-[11px]">Follows you</Chip>}
+            {profile.followsYou && !blocked && <Chip className="h-[22px] px-2 text-[11px]">Follows you</Chip>}
+            {muted && <Chip className="h-[22px] px-2 text-[11px]">Muted</Chip>}
+            {blocked && <Chip className="h-[22px] px-2 text-[11px]">Blocked</Chip>}
           </div>
         </div>
 
@@ -200,7 +207,7 @@ export default function ProfileHeader({
             </Link>
             <ModerationLink user={currentUser} />
           </div>
-        ) : (
+        ) : blocked ? null : (
           <div className="flex gap-2 pt-1">
             <FollowButton
               userId={profile.id}
@@ -211,7 +218,6 @@ export default function ProfileHeader({
               className="flex-1"
             />
             <Button variant="secondary" className="flex-1 bg-sheet" onClick={message} loading={messaging}>
-              {!messaging && <IconMessage aria-hidden="true" />}
               Message
             </Button>
           </div>
@@ -231,15 +237,16 @@ export default function ProfileHeader({
           <ConfirmDialog
             open={confirmBlock}
             onOpenChange={setConfirmBlock}
-            title={`Block ${handle}?`}
-            description="You won't see each other's posts, and they can't message you. Follows between you are removed."
-            confirmLabel="Block"
+            title={BLOCK_CONFIRM.title(profile.username)}
+            description={BLOCK_CONFIRM.body}
+            confirmLabel={BLOCK_CONFIRM.confirm}
             variant="destructive"
             onConfirm={async () => {
               const result = await blockUser(profile.id);
               if (result.success) {
+                setBlocked(true);
                 toast({ title: `Blocked ${handle}` });
-                router.push("/explore");
+                router.refresh();
               } else {
                 toast({ title: result.error ?? "Couldn't block them", variant: "destructive" });
               }

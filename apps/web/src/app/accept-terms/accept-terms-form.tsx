@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import TermsCheckbox from "@/components/legal/terms-checkbox";
 import { acceptCurrentTerms } from "./actions";
+import { TERMS_UPDATE } from "@ostracon/shared/account-copy";
 
 export default function AcceptTermsForm({ next }: { next: string }) {
   const [accepted, setAccepted] = useState(false);
@@ -21,7 +22,7 @@ export default function AcceptTermsForm({ next }: { next: string }) {
   };
 
   return (
-    <form onSubmit={submit} className="mt-6 grid gap-4 max-w-md">
+    <form onSubmit={submit} className="mt-2 grid max-w-md gap-4">
       <TermsCheckbox
         checked={accepted}
         onChange={setAccepted}
@@ -37,7 +38,7 @@ export default function AcceptTermsForm({ next }: { next: string }) {
         disabled={!accepted || pending}
         className={buttonVariants({ variant: "accent", block: true })}
       >
-        {pending ? "Saving..." : "Accept and continue"}
+        {pending ? TERMS_UPDATE.saving : TERMS_UPDATE.accept}
       </button>
     </form>
   );

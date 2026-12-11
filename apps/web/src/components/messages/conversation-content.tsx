@@ -35,9 +35,10 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import ReportButton from "@/components/report-button";
 import MessageInput from "@/components/messages/message-input";
 import ReportMessageDialog from "@/components/messages/report-message-dialog";
+import RequestCard from "@/components/messages/request-card";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { formatDateForGrouping, formatMessageTime } from "@ostracon/shared/format-time";
-import { MESSAGE_PAGE_SIZE } from "@ostracon/shared/inbox";
+import { INBOX_WORDS, MESSAGE_PAGE_SIZE, blockConfirm } from "@ostracon/shared/inbox";
 import { muteConversation, unmuteConversation } from "@/actions/conversation-mute-actions";
 import { toggleMessageReaction } from "@/actions/message-reaction-actions";
 import { deleteMessage, sendMessage } from "@/actions/message-actions";
@@ -95,6 +96,7 @@ export default function ConversationContent({
   initialMuted = false,
   reactionsMap: initialReactions = {},
   hasOlder = false,
+  waitingOnMe = false,
 }: {
   currentUser: User;
   currentUserProfile: { username: string; avatar_url: string | null };
@@ -102,6 +104,8 @@ export default function ConversationContent({
   initialMuted?: boolean;
   reactionsMap?: Record<string, MessageReactionCount[]>;
   hasOlder?: boolean;
+  /** A message request someone sent you: Accept or Decline in place of the message box. */
+  waitingOnMe?: boolean;
 }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -240,7 +244,7 @@ export default function ConversationContent({
       toast({ title: "Couldn't change that. Try again.", variant: "destructive" });
       return;
     }
-    toast({ title: was ? "Notifications on for this conversation" : "Conversation muted" });
+    toast({ title: was ? INBOX_WORDS.unmutedToast : INBOX_WORDS.mutedToast });
   };
 
   // The latest toggle per message: an older answer never overwrites a newer tap.
@@ -283,8 +287,13 @@ export default function ConversationContent({
   }
 
   return (
-    <div data-keyboard-fit className="flex h-[calc(100dvh-4.5rem-6.5rem-env(safe-area-inset-bottom))] min-h-[22rem] flex-col overflow-hidden rounded-card-lg border border-rule bg-paper lg:h-full lg:rounded-none lg:border-0">
-      <header className="flex shrink-0 items-center gap-2 border-b border-rule bg-sheet px-2.5 py-2">
+    // Full screen on phones, like the app (src/lib/shell.ts): no TopBar or bottom nav.
+    <div
+      data-full-screen
+      data-keyboard-fit
+      className="-mx-gutter -mt-2 flex h-[100dvh] min-h-[22rem] flex-col overflow-hidden bg-paper md:-mx-6 lg:mx-0 lg:mt-0 lg:h-full"
+    >
+      <header className="flex shrink-0 items-center gap-2 border-b border-rule bg-sheet px-2.5 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:pt-2">
         <Link
           href="/messages"
           aria-label="Back to messages"
@@ -302,6 +311,7 @@ export default function ConversationContent({
               <span className="truncate text-ui-lg font-semibold">
                 {personName(person.display_name, person.username)}
               </span>
+              <span className="truncate text-ui-xs text-pencil">@{person.username}</span>
             </span>
           </Link>
         ) : (
@@ -347,8 +357,8 @@ export default function ConversationContent({
       <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-4" aria-live="polite" aria-relevant="additions">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 text-center">
-            <p className="font-reading text-title">No messages yet</p>
-            <p className="text-ui text-pencil">Say hello. Take your time.</p>
+            <p className="font-reading text-title">{INBOX_WORDS.conversationEmptyTitle}</p>
+            <p className="text-ui text-pencil">{INBOX_WORDS.conversationEmptyBody}</p>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -392,13 +402,32 @@ export default function ConversationContent({
         <CrisisResources sent={crisis === "sent"} onDismiss={() => setCrisis(null)} className="mx-2.5 mb-2 shrink-0" />
       )}
 
-      <MessageInput
-        onSendMessage={handleSend}
-        conversationId={conversation.id}
-        currentUser={currentUser}
-        username={currentUserProfile.username}
-        avatarUrl={currentUserProfile.avatar_url}
-      />
+      {waitingOnMe ? (
+        <ul className="shrink-0 border-t border-rule bg-sheet p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <RequestCard
+            currentUser={currentUser}
+            request={{
+              id: conversation.id,
+              from: person ? { ...person, display_name: person.display_name ?? null } : null,
+              group: null,
+              message: messages[messages.length - 1] ?? null,
+              createdAt: null,
+            }}
+            afterDecline={() => {
+              router.push("/messages");
+              router.refresh();
+            }}
+          />
+        </ul>
+      ) : (
+        <MessageInput
+          onSendMessage={handleSend}
+          conversationId={conversation.id}
+          currentUser={currentUser}
+          username={currentUserProfile.username}
+          avatarUrl={currentUserProfile.avatar_url}
+        />
+      )}
 
       <ReportMessageDialog
         key={reporting?.id ?? "none"}
@@ -422,8 +451,8 @@ export default function ConversationContent({
           <ConfirmDialog
             open={confirmBlock}
             onOpenChange={setConfirmBlock}
-            title={`Block ${handle}?`}
-            description="They can't message you or see your posts. You can unblock them in Settings."
+            title={blockConfirm(handle ?? "", false).title}
+            description={blockConfirm(handle ?? "", false).body}
             confirmLabel="Block"
             variant="destructive"
             onConfirm={block}
@@ -551,8 +580,7 @@ function MessageBubble({
                     icon={<ReactionIcon icon={r.icon} active={picked} className={picked ? "!text-coral-ink" : undefined} />}
                     onSelect={() => onReact(r.key)}
                   >
-                    {r.label}
-                    {picked && <span className="ml-1 text-ui-sm text-pencil">(picked)</span>}
+                    {picked ? `Remove ${r.label}` : r.label}
                   </MenuItem>
                 );
               })}

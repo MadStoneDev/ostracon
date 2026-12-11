@@ -24,14 +24,18 @@ import { UNDER_TOP_BAR } from "@/components/ui/tabs";
 import { ReactionIcon } from "@/components/ui/reaction-icon";
 import { reactionByKey } from "@ostracon/shared/reactions";
 import {
+  NOTIFICATIONS_EMPTY_BODY,
   NOTIFICATION_FILTERS,
   actorsLine,
   groupNotifications,
   notificationAction,
   notificationHref,
   notificationMatches,
+  notificationIconName,
   notificationTime,
+  notificationsEmptyTitle,
   systemNotificationText,
+  type NotificationIconName,
   type NotificationFilter,
   type NotificationGroup,
   type NotificationItem,
@@ -127,12 +131,8 @@ export default function NotificationList({
       {groups.length === 0 ? (
         <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
           <IconBell size={36} className="text-pencil" aria-hidden="true" />
-          <p className="font-reading text-title">
-            {filter === "all" ? "Nothing yet" : filter === "mentions" ? "No replies or mentions yet" : "Nothing about stories yet"}
-          </p>
-          <p className="max-w-xs text-ui text-pencil">
-            When people react, reply, follow you or message you, it shows up here.
-          </p>
+          <p className="font-reading text-title">{notificationsEmptyTitle(filter)}</p>
+          <p className="max-w-xs text-ui text-pencil">{NOTIFICATIONS_EMPTY_BODY}</p>
         </div>
       ) : (
         <ul className="flex flex-col">
@@ -151,34 +151,21 @@ function iconFor(n: NotificationItem, unread: boolean) {
     const r = reactionByKey(n.reaction_key);
     if (r) return <ReactionIcon icon={r.icon} active={unread} size={size} />;
   }
-  const props = { size, "aria-hidden": true as const };
-  switch (n.type) {
-    case "comment":
-    case "reply":
-      return <IconMessage {...props} />;
-    case "mention":
-      return <IconAt {...props} />;
-    case "follow":
-      return <IconUserPlus {...props} />;
-    case "message":
-      return <IconMail {...props} />;
-    case "repost":
-      return <IconRepeat {...props} />;
-    case "quote":
-      return <IconQuote {...props} />;
-    case "community_invite":
-    case "community_join_approved":
-    case "community_join_rejected":
-      return <IconUsers {...props} />;
-    case "appeal_approved":
-    case "appeal_rejected":
-    case "moderation_action":
-    case "age_warning":
-      return <IconShieldCheck {...props} />;
-    default:
-      return <IconHeart {...props} />;
-  }
+  const Glyph = ICONS[notificationIconName(n.type)];
+  return <Glyph size={size} aria-hidden="true" />;
 }
+
+const ICONS: Record<NotificationIconName, typeof IconHeart> = {
+  message: IconMessage,
+  at: IconAt,
+  "user-plus": IconUserPlus,
+  mail: IconMail,
+  repeat: IconRepeat,
+  quote: IconQuote,
+  users: IconUsers,
+  "shield-check": IconShieldCheck,
+  heart: IconHeart,
+};
 
 function NotificationRow({ group, onOpen }: { group: NotificationGroup; onOpen: () => void }) {
   const n = group.lead;

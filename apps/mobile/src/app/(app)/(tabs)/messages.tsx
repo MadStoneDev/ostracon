@@ -3,11 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { loadConversation, loadInbox, type InboxChat, type InboxRequest } from "@/api/messages";
-import { IconMessage, IconVolumeOff } from "@/components/icons";
+import { IconBellOff, IconMessages } from "@/components/icons";
 import { RequestCard } from "@/components/messages/RequestCard";
 import { TopBar } from "@/components/TopBar";
 import { Avatar, EmptyState, ErrorNote, Icon, Loading, Screen, TabStrip, Txt } from "@/components/ui";
-import { chatRowPreview, conversationName, inboxTime, isConversationUnread } from "@ostracon/shared/inbox";
+import { INBOX_WORDS, chatRowPreview, conversationName, inboxTime, isConversationUnread } from "@ostracon/shared/inbox";
 import { useSession } from "@/state/accounts";
 import { prefetch, useCached, useRevalidateOnFocus, useScrollMemory } from "@/state/cache";
 import { useUnread } from "@/state/unread";
@@ -99,23 +99,24 @@ export default function Inbox() {
               >
                 <Avatar uri={item.isGroup ? null : item.others[0]?.avatar_url} name={item.isGroup ? name : item.others[0]?.username} size={48} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Txt variant={isUnread ? "uiStrong" : "ui"} numberOfLines={1} style={{ flex: 1 }}>
-                      {name}
-                    </Txt>
-                    {item.muted ? <Icon icon={IconVolumeOff} size={14} tone="pencil" /> : null}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <Txt variant={isUnread ? "uiStrong" : "ui"} numberOfLines={1} style={{ flexShrink: 1 }}>
+                        {name}
+                      </Txt>
+                      {item.muted ? <Icon icon={IconBellOff} size={14} tone="pencil" /> : null}
+                    </View>
                     <Txt variant="meta">{inboxTime(item.lastMessageAt)}</Txt>
                   </View>
                   <Txt variant="small" tone={isUnread ? "ink" : "pencil"} numberOfLines={1}>
                     {preview}
                   </Txt>
                 </View>
-                {isUnread ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.coral }} /> : null}
+                {isUnread ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.coral }} /> : null}
               </Pressable>
             );
           }}
-          ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.rule, marginLeft: SPACE.screen + 60 }} />}
-          ListEmptyComponent={<EmptyState icon={IconMessage} title="No chats yet" body="Start one from someone's profile, or with New message, the coral button below." />}
+          ListEmptyComponent={<EmptyState icon={IconMessages} title={INBOX_WORDS.chatsEmptyTitle} body={INBOX_WORDS.chatsEmptyBody} />}
         />
       ) : (
         <FlatList
@@ -136,7 +137,16 @@ export default function Inbox() {
               }}
             />
           )}
-          ListEmptyComponent={<EmptyState title="No requests" body="Messages from people you don't follow, and group invites, wait here." />}
+          ListHeaderComponent={
+            <Txt variant="small" tone="pencil" style={{ marginHorizontal: 6 }}>
+              {INBOX_WORDS.requestsIntro}
+            </Txt>
+          }
+          ListEmptyComponent={
+            <Txt variant="ui" tone="pencil" style={{ textAlign: "center", marginVertical: 24 }}>
+              {INBOX_WORDS.requestsEmpty}
+            </Txt>
+          }
         />
       )}
     </Screen>

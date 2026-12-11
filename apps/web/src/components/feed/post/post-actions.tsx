@@ -9,6 +9,7 @@ import { commentCountLabel } from "@ostracon/shared/post-rules";
 import { ReactionBar } from "@/components/ui/reaction-bar";
 import { PostPeopleSheet } from "@/components/feed/post/post-people-sheet";
 import { RepostShare } from "@/components/feed/post/repost-share";
+import { REPOSTS_TAB } from "@ostracon/shared/post-people";
 
 /**
  * Under a post: a thin rule, the reaction set (icon and count only, one
@@ -31,6 +32,8 @@ export function PostActions({
   hidden = false,
   signedIn = true,
   repost,
+  peopleTab: peopleTabProp,
+  onPeopleTab,
 }: {
   postId: string;
   reactions: ReactionSummary;
@@ -52,10 +55,17 @@ export function PostActions({
     canRepost: boolean;
     isOwn: boolean;
     reposted: boolean;
+    /** How many reposted it: shown by the button, opening the Reposts tab. */
+    count?: number;
     onRepostedChange?: (reposted: boolean) => void;
   };
+  /** The people sheet's tab, when the card controls it (the menu's Who reacted). */
+  peopleTab?: string | null;
+  onPeopleTab?: (tab: string | null) => void;
 }) {
-  const [peopleTab, setPeopleTab] = React.useState<string | null>(null);
+  const [ownPeopleTab, setOwnPeopleTab] = React.useState<string | null>(null);
+  const peopleTab = onPeopleTab ? (peopleTabProp ?? null) : ownPeopleTab;
+  const setPeopleTab = onPeopleTab ?? setOwnPeopleTab;
   const comments = commentCountLabel(commentCount);
   return (
     <div
@@ -71,7 +81,7 @@ export function PostActions({
       />
       {variant === "page" && repost && (
         <div className="flex items-center">
-          <RepostShare postId={postId} {...repost} />
+          <RepostShare postId={postId} {...repost} onShowReposts={signedIn ? () => setPeopleTab(REPOSTS_TAB) : undefined} />
         </div>
       )}
       {variant === "feed" && (
@@ -104,7 +114,9 @@ export function PostActions({
               Comments off
             </span>
           )}
-          {repost && <RepostShare postId={postId} {...repost} />}
+          {repost && (
+            <RepostShare postId={postId} {...repost} onShowReposts={signedIn ? () => setPeopleTab(REPOSTS_TAB) : undefined} />
+          )}
         </div>
       )}
       {signedIn && (

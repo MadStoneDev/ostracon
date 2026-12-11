@@ -2,13 +2,14 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
-import { revalidatePath } from "next/cache";
+import { setSaved } from "@/lib/server/saves";
 
 type ActionResult = {
   success: boolean;
   error?: string;
 };
 
+/** Save a post for later (the same code as PUT /api/posts/:id/save). */
 export async function saveFragment(
   fragmentId: string,
 ): Promise<ActionResult> {
@@ -28,23 +29,11 @@ export async function saveFragment(
     return { success: false, error: "Too many requests. Please slow down." };
   }
 
-  const { error } = await supabase.from("saved_fragments").insert({
-    user_id: user.id,
-    fragment_id: fragmentId,
-  });
-
-  if (error) {
-    // Handle duplicate save gracefully
-    if (error.code === "23505") {
-      return { success: true };
-    }
-    console.error("Error saving fragment:", error);
-    return { success: false, error: "Failed to save post" };
-  }
-
-  return { success: true };
+  const result = await setSaved({ userId: user.id, supabase }, fragmentId, true);
+  return result.success ? { success: true } : { success: false, error: result.error };
 }
 
+/** Take a post out of Saved (the same code as DELETE /api/posts/:id/save). */
 export async function unsaveFragment(
   fragmentId: string,
 ): Promise<ActionResult> {
@@ -58,16 +47,6 @@ export async function unsaveFragment(
     return { success: false, error: "Not authenticated" };
   }
 
-  const { error } = await supabase
-    .from("saved_fragments")
-    .delete()
-    .eq("user_id", user.id)
-    .eq("fragment_id", fragmentId);
-
-  if (error) {
-    console.error("Error unsaving fragment:", error);
-    return { success: false, error: "Failed to unsave post" };
-  }
-
-  return { success: true };
+  const result = await setSaved({ userId: user.id, supabase }, fragmentId, false);
+  return result.success ? { success: true } : { success: false, error: result.error };
 }

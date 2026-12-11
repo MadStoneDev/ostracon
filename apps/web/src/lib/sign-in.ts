@@ -1,22 +1,10 @@
 /**
- * Sign-in wording and code entry (SignIn). Import-free for `node --test`.
+ * Sign-in wording and code entry (SignIn), for `node --test`.
  */
 
-export const CODE_LENGTH = 6;
-
-/**
- * How long a code (and the email's link) works, in words: the page and the
- * email both say it. Match the project's Auth "Email OTP expiration" (3600s).
- */
-export const CODE_EXPIRY_WORDS = "1 hour";
-
-/** Seconds before "Resend code" works again. */
-export const RESEND_COOLDOWN_SECONDS = 30;
-
-/** Digits only, at most six: what a typed or pasted code becomes. */
-export function cleanCode(input: string): string {
-  return input.replace(/\D/g, "").slice(0, CODE_LENGTH);
-}
+// The code's length, expiry words, resend wait and clean-up are shared with
+// the app (packages/shared/src/account-copy.ts).
+export { CODE_LENGTH, CODE_EXPIRY_WORDS, RESEND_COOLDOWN_SECONDS, cleanCode } from "@ostracon/shared/account-copy";
 
 /** Messages for /auth?error=… (from the email link routes). */
 const ERRORS: Record<string, string> = {

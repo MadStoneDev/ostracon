@@ -4,7 +4,13 @@ import { IconMessage } from "@tabler/icons-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/server";
 import { getStoryView, isHiddenNsfwStory } from "@/lib/server/stories";
-import { findChapter, READ_THRESHOLD } from "@ostracon/shared/story-rules";
+import {
+  READ_THRESHOLD,
+  chapterCommentsLabel,
+  chapterEndLabel,
+  chapterTitle,
+  findChapter,
+} from "@ostracon/shared/story-rules";
 import { readingTimeMinutes } from "@ostracon/shared/reading";
 import ChapterReader from "@/components/story/chapter-reader";
 import ChapterReactions from "@/components/story/chapter-reactions";
@@ -101,7 +107,7 @@ export default async function ChapterPage({ params }: PageProps) {
               {story.title}
             </Link>
             <h1 className="break-words font-reading text-[1.875rem] font-medium leading-[1.15]">
-              {post.title || `Chapter ${current.number}`}
+              {chapterTitle(post.title, current.number)}
             </h1>
             <p className="text-ui-sm text-pencil">
               {view.author && (
@@ -131,11 +137,7 @@ export default async function ChapterPage({ params }: PageProps) {
             className="press inline-flex h-11 items-center gap-2 rounded-pill px-3 text-ui text-pencil hover:bg-sand hover:text-ink"
           >
             <IconMessage size={18} aria-hidden="true" />
-            {post.comments_open === false
-              ? "Comments are off"
-              : commentCount
-                ? `${commentCount} ${commentCount === 1 ? "comment" : "comments"}`
-                : "Comment"}
+            {chapterCommentsLabel(post.comments_open !== false, commentCount ?? 0)}
           </Link>
           {!view.isOwner && user && !next && (
             <FollowStoryButton storyId={story.id} initialFollowing={view.following} className="ml-auto" />
@@ -150,7 +152,7 @@ export default async function ChapterPage({ params }: PageProps) {
         {prev ? (
           <Link
             href={`/story/${story.id}/${prev.id}`}
-            aria-label={`Previous chapter: ${prev.title || `Chapter ${prev.number}`}`}
+            aria-label={`Previous chapter: ${chapterTitle(prev.title, prev.number)}`}
             className={`${navClass} flex-1 border border-rule-strong text-ink hover:bg-sand`}
           >
             Previous
@@ -165,16 +167,14 @@ export default async function ChapterPage({ params }: PageProps) {
             href={`/story/${story.id}/${next.id}`}
             className={`${navClass} flex-[2] bg-coral text-on-coral hover:bg-coral/90`}
           >
-            <span className="truncate">Next · {next.title || `Chapter ${next.number}`}</span>
+            <span className="truncate">Next · {chapterTitle(next.title, next.number)}</span>
           </Link>
         ) : (
           <Link
             href={`/story/${story.id}`}
             className={`${navClass} flex-[2] bg-ink text-paper hover:bg-ink/90`}
           >
-            <span className="truncate">
-              {story.status === "complete" ? "The end · Back to contents" : "You're up to date · Contents"}
-            </span>
+            <span className="truncate">{chapterEndLabel(story.status)}</span>
           </Link>
         )}
       </nav>

@@ -20,6 +20,7 @@ import { isAgeVerifiedAdult, NSFW_MIN_AGE } from "@ostracon/shared/age";
 import { getVisibilityContext, canViewByVisibility } from "@/utils/visibility";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
+import { POST_UNAVAILABLE } from "@ostracon/shared/post-rules";
 
 /**
  * The post with its counts, once per request: generateMetadata and the
@@ -104,10 +105,8 @@ export default async function PostPage({
   if (!post) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-2 p-4 text-center">
-        <h1 className="font-reading text-h1 font-medium">Post not found</h1>
-        <p className="text-ui-lg text-pencil">
-          The post you&apos;re looking for doesn&apos;t exist or has been removed.
-        </p>
+        <h1 className="font-reading text-h1 font-medium">{POST_UNAVAILABLE.title}</h1>
+        <p className="text-ui-lg text-pencil">{POST_UNAVAILABLE.body}</p>
         <Link href="/explore" className="mt-2 text-ui-lg font-medium text-coral-ink hover:underline">
           Back to your feed
         </Link>

@@ -1,6 +1,6 @@
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import { KeyboardScroll } from "@/components/Keyboard";
 import { PinPad } from "@/components/PinPad";
 import { TopBar } from "@/components/TopBar";
@@ -9,7 +9,9 @@ import { Button, Row, Screen, Section, Sheet, Txt } from "@/components/ui";
 import { WEBSITE_URL } from "@/config";
 import { PIN_MIN, pinError } from "@/lib/pin";
 import { checkPin, hasPin, removePin, setPin } from "@/lib/pin-store";
-import { useAccounts } from "@/state/accounts";
+import { otherAccounts } from "@/lib/accounts";
+import { useAccounts, useSession } from "@/state/accounts";
+import { SIGN_OUT_EVERYWHERE, TWO_STEP, onOff } from "@ostracon/shared/account-copy";
 import { SPACE } from "@/theme/tokens";
 
 /**
@@ -17,9 +19,12 @@ import { SPACE } from "@/theme/tokens";
  * the website; the app asks for the code at sign-in).
  */
 export default function Security() {
-  const { current } = useAccounts();
+  const { current, list, signOut } = useAccounts();
+  const { supabase } = useSession();
   const toast = useToast();
   const [enabled, setEnabled] = useState(false);
+  const [twoStep, setTwoStep] = useState<boolean | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const [mode, setMode] = useState<null | "set" | "confirm" | "remove">(null);
   const [first, setFirst] = useState("");
   const [pin, setPinValue] = useState("");
@@ -29,7 +34,35 @@ export default function Security() {
     if (current) hasPin(current.userId).then(setEnabled);
   }, [current]);
 
+  useEffect(() => {
+    supabase.auth.mfa
+      .listFactors()
+      .then(({ data }) => setTwoStep(!!data?.totp?.some((f) => f.status === "verified")))
+      .catch(() => {});
+  }, [supabase]);
+
   if (!current) return null;
+  const account = current;
+  const handle = account.username ? `@${account.username}` : "this account";
+
+  function confirmSignOutEverywhere() {
+    Alert.alert(SIGN_OUT_EVERYWHERE.title, SIGN_OUT_EVERYWHERE.body(handle, otherAccounts(list).length > 0, "phone"), [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: SIGN_OUT_EVERYWHERE.confirm,
+        style: "destructive",
+        onPress: async () => {
+          setLeaving(true);
+          try {
+            await signOut(account.userId, { everywhere: true });
+          } catch {
+            setLeaving(false);
+            toast(SIGN_OUT_EVERYWHERE.failed);
+          }
+        },
+      },
+    ]);
+  }
 
   function close() {
     setMode(null);
@@ -82,15 +115,25 @@ export default function Security() {
           title="PIN lock"
           footer="Asks for your PIN when you open Ostracon or come back to it after 30 seconds. It's kept on this phone only, for this account."
         >
-          <Row
-            label={enabled ? "Change PIN" : "Set a PIN"}
-            detail={enabled ? "On" : "Off"}
-            onPress={() => setMode("set")}
-          />
+          <Row link label={enabled ? "Change PIN" : "Set a PIN"} value={onOff(enabled)} onPress={() => setMode("set")} />
           {enabled ? <Row label="Remove PIN" tone="danger" onPress={() => setMode("remove")} /> : null}
         </Section>
-        <Section title="Two-step sign-in" footer="Set up or turn off an authenticator app on the website. The app asks for its code when you sign in.">
-          <Row label="Manage on the website" onPress={() => WebBrowser.openBrowserAsync(`${WEBSITE_URL}/settings/security`)} />
+        <Section title={TWO_STEP.name} footer="Set up or turn off an authenticator app on the website. The app asks for its code when you sign in.">
+          <Row
+            link
+            label="Manage on the website"
+            value={twoStep === null ? undefined : onOff(twoStep)}
+            accessibilityHint="Opens the website"
+            onPress={() => WebBrowser.openBrowserAsync(`${WEBSITE_URL}/settings/security`)}
+          />
+        </Section>
+        <Section title={SIGN_OUT_EVERYWHERE.section} footer={SIGN_OUT_EVERYWHERE.footer}>
+          <Row
+            label={leaving ? "Signing out…" : SIGN_OUT_EVERYWHERE.label}
+            detail={SIGN_OUT_EVERYWHERE.hint(handle)}
+            tone="danger"
+            onPress={leaving ? undefined : confirmSignOutEverywhere}
+          />
         </Section>
       </KeyboardScroll>
       <Sheet

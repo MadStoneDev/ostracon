@@ -31,6 +31,8 @@ export default function AppLayout() {
       <Stack.Screen name="write" options={{ presentation: "modal" }} />
       <Stack.Screen name="report" options={{ presentation: "modal" }} />
       <Stack.Screen name="messages/new" options={{ presentation: "modal" }} />
+      {/* First run: its own buttons leave it, not a swipe. */}
+      <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
     </Stack>
     </DrawerProvider>
   );

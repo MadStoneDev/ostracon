@@ -14,6 +14,7 @@ import { Divider, EmptyState, ErrorNote, Loading, Screen, Txt } from "@/componen
 import { textToHtml } from "@/lib/html";
 import { threadComments } from "@ostracon/shared/comment-threads";
 import { replyAsLabel } from "@ostracon/shared/posting-as";
+import { NO_COMMENTS_YET, POST_UNAVAILABLE, commentsOffNote } from "@ostracon/shared/post-rules";
 import { useSession } from "@/state/accounts";
 import { useCached, viewCache } from "@/state/cache";
 import { commentsKey, patchPostEverywhere, postKey } from "@ostracon/shared/view-cache";
@@ -78,7 +79,7 @@ export default function PostScreen() {
         {state === "error" ? (
           <ErrorNote message={error ?? "Couldn't load this post."} onRetry={load} />
         ) : (
-          <EmptyState title="This post isn't available" body="It may have been deleted, or it's not visible to you." />
+          <EmptyState title={POST_UNAVAILABLE.title} body={POST_UNAVAILABLE.body} />
         )}
       </Screen>
     );
@@ -106,7 +107,7 @@ export default function PostScreen() {
 
   return (
     <Screen edges={["top", "bottom"]}>
-      <TopBar back title={post.title ?? "Post"} search={false} />
+      <TopBar back title="Post" search={false} />
       <KeyboardAvoid>
         <FlatList
           ref={listRef}
@@ -134,6 +135,8 @@ export default function PostScreen() {
                 isReply={item.isReply}
                 onReply={post.commentsOpen ? () => setReplyTo(item.comment) : undefined}
                 onDeleted={() => setComments((cs) => cs?.filter((x) => x.id !== item.comment.id && x.parent_id !== item.comment.id))}
+                onEdited={(content) => setComments((cs) => cs?.map((x) => (x.id === item.comment.id ? { ...x, content, is_edited: true } : x)))}
+                isAuthor={!!post.author && item.comment.user_id === post.author.id && !post.isAnonymous}
               />
             </View>
           )}
@@ -142,7 +145,7 @@ export default function PostScreen() {
               <Loading label="Loading comments" />
             ) : post.commentsOpen ? (
               <Txt variant="meta" style={{ textAlign: "center", padding: 24 }}>
-                No comments yet.
+                {NO_COMMENTS_YET}
               </Txt>
             ) : undefined
           }
@@ -157,8 +160,9 @@ export default function PostScreen() {
           onCancelReply={() => setReplyTo(null)}
           onSend={send}
           disabled={!post.commentsOpen}
-          disabledText="Comments are off for this post."
+          disabledText={commentsOffNote(commentTotal)}
           autoFocus={reply === "1"}
+          avatarSize={36}
         />
       </KeyboardAvoid>
     </Screen>

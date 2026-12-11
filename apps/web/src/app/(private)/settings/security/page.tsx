@@ -23,7 +23,7 @@ export default async function SecuritySettingsPage() {
 
   return (
     <SettingsPage>
-      <SettingsPageHeader title="Security" description="Two-factor sign-in, the app lock PIN and where you're signed in." />
+      <SettingsPageHeader title="Security" description="Two-step sign-in, the app lock PIN and where you're signed in." />
       <TwoFactorSetup isMfaEnabled={isMfaEnabled} factorId={totpFactor?.id} />
       <PinLockSetting initialHasPin={isPinEnabled(user)} />
       <SignOutEverywhere />

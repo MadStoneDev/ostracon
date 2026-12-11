@@ -31,9 +31,18 @@ export function storyViewJson(v: StoryView) {
   return {
     story: storyJson(v.story),
     author: v.author
-      ? { id: v.author.id, username: v.author.username, displayName: v.author.display_name ?? null, avatarUrl: v.author.avatar_url }
+      ? {
+          id: v.author.id,
+          username: v.author.username,
+          displayName: v.author.display_name ?? null,
+          avatarUrl: v.author.avatar_url,
+          verified: !!v.author.is_verified,
+          supporter: v.author.supporter,
+        }
       : null,
-    community: v.community ? { id: v.community.id, name: v.community.name } : null,
+    community: v.community
+      ? { id: v.community.id, name: v.community.name, displayName: v.community.display_name ?? null }
+      : null,
     isOwner: v.isOwner,
     following: v.following,
     followerCount: v.followerCount,

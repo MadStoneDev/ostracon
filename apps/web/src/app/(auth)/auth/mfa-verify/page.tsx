@@ -1,27 +1,21 @@
+import { SystemHeading, SystemPage } from "@/components/system/system-page";
+import { TWO_STEP } from "@ostracon/shared/account-copy";
 import MfaVerifyForm from "./mfa-verify-form";
 
 export const metadata = {
-  title: "Verify 2FA | Ostracon",
+  title: "Two-step sign-in | Ostracon",
 };
 
+/** The two-step sign-in code, after the email code (the app's MfaForm says the same). */
 export default function MfaVerifyPage() {
   return (
-    <main
-      className="flex-grow flex flex-col h-full bg-paper text-ink"
-      style={{ paddingTop: "60px" }}
-    >
-      <section className="flex-grow px-[25px] grid grid-cols-1 items-center">
-        <article className="w-full max-w-xs mx-auto">
-          <h1 className="font-reading text-3xl font-semibold mb-2">
-            Two-Factor Verification
-          </h1>
-          <p className="text-ui-lg text-pencil mb-6">
-            Enter the 6-digit code from your authenticator app
-          </p>
-
-          <MfaVerifyForm />
-        </article>
-      </section>
-    </main>
+    <SystemPage logo="inline">
+      <div className="flex w-full max-w-[22rem] flex-col gap-4">
+        <SystemHeading title={TWO_STEP.name}>
+          <p>{TWO_STEP.codeHint}</p>
+        </SystemHeading>
+        <MfaVerifyForm />
+      </div>
+    </SystemPage>
   );
 }

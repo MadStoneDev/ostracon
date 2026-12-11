@@ -8,6 +8,7 @@ import SignOutButton from "@/components/auth/sign-out-button";
 import { SystemHeading } from "@/components/system/system-page";
 import { KEYPAD, PIN_LENGTH, pressKey, wrongPinMessage } from "@/lib/pin-pad";
 import { loadFresh } from "@/lib/accounts/switching";
+import { LOCK } from "@ostracon/shared/account-copy";
 
 /**
  * The PIN lock screen (System.dc.html): "Welcome back.", four dots and a
@@ -92,8 +93,8 @@ export default function LockedPanel() {
 
   return (
     <div className="flex w-full max-w-[22rem] flex-col gap-4">
-      <SystemHeading title="Welcome back.">
-        <p>Enter your PIN to open Ostracon.</p>
+      <SystemHeading title={LOCK.title}>
+        <p>{LOCK.intro}</p>
       </SystemHeading>
 
       <div role="img" aria-label={`PIN entered: ${pin.length} of ${PIN_LENGTH}`} className="flex gap-3.5 py-1.5">
@@ -140,7 +141,7 @@ export default function LockedPanel() {
         variant="ghost"
         size="sm"
         icon={false}
-        label="Forgot PIN? Sign in again"
+        label={LOCK.forgot}
         className="h-11 self-start px-0 text-ui text-coral-ink hover:bg-transparent hover:underline"
       />
     </div>

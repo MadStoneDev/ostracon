@@ -1,27 +1,29 @@
-import { useRef, useState } from "react";
-import { router } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
-import { friendlyError } from "@/api/http";
-import { communitiesApi, listCommunities, type Community } from "@/api/communities";
+import { listCommunities, type Community } from "@/api/communities";
 import { CommunityRow } from "@/components/CommunityRow";
 import { IconCheck, IconChevronDown, IconSearch } from "@/components/icons";
+import { JoinButton } from "@/components/JoinButton";
 import { TopBar } from "@/components/TopBar";
-import { useToast } from "@/components/toast";
 import { Button, EmptyState, ErrorNote, Icon, Loading, PressScale, Row, Screen, Sheet, TabStrip, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
+import { openWebsite } from "@/lib/open";
 import {
   ALL_TOPICS_LABEL,
   COMMUNITY_CATEGORIES,
   COMMUNITY_CATEGORY_LABELS,
+  COMMUNITY_TEXT,
   CONNECT_TABS,
   CONNECT_TAB_LABELS,
-  JOIN_STATE_LABELS,
-  isCommunityCategory,
+  connectHeading,
+  connectTab,
   joinState,
   joinTypeLabel,
   topicLabel,
   type ConnectTab,
   type ConnectTopic,
+  type JoinState,
 } from "@ostracon/shared/community-rules";
 import { useSession } from "@/state/accounts";
 import { useCached, useRevalidateOnFocus, useScrollMemory } from "@/state/cache";
@@ -37,13 +39,16 @@ type Listing = { communities: Community[]; joined: string[]; requested: string[]
  */
 export default function Connect() {
   const c = useColors();
-  const { supabase, api, userId, privateProfile } = useSession();
-  const toast = useToast();
-  const [tab, setTab] = useState<ConnectTab>("joined");
+  const { supabase, userId, privateProfile } = useSession();
+  // ?tab=discover opens Discover (e.g. "Find one on Connect" on a profile).
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<ConnectTab>(connectTab(params.tab));
+  useEffect(() => {
+    if (params.tab) setTab(connectTab(params.tab));
+  }, [params.tab]);
   const [topic, setTopic] = useState<ConnectTopic>(null);
   const [topicsOpen, setTopicsOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [joining, setJoining] = useState<string | null>(null);
   const showNsfw = !!privateProfile?.show_nsfw;
   // Each list from the cache at once, refreshed quietly (F.20).
   const key = `communities:${tab}:${tab === "discover" ? (topic ?? "all") : "-"}:${showNsfw ? "nsfw" : "sfw"}`;
@@ -56,9 +61,10 @@ export default function Connect() {
         : Promise.resolve({ data: [] }),
     ]);
     const ids = (rows: unknown) => ((rows ?? []) as { community_id: string }[]).map((r) => r.community_id);
+    const communities = list.filter((x) => showNsfw || !x.is_nsfw);
     return {
-      communities: list.filter((x) => showNsfw || !x.is_nsfw),
-      joined: ids(members.data),
+      communities,
+      joined: tab === "joined" ? communities.map((x) => x.id) : ids(members.data),
       requested: ids(requests.data),
     };
   });
@@ -69,25 +75,17 @@ export default function Connect() {
   const listRef = useRef<FlatList<Community>>(null);
   const scroll = useScrollMemory(userId, key, listRef);
 
-  async function join(item: Community) {
-    setJoining(item.id);
-    haptics.selection();
-    try {
-      const r = await communitiesApi.join(api, item.name);
-      q.mutate((d) =>
-        d
-          ? r.status === "joined"
-            ? { ...d, joined: [...d.joined, item.id] }
-            : { ...d, requested: [...d.requested, item.id] }
-          : d,
-      );
-      const name = item.display_name ?? item.name;
-      toast(r.status === "joined" ? `Joined ${name}` : "Request sent. A moderator will look at it.");
-    } catch (e) {
-      toast(friendlyError(e));
-    } finally {
-      setJoining(null);
-    }
+  // After Join / Leave / Request: the row's button follows (Connect.dc.html).
+  function setState(id: string, next: JoinState) {
+    q.mutate((d) =>
+      d
+        ? {
+            ...d,
+            joined: next === "joined" ? [...d.joined, id] : d.joined.filter((x) => x !== id),
+            requested: next === "requested" ? [...d.requested, id] : d.requested.filter((x) => x !== id),
+          }
+        : d,
+    );
   }
 
   return (
@@ -160,7 +158,7 @@ export default function Connect() {
           keyExtractor={(x) => x.id}
           renderItem={({ item }) => {
             const state = joinState({
-              member: tab === "joined" || !!q.data?.joined.includes(item.id),
+              member: !!q.data?.joined.includes(item.id),
               pendingRequest: !!q.data?.requested.includes(item.id),
               joinType: item.join_type,
             });
@@ -172,41 +170,37 @@ export default function Connect() {
                   description: item.description,
                   avatarUrl: item.avatar_url,
                   memberCount: item.member_count,
-                  detail: [isCommunityCategory(item.category) ? COMMUNITY_CATEGORY_LABELS[item.category] : null, joinTypeLabel(item.join_type)]
-                    .filter(Boolean)
-                    .join(" · "),
+                  detail: joinTypeLabel(item.join_type),
                 }}
-                right={
-                  tab !== "discover" ? null : state === "join" || state === "request" ? (
-                    <Button
-                      label={JOIN_STATE_LABELS[state]}
-                      kind="coral"
-                      size="sm"
-                      loading={joining === item.id}
-                      accessibilityLabel={`${JOIN_STATE_LABELS[state]} ${item.display_name ?? item.name}`}
-                      onPress={() => join(item)}
-                    />
-                  ) : (
-                    <Txt variant="meta">{JOIN_STATE_LABELS[state]}</Txt>
-                  )
-                }
+                right={<JoinButton community={item} state={state} onChange={(next) => setState(item.id, next)} />}
               />
             );
           }}
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.rule, marginLeft: SPACE.screen + 56 }} />}
+          ListHeaderComponent={
+            !error ? (
+              <Txt variant="label" accessibilityRole="header" style={{ paddingHorizontal: SPACE.screen, paddingTop: 14, paddingBottom: 4 }}>
+                {connectHeading(tab, topic)}
+              </Txt>
+            ) : undefined
+          }
           ListEmptyComponent={
             error ? (
               <ErrorNote message={error} onRetry={reload} />
             ) : tab === "joined" ? (
-              <EmptyState title="You haven't joined a community yet" body="Find one on Discover." />
+              <EmptyState
+                title="You haven't joined a community yet"
+                action={<Button label="Discover some" kind="secondary" size="sm" onPress={() => setTab("discover")} />}
+              />
             ) : (
               <EmptyState title={topic ? `No ${COMMUNITY_CATEGORY_LABELS[topic].toLowerCase()} communities yet` : "No communities yet"} />
             )
           }
           ListFooterComponent={
-            <Txt variant="meta" style={{ padding: SPACE.screen, textAlign: "center" }}>
-              Starting a community is on the website.
-            </Txt>
+            <View style={{ padding: SPACE.screen, alignItems: "center" }}>
+              {/* Starting one is on the website (no create flow in the app). */}
+              <Button label={COMMUNITY_TEXT.startCommunity} kind="ghost" size="sm" onPress={() => void openWebsite("/connect")} />
+            </View>
           }
           refreshControl={
             <RefreshControl

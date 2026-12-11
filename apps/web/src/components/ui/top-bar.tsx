@@ -73,9 +73,11 @@ export default function TopBar({ signedIn, version }: { signedIn: boolean; versi
           {pageTitleFor(pathname)}
         </h1>
         <div className="flex items-center">
-          <button type="button" className={iconButton} onClick={openSearch} aria-label="Search (Ctrl+K)">
+          {/* The Search page, as in the app (the bar shows on phones only;
+              Ctrl+K still opens the command palette anywhere). */}
+          <Link href="/search" className={iconButton} aria-label="Search">
             <IconSearch size={22} stroke={1.5} aria-hidden="true" />
-          </button>
+          </Link>
           {!onNotifications && (
             <Link
               href="/notifications"

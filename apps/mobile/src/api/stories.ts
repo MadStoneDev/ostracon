@@ -38,8 +38,16 @@ export type Progress = { chapterId: string | null; position: number; readChapter
 
 export type StoryDetail = {
   story: Story;
-  author: { id: string; username: string; displayName?: string | null; avatarUrl: string | null };
-  community: { id: string; name: string } | null;
+  author: {
+    id: string;
+    username: string;
+    displayName?: string | null;
+    avatarUrl: string | null;
+    /** Badges after the name (older servers leave them out). */
+    verified?: boolean;
+    supporter?: boolean;
+  };
+  community: { id: string; name: string; displayName?: string | null } | null;
   isOwner: boolean;
   following: boolean;
   followerCount: number;
@@ -53,6 +61,8 @@ export const storiesApi = {
   byUser: (api: Api, userId: string) => api.get<{ stories: StoryListItem[] }>(`/api/stories?userId=${encodeURIComponent(userId)}`),
   get: (api: Api, id: string) => api.get<StoryDetail>(`/api/stories/${id}`),
   create: (api: Api, body: Record<string, unknown>) => api.post<{ id: string }>("/api/stories", body),
+  /** PATCH /api/stories/:id: e.g. { coverUrl, coverAlt } (null clears). */
+  update: (api: Api, id: string, body: Record<string, unknown>) => api.patch<Record<string, unknown>>(`/api/stories/${id}`, body),
   follow: (api: Api, id: string) => api.put<{ following: boolean }>(`/api/stories/${id}/follow`),
   unfollow: (api: Api, id: string) => api.del<{ following: boolean }>(`/api/stories/${id}/follow`),
   progress: (api: Api, id: string) => api.get<Progress>(`/api/stories/${id}/progress`),

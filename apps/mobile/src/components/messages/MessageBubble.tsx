@@ -17,6 +17,7 @@ export const MessageBubble = memo(function MessageBubble({
   sender,
   showSender,
   showAvatar,
+  group,
   reactions,
   onLongPress,
   onReact,
@@ -27,6 +28,8 @@ export const MessageBubble = memo(function MessageBubble({
   sender: { username: string; displayName?: string | null; avatarUrl: string | null } | null;
   showSender: boolean;
   showAvatar: boolean;
+  /** In a group their messages carry the sender's avatar; in a 1:1 chat they don't (Conversation.dc.html). */
+  group: boolean;
   reactions: MessageReactionCount[];
   onLongPress: () => void;
   onReact: (key: MessageReactionKey) => void;
@@ -47,7 +50,7 @@ export const MessageBubble = memo(function MessageBubble({
 
   return (
     <View style={{ flexDirection: "row", justifyContent: mine ? "flex-end" : "flex-start", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, marginTop: showSender || showAvatar ? 6 : 2 }}>
-      {!mine ? <View style={{ width: 28 }}>{showAvatar ? <Avatar uri={sender?.avatarUrl} name={sender?.username} size={28} /> : null}</View> : null}
+      {!mine && group ? <View style={{ width: 28 }}>{showAvatar ? <Avatar uri={sender?.avatarUrl} name={sender?.username} size={28} /> : null}</View> : null}
       <View style={{ maxWidth: "78%", alignItems: mine ? "flex-end" : "flex-start", gap: 3 }}>
         {showSender && !mine && sender ? <Txt variant="meta">{personName(sender.displayName, sender.username)}</Txt> : null}
         <Pressable
@@ -60,9 +63,13 @@ export const MessageBubble = memo(function MessageBubble({
           onAccessibilityAction={() => onLongPress()}
           style={{
             backgroundColor: deleted ? "transparent" : mine ? c.coralTint : c.sheet,
-            borderWidth: deleted || !mine ? 1 : 0,
-            borderColor: c.rule,
-            borderRadius: RADII.card,
+            borderWidth: 1,
+            // Yours: coral at half strength, as the web (Conversation.dc.html).
+            borderColor: mine && !deleted ? `${c.coral}80` : c.rule,
+            // 18px corners, the one by the sender's side at 6px.
+            borderRadius: 18,
+            borderBottomRightRadius: mine ? 6 : 18,
+            borderBottomLeftRadius: mine ? 18 : 6,
             paddingHorizontal: media ? 4 : 14,
             paddingVertical: media ? 4 : 9,
           }}

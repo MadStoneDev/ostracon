@@ -9,6 +9,7 @@ import Turnstile from "@/components/ui/turnstile";
 import { requestOTP, verifyOTP } from "@/app/(auth)/auth/actions";
 import { CODE_EXPIRY_WORDS, CODE_LENGTH, RESEND_COOLDOWN_SECONDS, cleanCode } from "@/lib/sign-in";
 import { loadFresh } from "@/lib/accounts/switching";
+import { SIGN_IN } from "@ostracon/shared/account-copy";
 
 const field =
   "h-[50px] rounded-field-lg text-[1rem]";
@@ -63,7 +64,7 @@ export default function SignInForm({
         setStep("code");
         setCode("");
         setCooldown(RESEND_COOLDOWN_SECONDS);
-        if (isResend) setNotice("We sent a new code. The old one no longer works.");
+        if (isResend) setNotice(SIGN_IN.resent);
         window.setTimeout(() => codeRef.current?.focus(), 50);
       } else {
         setError(result.error);
@@ -100,10 +101,8 @@ export default function SignInForm({
   if (step === "email") {
     return (
       <div className="flex flex-col gap-[18px]">
-        <SystemHeading size="lg" title={adding ? "Add an account." : "Welcome in."}>
-          <p>
-            No passwords. Enter your email and we&apos;ll send a code. New here? The same code creates your account.
-          </p>
+        <SystemHeading size="lg" title={adding ? SIGN_IN.addTitle : SIGN_IN.title}>
+          <p>{SIGN_IN.intro}</p>
         </SystemHeading>
 
         {beforeForm}
@@ -153,7 +152,7 @@ export default function SignInForm({
             disabled={waitingForCheck || email.trim().length === 0}
             className="text-[1rem]"
           >
-            {sending ? "Sending…" : "Email me a code"}
+            {sending ? SIGN_IN.sending : SIGN_IN.send}
           </Button>
         </form>
       </div>
@@ -162,7 +161,7 @@ export default function SignInForm({
 
   return (
     <div className="flex flex-col gap-[18px]">
-      <SystemHeading size="lg" title="Check your email.">
+      <SystemHeading size="lg" title={SIGN_IN.codeTitle}>
         <p>
           We sent a 6-digit code to <strong className="break-all font-semibold text-ink">{email}</strong>. It expires
           in {CODE_EXPIRY_WORDS}. The same email has a sign-in link too.
@@ -221,7 +220,7 @@ export default function SignInForm({
           disabled={code.length !== CODE_LENGTH}
           className="text-[1rem]"
         >
-          {verifying ? "Signing in…" : "Continue"}
+          {verifying ? SIGN_IN.verifying : SIGN_IN.continue}
         </Button>
 
         {/* A new code needs a fresh Turnstile check. */}
@@ -239,7 +238,7 @@ export default function SignInForm({
               window.setTimeout(() => emailRef.current?.focus(), 50);
             }}
           >
-            Use a different email
+            {SIGN_IN.differentEmail}
           </button>
           <button
             type="button"
@@ -247,10 +246,10 @@ export default function SignInForm({
             onClick={() => send(true)}
             disabled={sending || cooldown > 0 || waitingForCheck}
           >
-            {sending ? "Sending…" : cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+            {sending ? SIGN_IN.sending : cooldown > 0 ? SIGN_IN.resendIn(cooldown) : SIGN_IN.resend}
           </button>
         </div>
-        <p className="text-ui-sm text-pencil">Didn&apos;t get it? Check your spam folder, then resend.</p>
+        <p className="text-ui-sm text-pencil">{SIGN_IN.spam}</p>
       </form>
     </div>
   );

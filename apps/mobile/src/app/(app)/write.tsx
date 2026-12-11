@@ -30,7 +30,9 @@ import {
   VISIBILITY_OPTIONS,
   buildDraftCreate,
   buildDraftUpdate,
+  buildPostEdit,
   buildRequest,
+  draftFromPost,
   draftFromServer,
   canBeAnonymous,
   checkDraft,
@@ -40,16 +42,20 @@ import {
   withAnonymous,
   withMode,
   type Draft,
+  type EditablePost,
   type Visibility,
 } from "@/lib/compose";
 import { useEntitlements } from "@/hooks/useEntitlements";
 import { canUse } from "@/lib/entitlements";
 import { haptics } from "@/lib/haptics";
 import { postAsLabel } from "@ostracon/shared/posting-as";
-import { MAX_CONTENT_WARNING_LENGTH } from "@ostracon/shared/post-rules";
+import { DELETE_POST_CONFIRM, MAX_CONTENT_WARNING_LENGTH, WRITE_OPTION_HINTS } from "@ostracon/shared/post-rules";
+import { patchPostEverywhere, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
+import { viewCache } from "@/state/cache";
 import { WRITE_MODES, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared/story-rules";
 import { wordCount } from "@ostracon/shared/reading";
 import type { DraftDetail } from "@ostracon/shared/profile-tabs";
+import { StoryCoverField, coverBody, type CoverValue } from "@/components/StoryCoverField";
 import { useSession } from "@/state/accounts";
 import { loadPosts, type FeedPost } from "@/api/posts";
 import { quoteCardText } from "@/lib/post-view";
@@ -78,16 +84,19 @@ type Community = { id: string; name: string; display_name: string | null };
  */
 export default function Write() {
   const c = useColors();
-  const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string; draft?: string; quote?: string }>();
+  const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string; draft?: string; quote?: string; edit?: string; newStory?: string }>();
+  // Editing one of your published posts (the post menu's Edit): PATCH in place.
+  const editId = params.edit ?? null;
   const { api, supabase, userId, account } = useSession();
   const toast = useToast();
   const entitlements = useEntitlements();
   const canSchedule = canUse(entitlements, "schedule");
   const [draft, setDraftState] = useState<Draft>(() => {
+    if (params.edit) return EMPTY_DRAFT;
     const saved = draftStore.get();
     // ?quote= always starts a quote of that post.
     if (saved && (!params.quote || saved.quoteOf === params.quote)) return { ...EMPTY_DRAFT, ...saved };
-    const mode: WriteMode = params.story ? "story" : params.mode === "thread" ? "thread" : "vent";
+    const mode: WriteMode = params.story || params.newStory ? "story" : params.mode === "thread" ? "thread" : "vent";
     return {
       ...EMPTY_DRAFT,
       mode: params.quote ? "vent" : mode,
@@ -100,13 +109,14 @@ export default function Write() {
   const [communities, setCommunities] = useState<Community[]>([]);
   const [stories, setStories] = useState<StoryListItem[]>([]);
   const [threads, setThreads] = useState<string[]>([]);
-  const [sheet, setSheet] = useState<null | "visibility" | "community" | "story" | "schedule" | "newStory">(null);
+  // ?newStory=1 (your profile's "New story"): open on the New story sheet.
+  const [sheet, setSheet] = useState<null | "visibility" | "community" | "story" | "schedule" | "newStory">(params.newStory ? "newStory" : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [crisis, setCrisis] = useState<string | null>(null);
   // The server draft being carried on with, if any.
   const [serverDraftId, setServerDraftId] = useState<string | null>(null);
-  const [loadingDraft, setLoadingDraft] = useState(!!params.draft);
+  const [loadingDraft, setLoadingDraft] = useState(!!params.draft || !!params.edit);
   const [savingDraft, setSavingDraft] = useState(false);
   // What was there to start with: closing asks only when the words changed.
   const [initial, setInitial] = useState(() => ({ text: "", title: "", tags: "" }));
@@ -124,8 +134,46 @@ export default function Write() {
 
   const setDraft = (d: Draft) => {
     setDraftState(d);
-    draftStore.set(d);
+    // An edit isn't a new post: it never takes over the saved new-post words.
+    if (!editId) draftStore.set(d);
   };
+
+  // Edit: the post as it stands, tags included (read as you; it's yours).
+  useEffect(() => {
+    if (!editId) return;
+    let live = true;
+    Promise.all([
+      supabase
+        .from("fragments")
+        .select(
+          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, story_id, allow_reposts",
+        )
+        .eq("id", editId)
+        .maybeSingle(),
+      supabase.from("fragments_tags").select("tags:tag_id (tag)").eq("fragment_id", editId),
+    ])
+      .then(([post, tags]) => {
+        if (!live) return;
+        if (!post.data) {
+          setError("This post isn't available.");
+          return;
+        }
+        const names = ((tags.data ?? []) as { tags: { tag: string } | { tag: string }[] | null }[])
+          .flatMap((t) => (Array.isArray(t.tags) ? t.tags : t.tags ? [t.tags] : []))
+          .map((t) => t.tag)
+          .filter(Boolean);
+        const loaded = draftFromPost({ ...(post.data as Omit<EditablePost, "tags">), tags: names });
+        setDraftState(loaded);
+        setTagText(loaded.tags.join(", "));
+        setInitial({ text: loaded.text, title: loaded.title, tags: loaded.tags.join(", ") });
+        setCwOn(!!loaded.contentWarning);
+      })
+      .catch((e) => live && setError(friendlyError(e)))
+      .finally(() => live && setLoadingDraft(false));
+    return () => {
+      live = false;
+    };
+  }, [supabase, editId]);
 
   useEffect(() => {
     const id = params.draft;
@@ -197,7 +245,7 @@ export default function Write() {
   // Scheduling is an Ostracon+ perk: hidden for everyone else, and a time
   // left in a saved draft is dropped once we know.
   const scheduled = draft.scheduledFor && (canSchedule || !entitlements.loaded) ? new Date(draft.scheduledFor) : null;
-  const verb = scheduled ? "Schedule" : "Post";
+  const verb = editId ? "Save" : scheduled ? "Schedule" : "Post";
   const anonymous = draft.mode === "vent" && draft.anonymous;
 
   const hasWords = !!(draft.text.trim() || draft.title.trim());
@@ -206,7 +254,7 @@ export default function Write() {
     !exit &&
     !crisis &&
     !loadingDraft &&
-    (hasWords || !!serverDraftId) &&
+    (hasWords || !!serverDraftId || !!editId) &&
     (draft.text !== initial.text || draft.title !== initial.title || tagText !== initial.tags);
 
   // Leave once the state says so, so the guard below lets the screen go.
@@ -229,14 +277,52 @@ export default function Write() {
       setCloseAsk(true);
       return;
     }
-    draftStore.clear();
+    if (!editId) draftStore.clear();
     leave(() => closeScreen());
   }
 
   function discard() {
     setCloseAsk(false);
-    draftStore.clear();
+    if (!editId) draftStore.clear();
     leave(() => closeScreen());
+  }
+
+  /** Edit: save the post in place, update every cached copy, and go back to it. */
+  async function saveEdit(id: string, withTags: Draft) {
+    const { path, body } = buildPostEdit(withTags, id);
+    const res = await api.patch<{ id: string; showCrisisResources?: boolean }>(path, body);
+    haptics.light();
+    const [fresh] = await loadPosts(supabase, [id], userId).catch(() => [] as FeedPost[]);
+    if (fresh) {
+      viewCache.set(userId, postKey(id), fresh);
+      patchPostEverywhere<FeedPost>(viewCache, userId, id, () => fresh);
+    }
+    if (res.showCrisisResources) setCrisis(id);
+    else {
+      toast("Saved");
+      leave(() => closeScreen());
+    }
+  }
+
+  function deletePost() {
+    const id = editId;
+    if (!id) return;
+    Alert.alert(DELETE_POST_CONFIRM.title, DELETE_POST_CONFIRM.body, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: DELETE_POST_CONFIRM.confirm,
+        style: "destructive",
+        onPress: () =>
+          postsApi
+            .remove(api, id)
+            .then(() => {
+              toast(DELETE_POST_CONFIRM.done);
+              removePostEverywhere(viewCache, userId, id);
+              leave(() => router.dismissTo("/"));
+            })
+            .catch((e) => setError(friendlyError(e))),
+      },
+    ]);
   }
 
   async function submit() {
@@ -248,6 +334,16 @@ export default function Write() {
     }
     setError(null);
     setBusy(true);
+    if (editId) {
+      try {
+        await saveEdit(editId, withTags);
+      } catch (e) {
+        setError(friendlyError(e));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       // A saved draft is published in place (it leaves Drafts); otherwise a new post.
       const res = serverDraftId
@@ -350,7 +446,17 @@ export default function Write() {
       >
         <IconButton icon={IconX} label="Close" onPress={close} />
         <View style={{ flex: 1, alignItems: "center" }}>
-          <ModeSwitch value={draft.mode} onChange={(m) => setDraft(withMode(draft, m))} />
+          {editId && draft.mode === "story" ? (
+            <Txt variant="small" style={{ fontFamily: FONTS.sansMedium }}>
+              {WRITE_MODE_LABELS.story}
+            </Txt>
+          ) : (
+            <ModeSwitch
+              value={draft.mode}
+              modes={editId ? WRITE_MODES.filter((m) => m !== "story") : WRITE_MODES}
+              onChange={(m) => setDraft(withMode(draft, m))}
+            />
+          )}
         </View>
         <SendButton
           label={postAsLabel(account.username, anonymous, verb)}
@@ -360,6 +466,19 @@ export default function Write() {
         />
       </View>
       <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}>
+          {/* The story line first, then who you're posting as (Write.dc.html). */}
+          {draft.mode === "story" ? (
+            <Section title="Story">
+              <Row
+                label={story ? story.title : "Pick a story"}
+                detail={story ? `${story.chapterCount} chapters · the chapter goes at the end` : "Chapters take the story's NSFW, warning and community"}
+                right={editId ? undefined : <Icon icon={IconChevronRight} tone="pencil" />}
+                // A chapter stays in its story when edited.
+                onPress={editId ? undefined : () => setSheet("story")}
+              />
+            </Section>
+          ) : null}
+
           <PostingAsChip anonymous={anonymous} onBeforeSwitch={() => draftStore.markReopen()} />
 
           {draft.mode === "thread" ? (
@@ -381,16 +500,7 @@ export default function Write() {
             </View>
           ) : null}
 
-          {draft.mode === "story" ? (
-            <Section title="Story">
-              <Row
-                label={story ? story.title : "Pick a story"}
-                detail={story ? `${story.chapterCount} chapters · the chapter goes at the end` : "Chapters take the story's NSFW, warning and community"}
-                right={<Icon icon={IconChevronRight} tone="pencil" />}
-                onPress={() => setSheet("story")}
-              />
-            </Section>
-          ) : null}
+
 
           <TextInput
             value={draft.title}
@@ -450,7 +560,7 @@ export default function Write() {
             {draft.mode === "vent" ? (
               <ToggleRow
                 label="Post anonymously"
-                detail={canBeAnonymous(draft) || draft.anonymous ? "Your name is hidden from everyone. Only you and staff know." : "Only for posts everyone (or anyone with the link) can see."}
+                detail={canBeAnonymous(draft) || draft.anonymous ? WRITE_OPTION_HINTS.anonymous : WRITE_OPTION_HINTS.anonymousUnavailable}
                 value={draft.anonymous}
                 disabled={!canBeAnonymous({ ...draft, visibility: draft.anonymous ? draft.visibility : "public" })}
                 onChange={(v) => setDraft(withAnonymous(draft, v))}
@@ -458,7 +568,7 @@ export default function Write() {
             ) : null}
             <ToggleRow
               label="Allow comments"
-              detail={draft.commentsOpen ? "People can reply" : "Reactions only"}
+              detail={draft.commentsOpen ? WRITE_OPTION_HINTS.commentsOn : WRITE_OPTION_HINTS.commentsOff}
               value={draft.commentsOpen}
               onChange={(v) => setDraft({ ...draft, commentsOpen: v })}
             />
@@ -467,20 +577,26 @@ export default function Write() {
               detail={
                 repostsPossible(draft)
                   ? draft.allowReposts
-                    ? "People can repost and quote it"
-                    : "No reposts or quotes"
-                  : "Only public posts with your name can be reposted"
+                    ? WRITE_OPTION_HINTS.repostsOn
+                    : WRITE_OPTION_HINTS.repostsOff
+                  : WRITE_OPTION_HINTS.repostsUnavailable
               }
               value={draft.allowReposts && repostsPossible(draft)}
               disabled={!repostsPossible(draft)}
               onChange={(v) => setDraft({ ...draft, allowReposts: v })}
+            />
+            <ToggleRow
+              label="Allow reactions"
+              detail={draft.reactionsOpen ? WRITE_OPTION_HINTS.reactionsOn : WRITE_OPTION_HINTS.reactionsOff}
+              value={draft.reactionsOpen}
+              onChange={(v) => setDraft({ ...draft, reactionsOpen: v })}
             />
             {/* A chapter takes its story's warning and NSFW flag. */}
             {draft.mode !== "story" ? (
               <>
                 <ToggleRow
                   label="Content warning"
-                  detail={cwOn ? "Readers tap to open it" : "Add one for heavy topics"}
+                  detail={cwOn ? WRITE_OPTION_HINTS.cwOn : WRITE_OPTION_HINTS.cwOff}
                   value={cwOn}
                   onChange={(v) => {
                     setCwOn(v);
@@ -493,7 +609,7 @@ export default function Write() {
                       label="Content warning"
                       value={draft.contentWarning}
                       onChangeText={(t) => setDraft({ ...draft, contentWarning: t })}
-                      placeholder="e.g. grief, self-harm mention"
+                      placeholder={WRITE_OPTION_HINTS.cwPlaceholder}
                       maxLength={MAX_CONTENT_WARNING_LENGTH}
                       autoFocus={!draft.contentWarning}
                       hint="Readers see the post collapsed behind this."
@@ -502,7 +618,7 @@ export default function Write() {
                 ) : null}
                 <ToggleRow
                   label="NSFW"
-                  detail="Hidden unless readers opt in on the web"
+                  detail={WRITE_OPTION_HINTS.nsfw}
                   value={draft.isNsfw}
                   onChange={(v) => setDraft({ ...draft, isNsfw: v })}
                 />
@@ -513,7 +629,7 @@ export default function Write() {
             {draft.mode !== "story" && communities.length ? (
               <Row label="Community" detail={community ? community.display_name ?? community.name : "None: your profile"} right={<Icon icon={IconChevronRight} tone="pencil" />} onPress={() => setSheet("community")} />
             ) : null}
-            {canSchedule ? (
+            {canSchedule && !editId ? (
               <Row
                 icon={IconCalendarTime}
                 label="Schedule"
@@ -534,17 +650,26 @@ export default function Write() {
             </View>
           </Section>
           {serverDraftId ? <Button label="Delete draft" kind="danger" onPress={deleteDraft} /> : null}
+          {editId ? <Button label="Delete post" kind="danger" onPress={deletePost} /> : null}
       </KeyboardScroll>
 
       {/* Closing with unsaved words. */}
-      <Sheet open={closeAsk} onClose={() => setCloseAsk(false)} title={serverDraftId ? "Save your changes?" : "Save this as a draft?"}>
+      <Sheet
+        open={closeAsk}
+        onClose={() => setCloseAsk(false)}
+        title={editId ? "Discard your changes?" : serverDraftId ? "Save your changes?" : "Save this as a draft?"}
+      >
         <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 10 }}>
           <Txt variant="small" tone="pencil">
-            {serverDraftId ? "Your draft keeps what it had unless you save." : "Drafts are on your profile, here and on the website."}
+            {editId
+              ? "Your post stays as it was."
+              : serverDraftId
+                ? "Your draft keeps what it had unless you save."
+                : "Drafts are on your profile, here and on the website."}
           </Txt>
-          <Button label="Save draft" full loading={savingDraft} disabled={!hasWords || busy} onPress={saveDraft} />
+          {editId ? null : <Button label="Save draft" full loading={savingDraft} disabled={!hasWords || busy} onPress={saveDraft} />}
           <Button label="Discard" kind="danger" full onPress={discard} />
-          <Button label="Keep writing" kind="ghost" full onPress={() => setCloseAsk(false)} />
+          <Button label={editId ? "Keep editing" : "Keep writing"} kind="ghost" full onPress={() => setCloseAsk(false)} />
         </View>
       </Sheet>
 
@@ -635,6 +760,8 @@ function NewStorySheet({ open, onClose, onCreated }: { open: boolean; onClose: (
   const [blurb, setBlurb] = useState("");
   const [cw, setCw] = useState("");
   const [nsfw, setNsfw] = useState(false);
+  const [cover, setCover] = useState<CoverValue>({ url: null, alt: "" });
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function create() {
@@ -648,13 +775,15 @@ function NewStorySheet({ open, onClose, onCreated }: { open: boolean; onClose: (
       const body: Record<string, unknown> = { title: title.trim(), isNsfw: nsfw };
       if (blurb.trim()) body.blurb = blurb.trim();
       if (cw.trim()) body.contentWarning = cw.trim();
+      if (cover.url) Object.assign(body, coverBody(cover));
       const { id } = await storiesApi.create(api, body);
       onCreated({
         id,
         authorId: "",
         title: title.trim(),
         blurb: blurb.trim() || null,
-        coverUrl: null,
+        coverUrl: cover.url,
+        coverAlt: coverBody(cover).coverAlt,
         status: "ongoing",
         isNsfw: nsfw,
         contentWarning: cw.trim() || null,
@@ -667,6 +796,7 @@ function NewStorySheet({ open, onClose, onCreated }: { open: boolean; onClose: (
       setTitle("");
       setBlurb("");
       setCw("");
+      setCover({ url: null, alt: "" });
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -680,12 +810,13 @@ function NewStorySheet({ open, onClose, onCreated }: { open: boolean; onClose: (
         <Field label="Blurb (optional)" value={blurb} onChangeText={setBlurb} maxLength={300} multiline style={{ minHeight: 80, textAlignVertical: "top" }} />
         <Field label="Content warning (optional)" value={cw} onChangeText={setCw} maxLength={60} hint="Applies to every chapter." />
         <ToggleRow label="Mark NSFW" detail="Applies to every chapter." value={nsfw} onChange={setNsfw} />
+        <StoryCoverField value={cover} onChange={setCover} onBusy={setUploading} />
         {error ? (
           <Txt variant="small" tone="danger">
             {error}
           </Txt>
         ) : null}
-        <Button label="Create story" full loading={busy} onPress={create} />
+        <Button label="Create story" full loading={busy} disabled={uploading} onPress={create} />
       </View>
     </Sheet>
   );
@@ -751,11 +882,19 @@ function ScheduleSheet({
  * The header's Vent / Thread / Story switcher (Write.dc.html): small pills,
  * the picked one in ink.
  */
-function ModeSwitch({ value, onChange }: { value: WriteMode; onChange: (m: WriteMode) => void }) {
+function ModeSwitch({
+  value,
+  onChange,
+  modes = WRITE_MODES,
+}: {
+  value: WriteMode;
+  onChange: (m: WriteMode) => void;
+  modes?: readonly WriteMode[];
+}) {
   const c = useColors();
   return (
     <View accessibilityRole="tablist" accessibilityLabel="What are you writing?" style={{ flexDirection: "row", gap: 2 }}>
-      {WRITE_MODES.map((m) => {
+      {modes.map((m) => {
         const on = m === value;
         return (
           <Pressable

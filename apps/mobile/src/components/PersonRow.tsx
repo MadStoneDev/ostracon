@@ -12,6 +12,7 @@ import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 import { personName } from "@ostracon/shared/display-name";
+import { personSubtitle } from "@ostracon/shared/profile-copy";
 
 export type Person = {
   id: string;
@@ -22,10 +23,15 @@ export type Person = {
   iFollow?: boolean;
   followsMe?: boolean;
   supporter?: boolean;
+  verified?: boolean;
 };
 
-/** Followers / following / search: who, "Follows you", and Follow / Follow back / Following. */
-export function PersonRow({ person, showFollow = true }: { person: Person; showFollow?: boolean }) {
+/**
+ * Followers / following / search: who, and Follow / Follow back / Following.
+ * The second line is "Follows you" then the bio, or with `showHandle`
+ * "@handle · bio" (Followers.dc.html).
+ */
+export function PersonRow({ person, showFollow = true, showHandle = false }: { person: Person; showFollow?: boolean; showHandle?: boolean }) {
   const c = useColors();
   const { api, userId } = useSession();
   const toast = useToast();
@@ -65,14 +71,19 @@ export function PersonRow({ person, showFollow = true }: { person: Person; showF
           <Txt variant="uiStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
             {personName(person.displayName, person.username)}
           </Txt>
-          <NameBadges supporter={person.supporter} />
+          <NameBadges supporter={person.supporter} verified={person.verified} />
         </View>
-        {person.followsMe && !self ? (
+        {showHandle ? (
+          <Txt variant="small" tone="pencil" numberOfLines={1}>
+            {personSubtitle(person.username, bioPlainText(person.bio ?? null))}
+          </Txt>
+        ) : null}
+        {!showHandle && person.followsMe && !self ? (
           <Txt variant="meta" numberOfLines={1}>
             Follows you
           </Txt>
         ) : null}
-        {person.bio ? (
+        {!showHandle && person.bio ? (
           <Txt variant="small" numberOfLines={1}>
             {bioPlainText(person.bio)}
           </Txt>

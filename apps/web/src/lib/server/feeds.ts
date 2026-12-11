@@ -8,6 +8,7 @@ import { resolveTagFilters } from "@/utils/tag-filter";
 import { loadCommentStats } from "@/lib/server/comment-stats";
 import { loadPostExtras } from "@/lib/server/post-extras";
 import { hotRanking } from "@/lib/server/hot";
+import { mutedPostIds } from "@/lib/server/muted-words";
 import {
   chooseFeedTab,
   decodeCursor,
@@ -25,7 +26,8 @@ import {
  * decides what they can see (visibility, NSFW opt-in, removed posts). Hot
  * starts from everyone's cached ranking (src/lib/server/hot.ts) and keeps
  * what this reader may see. Shared by the web app and the JSON API
- * (GET /api/feed/following, /hot, /discover). Server only.
+ * (GET /api/feed/following, /hot, /discover). The reader's muted words
+ * (migration 023) leave posts out of all three. Server only.
  */
 
 type FeedRow = { id: string; published_at: string; score?: number; sort_at?: string; reposted_by?: string | null };
@@ -45,42 +47,38 @@ export async function loadFeed(
 
   let rows: FeedRow[];
   let asOf: string | null = null;
-  if (tab === "following") {
-    // With reposts by people you follow (migration 022); each post once.
-    const { data, error } = await supabase.rpc("feed_following_items", {
-      p_before_at: cursor?.t === "following" ? cursor.publishedAt : null,
-      p_before_id: cursor?.t === "following" ? cursor.id : null,
-      p_limit: take,
-    });
-    if (error) {
-      console.error("[feeds] following:", error);
-      return { error: "Couldn't load your feed" };
-    }
-    rows = (data ?? []) as FeedRow[];
-  } else if (tab === "hot") {
+  // Following and Discover: rows were all scanned up to this one (muted
+  // words can drop rows, so a page may end before the database's does).
+  let lastScanned: FeedRow | null = null;
+  let exhausted = true;
+  if (tab === "hot") {
     const hot = await loadHotRows(supabase, cursor?.t === "hot" ? cursor : null, take);
     if ("error" in hot) return hot;
     rows = hot.rows;
     asOf = hot.asOf;
   } else {
     // Scores are worked out as of the first page, so pages don't shift.
-    asOf = cursor?.t === "discover" ? cursor.asOf : new Date().toISOString();
-    const { data, error } = await supabase.rpc("feed_discover", {
-      p_as_of: asOf,
-      p_after_score: cursor?.t === "discover" ? cursor.score : null,
-      p_after_id: cursor?.t === "discover" ? cursor.id : null,
-      p_limit: take,
-    });
-    if (error) {
-      console.error("[feeds] discover:", error);
-      return { error: "Couldn't load Discover" };
+    if (tab === "discover") asOf = cursor?.t === "discover" ? cursor.asOf : new Date().toISOString();
+    let after: FeedRow | null = null;
+    rows = [];
+    // A few rounds at most: muted words drop posts, keep filling the page.
+    for (let round = 0; round < MUTED_REFILL_ROUNDS; round++) {
+      const batch = await loadChronoRows(supabase, tab, cursor, after, asOf, take);
+      if ("error" in batch) return batch;
+      const hidden = await mutedPostIds(supabase, batch.map((r) => r.id));
+      rows.push(...batch.filter((r) => !hidden.has(r.id)));
+      exhausted = batch.length < take;
+      lastScanned = batch[batch.length - 1] ?? lastScanned;
+      if (exhausted || rows.length >= take) break;
+      after = lastScanned;
     }
-    rows = (data ?? []) as FeedRow[];
   }
 
-  const hasMore = rows.length > limit;
   const page = rows.slice(0, limit);
-  const last = page[page.length - 1];
+  // More: a full extra row, or rows left unscanned after a short page.
+  const fullPage = rows.length > limit;
+  const hasMore = fullPage || (tab !== "hot" && !exhausted);
+  const last = fullPage ? page[page.length - 1] : tab === "hot" ? page[page.length - 1] : lastScanned;
   const nextCursor =
     hasMore && last
       ? tab === "following"
@@ -95,6 +93,57 @@ export async function loadFeed(
   // security does the same for app sessions (migration 015).
   if (options.hideNsfw) posts = posts.filter((p) => !p.isNsfw || p.isOwn);
   return { tab, posts, nextCursor };
+}
+
+/** How many batches one page reads at most while muted words drop posts. */
+const MUTED_REFILL_ROUNDS = 4;
+
+/**
+ * One batch of Following (newest first, with reposts) or Discover (by
+ * score as of `asOf`), after the cursor or after `after`, the last row of
+ * the previous batch in this page.
+ */
+async function loadChronoRows(
+  supabase: SupabaseClient,
+  tab: "following" | "discover",
+  cursor: ReturnType<typeof decodeCursor>,
+  after: FeedRow | null,
+  asOf: string | null,
+  take: number,
+): Promise<FeedRow[] | { error: string }> {
+  if (tab === "following") {
+    const beforeAt = after ? (after.sort_at ?? after.published_at) : cursor?.t === "following" ? cursor.publishedAt : null;
+    const beforeId = after ? after.id : cursor?.t === "following" ? cursor.id : null;
+    const { data, error } = await supabase.rpc("feed_following_items", {
+      p_before_at: beforeAt,
+      p_before_id: beforeId,
+      p_limit: take,
+    });
+    if (error) {
+      console.error("[feeds] following:", error);
+      return { error: "Couldn't load your feed" };
+    }
+    return (data ?? []) as FeedRow[];
+  }
+  const { data, error } = await supabase.rpc("feed_discover", {
+    p_as_of: asOf,
+    p_after_score: after ? Number(after.score) : cursor?.t === "discover" ? cursor.score : null,
+    p_after_id: after ? after.id : cursor?.t === "discover" ? cursor.id : null,
+    p_limit: take,
+  });
+  if (error) {
+    console.error("[feeds] discover:", error);
+    return { error: "Couldn't load Discover" };
+  }
+  return (data ?? []) as FeedRow[];
+}
+
+/**
+ * Feed cards for these posts, in this order, as the viewer may see them
+ * (the tag page, src/lib/server/tags.ts). Muted tags don't collapse here.
+ */
+export function loadPostsByIds(supabase: SupabaseClient, userId: string, ids: string[]): Promise<FeedPost[]> {
+  return hydrate(supabase, userId, ids, "discover");
 }
 
 /** Post details, counts and the viewer's reactions/comments, in feed order. */
@@ -245,9 +294,10 @@ async function loadHotRows(
   for (let i = start; i < ranking.items.length && rows.length < take; i += chunk) {
     const slice = ranking.items.slice(i, i + chunk);
     const ids = slice.map(([id]) => id);
-    const [visible, review] = await Promise.all([
+    const [visible, review, muted] = await Promise.all([
       supabase.rpc("feed_hot_visible", { p_ids: ids }),
       admin.rpc("fragments_under_review", { p_ids: ids }),
+      mutedPostIds(supabase, ids),
     ]);
     if (visible.error) {
       console.error("[feeds] hot visible:", visible.error);
@@ -256,7 +306,7 @@ async function loadHotRows(
     const shown = new Set(((visible.data ?? []) as unknown[]).map(rowId));
     const held = new Set(((review.data ?? []) as unknown[]).map(rowId));
     for (const [id, score] of slice) {
-      if (shown.has(id) && !held.has(id)) rows.push({ id, published_at: "", score });
+      if (shown.has(id) && !held.has(id) && !muted.has(id)) rows.push({ id, published_at: "", score });
       if (rows.length >= take) break;
     }
   }

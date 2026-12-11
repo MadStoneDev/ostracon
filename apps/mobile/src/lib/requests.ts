@@ -23,7 +23,7 @@ export function acceptedMessage(group: boolean): string {
 
 /** The toast after Decline, by the answer's `group`. */
 export function declinedMessage(group: boolean): string {
-  return group ? "Left the group invite" : "Request declined";
+  return group ? "Invite declined" : "Request declined";
 }
 
 /**

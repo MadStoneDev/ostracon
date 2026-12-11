@@ -8,6 +8,7 @@ import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
 import { IconExternalLink } from "./icons";
 import { TermsCheck } from "./TermsCheck";
 import { Button, Card, Row, Txt } from "./ui";
+import { TERMS_UPDATE } from "@ostracon/shared/account-copy";
 
 type TermsState = {
   termsVersion: string | null;
@@ -102,7 +103,7 @@ export function TermsForm({
   return (
     <View style={{ gap: 18 }}>
       <Txt variant="title" accessibilityRole="header">
-        We've updated our Terms
+        {TERMS_UPDATE.title}
       </Txt>
       <Txt variant="ui" tone="pencil">
         The Terms of Service and Privacy Policy have changed. Please read them and accept to keep using Ostracon.
@@ -127,9 +128,9 @@ export function TermsForm({
           {error}
         </Txt>
       ) : null}
-      <Button label="Accept and continue" size="lg" full loading={busy} disabled={!accepted} onPress={accept} />
+      <Button label={TERMS_UPDATE.accept} size="lg" full loading={busy} disabled={!accepted} onPress={accept} />
       {onCancel ? <Button label="Not now" kind="ghost" onPress={onCancel} style={{ alignSelf: "center" }} /> : null}
-      <Button label="Sign out" kind="ghost" onPress={onSignOut} style={{ alignSelf: "center" }} />
+      <Button label={TERMS_UPDATE.signOut} kind="ghost" onPress={onSignOut} style={{ alignSelf: "center" }} />
     </View>
   );
 }

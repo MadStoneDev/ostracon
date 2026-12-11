@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/label";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { SettingsLinkRow, SettingsSection } from "@/components/settings/settings-ui";
 import { toast } from "@/hooks/use-toast";
+import { DELETE_ACCOUNT, SETTINGS } from "@ostracon/shared/account-copy";
 
 export default function AccountDataControls({ username }: { username: string }) {
   const router = useRouter();
@@ -47,27 +48,33 @@ export default function AccountDataControls({ username }: { username: string }) 
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast({ title: data.error || "Delete failed", variant: "destructive" });
+        // 409: communities still owned, named in the body.
+        const owned = Array.isArray(data.communities) ? data.communities.filter((c: unknown) => typeof c === "string") : [];
+        toast({
+          title: data.error || DELETE_ACCOUNT.failed,
+          description: owned.length ? owned.join(", ") : undefined,
+          variant: "destructive",
+        });
         setDeleting(false);
         return;
       }
       router.push("/");
       router.refresh();
     } catch {
-      toast({ title: "Delete failed", variant: "destructive" });
+      toast({ title: DELETE_ACCOUNT.failed, variant: "destructive" });
       setDeleting(false);
     }
   };
 
   return (
-    <SettingsSection title="Your data">
+    <SettingsSection title={SETTINGS.data}>
       <SettingsLinkRow
-        label="Download my data"
+        label={SETTINGS.download}
         hint="Everything you've posted, saved or written, as a JSON file."
         icon={<IconDownload />}
         onClick={handleExport}
       />
-      <SettingsLinkRow label="Delete account" danger icon={<IconTrash />} onClick={() => setConfirmOpen(true)} />
+      <SettingsLinkRow label={DELETE_ACCOUNT.row} danger icon={<IconTrash />} onClick={() => setConfirmOpen(true)} />
 
       <Sheet
         open={confirmOpen}
@@ -78,15 +85,15 @@ export default function AccountDataControls({ username }: { username: string }) 
         }}
       >
         <SheetContent
-          title="Delete your account?"
-          description="This can't be undone. Your posts, comments, reactions and messages are deleted. Download your data first if you want a copy."
+          title={DELETE_ACCOUNT.title}
+          description={`${DELETE_ACCOUNT.body(username)} ${DELETE_ACCOUNT.communities} Download your data first if you want a copy.`}
           footer={
             <>
               <Button variant="secondary" onClick={() => setConfirmOpen(false)} disabled={deleting}>
-                Cancel
+                {DELETE_ACCOUNT.cancel}
               </Button>
               <Button variant="danger" onClick={handleDelete} loading={deleting} disabled={confirmText !== username}>
-                Delete forever
+                {DELETE_ACCOUNT.button}
               </Button>
             </>
           }

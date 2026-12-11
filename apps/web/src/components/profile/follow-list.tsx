@@ -10,6 +10,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { SupporterBadge, VerifiedBadge } from "@/components/ui/badges";
 import FollowButton from "@/components/profile/follow-button";
 import { personName } from "@ostracon/shared/display-name";
+import { personSubtitle } from "@ostracon/shared/profile-copy";
 
 /**
  * A followers or following list (Followers.dc.html): search, then each
@@ -66,13 +67,14 @@ export default function FollowList({
                     {p.supporter && <SupporterBadge size={18} />}
                     {p.is_verified && <VerifiedBadge size={18} />}
                   </span>
-                  {p.bio ? <span className="truncate text-ui-sm text-pencil">{bioPlainText(p.bio)}</span> : null}
+                  <span className="truncate text-ui-sm text-pencil">{personSubtitle(p.username, bioPlainText(p.bio))}</span>
                 </Link>
                 {!p.isViewer && (
                   <FollowButton
                     userId={p.id}
                     username={p.username}
                     initialFollowing={p.viewerFollows}
+                    followsYou={p.followsYou}
                     size="sm"
                   />
                 )}

@@ -11,6 +11,8 @@ import {
   IconCheck,
 } from "@tabler/icons-react";
 import { buttonVariants } from "@/components/ui/button";
+import ConfirmDialog from "@/components/ui/confirm-dialog";
+import { TWO_STEP } from "@ostracon/shared/account-copy";
 
 type TwoFactorSetupProps = {
   isMfaEnabled: boolean;
@@ -26,6 +28,7 @@ export default function TwoFactorSetup({
   const [isMfaEnabled, setIsMfaEnabled] = useState(initialEnabled);
   const [isEnrolling, setIsEnrolling] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [confirmOff, setConfirmOff] = useState(false);
 
   // Enrollment state
   const [qrCode, setQrCode] = useState<string | null>(null);
@@ -51,7 +54,7 @@ export default function TwoFactorSetup({
       setFactorId(data.id);
       setIsEnrolling(true);
     } catch {
-      toast({ title: "Failed to start 2FA setup", variant: "destructive" });
+      toast({ title: "Couldn't start setting up two-step sign-in", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
@@ -83,7 +86,7 @@ export default function TwoFactorSetup({
       setIsEnrolling(false);
       setQrCode(null);
       setSecret(null);
-      toast({ title: "Two-factor authentication enabled!" });
+      toast({ title: TWO_STEP.turnedOn });
     } catch {
       toast({ title: "Verification failed", variant: "destructive" });
     } finally {
@@ -104,9 +107,9 @@ export default function TwoFactorSetup({
 
       setIsMfaEnabled(false);
       setFactorId(undefined);
-      toast({ title: "Two-factor authentication disabled" });
+      toast({ title: TWO_STEP.turnedOff });
     } catch {
-      toast({ title: "Failed to disable 2FA", variant: "destructive" });
+      toast({ title: "Couldn't turn off two-step sign-in", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
@@ -128,12 +131,8 @@ export default function TwoFactorSetup({
           <IconShieldOff size={24} stroke={1.5} className="text-pencil" aria-hidden="true" />
         )}
         <div>
-          <h2 className="font-reading text-lg font-semibold text-ink">Two-Factor Authentication</h2>
-          <p className="text-ui text-pencil">
-            {isMfaEnabled
-              ? "Your account is protected with 2FA"
-              : "Add an extra layer of security to your account"}
-          </p>
+          <h2 className="font-reading text-lg font-semibold text-ink">{TWO_STEP.name}</h2>
+          <p className="text-ui text-pencil">{isMfaEnabled ? TWO_STEP.on : TWO_STEP.off}</p>
         </div>
       </div>
 
@@ -142,14 +141,14 @@ export default function TwoFactorSetup({
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5 rounded-pill border border-rule-strong px-3 py-1 text-ui font-medium text-ink">
             <IconCheck size={16} stroke={1.5} aria-hidden="true" />
-            Enabled
+            On
           </span>
           <button
-            onClick={handleDisable}
+            onClick={() => setConfirmOff(true)}
             disabled={isLoading}
             className="press inline-flex min-h-tap items-center rounded-pill px-4 text-ui font-medium text-destructive transition-colors duration-200 ease-out hover:bg-destructive/10 disabled:opacity-50"
           >
-            {isLoading ? "..." : "Disable 2FA"}
+            {isLoading ? "…" : TWO_STEP.turnOff}
           </button>
         </div>
       )}
@@ -161,7 +160,7 @@ export default function TwoFactorSetup({
           disabled={isLoading}
           className={buttonVariants({ variant: "accent" })}
         >
-          {isLoading ? "Setting up..." : "Enable 2FA"}
+          {isLoading ? "Setting up…" : TWO_STEP.turnOn}
         </button>
       )}
 
@@ -176,7 +175,7 @@ export default function TwoFactorSetup({
           <div className="flex justify-center p-4 bg-white rounded-card w-fit mx-auto">
             <Image
               src={qrCode}
-              alt="2FA QR Code"
+              alt="QR code for your authenticator app"
               width={200}
               height={200}
               unoptimized
@@ -219,7 +218,7 @@ export default function TwoFactorSetup({
                 disabled={isLoading || verifyCode.length !== 6}
                 className={buttonVariants({ variant: "accent" })}
               >
-                {isLoading ? "..." : "Verify"}
+                {isLoading ? "…" : "Verify"}
               </button>
             </div>
           </div>
@@ -236,6 +235,17 @@ export default function TwoFactorSetup({
           </button>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmOff}
+        onOpenChange={setConfirmOff}
+        title={TWO_STEP.turnOffTitle}
+        description={TWO_STEP.turnOffBody}
+        confirmLabel={TWO_STEP.turnOff}
+        variant="destructive"
+        isLoading={isLoading}
+        onConfirm={handleDisable}
+      />
     </div>
   );
 }

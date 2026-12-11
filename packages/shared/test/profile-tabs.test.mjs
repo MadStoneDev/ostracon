@@ -12,7 +12,7 @@ import {
 
 test("Reacted and Drafts are on your own profile only", () => {
   assert.deepEqual(profileTabs(false), ["posts", "stories", "communities"]);
-  assert.deepEqual(profileTabs(true), ["posts", "stories", "communities", "reacted", "drafts"]);
+  assert.deepEqual(profileTabs(true), ["posts", "stories", "communities", "drafts", "reacted"]);
 });
 
 test("cursors round-trip and junk is ignored", () => {

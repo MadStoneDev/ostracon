@@ -1,41 +1,68 @@
-import { router } from "expo-router";
-import { useState } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { Linking, Pressable, ScrollView, View } from "react-native";
 import { friendlyError } from "@/api/http";
-import { CrisisPanel } from "@/components/CrisisPanel";
 import {
-  IconBan,
-  IconBell,
-  IconDownload,
+  IconCheck,
   IconExternalLink,
-  IconEyeOff,
-  IconHash,
-  IconLock,
+  IconHeart,
   IconMail,
-  IconUser,
-  IconTrash,
-  IconUsers,
+  IconMoon,
+  IconSun,
+  IconSunMoon,
 } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
-import { Row, Screen, Section, Segmented, ToggleRow, Txt } from "@/components/ui";
+import { Icon, Row, Screen, Section, Segmented, Sheet, ToggleRow, Txt } from "@/components/ui";
 import { APP_VERSION } from "@/config";
 import { saveLabel, useSettings } from "@/hooks/useSettings";
 import { openWebsite } from "@/lib/open";
+import { hasPin } from "@/lib/pin-store";
 import { nsfwRow, WHO_CAN_MESSAGE } from "@/lib/settings";
+import { SETTINGS, onOff, signOutLabel, whoCanMessageLabel } from "@ostracon/shared/account-copy";
+import { personName } from "@ostracon/shared/display-name";
 import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
-import { useSession } from "@/state/accounts";
-import { useTheme, type Appearance } from "@/theme/theme";
-import { SPACE } from "@/theme/tokens";
+import { useAccounts, useSession } from "@/state/accounts";
+import { useColors, useTheme, type Appearance } from "@/theme/theme";
+import { RADII, SPACE } from "@/theme/tokens";
 
-/** Settings: the help card first (DESIGN.md), then the sections. */
+/**
+ * Settings (Settings.dc.html): the help card first, then Appearance,
+ * Privacy & content, Account and Your data, as on the web
+ * (apps/web/src/components/settings/settings-home.tsx). Switches save as you
+ * flip them; rows with › open a page. Ostracon+ isn't named in the app.
+ */
 export default function Settings() {
+  const c = useColors();
   const { appearance, setAppearance } = useTheme();
   const { settings, status, update, showNsfw } = useSettings();
   const nsfw = nsfwRow(showNsfw);
-  const { api } = useSession();
+  const { api, supabase, userId, account, profile } = useSession();
+  const { list, signOut } = useAccounts();
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
+  const [whoOpen, setWhoOpen] = useState(false);
+  const [peopleCount, setPeopleCount] = useState<number | null>(null);
+  const [securityOn, setSecurityOn] = useState<boolean | null>(null);
+
+  // The counts and On/Off the rows show; read again on each visit.
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      Promise.all([
+        supabase.from("blocked_users").select("blocked_id", { count: "exact", head: true }).eq("blocker_id", userId),
+        supabase.from("muted_users").select("muted_id", { count: "exact", head: true }).eq("muter_id", userId),
+      ])
+        .then(([b, m]) => live && setPeopleCount((b.count ?? 0) + (m.count ?? 0)))
+        .catch(() => {});
+      Promise.all([hasPin(userId), supabase.auth.mfa.listFactors()])
+        .then(([pin, factors]) => live && setSecurityOn(pin || !!factors.data?.totp?.some((f) => f.status === "verified")))
+        .catch(() => {});
+      return () => {
+        live = false;
+      };
+    }, [supabase, userId]),
+  );
 
   /** GET /api/account/export?format=email: a signed link, valid 7 days, to the account's email. */
   async function emailExport() {
@@ -51,69 +78,115 @@ export default function Settings() {
     }
   }
 
+  const tagCount = settings.content_tag_blocklist.length + settings.content_tag_mutelist.length;
+  const accountCount = list.accounts.length;
+  const username = account.username ?? "";
+
   return (
     <Screen>
-      <TopBar back title="Settings" search={false} />
-      <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 20, paddingBottom: 48 }}>
-        <CrisisPanel context="help" />
-
-        <Section title="Appearance">
-          <View style={{ padding: 12 }}>
-            <Segmented<Appearance>
-              options={[
-                { value: "system", label: "Match phone" },
-                { value: "day", label: "Day" },
-                { value: "night", label: "Night" },
-              ]}
-              value={appearance}
-              onChange={(a) => {
-                setAppearance(a);
-              }}
-            />
+      <TopBar back title={SETTINGS.title} search={false} />
+      <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 18, paddingBottom: 48 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${SETTINGS.help.title} ${SETTINGS.help.detail}`}
+          onPress={() => router.push("/help")}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+            borderRadius: RADII.card,
+            backgroundColor: c.coralTint,
+            borderWidth: 1,
+            borderColor: c.coral,
+            opacity: pressed ? 0.85 : 1,
+          })}
+        >
+          <Icon icon={IconHeart} size={22} tone="coral" />
+          <View style={{ flex: 1 }}>
+            <Txt variant="uiStrong" style={{ fontWeight: "600" }}>
+              {SETTINGS.help.title}
+            </Txt>
+            <Txt variant="small">{SETTINGS.help.detail}</Txt>
           </View>
-        </Section>
+        </Pressable>
 
-        <Section title="Privacy & content" footer={saveLabel(status)}>
-          <View style={{ padding: 12, gap: 8 }}>
-            <Txt variant="uiStrong">Who can message me</Txt>
-            <Segmented
-              options={WHO_CAN_MESSAGE}
-              value={settings.allow_messages}
-              onChange={(v) => {
-                update({ allow_messages: v });
-              }}
-            />
-          </View>
-          <Row icon={IconEyeOff} label="Show NSFW posts" detail={`${nsfw.value} · ${nsfw.hint}`} onPress={() => openWebsite("/settings")} accessibilityHint="Opens the website" />
+        <View style={{ gap: 8 }}>
+          <Txt variant="label" style={{ paddingHorizontal: 4 }}>
+            {SETTINGS.appearance.title}
+          </Txt>
+          <Segmented<Appearance>
+            options={[
+              { value: "system", label: SETTINGS.appearance.automatic, icon: IconSunMoon },
+              { value: "day", label: SETTINGS.appearance.day, icon: IconSun },
+              { value: "night", label: SETTINGS.appearance.night, icon: IconMoon },
+            ]}
+            value={appearance}
+            onChange={(a) => {
+              setAppearance(a);
+            }}
+          />
+          <Txt variant="meta" style={{ paddingHorizontal: 4 }}>
+            {SETTINGS.appearance.hint}
+          </Txt>
+        </View>
+
+        <Section title={SETTINGS.privacy} footer={saveLabel(status)}>
+          <Row link label={SETTINGS.whoCanMessage} value={whoCanMessageLabel(settings.allow_messages)} onPress={() => setWhoOpen(true)} />
+          <Row
+            link
+            label={SETTINGS.nsfw.label}
+            detail={nsfw.hint}
+            value={nsfw.value}
+            onPress={() => openWebsite("/settings")}
+            accessibilityHint="Opens the website"
+          />
           {showNsfw ? (
-            <ToggleRow label="Blur NSFW posts until tapped" value={settings.blur_sensitive_content} onChange={(v) => update({ blur_sensitive_content: v })} />
+            <ToggleRow label={SETTINGS.blurNsfw} value={settings.blur_sensitive_content} onChange={(v) => update({ blur_sensitive_content: v })} />
           ) : null}
           <ToggleRow
-            label="Open content warnings automatically"
-            detail="Posts with a CW start expanded."
+            label={SETTINGS.openCws.label}
+            detail={SETTINGS.openCws.hint}
             value={settings.expand_content_warnings}
             onChange={(v) => update({ expand_content_warnings: v })}
           />
-          <ToggleRow label="Make my profile private" value={settings.make_profile_private} onChange={(v) => update({ make_profile_private: v })} />
-          <Row icon={IconHash} label="Blocked & muted tags" onPress={() => router.push("/settings/tags")} />
-          <Row icon={IconBan} label="Blocked & muted people" onPress={() => router.push("/settings/people")} />
-        </Section>
-
-        <Section title="Account">
-          <Row icon={IconBell} label="Notifications" onPress={() => router.push("/settings/notifications")} />
-          <Row icon={IconLock} label="Security" detail="PIN lock and two-step sign-in" onPress={() => router.push("/settings/security")} />
-          <Row icon={IconUsers} label="Signed-in accounts" onPress={() => router.push("/settings/accounts")} />
-          <Row icon={IconUser} label="Display name and profile" onPress={() => router.push("/settings/profile")} />
-        </Section>
-
-        <Section title="Your data">
+          <ToggleRow label={SETTINGS.privateProfile} value={settings.make_profile_private} onChange={(v) => update({ make_profile_private: v })} />
+          <Row link label={SETTINGS.tags} value={String(tagCount)} onPress={() => router.push("/settings/tags")} />
+          <Row link label={SETTINGS.mutedWords} onPress={() => router.push("/settings/muted-words")} />
           <Row
-            icon={IconDownload}
-            label="Download my data"
+            link
+            label={SETTINGS.people}
+            value={peopleCount === null ? undefined : String(peopleCount)}
+            onPress={() => router.push("/settings/people")}
+          />
+        </Section>
+
+        <Section title={SETTINGS.account}>
+          <Row
+            link
+            label={SETTINGS.profile}
+            value={personName(profile?.display_name ?? account.displayName ?? null, username)}
+            onPress={() => router.push("/settings/profile")}
+          />
+          <Row link label={SETTINGS.notifications} onPress={() => router.push("/settings/notifications")} />
+          <Row
+            link
+            label={SETTINGS.security}
+            value={securityOn === null ? undefined : onOff(securityOn)}
+            onPress={() => router.push("/settings/security")}
+          />
+          <Row link label={SETTINGS.accounts} value={String(accountCount)} onPress={() => router.push("/settings/accounts")} />
+        </Section>
+
+        <Section title={SETTINGS.data}>
+          <Row
+            link
+            label={SETTINGS.download}
             detail={exporting ? "Sending…" : "We'll email you a download link"}
             onPress={emailExport}
           />
-          <Row icon={IconTrash} label="Delete my account" tone="danger" onPress={() => router.push("/settings/delete-account")} />
+          <Row link label={SETTINGS.deleteAccount} tone="danger" onPress={() => router.push("/settings/delete-account")} />
         </Section>
 
         <Section title="About">
@@ -123,10 +196,35 @@ export default function Settings() {
           <Row icon={IconMail} label="Contact us" detail={SUPPORT_EMAIL} onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
         </Section>
 
+        <Txt variant="meta" style={{ paddingHorizontal: 4 }}>
+          {SETTINGS.signedInAs(username)} ·{" "}
+          <Txt variant="meta" accessibilityRole="button" style={{ textDecorationLine: "underline" }} onPress={() => signOut(userId)}>
+            {signOutLabel(username, accountCount > 1)}
+          </Txt>
+        </Txt>
         <Txt variant="meta" style={{ textAlign: "center" }}>
           Ostracon {APP_VERSION}
         </Txt>
       </ScrollView>
+
+      <Sheet open={whoOpen} onClose={() => setWhoOpen(false)} title={SETTINGS.whoCanMessage}>
+        <View accessibilityRole="radiogroup" style={{ paddingBottom: 8 }}>
+          {WHO_CAN_MESSAGE.map((o) => {
+            const on = settings.allow_messages === o.value;
+            return (
+              <Row
+                key={o.value}
+                label={o.label}
+                right={on ? <Icon icon={IconCheck} size={20} tone="coral" /> : undefined}
+                onPress={() => {
+                  if (!on) update({ allow_messages: o.value });
+                  setWhoOpen(false);
+                }}
+              />
+            );
+          })}
+        </View>
+      </Sheet>
     </Screen>
   );
 }

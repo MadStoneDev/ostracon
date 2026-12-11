@@ -6,59 +6,78 @@ import { FONTS } from "@/theme/tokens";
 import { IconBackspace } from "./icons";
 import { Icon, Txt } from "./ui";
 
-/** Dots and a number pad for the PIN lock. */
+/**
+ * Dots and a number pad for the PIN lock (System.dc.html): 16px dots, then
+ * a 3-column keypad of 60px keys with 16px corners on sheet with a rule
+ * border, Geist 22px digits.
+ */
 export function PinPad({ value, onChange, length }: { value: string; onChange: (v: string) => void; length?: number }) {
   const c = useColors();
   const max = length ?? PIN_MAX;
-  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"];
+  const rows = [
+    ["1", "2", "3"],
+    ["4", "5", "6"],
+    ["7", "8", "9"],
+    ["", "0", "del"],
+  ];
   return (
-    <View style={{ alignItems: "center", gap: 28 }}>
-      <View style={{ flexDirection: "row", gap: 14 }} accessibilityLabel={`${value.length} digits entered`}>
+    <View style={{ alignSelf: "stretch", gap: 16 }}>
+      <View
+        style={{ flexDirection: "row", gap: 14, paddingVertical: 6 }}
+        accessibilityLabel={`PIN entered: ${value.length} digits`}
+      >
         {Array.from({ length: Math.max(4, length ?? Math.max(4, value.length)) }).map((_, i) => (
           <View
             key={i}
             style={{
-              width: 14,
-              height: 14,
-              borderRadius: 7,
-              borderWidth: 1.5,
+              width: 16,
+              height: 16,
+              borderRadius: 8,
+              borderWidth: i < value.length ? 0 : 1.5,
               borderColor: c.ruleStrong,
               backgroundColor: i < value.length ? c.ink : "transparent",
             }}
           />
         ))}
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", width: 264, gap: 12, justifyContent: "center" }}>
-        {keys.map((k, i) =>
-          k === "" ? (
-            <View key={i} style={{ width: 76, height: 64 }} />
-          ) : (
-            <Pressable
-              key={i}
-              accessibilityRole="button"
-              accessibilityLabel={k === "del" ? "Delete" : k}
-              onPress={() => {
-                haptics.selection();
-                if (k === "del") onChange(value.slice(0, -1));
-                else if (value.length < max) onChange(value + k);
-              }}
-              style={({ pressed }) => ({
-                width: 76,
-                height: 64,
-                borderRadius: 32,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: pressed ? c.sand : k === "del" ? "transparent" : c.sheet,
-              })}
-            >
-              {k === "del" ? (
-                <Icon icon={IconBackspace} tone="pencil" />
+      <View style={{ gap: 10 }} accessibilityLabel="Keypad">
+        {rows.map((row, r) => (
+          <View key={r} style={{ flexDirection: "row", gap: 10 }}>
+            {row.map((k, i) =>
+              k === "" ? (
+                <View key={i} style={{ flex: 1, height: 60 }} />
               ) : (
-                <Txt style={{ fontFamily: FONTS.serifMedium, fontSize: 26 }}>{k}</Txt>
-              )}
-            </Pressable>
-          ),
-        )}
+                <Pressable
+                  key={i}
+                  accessibilityRole="button"
+                  accessibilityLabel={k === "del" ? "Delete" : k}
+                  disabled={k === "del" && value.length === 0}
+                  onPress={() => {
+                    haptics.selection();
+                    if (k === "del") onChange(value.slice(0, -1));
+                    else if (value.length < max) onChange(value + k);
+                  }}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    height: 60,
+                    borderRadius: 16,
+                    borderWidth: 1,
+                    borderColor: c.rule,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: pressed ? c.sand : c.sheet,
+                  })}
+                >
+                  {k === "del" ? (
+                    <Icon icon={IconBackspace} />
+                  ) : (
+                    <Txt style={{ fontFamily: FONTS.sansMedium, fontSize: 22 }}>{k}</Txt>
+                  )}
+                </Pressable>
+              ),
+            )}
+          </View>
+        ))}
       </View>
     </View>
   );

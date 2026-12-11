@@ -22,6 +22,7 @@ import {
 } from "@ostracon/shared/profile-tabs";
 import StoriesFeed, { type ProfileStory } from "@/components/profile/stories-feed";
 import CommunitiesList from "@/components/profile/communities-list";
+import { blockedNotice } from "@ostracon/shared/profile-copy";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type Fragment = Database["public"]["Tables"]["fragments"]["Row"] & {
@@ -130,6 +131,13 @@ export default function ProfileContent({
   return (
     <div className="mx-auto flex w-full max-w-column flex-col">
       <ProfileHeader profile={header} currentUser={currentUser} />
+      {header.blocked ? (
+        <div className="py-10 text-center">
+          <p className="text-ui-lg font-medium">{blockedNotice(header.username).title}</p>
+          <p className="pt-1 text-ui text-pencil">{blockedNotice(header.username).body}</p>
+        </div>
+      ) : (
+      <>
       <Tabs
         items={items}
         value={tab}
@@ -152,6 +160,8 @@ export default function ProfileContent({
             {panel(which)}
           </div>
         ))}
+      </>
+      )}
     </div>
   );
 }

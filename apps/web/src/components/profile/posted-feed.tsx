@@ -9,6 +9,7 @@ import Post from "@/components/feed/single-post";
 import { IconSquareRoundedPlus } from "@tabler/icons-react";
 import Link from "next/link";
 import { PostSkeleton } from "@/components/ui/skeleton-loaders";
+import { postsEmpty } from "@ostracon/shared/profile-copy";
 
 // Types
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -59,7 +60,7 @@ export default function PostedFeed({
     return (
       <div className="p-8 text-center">
         <p className="text-pencil mb-4">
-          {user.username} hasn't posted anything yet.
+          {postsEmpty(isViewingOwnProfile, user.username ?? "").title}
         </p>
 
         {isViewingOwnProfile && (
@@ -68,7 +69,7 @@ export default function PostedFeed({
             className={`press my-6 h-11 px-5 inline-flex gap-2 justify-center items-center rounded-pill border border-rule-strong text-ink text-ui-lg hover:bg-sand`}
           >
             <IconSquareRoundedPlus size={24} stroke={1.5} aria-hidden="true" />
-            Create your first fragment!
+            {postsEmpty(true, user.username ?? "").action}
           </Link>
         )}
       </div>
@@ -122,7 +123,7 @@ export default function PostedFeed({
               disabled={isLoading}
               className={`press h-11 px-5 text-ui bg-sand text-ink rounded-pill hover:bg-ink/10`}
             >
-              {isLoading ? "Loading..." : "Load More Posts"}
+              {isLoading ? "Loading..." : "Load more"}
             </button>
           ) : (
             <p className="text-pencil text-ui">No more posts to show</p>

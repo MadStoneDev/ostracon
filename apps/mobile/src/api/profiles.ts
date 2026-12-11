@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
+import { FOLLOW_LIST_LIMIT } from "@ostracon/shared/profile-copy";
 
 export type PublicProfile = {
   id: string;
@@ -118,6 +119,7 @@ export type PersonRow = {
   display_name: string | null;
   avatar_url: string | null;
   bio: string | null;
+  is_verified?: boolean | null;
 };
 
 /** Followers or following, with whether the viewer follows each and each follows the viewer. */
@@ -129,12 +131,12 @@ export async function followList(
 ): Promise<(PersonRow & { iFollow: boolean; followsMe: boolean; supporter: boolean })[]> {
   const { data } =
     which === "followers"
-      ? await supabase.from("follows").select("follower_id").eq("following_id", userId).order("created_at", { ascending: false }).limit(200)
-      : await supabase.from("follows").select("following_id").eq("follower_id", userId).order("created_at", { ascending: false }).limit(200);
+      ? await supabase.from("follows").select("follower_id").eq("following_id", userId).order("created_at", { ascending: false }).limit(FOLLOW_LIST_LIMIT)
+      : await supabase.from("follows").select("following_id").eq("follower_id", userId).order("created_at", { ascending: false }).limit(FOLLOW_LIST_LIMIT);
   const ids = ((data ?? []) as Record<string, string>[]).map((r) => (which === "followers" ? r.follower_id : r.following_id));
   if (!ids.length) return [];
   const [people, mine, theirs, supporters] = await Promise.all([
-    supabase.from("profiles").select("id, username, display_name, avatar_url, bio").in("id", ids),
+    supabase.from("profiles").select("id, username, display_name, avatar_url, bio, is_verified").in("id", ids),
     supabase.from("follows").select("following_id").eq("follower_id", viewerId).in("following_id", ids),
     supabase.from("follows").select("follower_id").eq("following_id", viewerId).in("follower_id", ids),
     supporterIds(supabase, ids),

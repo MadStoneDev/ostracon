@@ -6,7 +6,7 @@
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import { reactionSetFor, type ReactionSetId } from "@ostracon/shared/reactions";
 import { personName } from "@ostracon/shared/display-name";
-import { QUOTE_UNAVAILABLE, isEdited, visibilityDescription, visibilityLabel } from "@ostracon/shared/post-rules";
+import { QUOTE_UNAVAILABLE, isEdited, postCoverLabel, visibilityDescription, visibilityLabel, type PostCover } from "@ostracon/shared/post-rules";
 import type { QuotedPost } from "@ostracon/shared/feeds";
 
 export type ViewerSettings = {
@@ -37,10 +37,7 @@ export type PostLike = {
  * What covers the post's text, outermost first. The reader taps through each:
  * muted tag ("Show anyway"), then the content warning, then the NSFW blur.
  */
-export type Cover =
-  | { kind: "muted"; tags: string[] }
-  | { kind: "cw"; warning: string }
-  | { kind: "nsfw" };
+export type Cover = PostCover;
 
 export function coversFor(post: PostLike, viewer: ViewerSettings): Cover[] {
   if (post.isOwn) return [];
@@ -53,16 +50,9 @@ export function coversFor(post: PostLike, viewer: ViewerSettings): Cover[] {
   return covers;
 }
 
-/** "Content warning: grief · Tap to read". */
+/** "Content warning: grief · Tap to read" (shared with the web). */
 export function coverLabel(cover: Cover): { title: string; action: string } {
-  switch (cover.kind) {
-    case "muted":
-      return { title: `Has a tag you've muted: ${cover.tags.join(", ")}`, action: "Show anyway" };
-    case "cw":
-      return { title: `Content warning: ${cover.warning}`, action: "Tap to read" };
-    case "nsfw":
-      return { title: "Marked sensitive", action: "Tap to show" };
-  }
+  return postCoverLabel(cover);
 }
 
 export function isAnonymousPost(userId: string | null | undefined): boolean {

@@ -23,6 +23,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import ReportButton from "@/components/report-button";
 import { personName } from "@ostracon/shared/display-name";
+import { POST_OPTIONS_LABEL, blockConfirm, mutedToast } from "@ostracon/shared/post-rules";
 
 /**
  * A post's "more" menu: save and who reacted (repost and share are
@@ -41,6 +42,7 @@ export function PostMenu({
   isSaved,
   onToggleSave,
   onDelete,
+  onWhoReacted,
 }: {
   postId: string;
   authorId: string;
@@ -54,8 +56,11 @@ export function PostMenu({
   onToggleSave?: () => void;
   /** Asks to delete (the card confirms). */
   onDelete?: () => void;
+  /** Opens the people sheet (as a long press on a reaction does). */
+  onWhoReacted?: () => void;
 }) {
   const who = personName(displayName, username);
+  const blocking = blockConfirm(who);
   const router = useRouter();
   const [reportPost, setReportPost] = useState(false);
   const [reportUser, setReportUser] = useState(false);
@@ -65,7 +70,7 @@ export function PostMenu({
     <>
       <Menu>
         <MenuTrigger
-          aria-label="Post options"
+          aria-label={POST_OPTIONS_LABEL}
           className="press -mr-2 -mt-1 grid size-11 shrink-0 place-items-center rounded-full text-pencil hover:bg-sand hover:text-ink data-[state=open]:bg-sand"
         >
           <IconDots size={20} aria-hidden="true" />
@@ -76,7 +81,10 @@ export function PostMenu({
               {isSaved ? "Saved" : "Save"}
             </MenuItem>
           )}
-          <MenuItem icon={<IconUsersGroup />} onSelect={() => router.push(`/post/${postId}/likes`)}>
+          <MenuItem
+            icon={<IconUsersGroup />}
+            onSelect={() => (onWhoReacted ? onWhoReacted() : router.push(`/post/${postId}/likes`))}
+          >
             Who reacted
           </MenuItem>
 
@@ -109,7 +117,7 @@ export function PostMenu({
                       onSelect={async () => {
                         const result = await muteUser(authorId);
                         toast({
-                          title: result.success ? `Muted ${who}` : "Couldn't mute them",
+                          title: result.success ? mutedToast(who) : "Couldn't mute them",
                         });
                       }}
                     >
@@ -149,11 +157,14 @@ export function PostMenu({
               <ConfirmDialog
                 open={confirmBlock}
                 onOpenChange={setConfirmBlock}
-                title={`Block ${who}?`}
-                description="You won't see each other's posts, and they can't message you."
-                confirmLabel="Block"
+                title={blocking.title}
+                description={blocking.body}
+                confirmLabel={blocking.confirm}
                 variant="destructive"
-                onConfirm={() => blockUser(authorId)}
+                onConfirm={async () => {
+                  const result = await blockUser(authorId);
+                  toast({ title: result.success ? blocking.done : "Couldn't block them" });
+                }}
               />
             </>
           )}

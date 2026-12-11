@@ -7,7 +7,8 @@ import { friendlyError } from "@/api/http";
 import { block, follow, mute, unblock, unfollow, unmute } from "@/api/people";
 import { profilePostIds, profileWithRelationship, type PublicProfile, type Relationship } from "@/api/profiles";
 import { storiesApi, type StoryListItem } from "@/api/stories";
-import { IconBan, IconDots, IconFlag, IconMessage, IconPencil, IconVolumeOff } from "@/components/icons";
+import { IconBan, IconDots, IconFlag, IconPencil, IconPlus, IconVolume, IconVolume3 } from "@/components/icons";
+import { startConversation } from "@/api/messages";
 import { NameBadges } from "@/components/Badges";
 import { BioText } from "@/components/BioText";
 import { DraftsList } from "@/components/DraftsList";
@@ -21,6 +22,7 @@ import { haptics } from "@/lib/haptics";
 import { formatCount } from "@ostracon/shared/format-count";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
 import { PROFILE_TAB_LABELS, profileTabs, type ProfileTab, type ReactedPage } from "@ostracon/shared/profile-tabs";
+import { BLOCK_CONFIRM, REACTED_EMPTY, blockedNotice, communitiesEmpty, muteToast, NEW_STORY_LABEL, postsEmpty, storiesEmpty } from "@ostracon/shared/profile-copy";
 import { useSession } from "@/state/accounts";
 import { useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
 import { profileUpdates } from "@/state/profile-updates";
@@ -61,6 +63,7 @@ export default function Profile() {
   const [tab, setTab] = useState<Tab>(() => lastTab.get(`${userId}|${username}`) ?? "posts");
   const [visited, setVisited] = useState<Tab[]>(() => [tab]);
   const [menu, setMenu] = useState(false);
+  const [messaging, setMessaging] = useState(false);
   const [focusCount, setFocusCount] = useState(0);
   const storiesRef = useRef<ScrollViewInstance>(null);
   const storiesScroll = useScrollMemory(userId, `profile:${username}:stories`, storiesRef);
@@ -166,7 +169,7 @@ export default function Profile() {
     try {
       await (rel.muted ? unmute(api, profile.id) : mute(api, profile.id));
       setRel({ ...rel, muted: !rel.muted });
-      toast(rel.muted ? `Unmuted @${profile.username}` : `Muted @${profile.username}. Their posts won't show in your feeds.`);
+      toast(muteToast(profile.username, !rel.muted));
     } catch (e) {
       toast(friendlyError(e));
     }
@@ -184,10 +187,10 @@ export default function Profile() {
         .catch((e) => toast(friendlyError(e)));
       return;
     }
-    Alert.alert(`Block @${p.username}?`, "They won't be able to see your posts or message you, and you'll stop following each other.", [
+    Alert.alert(BLOCK_CONFIRM.title(p.username), BLOCK_CONFIRM.body, [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Block",
+        text: BLOCK_CONFIRM.confirm,
         style: "destructive",
         onPress: () =>
           block(api, p.id)
@@ -200,6 +203,20 @@ export default function Profile() {
     ]);
   }
 
+  // Message: open the conversation (an existing one comes back), as the web does.
+  async function message() {
+    if (!profile || messaging) return;
+    setMessaging(true);
+    try {
+      const id = await startConversation(api, userId, [profile.id], null);
+      router.push(`/messages/${id}`);
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setMessaging(false);
+    }
+  }
+
   const followLabel = rel?.following ? "Following" : rel?.followsYou ? "Follow back" : "Follow";
 
   const header = (
@@ -207,7 +224,8 @@ export default function Profile() {
       {profile.cover_url ? (
         <TappableImage uri={profile.cover_url} label={`@${profile.username}'s banner`} style={{ height: 150, backgroundColor: c.sand }} />
       ) : (
-        <View style={{ height: 72, backgroundColor: c.sand }} />
+        // Profile.dc.html: without a cover, a sand banner inset from the edges.
+        <View style={{ height: 120, marginHorizontal: 12, marginTop: 4, borderRadius: 16, backgroundColor: c.sand }} />
       )}
       <View style={{ paddingHorizontal: SPACE.screen, gap: 10, marginTop: -40, paddingBottom: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
@@ -226,11 +244,6 @@ export default function Profile() {
             <View style={{ borderWidth: 1, borderColor: c.ruleStrong, borderRadius: 999, backgroundColor: c.sheet }}>
               <IconButton icon={IconPencil} label="Edit profile" onPress={() => router.push("/settings/profile")} />
             </View>
-          ) : rel && !rel.blocked ? (
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <IconButton icon={IconMessage} label={`Message @${profile.username}`} onPress={() => router.push(`/messages/new?to=${profile.username}`)} />
-              <Button label={followLabel} kind={rel.following ? "secondary" : "primary"} size="sm" onPress={toggleFollow} />
-            </View>
           ) : null}
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -239,12 +252,12 @@ export default function Profile() {
           </Txt>
           <NameBadges supporter={profile.supporter} verified={profile.is_verified} size={20} />
         </View>
-        <Txt variant="meta">
-          @{profile.username}
-          {rel?.followsYou && !self ? " · Follows you" : ""}
-          {rel?.muted ? " · Muted" : ""}
-          {rel?.blocked ? " · Blocked" : ""}
-        </Txt>
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <Txt variant="meta">@{profile.username}</Txt>
+          {rel?.followsYou && !self && !rel.blocked ? <Tag label="Follows you" /> : null}
+          {rel?.muted ? <Tag label="Muted" /> : null}
+          {rel?.blocked ? <Tag label="Blocked" /> : null}
+        </View>
         <BioText bio={profile.bio} />
         {rel ? (
           <View style={{ flexDirection: "row", gap: 18 }}>
@@ -258,6 +271,19 @@ export default function Profile() {
                 <Txt variant="uiStrong">{formatCount(rel.followingCount)}</Txt> following
               </Txt>
             </Pressable>
+          </View>
+        ) : null}
+        {/* Profile.dc.html: Follow and Message side by side under the counts. */}
+        {!self && rel && !rel.blocked ? (
+          <View style={{ flexDirection: "row", gap: 8, paddingTop: 4 }}>
+            <Button
+              label={followLabel}
+              kind={rel.following ? "secondary" : "primary"}
+              onPress={toggleFollow}
+              accessibilityLabel={`${followLabel} @${profile.username}`}
+              style={{ flex: 1, backgroundColor: rel.following ? c.sheet : undefined }}
+            />
+            <Button label="Message" kind="secondary" loading={messaging} onPress={message} accessibilityLabel={`Message @${profile.username}`} style={{ flex: 1, backgroundColor: c.sheet }} />
           </View>
         ) : null}
       </View>
@@ -277,8 +303,10 @@ export default function Profile() {
         <ErrorNote message="Couldn't load their communities." onRetry={() => void communitiesQ.refresh()} />
       ) : communities.length === 0 ? (
         <EmptyState
-          title={self ? "You haven't joined a community yet" : "No communities to show"}
-          body={self ? "Find one on Connect." : `@${profile.username} isn't in any communities you can see.`}
+          title={communitiesEmpty(self, profile.username).title}
+          action={
+            self ? <Button label={communitiesEmpty(true, profile.username).action!} kind="secondary" onPress={() => router.navigate({ pathname: "/connect", params: { tab: "discover" } })} /> : undefined
+          }
         />
       ) : (
         communities.map((cm) => (
@@ -302,10 +330,15 @@ export default function Profile() {
   const storiesTab = (
     <ScrollView ref={storiesRef} {...storiesScroll} contentContainerStyle={{ paddingBottom: 40 }}>
       {header}
+      {self ? (
+        <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 12, paddingBottom: 4 }}>
+          <Button label={NEW_STORY_LABEL} icon={IconPlus} kind="secondary" size="sm" onPress={() => router.push("/write?newStory=1")} />
+        </View>
+      ) : null}
       {stories === null ? (
         <Loading />
       ) : stories.length === 0 ? (
-        <EmptyState title="No stories yet" />
+        <EmptyState title={storiesEmpty(self, profile.username).title} />
       ) : (
         stories.map((s) => (
           <Pressable
@@ -338,16 +371,11 @@ export default function Profile() {
 
   return (
     <Screen>
-      <TopBar
-        back
-        title={`@${profile.username}`}
-        search={false}
-        right={self ? undefined : <IconButton icon={IconDots} label="More" onPress={() => setMenu(true)} />}
-      />
+      <TopBar back search={false} right={self ? undefined : <IconButton icon={IconDots} label="More options" onPress={() => setMenu(true)} />} />
       {rel?.blocked ? (
         <ScrollView>
           {header}
-          <EmptyState title={`You've blocked @${profile.username}`} body="Unblock them from the menu to see their posts." />
+          <EmptyState {...blockedNotice(profile.username)} />
         </ScrollView>
       ) : (
         tabs
@@ -355,9 +383,18 @@ export default function Profile() {
           .map((t) => (
             <View key={t} style={{ flex: 1, display: t === tab ? "flex" : "none" }}>
               {t === "posts" ? (
-                <PostList cacheKey={`profile-posts:${profile.id}`} fetchIds={fetchIds} header={header} empty={{ title: self ? "You haven't posted yet" : "No posts yet" }} />
+                <PostList cacheKey={`profile-posts:${profile.id}`} fetchIds={fetchIds} header={header} empty={{
+                    title: postsEmpty(self, profile.username).title,
+                    action: self ? <Button label={postsEmpty(true, profile.username).action!} kind="secondary" onPress={() => router.push("/write")} /> : undefined,
+                  }}
+                />
               ) : t === "reacted" ? (
-                <PostList cacheKey="me-reacted" fetchIds={fetchReacted} header={header} empty={{ title: "Nothing yet", body: "Posts you react to show here, newest first. Only you can see this." }} />
+                <PostList cacheKey="me-reacted" fetchIds={fetchReacted} header={header} empty={{
+                    title: REACTED_EMPTY.title,
+                    body: REACTED_EMPTY.body,
+                    action: <Button label={REACTED_EMPTY.action!} kind="secondary" onPress={() => router.navigate("/")} />,
+                  }}
+                />
               ) : t === "drafts" ? (
                 <DraftsList header={header} reloadKey={focusCount} />
               ) : t === "communities" ? (
@@ -373,10 +410,10 @@ export default function Profile() {
         onClose={() => setMenu(false)}
         title={`@${profile.username}`}
         items={[
-          { label: rel?.muted ? `Unmute @${profile.username}` : `Mute @${profile.username}`, icon: IconVolumeOff, onPress: toggleMute },
-          { label: rel?.blocked ? `Unblock @${profile.username}` : `Block @${profile.username}`, icon: IconBan, onPress: toggleBlock, destructive: !rel?.blocked },
+          { label: rel?.muted ? `Unmute @${profile.username}` : `Mute @${profile.username}`, icon: rel?.muted ? IconVolume : IconVolume3, onPress: toggleMute },
+          { label: rel?.blocked ? `Unblock @${profile.username}` : "Block", icon: IconBan, onPress: toggleBlock },
           {
-            label: `Report @${profile.username}`,
+            label: "Report",
             icon: IconFlag,
             onPress: () => router.push({ pathname: "/report", params: { type: "user", targetId: profile.id, label: `@${profile.username}` } }),
             destructive: true,
@@ -384,5 +421,17 @@ export default function Profile() {
         ]}
       />
     </Screen>
+  );
+}
+
+/** A small sand label beside the handle ("Follows you", "Muted"), as the web's Chip. */
+function Tag({ label }: { label: string }) {
+  const c = useColors();
+  return (
+    <View style={{ height: 22, paddingHorizontal: 8, borderRadius: RADII.pill, backgroundColor: c.sand, justifyContent: "center" }}>
+      <Txt variant="meta" style={{ fontSize: 11, color: c.ink }}>
+        {label}
+      </Txt>
+    </View>
   );
 }

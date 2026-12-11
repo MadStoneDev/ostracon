@@ -21,14 +21,20 @@ export function RepostShare({
   canRepost,
   isOwn,
   reposted,
+  count = 0,
   onRepostedChange,
+  onShowReposts,
 }: {
   postId: string;
   /** Public, named, reposts allowed. */
   canRepost: boolean;
   isOwn: boolean;
   reposted: boolean;
+  /** How many reposted it (shown by the button, as in the app). */
+  count?: number;
   onRepostedChange?: (reposted: boolean) => void;
+  /** Opens the people sheet on Reposts. */
+  onShowReposts?: () => void;
 }) {
   const [open, setOpen] = React.useState(false);
   const [on, setOn] = React.useState(reposted);
@@ -39,6 +45,11 @@ export function RepostShare({
     setSeen(reposted);
     setOn(reposted);
   }
+
+  // The count follows your own repost at once (it was counted with the
+  // repost state the card started with).
+  const [countedReposted] = React.useState(reposted);
+  const shownCount = Math.max(0, count + (on ? 1 : 0) - (countedReposted ? 1 : 0));
 
   const toggle = async () => {
     const next = !on;
@@ -95,6 +106,20 @@ export function RepostShare({
           className={cn(iconButton, on && "text-coral-ink hover:text-coral-ink")}
         >
           <IconRepeat size={18} aria-hidden="true" />
+        </button>
+      )}
+      {canRepost && shownCount > 0 && (
+        <button
+          type="button"
+          onClick={onShowReposts}
+          disabled={!onShowReposts}
+          aria-label={`${shownCount} ${shownCount === 1 ? "repost" : "reposts"}. See who reposted`}
+          className={cn(
+            "tap-extend -ml-1.5 mr-1 min-h-8 rounded-pill text-ui-xs tabular-nums hover:text-ink disabled:cursor-default",
+            on ? "text-coral-ink" : "text-pencil",
+          )}
+        >
+          {shownCount}
         </button>
       )}
       <button type="button" aria-label="Share" onClick={() => void share()} className={iconButton}>

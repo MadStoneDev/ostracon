@@ -5,10 +5,11 @@ import { friendlyError } from "@/api/http";
 import { postsApi, type FeedPost, type FeedTab } from "@/api/posts";
 import { IconCompass, IconFeather, IconFlame } from "@/components/icons";
 import { NewPostsPill } from "@/components/NewPostsPill";
+import { PostSkeleton } from "@/components/PostBits";
 import { PostCard } from "@/components/PostCard";
 import { TopBar } from "@/components/TopBar";
 import { Button, EmptyState, ErrorNote, Loading, Screen, TabStrip, Txt } from "@/components/ui";
-import { FEED_TAB_OPTIONS, HOT_TAB_NOTE } from "@ostracon/shared/feeds";
+import { FEED_EMPTY, FEED_END_NOTE, FEED_TAB_OPTIONS, HOT_TAB_NOTE } from "@ostracon/shared/feeds";
 import { countsAsNewFollowingPost } from "@/lib/post-view";
 import { useSession } from "@/state/accounts";
 import { forgetScroll, prefetch, useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
@@ -203,7 +204,15 @@ function FeedTabList({
   }, [tab, supabase, userId]);
 
   if (!view) {
-    return feed.error ? <ErrorNote message={friendlyError(feed.error)} onRetry={() => void feed.refresh()} /> : <Loading />;
+    if (feed.error) return <ErrorNote message={friendlyError(feed.error)} onRetry={() => void feed.refresh()} />;
+    // The first page: card shapes, as on the web.
+    return (
+      <View style={{ padding: SPACE.screen, paddingTop: 4, gap: SPACE.cardGap }} accessibilityLabel="Loading posts">
+        <PostSkeleton />
+        <PostSkeleton />
+        <PostSkeleton />
+      </View>
+    );
   }
 
   return (
@@ -232,30 +241,30 @@ function FeedTabList({
         onEndReached={more}
         onEndReachedThreshold={0.6}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.pencil} colors={[c.coral]} />}
-        ListFooterComponent={loadingMore ? <Loading /> : moreError ? <ErrorNote message="Couldn't load more posts." onRetry={more} /> : undefined}
+        ListFooterComponent={
+          loadingMore ? (
+            <Loading />
+          ) : moreError ? (
+            <ErrorNote message="Couldn't load more posts." onRetry={more} />
+          ) : view.items.length > 0 && !view.cursor ? (
+            <Txt variant="meta" style={{ textAlign: "center", paddingVertical: 16 }}>
+              {FEED_END_NOTE}
+            </Txt>
+          ) : undefined
+        }
         ListEmptyComponent={
-          tab === "following" ? (
-            <EmptyState
-              icon={IconFeather}
-              title="Nothing here yet"
-              body="Follow people and join communities, and their posts show up here, newest first."
-              action={<Button label="See Discover" kind="secondary" onPress={onSeeDiscover} />}
-            />
-          ) : tab === "hot" ? (
-            <EmptyState
-              icon={IconFlame}
-              title="Nothing's hot yet"
-              body="Posts people react to and talk about in the last day show up here."
-              action={<Button label="See Discover" kind="secondary" onPress={onSeeDiscover} />}
-            />
-          ) : (
-            <EmptyState
-              icon={IconCompass}
-              title="Quiet for now"
-              body="Recent public posts show up here. Why not write the first?"
-              action={<Button label="Write" kind="coral" onPress={() => router.push("/write")} />}
-            />
-          )
+          <EmptyState
+            icon={tab === "following" ? IconFeather : tab === "hot" ? IconFlame : IconCompass}
+            title={FEED_EMPTY[tab].title}
+            body={FEED_EMPTY[tab].body}
+            action={
+              FEED_EMPTY[tab].action.to === "write" ? (
+                <Button label={FEED_EMPTY[tab].action.label} kind="coral" onPress={() => router.push("/write")} />
+              ) : (
+                <Button label={FEED_EMPTY[tab].action.label} kind="secondary" onPress={onSeeDiscover} />
+              )
+            }
+          />
         }
       />
     </View>

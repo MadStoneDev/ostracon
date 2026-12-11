@@ -57,6 +57,48 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.24: first run, muted words, app gaps, parity pass (2026-12-11)
+
+Order matters: the migration first, then the web deploy (the new web reads
+`welcomed_at`, `muted_words` and the new functions).
+
+- [ ] **Run migration 023** in Supabase Studio's SQL editor:
+      `supabase/migrations/023_first_run_muted_words.sql` (one transaction;
+      safe to run twice). Every account that exists when it runs counts as
+      already welcomed.
+- [ ] **Regenerate `database.types.ts`** after 023 (new table
+      `muted_words`, column `profile_private.welcomed_at`).
+- [ ] **Deploy the web** (version 0.6.0 now, matching the app).
+- [ ] **First run**: sign up with a new email, finish setup: you land on
+      "Welcome, <name>." with up to 3 communities (most active; no NSFW ones
+      unless you've opted in) and 3 people "Active this week". The button
+      says "Go to Discover" until you join or follow something, then "Go to
+      your feed". "Skip for now" goes to the feed. Open /welcome again: it
+      sends you to the feed (once per account).
+- [ ] **Muted words**: Settings › Muted words. Add "election" (Forever) and
+      a phrase for 24 hours: they list with "Forever" / "For 24 more hours";
+      the X unmutes. Posts with the word leave Following, Hot, Discover and
+      search (your own posts stay); a comment with it on your post leaves
+      Notifications and sends no push. Unmute: they come back. The list
+      shows the same on the website and in the app.
+- [ ] **Parity pass**: the website on a phone now matches the app and the
+      boards (wording, icons, order, states). Spot-check: a conversation
+      opens full screen on a phone; a message request you haven't accepted
+      shows Accept / Decline instead of the message box; tags in search open
+      the new `/tag/<slug>` page; the reader has a night toggle; the post
+      menu's "Who reacted" opens the sheet; "Reply" on a feed card opens the
+      post with the reply box focused; Settings › Blocked & muted tags has
+      "Other tags" with "Add a tag"; two-step sign-in asks before turning
+      off; the updated-Terms and two-step code pages use the new layout.
+- [ ] **Decide**: the board's Connect topics sheet has a "New" topic; there
+      isn't one (no data for it yet). Keep or drop it on the board.
+- [ ] **Decide**: DESIGN.md says the logo sits on every screen's top bar,
+      while the PostDetail board shows Back. The website keeps the logo on
+      the post page and the app keeps Back. Pick one for the board.
+- [ ] **Board wording**: Setup.dc.html says "Available" / "That one's
+      taken."; both apps use the shared username messages. Update the board
+      or say which to use.
+
 ### Phase F.23: Hot tab, reposts and quotes, mentions, images (2026-12-11)
 
 Order matters: the migration first, then the web deploy (the new web needs
@@ -910,6 +952,34 @@ Decide:
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
 
+### F.24: first run, muted words, app gaps, parity pass (2026-12-11)
+
+No new build: no native modules or app.json changes (version 0.6.0 as
+before), so it runs from Metro on the F.19+ dev build. Needs migration 023
+and the F.24 web deploy first.
+
+- [ ] **First run**: a new account, after setup, opens Welcome (no swipe
+      back; its own buttons leave). Join and Follow work; "Go to your feed"
+      opens Following, "Go to Discover" Discover.
+- [ ] **Muted words**: Settings › Muted words: add, pick Forever / 24 hours
+      / 7 days, remove. The same list as on the website; the feed, search
+      and notifications drop matching posts after you come back to them.
+- [ ] **Story cover**: Write › Story › Start a new story has Add cover with
+      "Cover alt text"; your story's page has Add / Change cover. The image
+      goes through the upload check; VoiceOver reads the alt text on the
+      cover. Profile › Stories (your own) has "New story".
+- [ ] **Edit a comment**: your comment's options › Edit, change it (type @
+      for suggestions), Save: "· edited" shows on the website too.
+- [ ] **Edit a post**: your post's options › Edit opens Write; Save as
+      @handle; closing asks "Discard your changes?".
+- [ ] **Parity pass**: settings rows (value and ›, Muted words, Sign out),
+      sign-in (code submits itself at 6 digits, 30s resend), setup ("Make it
+      yours.", live username check), lock ("Welcome back."), suspended and
+      under-21 pages, the community page (banner, Posts / Rules / About),
+      profile buttons, story contents and reader, inbox request cards,
+      conversation header, notifications (type icons), search (story
+      covers, privacy note).
+
 ### F.23: Hot tab, reposts and quotes, mentions, images (2026-12-11)
 
 No new build: no native modules or app.json changes, so it runs from Metro
@@ -930,8 +1000,6 @@ on the F.19+ dev build. Needs migration 022 and the F.23 web deploy first
       or community cover: pinch, double-tap, pan, swipe down, Android back.
       Send a photo with alt text (the sheet before sending): ALT badge,
       TalkBack/VoiceOver read it.
-- [ ] **Not in the app yet**: alt text for a story cover (the app has no
-      story cover upload) and comment editing; both are on the web.
 
 ### F.22: app shell: splash, top bar, side drawer, new message (2026-12-11)
 
@@ -1344,9 +1412,10 @@ Decide:
 - [ ] **Connect** tab (Joined / Discover since F.21), a
       community's members, category and "Open to join" / "Approval needed".
 - [ ] **Community**: Join on an open community; Request on an approval one
-      ("Requested"; tap again to withdraw). Once joined, "Write here" opens
-      Write with the community picked. About shows rules and moderators.
-      "…" › Report community.
+      ("Requested"; tap again to withdraw). Tapping Joined asks "Leave …?"
+      first. Once joined, "Post to …" opens Write with the community
+      picked. Tabs: Posts, Rules, About (started by, moderators, "Report
+      this community"). On Connect, every row has its Join / Joined button.
 - [ ] **Search** (magnifier in the top bar): type; results appear after a
       moment with the words highlighted. All shows a few of each kind with
       "See all"; the chips narrow it. No NSFW results in the app, whatever

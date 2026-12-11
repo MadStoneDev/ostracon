@@ -27,6 +27,8 @@ export type Draft = {
   text: string;
   anonymous: boolean;
   commentsOpen: boolean;
+  /** "Allow reactions" (on by default). */
+  reactionsOpen: boolean;
   contentWarning: string;
   isNsfw: boolean;
   visibility: Visibility;
@@ -50,6 +52,7 @@ export const EMPTY_DRAFT: Draft = {
   text: "",
   anonymous: false,
   commentsOpen: true,
+  reactionsOpen: true,
   contentWarning: "",
   isNsfw: false,
   visibility: "public",
@@ -142,6 +145,7 @@ export function buildRequest(draft: Draft): { path: string; body: Record<string,
   const common: Record<string, unknown> = {
     content: textToHtml(draft.text),
     commentsOpen: draft.commentsOpen,
+    reactionsOpen: draft.reactionsOpen,
     visibility: draft.visibility,
   };
   if (draft.title.trim()) common.title = draft.title.trim();
@@ -200,6 +204,7 @@ export function draftFromServer(d: DraftDetail): Draft {
     text: htmlToText(d.content),
     anonymous: mode === "vent" && d.isAnonymous,
     commentsOpen: d.commentsOpen,
+    reactionsOpen: d.reactionsOpen ?? true,
     contentWarning: d.contentWarning ?? "",
     isNsfw: d.isNsfw,
     visibility: d.visibility,
@@ -209,6 +214,56 @@ export function draftFromServer(d: DraftDetail): Draft {
     tags: d.tags,
     scheduledFor: null,
   };
+}
+
+/** A published post of yours, as read from `fragments` (Write's edit mode). */
+export type EditablePost = {
+  title: string | null;
+  content: string | null;
+  comments_open: boolean | null;
+  reactions_open: boolean | null;
+  is_nsfw: boolean | null;
+  is_anonymous: boolean | null;
+  visibility: Visibility | null;
+  content_warning: string | null;
+  community_id: string | null;
+  series_title: string | null;
+  story_id: string | null;
+  allow_reposts: boolean | null;
+  tags: string[];
+};
+
+/** Your published post back in the Write screen, to edit (PATCH /api/posts/:id). */
+export function draftFromPost(p: EditablePost): Draft {
+  const mode: WriteMode = p.story_id ? "story" : p.series_title ? "thread" : "vent";
+  return {
+    ...EMPTY_DRAFT,
+    mode,
+    title: p.title ?? "",
+    text: htmlToText(p.content),
+    anonymous: mode === "vent" && !!p.is_anonymous,
+    commentsOpen: p.comments_open ?? true,
+    reactionsOpen: p.reactions_open ?? true,
+    contentWarning: p.content_warning ?? "",
+    isNsfw: !!p.is_nsfw,
+    visibility: p.visibility ?? "public",
+    communityId: mode === "story" ? null : p.community_id,
+    threadTitle: mode === "thread" ? (p.series_title ?? "") : "",
+    storyId: mode === "story" ? p.story_id : null,
+    tags: p.tags,
+    scheduledFor: null,
+    allowReposts: p.allow_reposts !== false,
+  };
+}
+
+/**
+ * Saving an edit to a published post: PATCH /api/posts/:id with every field
+ * (as for a draft), never as a draft and never rescheduled.
+ */
+export function buildPostEdit(draft: Draft, id: string): { path: string; body: Record<string, unknown> } {
+  const { path, body } = buildDraftUpdate({ ...draft, scheduledFor: null }, id, false);
+  delete body.scheduledFor;
+  return { path, body };
 }
 
 /** Preset times for "Schedule" (DESIGN.md PlusSchedule): later today, tonight, tomorrow morning. */

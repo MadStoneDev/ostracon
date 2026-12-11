@@ -44,3 +44,14 @@ export const CRISIS_RESOURCES = {
 
 /** Where the panel is shown; picks the intro. */
 export type CrisisContext = keyof typeof CRISIS_RESOURCES.intros;
+
+/**
+ * Help lines for young people, shown on the under-21 page (web
+ * /age-restricted, the app's age-restricted screen): Kids Helpline first.
+ */
+export const YOUNG_PEOPLE_HELP_LINES = [
+  { name: "Kids Helpline", detail: "Ages 5 to 25, any time, free", phone: "1800 55 1800", tel: "1800551800", web: "https://kidshelpline.com.au" },
+  { name: "headspace", detail: "Ages 12 to 25, online and phone support", phone: "1800 650 890", tel: "1800650890", web: "https://headspace.org.au" },
+  { name: "Lifeline", detail: "Crisis support, any time", phone: "13 11 14", tel: "131114", web: "https://www.lifeline.org.au" },
+  { name: "Emergency", detail: "If you or someone else is in danger", phone: "000", tel: "000", web: null },
+] as const;

@@ -1,15 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { KeyboardScroll } from "@/components/Keyboard";
 import { TermsCheck } from "@/components/TermsCheck";
-import { Button, Field, Screen, Txt } from "@/components/ui";
+import { Button, Field, Icon, Screen, Txt } from "@/components/ui";
+import { IconAlertCircle, IconCircleCheck, IconLock } from "@/components/icons";
 import { useToast } from "@/components/toast";
 import { ApiError, friendlyError } from "@/api/http";
 import { parseDateOfBirth, usernameError } from "@/lib/gate";
 import { displayNameError, MAX_BIO, MAX_DISPLAY_NAME, setupBody, setupErrorField, type SetupErrorField } from "@/lib/profile-form";
 import { MIN_AGE } from "@ostracon/shared/age";
 import { useAccounts } from "@/state/accounts";
-import { SPACE } from "@/theme/tokens";
+import { pendingLink } from "@/state/links";
+import { useColors } from "@/theme/theme";
+import { SETUP } from "@ostracon/shared/account-copy";
+import { usernameFormatProblem, usernameMessage, type UsernameState } from "@ostracon/shared/usernames";
 
 /**
  * First sign-in: username, optional display name, date of birth (21+),
@@ -29,6 +33,33 @@ export default function Setup() {
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<SetupErrorField, string>>>({});
+  const c = useColors();
+
+  // Live availability (as the web's setup form): 400ms after typing stops,
+  // GET /api/check-username; older answers are dropped.
+  const [remote, setRemote] = useState<{ name: string; state: UsernameState } | null>(null);
+  const name = username.trim();
+  const localState: UsernameState | null = !name ? "empty" : usernameFormatProblem(name) ? "invalid" : null;
+  const nameState: UsernameState = localState ?? (remote?.name === name ? remote.state : "checking");
+  useEffect(() => {
+    if (!name || usernameFormatProblem(name)) return;
+    let live = true;
+    const answer = (state: UsernameState) => live && setRemote({ name, state });
+    const timer = setTimeout(() => {
+      api
+        .get<{ available?: boolean; reason?: string }>(`/api/check-username?username=${encodeURIComponent(name)}`)
+        .then((d) =>
+          answer(d.available ? "available" : d.reason === "reserved" ? "reserved" : d.reason === "taken" ? "taken" : d.reason === "invalid" ? "invalid" : "error"),
+        )
+        .catch(() => answer("error"));
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [api, name]);
+  const nameBad = nameState === "taken" || nameState === "reserved" || nameState === "invalid";
+  const canSubmit = (nameState === "available" || nameState === "error") && !!parseDateOfBirth(day, month, year) && accepted && !busy;
 
   async function save() {
     if (!current) return;
@@ -47,6 +78,9 @@ export default function Setup() {
     try {
       const body = setupBody({ username, displayName, dateOfBirth: dob, bio });
       const r = await api.post<{ profile: { username: string; displayName: string | null } }>("/api/profile/setup", body);
+      // First run (Welcome.dc.html) opens once the app's screens are up
+      // (set first: the profile below can open them).
+      pendingLink.set("/welcome");
       await setLocalProfile({ username: r.profile?.username ?? body.username, displayName: r.profile?.displayName ?? body.displayName ?? null });
       await refresh();
     } catch (e) {
@@ -70,68 +104,101 @@ export default function Setup() {
 
   return (
     <Screen edges={["top", "bottom"]}>
-      <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 18 }}>
-          <Txt variant="title" accessibilityRole="header">
-            Set up your profile
-          </Txt>
-          <Txt variant="ui" tone="pencil">
-            Pick a username. Your date of birth stays private: it's only used to check you're {MIN_AGE} or over, and
-            it can't be changed later.
-          </Txt>
+      <KeyboardScroll contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 28, paddingBottom: 16, gap: 16 }}>
+        <Txt variant="display" accessibilityRole="header" style={{ marginTop: 8 }}>
+          {SETUP.title}
+        </Txt>
+        <Txt variant="ui" tone="pencil">
+          {SETUP.intro}
+        </Txt>
+        <View style={{ gap: 6 }}>
           <Field
-            label="Username"
+            label={SETUP.username}
             value={username}
             onChangeText={(t) => setUsername(t.replace(/\s/g, ""))}
             autoCapitalize="none"
             autoCorrect={false}
+            autoComplete="username"
             maxLength={30}
-            hint="3–30 letters, numbers or underscores."
             error={errors.username}
           />
-          <Field
-            label="Display name (optional)"
-            value={displayName}
-            onChangeText={(t) => setDisplayName(t.replace(/[\r\n]/g, " "))}
-            maxLength={MAX_DISPLAY_NAME}
-            hint="Shown next to your username. You can change it later."
-            error={errors.displayName}
-          />
-          <View style={{ gap: 6 }}>
-            <Txt variant="label">Date of birth</Txt>
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <View style={{ flex: 1 }}>
-                <Field value={day} onChangeText={setDay} placeholder="DD" keyboardType="number-pad" maxLength={2} accessibilityLabel="Day of birth" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Field value={month} onChangeText={setMonth} placeholder="MM" keyboardType="number-pad" maxLength={2} accessibilityLabel="Month of birth" />
-              </View>
-              <View style={{ flex: 1.5 }}>
-                <Field value={year} onChangeText={setYear} placeholder="YYYY" keyboardType="number-pad" maxLength={4} accessibilityLabel="Year of birth" />
-              </View>
-            </View>
-            {errors.dob ? (
-              <Txt variant="small" tone="danger" accessibilityRole="alert">
-                {errors.dob}
+          {!errors.username ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }} accessibilityLiveRegion="polite">
+              {nameState === "available" ? <Icon icon={IconCircleCheck} size={16} color={c.ink} /> : null}
+              {nameBad ? <Icon icon={IconAlertCircle} size={16} color={c.danger} /> : null}
+              <Txt variant="small" style={{ flex: 1, color: nameState === "available" ? c.ink : nameBad ? c.danger : c.pencil }}>
+                {usernameMessage(nameState, name)}
               </Txt>
-            ) : null}
+            </View>
+          ) : null}
+        </View>
+        <Field
+          label={`${SETUP.displayName} ${SETUP.displayNameNote(MAX_DISPLAY_NAME)}`}
+          value={displayName}
+          onChangeText={(t) => setDisplayName(t.replace(/[\r\n]/g, " "))}
+          maxLength={MAX_DISPLAY_NAME}
+          autoComplete="nickname"
+          placeholder="Sal Marin"
+          hint={SETUP.displayNameHint}
+          error={errors.displayName}
+        />
+        <View style={{ gap: 6 }}>
+          <Txt variant="label">{`${SETUP.dob} ${SETUP.dobNote}`}</Txt>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Field value={day} onChangeText={setDay} placeholder="DD" keyboardType="number-pad" maxLength={2} accessibilityLabel="Day of birth" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field value={month} onChangeText={setMonth} placeholder="MM" keyboardType="number-pad" maxLength={2} accessibilityLabel="Month of birth" />
+            </View>
+            <View style={{ flex: 1.5 }}>
+              <Field value={year} onChangeText={setYear} placeholder="YYYY" keyboardType="number-pad" maxLength={4} accessibilityLabel="Year of birth" />
+            </View>
           </View>
+          {errors.dob ? (
+            <Txt variant="small" tone="danger" accessibilityRole="alert">
+              {errors.dob}
+            </Txt>
+          ) : (
+            <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
+              <Icon icon={IconLock} size={14} tone="pencil" />
+              <Txt variant="meta" style={{ flex: 1 }}>
+                {SETUP.dobHint}
+              </Txt>
+            </View>
+          )}
+        </View>
+        <View style={{ gap: 4 }}>
           <Field
-            label="Bio (optional)"
+            label={`${SETUP.bio} ${SETUP.bioNote}`}
             value={bio}
             onChangeText={setBio}
             multiline
             maxLength={MAX_BIO}
-            style={{ minHeight: 96, textAlignVertical: "top" }}
+            placeholder={SETUP.bioPlaceholder}
+            style={{ minHeight: 72, textAlignVertical: "top" }}
           />
-          <TermsCheck checked={accepted} onChange={setAccepted} />
-          {errors.form ? (
-            <Txt variant="small" tone="danger" accessibilityRole="alert">
-              {errors.form}
-            </Txt>
-          ) : null}
-          <Button label="Continue" size="lg" full loading={busy} onPress={save} />
-          <Button label="Sign out" kind="ghost" onPress={() => signOut()} style={{ alignSelf: "center" }} />
-        </KeyboardScroll>
+          <Txt variant="meta" style={{ alignSelf: "flex-end" }}>
+            {[...bio].length}/{MAX_BIO}
+          </Txt>
+        </View>
+        <TermsCheck checked={accepted} onChange={setAccepted} confirmAge />
+        {errors.form ? (
+          <Txt variant="small" tone="danger" accessibilityRole="alert">
+            {errors.form}
+          </Txt>
+        ) : null}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
+          <Txt variant="ui" tone="pencil">
+            {SETUP.wrongEmail}
+          </Txt>
+          <Button label="Sign out" kind="ghost" size="sm" onPress={() => signOut()} />
+        </View>
+      </KeyboardScroll>
+      {/* Continue stays in reach at the foot of the screen (Setup.dc.html). */}
+      <View style={{ paddingHorizontal: 24, paddingTop: 12, paddingBottom: 14, borderTopWidth: 1, borderTopColor: c.rule, backgroundColor: c.sheet }}>
+        <Button label={busy ? SETUP.saving : SETUP.continue} size="lg" full loading={busy} disabled={!canSubmit} onPress={save} />
+      </View>
     </Screen>
   );
 }

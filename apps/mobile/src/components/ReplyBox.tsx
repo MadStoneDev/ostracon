@@ -6,6 +6,7 @@ import { useColors } from "@/theme/theme";
 import { FONTS, SPACE } from "@/theme/tokens";
 import { IconX } from "./icons";
 import { MentionSuggestions, useMentions } from "./MentionSuggestions";
+import { AnonymousAvatar } from "./PostBits";
 import { Avatar, IconButton, SendButton, Txt } from "./ui";
 
 /**
@@ -23,6 +24,7 @@ export function ReplyBox({
   disabledText,
   maxLength = 5000,
   leading,
+  avatarSize = 32,
   autoFocus,
   mentions,
 }: {
@@ -34,7 +36,10 @@ export function ReplyBox({
   disabled?: boolean;
   disabledText?: string;
   maxLength?: number;
+  /** After your avatar, before the text box (the conversation's "+"). */
   leading?: React.ReactNode;
+  /** 36 on the conversation's message box (Conversation.dc.html). */
+  avatarSize?: number;
   /** Opened from a post's "Reply": the keyboard comes up at once. */
   autoFocus?: boolean;
   /** @-autocomplete (comments; not in messages). */
@@ -94,10 +99,14 @@ export function ReplyBox({
       />
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
         {/* The send button is a coral circle on every reply and chat box (F.21). */}
-        {leading}
         <View style={{ paddingBottom: 6 }}>
-          <Avatar uri={anonymousAuthor ? null : current?.avatarUrl} name={anonymousAuthor ? "A" : current?.username} size={32} />
+          {anonymousAuthor ? (
+            <AnonymousAvatar size={avatarSize} />
+          ) : (
+            <Avatar uri={current?.avatarUrl} name={current?.username} size={avatarSize} />
+          )}
         </View>
+        {leading}
         <TextInput
           autoFocus={autoFocus}
           value={text}
@@ -135,7 +144,13 @@ export function ReplyBox({
           }}
         />
         <SendButton
-          label={/^(Message|Reply) as/.test(placeholder) ? placeholder.replace(/^Message as|^Reply as/, "Send as") : "Send"}
+          label={
+            /^Reply as /.test(placeholder)
+              ? placeholder.replace(/^Reply as/, replyingTo ? "Send reply as" : "Send comment as")
+              : /^Message as /.test(placeholder)
+                ? placeholder.replace(/^Message as/, "Send as")
+                : "Send"
+          }
           ready={!!text.trim()}
           busy={busy}
           onPress={send}

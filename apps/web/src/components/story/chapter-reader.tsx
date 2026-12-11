@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { IconArrowLeft } from "@tabler/icons-react";
+import { IconArrowLeft, IconMoon, IconSun } from "@tabler/icons-react";
+import { useTheme } from "next-themes";
 import HtmlContent from "@/components/feed/html-content-renderer";
 import { saveStoryProgress } from "@/actions/story-actions";
 import { READ_THRESHOLD } from "@ostracon/shared/story-rules";
@@ -34,8 +35,8 @@ function positionIn(el: HTMLElement, scroller: HTMLElement | null): number {
 
 /**
  * The chapter reader (Reader.dc.html): a header with the way back to the
- * contents, "Chapter 4 of 9" and the text size (Aa: small, medium, large,
- * remembered on this device), a progress bar through the story, then the
+ * contents, "Chapter 4 of 9", the text size (Aa: small, medium, large,
+ * remembered on this device) and night, a progress bar through the story, then the
  * chapter. Saves the reader's place as they scroll (and marks the chapter
  * read near the end), and puts them back where they left off. `intro` goes
  * above the text (story name, chapter title), `children` after it.
@@ -62,6 +63,14 @@ export default function ChapterReader({
   children?: React.ReactNode;
 }) {
   const textSize = useReaderTextSize();
+  const { resolvedTheme, setTheme } = useTheme();
+  // The theme is only known in the browser: show the moon until hydrated.
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const night = hydrated && resolvedTheme === "dark";
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState(initialPosition);
   const latest = useRef(initialPosition);
@@ -145,14 +154,24 @@ export default function ChapterReader({
           <span className="text-ui-sm text-pencil tabular-nums">
             Chapter {number} of {total}
           </span>
-          <button
-            type="button"
-            onClick={textSize.cycle}
-            aria-label={`Text size: ${READER_TEXT_LABELS[textSize.size]}. Change to ${nextSize}`}
-            className="press grid size-11 place-items-center rounded-full font-reading text-[1rem] font-medium text-ink hover:bg-sand"
-          >
-            Aa
-          </button>
+          <span className="flex items-center">
+            <button
+              type="button"
+              onClick={textSize.cycle}
+              aria-label={`Text size: ${READER_TEXT_LABELS[textSize.size]}. Change to ${nextSize}`}
+              className="press grid size-11 place-items-center rounded-full font-reading text-[1rem] font-medium text-ink hover:bg-sand"
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme(night ? "light" : "dark")}
+              aria-label={night ? "Day" : "Night"}
+              className="press grid size-11 place-items-center rounded-full text-ink hover:bg-sand"
+            >
+              {night ? <IconSun size={20} aria-hidden="true" /> : <IconMoon size={20} aria-hidden="true" />}
+            </button>
+          </span>
         </div>
         <div
           className="h-[3px] overflow-hidden rounded-pill bg-rule-strong/30"

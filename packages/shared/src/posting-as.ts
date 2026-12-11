@@ -25,15 +25,27 @@ export function replyAsLabel(
   return username ? `Reply as @${username}` : "Reply";
 }
 
-/** The composer chip's two lines. */
+/**
+ * The composer chip's two lines (Write.dc.html): "Sal Marin" over
+ * "@saltandsignal · tap to switch account", or "Anonymous" over
+ * "from @saltandsignal · only you and staff know". With no display name the
+ * handle is the name.
+ */
 export function postingAsLine(
   username: string | null | undefined,
   anonymous: boolean,
   canSwitch = false,
+  displayName?: string | null,
 ): { name: string; detail: string } {
-  if (anonymous) return { name: "Anonymous", detail: "only you and staff know" };
-  const handle = username ? `@${username}` : "you";
-  return { name: handle, detail: canSwitch ? "tap to switch account" : "posting under your name" };
+  const handle = username ? `@${username}` : null;
+  if (anonymous) {
+    return { name: "Anonymous", detail: handle ? `from ${handle} · only you and staff know` : "only you and staff know" };
+  }
+  const shown = displayName?.trim();
+  if (shown && handle) {
+    return { name: shown, detail: canSwitch ? `${handle} · tap to switch account` : handle };
+  }
+  return { name: handle ?? "you", detail: canSwitch ? "tap to switch account" : "posting under your name" };
 }
 
 /** The message box's placeholder: "Message as @handle". */

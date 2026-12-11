@@ -14,11 +14,13 @@ import { canViewByVisibility, getVisibilityContext } from "@/utils/visibility";
 import { resolveTagFilters } from "@/utils/tag-filter";
 import { isBlockedTag } from "@ostracon/shared/blocked-tags";
 import { supporterIds } from "@/lib/server/profiles";
+import { mutedPostIds } from "@/lib/server/muted-words";
 
 /**
  * Search (Search.dc.html), read as the user so RLS applies (visibility,
  * removed posts, NSFW opt-in). On top of that it leaves out people you've
- * muted or blocked (and who blocked you), posts with your blocked tags,
+ * muted or blocked (and who blocked you), posts with your blocked tags or
+ * muted words,
  * and NSFW posts, stories, communities and adult tags unless you've opted
  * in. "All" takes the top few of each kind. People carry the public
  * supporter flag (src/lib/server/profiles.ts). Server only.
@@ -218,15 +220,15 @@ async function searchPosts(ctx: Ctx): Promise<PostResult[]> {
       (ctx.showNsfw || !r.is_nsfw) &&
       canViewByVisibility(r.visibility, r.user_id, ctx.userId, visibility),
   );
-  const { blockedIds } = await resolveTagFilters(
-    ctx.supabase,
-    candidates.map((r) => r.id),
-    ctx.blockedTags,
-    [],
-  );
+  const candidateIds = candidates.map((r) => r.id);
+  const [{ blockedIds }, muted] = await Promise.all([
+    resolveTagFilters(ctx.supabase, candidateIds, ctx.blockedTags, []),
+    // Muted words (migration 023).
+    mutedPostIds(ctx.supabase, candidateIds),
+  ]);
 
   return candidates
-    .filter((r) => !blockedIds.has(r.id))
+    .filter((r) => !blockedIds.has(r.id) && !muted.has(r.id))
     .slice(0, ctx.limit)
     .map((r) => {
       const profile = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles;

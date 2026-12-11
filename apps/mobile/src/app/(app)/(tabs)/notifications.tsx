@@ -1,19 +1,35 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { loadNotifications, markAllRead, markRead } from "@/api/notifications";
-import { IconBell } from "@/components/icons";
+import {
+  IconAt,
+  IconBell,
+  IconHeart,
+  IconMail,
+  IconMessage,
+  IconQuote,
+  IconRepeat,
+  IconShieldCheck,
+  IconUserPlus,
+  IconUsers,
+} from "@/components/icons";
+import { REACTION_ICONS } from "@/components/ReactionBar";
 import { TopBar } from "@/components/TopBar";
-import { Avatar, Chip, ChipRow, EmptyState, Loading, Screen, Txt } from "@/components/ui";
+import { Chip, ChipRow, EmptyState, Icon, Loading, Screen, Txt, type TablerIcon } from "@/components/ui";
 import { openPath } from "@/lib/open";
 import {
+  NOTIFICATIONS_EMPTY_BODY,
   NOTIFICATION_FILTERS,
   actorsLine,
   groupNotifications,
   notificationAction,
   notificationHref,
   notificationMatches,
+  notificationIconName,
   notificationTime,
+  notificationsEmptyTitle,
   systemNotificationText,
+  type NotificationIconName,
   type NotificationFilter,
   type NotificationGroup,
   type NotificationItem,
@@ -25,7 +41,28 @@ import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
 import { FONTS, SPACE } from "@/theme/tokens";
 
-/** Notifications: filters, grouped reactions, unread dots, mark all read. */
+const ICONS: Record<NotificationIconName, TablerIcon> = {
+  message: IconMessage,
+  at: IconAt,
+  "user-plus": IconUserPlus,
+  mail: IconMail,
+  repeat: IconRepeat,
+  quote: IconQuote,
+  users: IconUsers,
+  "shield-check": IconShieldCheck,
+  heart: IconHeart,
+};
+
+/** The icon in a row's circle: the reaction's own for a reaction, else by type (as the web). */
+function iconFor(n: NotificationItem): TablerIcon {
+  if (n.type === "reaction") {
+    const r = reactionByKey(n.reaction_key);
+    if (r) return REACTION_ICONS[r.icon];
+  }
+  return ICONS[notificationIconName(n.type)];
+}
+
+/** Notifications (Notifications.dc.html): filters, grouped reactions, unread dots, mark all read. */
 export default function Notifications() {
   const c = useColors();
   const { supabase, userId } = useSession();
@@ -87,17 +124,18 @@ export default function Notifications() {
             ))}
           </ChipRow>
         </View>
-        {anyUnread ? (
-          <Pressable
-            onPress={readAll}
-            accessibilityRole="button"
-            style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, marginRight: SPACE.screen - 12 }}
-          >
-            <Txt variant="small" tone="coral" style={{ fontFamily: FONTS.sansMedium }}>
-              Mark all read
-            </Txt>
-          </Pressable>
-        ) : null}
+        {/* Always there, as on the web; disabled while nothing is unread. */}
+        <Pressable
+          onPress={anyUnread ? readAll : undefined}
+          disabled={!anyUnread}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !anyUnread }}
+          style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, marginRight: SPACE.screen - 12, opacity: anyUnread ? 1 : 0.6 }}
+        >
+          <Txt variant="small" tone={anyUnread ? "coral" : "pencil"} style={{ fontFamily: FONTS.sansMedium }}>
+            Mark all read
+          </Txt>
+        </Pressable>
       </View>
       {items === null ? (
         <Loading />
@@ -120,10 +158,14 @@ export default function Notifications() {
                   gap: 12,
                   paddingHorizontal: SPACE.screen,
                   paddingVertical: 14,
-                  backgroundColor: pressed ? c.sand : g.unread ? c.coralTint : "transparent",
+                  backgroundColor: pressed ? c.sand : g.unread ? c.sheet : "transparent",
                 })}
               >
-                <Avatar uri={g.actors[0]?.actor?.avatar_url} name={g.actors[0]?.actor?.username ?? g.actors[0]?.name} size={40} />
+                <View
+                  style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: g.unread ? c.coral : c.sand }}
+                >
+                  <Icon icon={iconFor(g.lead)} size={18} tone={g.unread ? "onCoral" : "pencil"} />
+                </View>
                 <View style={{ flex: 1, gap: 3 }}>
                   <Txt variant="ui">
                     {who ? <Txt variant="uiStrong">{who} </Txt> : null}
@@ -136,12 +178,12 @@ export default function Notifications() {
                   ) : null}
                   <Txt variant="meta">{notificationTime(g.lead.created_at)}</Txt>
                 </View>
-                {g.unread ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.coral, marginTop: 8 }} /> : null}
+                {g.unread ? <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: c.coral, marginTop: 8 }} /> : null}
               </Pressable>
             );
           }}
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.rule }} />}
-          ListEmptyComponent={<EmptyState icon={IconBell} title={filter === "all" ? "Nothing yet" : "Nothing here yet"} body="Reactions, comments, follows and messages show up here." />}
+          ListEmptyComponent={<EmptyState icon={IconBell} title={notificationsEmptyTitle(filter)} body={NOTIFICATIONS_EMPTY_BODY} />}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

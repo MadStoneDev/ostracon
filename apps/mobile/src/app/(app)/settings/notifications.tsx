@@ -1,20 +1,22 @@
 import * as Notifications from "expo-notifications";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Linking, ScrollView } from "react-native";
+import { Linking, ScrollView, View } from "react-native";
 import { TopBar } from "@/components/TopBar";
-import { Button, Row, Screen, Section, ToggleRow, Txt } from "@/components/ui";
+import { Button, Screen, Section, Segmented, ToggleRow, Txt } from "@/components/ui";
 import { saveLabel, useSettings } from "@/hooks/useSettings";
 import { PUSH_SWITCHES } from "@/lib/settings";
-import { openWebsite } from "@/lib/open";
 import { syncRegistration } from "@/push/registration";
-import { useAccounts } from "@/state/accounts";
+import { useAccounts, useSession } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
+import { EMAIL_DIGEST_OPTIONS, NOTIFICATIONS } from "@ostracon/shared/account-copy";
 
-/** Which pushes this account gets (the same switches as the web). */
+/** Which pushes this account gets, and the email digest (the same settings as the web). */
 export default function NotificationSettings() {
   const { settings, status, update } = useSettings();
   const { list } = useAccounts();
+  const { profile } = useSession();
+  const isStaff = !!(profile?.is_admin || profile?.is_moderator);
   const [perm, setPerm] = useState<Notifications.NotificationPermissionsStatus | null>(null);
 
   useFocusEffect(
@@ -43,8 +45,8 @@ export default function NotificationSettings() {
             <Button label={perm.canAskAgain ? "Turn on notifications" : "Open phone settings"} kind="secondary" onPress={allow} style={{ margin: 12, marginTop: 0 }} />
           </Section>
         ) : null}
-        <Section title="Push notifications for this account" footer={saveLabel(status) ?? "These follow you to the website and other phones."}>
-          {PUSH_SWITCHES.map((sw) => (
+        <Section title={NOTIFICATIONS.pushTitle} footer={NOTIFICATIONS.pushFooter}>
+          {PUSH_SWITCHES.filter((sw) => !sw.staffOnly || isStaff).map((sw) => (
             <ToggleRow
               key={sw.key}
               label={sw.label}
@@ -53,8 +55,15 @@ export default function NotificationSettings() {
             />
           ))}
         </Section>
-        <Section title="Email">
-          <Row label="Email notifications and digests" detail="On the website" onPress={() => openWebsite("/settings/notifications")} />
+        <Section title={NOTIFICATIONS.emailTitle} footer={saveLabel(status)}>
+          <View style={{ padding: 12, gap: 8 }}>
+            <Txt variant="uiStrong">{NOTIFICATIONS.digest}</Txt>
+            <Segmented
+              options={EMAIL_DIGEST_OPTIONS}
+              value={settings.email_digest_frequency}
+              onChange={(v) => update({ email_digest_frequency: v })}
+            />
+          </View>
         </Section>
       </ScrollView>
     </Screen>

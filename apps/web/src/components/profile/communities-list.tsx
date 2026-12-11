@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import type { ProfileCommunity } from "@/lib/server/profiles";
 import { memberCountLabel } from "@ostracon/shared/community-rules";
+import { communitiesEmpty } from "@ostracon/shared/profile-copy";
 import { Avatar } from "@/components/ui/avatar";
 import { NsfwChip } from "@/components/ui/chip";
 
@@ -20,13 +21,13 @@ export default function CommunitiesList({
       <p className="py-8 text-center text-ui text-pencil">
         {isOwnProfile ? (
           <>
-            You haven&apos;t joined a community yet.{" "}
+            {communitiesEmpty(true, username).title}.{" "}
             <Link href="/connect?tab=discover" className="text-coral-ink hover:underline">
-              Find one on Connect
+              {communitiesEmpty(true, username).action}
             </Link>
           </>
         ) : (
-          `@${username} isn't in any communities you can see.`
+          `${communitiesEmpty(false, username).title}.`
         )}
       </p>
     );

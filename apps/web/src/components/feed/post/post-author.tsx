@@ -7,6 +7,7 @@ import { formatTimestamp } from "@/lib/fragments";
 import { ANONYMOUS_LABEL } from "@ostracon/shared/anonymous";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/chip";
+import { cn } from "@/lib/utils";
 
 /**
  * A post's author line: avatar, @handle, then the meta line: time (a link to
@@ -51,13 +52,14 @@ export function PostAuthor({
       {anonymous ? (
         <span
           aria-hidden="true"
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-paper"
+          className={cn("grid shrink-0 place-items-center rounded-full bg-ink text-paper", size === "feed" ? "size-9" : "size-10")}
         >
-          <IconMask size={20} />
+          <IconMask size={size === "feed" ? 18 : 20} />
         </span>
       ) : (
         <Link href={`/profile/${username}`} tabIndex={-1} aria-hidden="true" className="shrink-0">
-          <Avatar src={avatarUrl} name={username} size="md" />
+          {/* 36px in the feed (Feed.dc.html), as in the app. */}
+          <Avatar src={avatarUrl} name={username} size="md" className={size === "feed" ? "size-9" : undefined} />
         </Link>
       )}
       <div className="flex min-w-0 flex-col leading-tight">

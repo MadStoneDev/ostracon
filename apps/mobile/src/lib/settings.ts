@@ -6,25 +6,12 @@
  * refused by the database since migration 018). Pure.
  */
 import { withoutServerOnlySettings } from "@ostracon/shared/settings-server-only";
+import { SETTINGS, onOff, type AllowMessages, type EmailDigest } from "@ostracon/shared/account-copy";
+import { addTagError, tagSlug } from "@ostracon/shared/tag-filters";
 import { isExplicitTag } from "./tags.ts";
 
-export type AllowMessages = "everyone" | "followers" | "none";
-
-export const PUSH_SWITCHES = [
-  { key: "messages", label: "Messages and message requests" },
-  { key: "replies", label: "Replies to my posts" },
-  { key: "reactions", label: "Reactions to my posts" },
-  { key: "follows", label: "New followers" },
-  { key: "stories", label: "New chapters in stories I follow" },
-] as const;
-
-export type PushKey = (typeof PUSH_SWITCHES)[number]["key"];
-
-export const WHO_CAN_MESSAGE: { value: AllowMessages; label: string }[] = [
-  { value: "everyone", label: "Everyone" },
-  { value: "followers", label: "People I follow" },
-  { value: "none", label: "No one" },
-];
+export type { AllowMessages, EmailDigest };
+export { PUSH_SWITCHES, WHO_CAN_MESSAGE, type PushKey } from "@ostracon/shared/account-copy";
 
 export type AppSettings = {
   blur_sensitive_content: boolean;
@@ -34,6 +21,7 @@ export type AppSettings = {
   content_tag_blocklist: string[];
   content_tag_mutelist: string[];
   push_notifications: Record<string, boolean>;
+  email_digest_frequency: EmailDigest;
 };
 
 const DEFAULTS: AppSettings = {
@@ -44,6 +32,7 @@ const DEFAULTS: AppSettings = {
   content_tag_blocklist: [],
   content_tag_mutelist: [],
   push_notifications: { mentions: true, replies: true, follows: true, reactions: true, messages: true, stories: true, priority_reports: true },
+  email_digest_frequency: "never",
 };
 
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -61,6 +50,8 @@ export function readSettings(stored: Record<string, unknown> | null | undefined)
     content_tag_blocklist: strings(s.content_tag_blocklist),
     content_tag_mutelist: strings(s.content_tag_mutelist),
     push_notifications: Object.fromEntries(Object.keys({ ...DEFAULTS.push_notifications, ...push }).map((k) => [k, push[k] !== false])),
+    email_digest_frequency:
+      s.email_digest_frequency === "daily" || s.email_digest_frequency === "weekly" ? s.email_digest_frequency : "never",
   };
 }
 
@@ -75,10 +66,7 @@ export function settingsToSave(stored: Record<string, unknown> | null | undefine
 
 /** The NSFW row in the app: always read-only, pointing at the website. */
 export function nsfwRow(showNsfw: boolean): { value: string; hint: string } {
-  return {
-    value: showNsfw ? "On" : "Off",
-    hint: "Change this on the website. The app follows it.",
-  };
+  return { value: onOff(showNsfw), hint: SETTINGS.nsfw.hint };
 }
 
 /** Tags the app can show: explicit ones stay on the website. */
@@ -87,15 +75,16 @@ export function visibleTagList(tags: readonly string[]): { shown: string[]; hidd
   return { shown, hidden: tags.length - shown.length };
 }
 
-export function tagError(tag: string, list: readonly string[]): string | null {
-  const t = tag.trim().replace(/^#/, "").toLowerCase();
-  if (!t) return "Type a tag.";
-  if (t.length > 50) return "Tags are 50 characters at most.";
-  if (isExplicitTag({ tag: t })) return "That tag can only be managed on the website.";
-  if (list.includes(t)) return "That's already on the list.";
+/** Why a typed tag can't be added in the app (explicit tags are web only), or null. */
+export function tagError(tag: string, blocklist: readonly string[], mutelist: readonly string[] = []): string | null {
+  const base = addTagError(tag, blocklist, mutelist);
+  if (base) return base;
+  if (isExplicitTag({ tag: tagSlug(tag) }) || isExplicitTag({ tag: tag.trim().replace(/^#/, "") })) {
+    return "That tag can only be managed on the website.";
+  }
   return null;
 }
 
 export function normaliseTag(tag: string): string {
-  return tag.trim().replace(/^#/, "").toLowerCase();
+  return tagSlug(tag);
 }

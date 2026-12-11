@@ -104,3 +104,34 @@ test("story fields: cover alt text, only with a cover", () => {
   assert.equal(normaliseStoryFields({ title: "T", coverUrl: cover, coverAlt: "x".repeat(1001) }).ok, false);
   assert.equal(normaliseStoryFields({ title: "T", coverUrl: cover, coverAlt: 5 }).ok, false);
 });
+
+test("contents and reader wording", async () => {
+  const { resumeLabel, chapterTitle, storyStatsLabel, chapterCommentsLabel, chapterEndLabel } = await import(
+    "../src/story-rules.ts"
+  );
+  assert.equal(resumeLabel(null), null);
+  assert.equal(resumeLabel({ number: 1, started: false }), "Start reading");
+  assert.equal(resumeLabel({ number: 4, started: true }), "Continue · Chapter 4");
+  assert.equal(chapterTitle("  The keeper ", 2), "The keeper");
+  assert.equal(chapterTitle(null, 2), "Chapter 2");
+  assert.equal(chapterTitle("", null), "Untitled chapter");
+  assert.equal(storyStatsLabel(1, 1, 1), "1 chapter · 1 read · 1 follower");
+  assert.equal(storyStatsLabel(9, 1284, 214), "9 chapters · 1.3k reads · 214 followers");
+  assert.equal(storyStatsLabel(0, 2000, 0), "0 chapters · 2k reads · 0 followers");
+  assert.equal(chapterCommentsLabel(false, 9), "Comments off");
+  assert.equal(chapterCommentsLabel(true, 0), "Comment");
+  assert.equal(chapterCommentsLabel(true, 1), "1 comment");
+  assert.equal(chapterCommentsLabel(true, 9), "9 comments");
+  assert.equal(chapterEndLabel("complete"), "The end · Back to contents");
+  assert.equal(chapterEndLabel("ongoing"), "You're up to date · Contents");
+});
+
+test("chapter row meta", async () => {
+  const { chapterRowMeta } = await import("../src/story-rules.ts");
+  const base = { live: true, isRemoved: false, isDraft: false, publishedAt: "2026-12-12T03:00:00Z", readTime: "9 min read" };
+  assert.match(chapterRowMeta(base), /^1[23] Dec 2026 · 9 min read$/);
+  assert.equal(chapterRowMeta({ ...base, publishedAt: null, readTime: null }), "");
+  assert.equal(chapterRowMeta({ ...base, live: false, isRemoved: true }), "Removed");
+  assert.equal(chapterRowMeta({ ...base, live: false, isDraft: true }), "Draft · only you can see it");
+  assert.match(chapterRowMeta({ ...base, live: false }), /^Scheduled · 1[23] Dec 2026$/);
+});

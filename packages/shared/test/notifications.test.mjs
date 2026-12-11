@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  notificationIconName,
+  notificationsEmptyTitle,
   actorsLine,
   excerpt,
   groupNotifications,
@@ -84,4 +86,15 @@ test("short times and excerpts", () => {
   assert.equal(excerpt("Some days the kindest thing you can do is nothing at all, honestly", 30), "Some days the kindest thing…");
   assert.equal(excerpt("  short  "), "short");
   assert.equal(excerpt(""), null);
+});
+
+test("notification icons and empty headings", () => {
+  assert.equal(notificationIconName("reply"), "message");
+  assert.equal(notificationIconName("mention"), "at");
+  assert.equal(notificationIconName("message"), "mail");
+  assert.equal(notificationIconName("age_warning"), "shield-check");
+  assert.equal(notificationIconName("reaction"), "heart");
+  assert.equal(notificationsEmptyTitle("all"), "Nothing yet");
+  assert.equal(notificationsEmptyTitle("mentions"), "No replies or mentions yet");
+  assert.equal(notificationsEmptyTitle("stories"), "Nothing about stories yet");
 });

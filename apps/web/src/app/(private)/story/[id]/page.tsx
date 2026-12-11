@@ -1,17 +1,25 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { IconArrowLeft, IconCheck, IconPencil } from "@tabler/icons-react";
+import { IconCheck, IconPencil } from "@tabler/icons-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/utils/supabase/server";
 import { getStoryView, isHiddenNsfwStory } from "@/lib/server/stories";
 import { ViewableImage } from "@/components/ui/image-viewer";
-import { STORY_STATUS_LABELS, readTimeLabel } from "@ostracon/shared/story-rules";
+import {
+  STORY_STATUS_LABELS,
+  chapterRowMeta,
+  chapterTitle,
+  readTimeLabel,
+  resumeLabel,
+  storyStatsLabel,
+} from "@ostracon/shared/story-rules";
 import { cn } from "@/lib/utils";
-import { formatCount } from "@ostracon/shared/format-count";
 import StoryCover from "@/components/story/story-cover";
 import FollowStoryButton from "@/components/story/follow-story-button";
 import NsfwStoryNotice from "@/components/story/nsfw-story-notice";
+import StoryBackButton from "@/components/story/story-back-button";
+import { SupporterBadge, VerifiedBadge } from "@/components/ui/badges";
 import { Avatar } from "@/components/ui/avatar";
 import { CwChip, NsfwChip } from "@/components/ui/chip";
 import { personName } from "@ostracon/shared/display-name";
@@ -23,11 +31,6 @@ export async function generateMetadata({ params }: PageProps) {
   const supabase = await createClient();
   const { data } = await supabase.from("stories").select("title").eq("id", id).maybeSingle();
   return { title: `${data?.title ?? "Story"} · Ostracon` };
-}
-
-function shortDate(iso: string | null): string {
-  if (!iso) return "";
-  return new Date(iso).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
 }
 
 /**
@@ -65,7 +68,7 @@ export default async function StoryPage({ params }: PageProps) {
           <ViewableImage
             src={story.cover_url}
             alt={story.cover_alt}
-            label={`Open the cover of ${story.title}`}
+            label={`Cover of ${story.title}`}
             className="absolute inset-0 h-full w-full"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -84,13 +87,7 @@ export default async function StoryPage({ params }: PageProps) {
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-b from-ink/15 via-transparent via-30% to-paper"
         />
-        <Link
-          href={author ? `/profile/${author.username}` : "/explore"}
-          aria-label="Back"
-          className="press absolute left-3 top-3 grid size-11 place-items-center rounded-full bg-sheet/85 text-ink backdrop-blur hover:bg-sheet"
-        >
-          <IconArrowLeft size={20} aria-hidden="true" />
-        </Link>
+        <StoryBackButton fallback={author ? `/profile/${author.username}` : "/explore"} />
       </div>
 
       {/* Details */}
@@ -112,6 +109,8 @@ export default async function StoryPage({ params }: PageProps) {
               className="inline-flex items-center gap-1.5 font-semibold hover:text-coral-ink"
             >
               <Avatar src={author.avatar_url} name={author.username} size="xs" />{personName(author.display_name, author.username)}
+              {author.supporter && <SupporterBadge />}
+              {author.is_verified && <VerifiedBadge />}
             </Link>
           ) : (
             <span>someone</span>
@@ -133,9 +132,7 @@ export default async function StoryPage({ params }: PageProps) {
         )}
 
         <p className="text-ui-sm text-pencil">
-          {chapterCount} {chapterCount === 1 ? "chapter" : "chapters"} · {formatCount(reads)}{" "}
-          {reads === 1 ? "read" : "reads"} · {formatCount(followers)}{" "}
-          {followers === 1 ? "follower" : "followers"}
+          {storyStatsLabel(chapterCount, reads, followers)}
         </p>
 
         <div className="flex flex-wrap gap-2 pt-1">
@@ -144,7 +141,7 @@ export default async function StoryPage({ params }: PageProps) {
               href={`/story/${story.id}/${resume.chapterId}`}
               className="press flex h-12 min-w-[12rem] flex-1 items-center justify-center rounded-pill bg-ink px-5 text-ui-lg font-medium text-paper hover:bg-ink/90"
             >
-              {resume.started ? `Continue · Chapter ${resume.number}` : "Start reading"}
+              {resumeLabel(resume)}
             </Link>
           )}
           {!isOwner && user && <FollowStoryButton storyId={story.id} initialFollowing={view.following} />}
@@ -176,15 +173,14 @@ export default async function StoryPage({ params }: PageProps) {
               const live = number !== undefined;
               const isRead = !!user && read.has(c.id);
               const isReading = c.id === readingId && !isRead;
-              const title = c.title || (number ? `Chapter ${number}` : "Untitled chapter");
-              const readTime = readTimeLabel(c.word_count);
-              const meta = live
-                ? [shortDate(c.published_at ?? c.created_at), readTime].filter(Boolean).join(" · ")
-                : c.deleted_at
-                  ? "Removed"
-                  : c.is_draft
-                    ? "Draft · only you can see it"
-                    : `Scheduled · ${shortDate(c.published_at)}`;
+              const title = chapterTitle(c.title, number);
+              const meta = chapterRowMeta({
+                live,
+                isRemoved: !!c.deleted_at,
+                isDraft: !!c.is_draft,
+                publishedAt: live ? (c.published_at ?? c.created_at) : c.published_at,
+                readTime: readTimeLabel(c.word_count),
+              });
               return (
                 <li key={c.id}>
                   <Link

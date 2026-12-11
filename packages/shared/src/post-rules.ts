@@ -146,3 +146,101 @@ export function postShareUrl(postId: string): string {
 export function isEdited(post: { editedAt?: string | null }): boolean {
   return !!post.editedAt;
 }
+
+// ---------------------------------------------------------------------------
+// Covers, menus and confirmations: the same words on web and in the app
+// ---------------------------------------------------------------------------
+
+/** What hides a post's text until it's tapped, in order: a muted tag, a content warning, NSFW. */
+export type PostCover = { kind: "muted"; tags: string[] } | { kind: "cw"; warning: string } | { kind: "nsfw" };
+
+/** "Content warning: grief" over "Tap to read". */
+export function postCoverLabel(cover: PostCover): { title: string; action: string } {
+  switch (cover.kind) {
+    case "muted":
+      return { title: `Has a tag you've muted: ${cover.tags.join(", ")}`, action: "Show anyway" };
+    case "cw":
+      return { title: `Content warning: ${cover.warning}`, action: "Tap to read" };
+    case "nsfw":
+      return { title: "Marked sensitive", action: "Tap to show" };
+  }
+}
+
+/** The post's "…" button (PostDetail.dc.html). */
+export const POST_OPTIONS_LABEL = "Post options";
+
+export const DELETE_POST_CONFIRM = {
+  title: "Delete this post?",
+  body: "It's removed for everyone. This can't be undone.",
+  confirm: "Delete",
+  done: "Post deleted",
+} as const;
+
+/** Deleting your comment (its replies go with a top-level comment). */
+export function deleteCommentConfirm(isReply: boolean): { title: string; body: string; confirm: string } {
+  return {
+    title: "Delete this comment?",
+    body: isReply
+      ? "It's removed for everyone. This can't be undone."
+      : "It's removed for everyone, with any replies. This can't be undone.",
+    confirm: "Delete",
+  };
+}
+
+/** Blocking someone from a post's menu. */
+export function blockConfirm(name: string): { title: string; body: string; confirm: string; done: string } {
+  return {
+    title: `Block ${name}?`,
+    body: "You won't see each other's posts, and neither of you can message the other.",
+    confirm: "Block",
+    done: `Blocked ${name}`,
+  };
+}
+
+/** The toast after muting someone from a post's menu. */
+export function mutedToast(name: string): string {
+  return `Muted ${name}`;
+}
+
+/** The toasts after saving a post, or taking it out of Saved. */
+export function savedToast(saved: boolean): string {
+  return saved ? "Saved" : "Removed from Saved";
+}
+
+/** When a reaction can't be set. */
+export const REACTIONS_OFF_NOTE = "Reactions are off for this post.";
+export const REACTION_FAILED_NOTE = "Couldn't save that reaction.";
+
+/** Under a post whose author turned comments off. */
+export function commentsOffNote(count: number): string {
+  return `The author turned comments off for this post.${count > 0 ? " Earlier comments are still shown." : ""}`;
+}
+
+/** A post with no comments yet (comments open). */
+export const NO_COMMENTS_YET = "No comments yet. Say something kind.";
+
+/** A post that can't be shown (deleted, or not for you). */
+export const POST_UNAVAILABLE = {
+  title: "This post isn't available",
+  body: "It may have been deleted, or it's not visible to you.",
+} as const;
+
+/**
+ * The composer's option switches and the line under each (Write.dc.html):
+ * the same on web and in the app.
+ */
+export const WRITE_OPTION_HINTS = {
+  anonymous: "Your name is hidden from everyone. Only you and staff know it's yours.",
+  anonymousUnavailable: "Only for posts everyone (or anyone with the link) can see.",
+  commentsOn: "People can reply",
+  commentsOff: "Reactions only",
+  repostsOn: "People can repost and quote it",
+  repostsOff: "No reposts or quotes",
+  repostsUnavailable: "Only public posts with your name can be reposted",
+  reactionsOn: "People can react",
+  reactionsOff: "Reactions are off for this post",
+  cwOn: "Readers tap to open it",
+  cwOff: "Add one for heavy topics",
+  cwPlaceholder: "e.g. grief, self-harm",
+  nsfw: "Hidden unless readers opt in on the web",
+} as const;

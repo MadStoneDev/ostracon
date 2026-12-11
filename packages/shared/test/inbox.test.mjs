@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  blockConfirm,
+  declineConfirm,
   chatRowPreview,
   conversationName,
   groupMemberCount,
@@ -105,4 +107,13 @@ test("new message: suggestions are followed people then chats, once each", () =>
   const chats = [{ id: "b" }, { id: "c" }];
   assert.deepEqual(suggestedPeople([follows, chats]).map((p) => p.id), ["a", "b", "c"]);
   assert.deepEqual(suggestedPeople([follows, chats], 2).map((p) => p.id), ["a", "b"]);
+});
+
+test("decline and block confirmations", () => {
+  assert.equal(declineConfirm(false, "sal").body, "The request and its messages are deleted. @sal isn't told.");
+  assert.equal(declineConfirm(false, null).body, "The request and its messages are deleted. They aren't told.");
+  assert.equal(declineConfirm(true, "sal").title, "Decline this invite?");
+  assert.equal(blockConfirm("Sal Marin", false).title, "Block Sal Marin?");
+  assert.match(blockConfirm("Sal", true).body, /this request is declined/);
+  assert.doesNotMatch(blockConfirm("Sal", false).body, /request/);
 });

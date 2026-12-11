@@ -4,6 +4,10 @@ import { IconBook2, IconEye } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import HtmlContent from "@/components/feed/html-content-renderer";
 import { readingTimeMinutes, wordCount } from "@ostracon/shared/reading";
+import { postCoverLabel } from "@ostracon/shared/post-rules";
+
+/** "Marked sensitive · Tap to show" (shared with the app). */
+const NSFW_COVER = postCoverLabel({ kind: "nsfw" });
 
 const LONGFORM_WORD_THRESHOLD = 120;
 
@@ -70,7 +74,7 @@ export const PostContent = React.memo(function PostContent({
             className="press inline-flex h-11 items-center gap-2 rounded-pill border border-rule-strong bg-sheet px-4 text-ui font-medium text-ink shadow-raised hover:bg-sand"
           >
             <IconEye size={18} aria-hidden="true" />
-            Sensitive content · Show
+            {NSFW_COVER.title} · {NSFW_COVER.action}
           </button>
         </div>
       )}

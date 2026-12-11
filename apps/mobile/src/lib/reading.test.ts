@@ -8,7 +8,6 @@ import {
   neighbours,
   offsetFor,
   readableChapters,
-  resumeLabel,
   scrollPosition,
   shouldSendProgress,
 } from "./reading.ts";
@@ -60,7 +59,7 @@ test("readers move between live chapters only", () => {
   assert.equal(neighbours(list, "d").index, -1);
 });
 
-test("chapter labels, reading time and resume", () => {
+test("chapter labels and reading time", () => {
   assert.equal(chapterLabel(ch("a", 2, { title: "The keeper" })), "Chapter 2 · The keeper");
   assert.equal(chapterLabel(ch("a", 1)), "Chapter 1");
   assert.equal(chapterLabel(ch("d", null, { isDraft: true, title: "Next" })), "Draft · Next");
@@ -68,9 +67,6 @@ test("chapter labels, reading time and resume", () => {
   assert.equal(minutesLabel(8), "8 min read");
   assert.equal(minutesLabel(0), "1 min read");
   assert.equal(minutesLabel(null), null);
-  assert.equal(resumeLabel({ number: 2, started: true }), "Continue reading · Chapter 2");
-  assert.equal(resumeLabel({ number: 1, started: false }), "Start reading");
-  assert.equal(resumeLabel(null), null);
 });
 
 test("text sizes step S, M, L (the web's reader sizes)", () => {

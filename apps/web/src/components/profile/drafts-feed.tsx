@@ -11,6 +11,7 @@ import {
   type DraftsPage,
 } from "@ostracon/shared/profile-tabs";
 import { formatTimeAgo } from "@ostracon/shared/format-time";
+import { DELETE_DRAFT_CONFIRM, DRAFTS_EMPTY, DRAFTS_NOTE } from "@ostracon/shared/profile-copy";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { toast } from "@/hooks/use-toast";
 
@@ -70,16 +71,14 @@ export default function DraftsFeed({ initial }: { initial: DraftsPage }) {
   if (drafts.length === 0 && !cursor) {
     return (
       <div className="p-8 text-center">
-        <p className="mb-1 text-ui-lg font-medium">No drafts</p>
-        <p className="mb-4 text-ui text-pencil">
-          Tap “Save draft” while writing and it waits here, on the web and in the app. Only you can see your drafts.
-        </p>
+        <p className="mb-1 text-ui-lg font-medium">{DRAFTS_EMPTY.title}</p>
+        <p className="mb-4 text-ui text-pencil">{DRAFTS_EMPTY.body}</p>
         <Link
           href="/post/new"
           className="press my-4 inline-flex h-11 items-center justify-center gap-2 rounded-pill border border-rule-strong px-5 text-ui-lg text-ink hover:bg-sand"
         >
           <IconSquareRoundedPlus size={24} stroke={1.5} aria-hidden="true" />
-          Start writing
+          {DRAFTS_EMPTY.action}
         </Link>
       </div>
     );
@@ -87,7 +86,7 @@ export default function DraftsFeed({ initial }: { initial: DraftsPage }) {
 
   return (
     <section aria-label="Your drafts" className="mt-3 pb-[70px]">
-      <p className="px-1 pb-2 text-ui-sm text-pencil">Only you can see your drafts.</p>
+      <p className="px-1 pb-2 text-ui-sm text-pencil">{DRAFTS_NOTE}</p>
       <ul className="flex flex-col gap-3">
         {drafts.map((d) => (
           <li key={d.id} className="flex items-start gap-2 rounded-card border border-rule bg-sheet p-4">
@@ -132,9 +131,9 @@ export default function DraftsFeed({ initial }: { initial: DraftsPage }) {
       <ConfirmDialog
         open={!!confirm}
         onOpenChange={(open) => !open && setConfirm(null)}
-        title="Delete this draft?"
-        description="It's gone from the web and the app. This can't be undone."
-        confirmLabel="Delete draft"
+        title={DELETE_DRAFT_CONFIRM.title}
+        description={DELETE_DRAFT_CONFIRM.body}
+        confirmLabel={DELETE_DRAFT_CONFIRM.confirm}
         variant="destructive"
         isLoading={deleting}
         onConfirm={remove}

@@ -12,6 +12,7 @@ import { MAX_DISPLAY_NAME_LENGTH } from "@ostracon/shared/display-name";
 import { usernameFormatProblem, usernameMessage, type UsernameState } from "@ostracon/shared/usernames";
 import { MIN_AGE } from "@ostracon/shared/age";
 import { loadFresh } from "@/lib/accounts/switching";
+import { SETUP } from "@ostracon/shared/account-copy";
 
 const MAX_BIO = 200;
 
@@ -165,7 +166,7 @@ export default function ProfileSetupForm() {
             className={field}
           />
           <span id="setup-display-name-hint" className="text-ui-xs">
-            Shown next to your @handle; never on anonymous posts.
+            {SETUP.displayNameHint}
           </span>
         </label>
 
@@ -188,7 +189,7 @@ export default function ProfileSetupForm() {
           />
           <span id="setup-dob-hint" className="flex items-start gap-1.5 text-ui-xs">
             <IconLock size={14} className="mt-px shrink-0" aria-hidden="true" />
-            Never on your profile. Only you and Ostracon staff can see it.
+            {SETUP.dobHint}
           </span>
         </label>
 
@@ -232,7 +233,7 @@ export default function ProfileSetupForm() {
             {accepted && <IconCheck size={16} stroke={2.5} />}
           </span>
           <span>
-            I&apos;m {MIN_AGE} or older and I accept the{" "}
+            {SETUP.agree.before(MIN_AGE)}{" "}
             <Link href="/terms-of-service" target="_blank" className="text-coral-ink underline underline-offset-2">
               Terms
             </Link>{" "}
@@ -261,7 +262,7 @@ export default function ProfileSetupForm() {
           disabled={!canSubmit}
           className="text-[1rem] disabled:bg-sand disabled:text-pencil disabled:opacity-100"
         >
-          {saving ? "Setting up…" : "Continue"}
+          {saving ? SETUP.saving : SETUP.continue}
         </Button>
       </div>
     </form>

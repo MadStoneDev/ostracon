@@ -31,6 +31,7 @@ export async function updateProfileSetup(formData: {
     console.error("Unexpected profile setup error:", error);
     return { error: "An unexpected error occurred", success: false };
   }
-  if (done) redirect("/explore");
+  // First run (Welcome.dc.html): a few communities and people, once.
+  if (done) redirect("/welcome");
   return { error: "An unexpected error occurred", success: false };
 }

@@ -12,6 +12,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Tabs, tabId, tabPanelId } from "@/components/ui/tabs";
 import RequestCard from "@/components/messages/request-card";
 import {
+  INBOX_WORDS,
   chatRowPreview,
   conversationName,
   inboxTime,
@@ -126,10 +127,8 @@ export default function Inbox({
             {chats.length === 0 ? (
               <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
                 <IconMessages size={36} className="text-pencil" aria-hidden="true" />
-                <p className="font-reading text-title">No conversations yet</p>
-                <p className="text-ui text-pencil">
-                  Message someone you follow: tap New message, the coral button.
-                </p>
+                <p className="font-reading text-title">{INBOX_WORDS.chatsEmptyTitle}</p>
+                <p className="text-ui text-pencil">{INBOX_WORDS.chatsEmptyBody}</p>
               </div>
             ) : (
               <ul className="flex flex-col">
@@ -151,12 +150,9 @@ export default function Inbox({
             aria-labelledby={tabId("inbox", "requests")}
             className="flex flex-col gap-2.5 px-1 pt-2"
           >
-            <p className="mx-1.5 text-ui-sm leading-relaxed text-pencil">
-              People you don&apos;t follow land here. They can&apos;t see you&apos;ve read it until you
-              accept.
-            </p>
+            <p className="mx-1.5 text-ui-sm leading-relaxed text-pencil">{INBOX_WORDS.requestsIntro}</p>
             {requests.length === 0 ? (
-              <p className="my-6 text-center text-ui text-pencil">No requests right now.</p>
+              <p className="my-6 text-center text-ui text-pencil">{INBOX_WORDS.requestsEmpty}</p>
             ) : (
               <ul className="flex flex-col gap-2.5">
                 {requests.map((r) => (

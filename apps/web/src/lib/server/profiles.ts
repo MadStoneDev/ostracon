@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
+import { FOLLOW_LIST_LIMIT } from "@ostracon/shared/profile-copy";
+
+export { FOLLOW_LIST_LIMIT };
 
 /**
  * Profiles, follower lists and the communities someone is in, read as the
@@ -31,6 +34,8 @@ export type ProfileHeader = PersonSummary & {
   followsYou: boolean;
   /** The viewer muted them. */
   muted: boolean;
+  /** The viewer blocked them. */
+  blocked: boolean;
 };
 
 const PERSON_COLUMNS = "id, username, display_name, avatar_url, bio, is_verified";
@@ -88,7 +93,7 @@ export async function getProfileHeader(
   const id = row.id as string;
   const isOwn = viewerId === id;
 
-  const [followersCount, followingCount, following, followsYou, muted, supporters] = await Promise.all([
+  const [followersCount, followingCount, following, followsYou, muted, blocked, supporters] = await Promise.all([
     count(supabase.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", id)),
     count(supabase.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", id)),
     viewerId && !isOwn
@@ -118,6 +123,15 @@ export async function getProfileHeader(
             .eq("muted_id", id),
         )
       : Promise.resolve(0),
+    viewerId && !isOwn
+      ? count(
+          supabase
+            .from("blocked_users")
+            .select("blocked_id", { count: "exact", head: true })
+            .eq("blocker_id", viewerId)
+            .eq("blocked_id", id),
+        )
+      : Promise.resolve(0),
     supporterIds([id]),
   ]);
 
@@ -131,17 +145,17 @@ export async function getProfileHeader(
     following: following > 0,
     followsYou: followsYou > 0,
     muted: muted > 0,
+    blocked: blocked > 0,
   };
 }
 
 export type FollowListPerson = PersonSummary & {
   /** The viewer follows them. */
   viewerFollows: boolean;
+  /** They follow the viewer (the button says "Follow back"). */
+  followsYou: boolean;
   isViewer: boolean;
 };
-
-/** Most people a follower list shows (newest first). */
-export const FOLLOW_LIST_LIMIT = 500;
 
 /**
  * Someone's followers or the people they follow, newest first, with
@@ -164,17 +178,21 @@ export async function listFollowPeople(
   const ids = (edges ?? []).map((e) => (e as Record<string, string>)[column]).filter(Boolean);
   if (ids.length === 0) return [];
 
-  const [{ data: rows }, { data: mine }, { data: blocked }, supporters] = await Promise.all([
+  const [{ data: rows }, { data: mine }, { data: theirs }, { data: blocked }, supporters] = await Promise.all([
     supabase.from("profiles").select(PERSON_COLUMNS).in("id", ids),
     viewerId
       ? supabase.from("follows").select("following_id").eq("follower_id", viewerId).in("following_id", ids)
       : Promise.resolve({ data: [] as { following_id: string }[] }),
+    viewerId
+      ? supabase.from("follows").select("follower_id").eq("following_id", viewerId).in("follower_id", ids)
+      : Promise.resolve({ data: [] as { follower_id: string }[] }),
     viewerId
       ? supabase.from("blocked_users").select("blocked_id").eq("blocker_id", viewerId).in("blocked_id", ids)
       : Promise.resolve({ data: [] as { blocked_id: string }[] }),
     supporterIds(ids),
   ]);
   const followed = new Set((mine ?? []).map((r) => r.following_id as string));
+  const followers = new Set((theirs ?? []).map((r) => r.follower_id as string));
   const hidden = new Set((blocked ?? []).map((r) => r.blocked_id as string));
   const byId = new Map((rows ?? []).map((r) => [r.id as string, r]));
 
@@ -185,6 +203,7 @@ export async function listFollowPeople(
     people.push({
       ...toPerson(row, supporters),
       viewerFollows: followed.has(id),
+      followsYou: followers.has(id),
       isViewer: id === viewerId,
     });
   }

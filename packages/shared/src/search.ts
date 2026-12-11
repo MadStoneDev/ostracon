@@ -115,3 +115,17 @@ export function excerptAround(text: string, query: string, max = 160): string {
   }
   return `${start > 0 ? "…" : ""}${slice.trim()}${end < plain.length ? "…" : ""}`;
 }
+
+// ---------------------------------------------------------------------------
+// Wording the web and the app both show (Search.dc.html).
+
+export const SEARCH_PLACEHOLDER = "Search people, posts, stories, communities and tags";
+export const SEARCH_PROMPT = "Search for people, posts, stories, communities and tags.";
+export const SEARCH_PRIVACY_NOTE =
+  "Search hides people you've muted or blocked, your blocked tags, and NSFW unless you've opted in.";
+
+/** No results: "Nothing found for “lamp”." or "… in People." */
+export function nothingFound(query: string, tab: SearchTab): string {
+  const label = tab === "all" ? null : SEARCH_TABS.find((t) => t.value === tab)?.label;
+  return `Nothing found for “${query}”${label ? ` in ${label}` : ""}.`;
+}

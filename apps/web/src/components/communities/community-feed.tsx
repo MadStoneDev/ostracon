@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Post from "@/components/feed/single-post";
 import { createClient } from "@/utils/supabase/client";
 import { emptyReactionSummary, reactionSetFor } from "@ostracon/shared/reactions";
+import { COMMUNITY_TEXT } from "@ostracon/shared/community-rules";
 import { loadReactionSummaries } from "@/lib/reaction-summaries";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -157,9 +158,10 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
 
   if (posts.length === 0) {
     return (
-      <p className="text-pencil text-ui text-center py-8">
-        No posts in this community yet. Be the first to share something!
-      </p>
+      <div className="flex flex-col items-center gap-1 py-8 text-center">
+        <p className="text-ui-lg font-medium">{COMMUNITY_TEXT.noPostsTitle}</p>
+        <p className="text-ui text-pencil">{COMMUNITY_TEXT.noPostsBody}</p>
+      </div>
     );
   }
 

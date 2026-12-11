@@ -11,7 +11,16 @@ import { FadeIn, Icon, Txt } from "./ui";
  * Text behind its covers (muted tag, content warning, NSFW blur), one tap
  * each: "Content warning: grief · Tap to read".
  */
-export function Covered({ covers, children }: { covers: Cover[]; children: ReactNode }) {
+export function Covered({
+  covers,
+  children,
+  onOpened,
+}: {
+  covers: Cover[];
+  children: ReactNode;
+  /** Every cover has been tapped through. */
+  onOpened?: () => void;
+}) {
   const c = useColors();
   const [opened, setOpened] = useState(0);
   if (opened >= covers.length) return opened > 0 ? <FadeIn>{children}</FadeIn> : <>{children}</>;
@@ -23,7 +32,9 @@ export function Covered({ covers, children }: { covers: Cover[]; children: React
       accessibilityLabel={`${title}. ${action}`}
       onPress={() => {
         haptics.selection();
-        setOpened((n) => n + 1);
+        const next = opened + 1;
+        setOpened(next);
+        if (next >= covers.length) onOpened?.();
       }}
       style={({ pressed }) => ({
         backgroundColor: pressed ? c.sand : c.paper,

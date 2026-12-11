@@ -30,6 +30,7 @@ import {
   MAX_CONTENT_WARNING_LENGTH,
   anonymousConflict,
   normaliseContentWarning,
+  WRITE_OPTION_HINTS,
 } from "@ostracon/shared/post-rules";
 import { WRITE_MODES, WRITE_MODE_LABELS, isWriteMode, type WriteMode } from "@ostracon/shared/story-rules";
 import { wordCount } from "@ostracon/shared/reading";
@@ -805,7 +806,7 @@ export default function PostForm({
             <OptionRow
               id="opt-anonymous"
               label="Post anonymously"
-              hint="Your name is hidden from everyone. Only you and staff know it's yours."
+              hint={WRITE_OPTION_HINTS.anonymous}
               checked={anonymous}
               onChange={() => handleDefaultSettings("anonymous")}
             />
@@ -813,7 +814,7 @@ export default function PostForm({
           <OptionRow
             id="opt-comments"
             label="Allow comments"
-            hint={allowComments ? "People can reply" : "Comments are off. Existing ones stay visible."}
+            hint={allowComments ? WRITE_OPTION_HINTS.commentsOn : WRITE_OPTION_HINTS.commentsOff}
             checked={allowComments}
             onChange={() => handleDefaultSettings("allowComments")}
           />
@@ -822,7 +823,7 @@ export default function PostForm({
             <OptionRow
               id="opt-reposts"
               label="Allow reposts"
-              hint={allowReposts ? "People can repost it to their followers" : "Reposts are off. It can still be shared by link."}
+              hint={allowReposts ? WRITE_OPTION_HINTS.repostsOn : WRITE_OPTION_HINTS.repostsOff}
               checked={allowReposts}
               onChange={() => setAllowReposts(!allowReposts)}
             />
@@ -830,7 +831,7 @@ export default function PostForm({
           <OptionRow
             id="opt-reactions"
             label="Allow reactions"
-            hint={allowReactions ? "People can react" : "Reactions are off for this post"}
+            hint={allowReactions ? WRITE_OPTION_HINTS.reactionsOn : WRITE_OPTION_HINTS.reactionsOff}
             checked={allowReactions}
             onChange={() => handleDefaultSettings("allowReactions")}
           />
@@ -840,7 +841,7 @@ export default function PostForm({
               <OptionRow
                 id="opt-cw"
                 label="Content warning"
-                hint={cwOn ? "Readers tap to open it" : "Add one for heavy topics"}
+                hint={cwOn ? WRITE_OPTION_HINTS.cwOn : WRITE_OPTION_HINTS.cwOff}
                 checked={cwOn}
                 onChange={() => setCwOn(!cwOn)}
               />
@@ -854,7 +855,7 @@ export default function PostForm({
                     value={contentWarning}
                     onChange={(e) => setContentWarning(e.target.value)}
                     maxLength={MAX_CONTENT_WARNING_LENGTH}
-                    placeholder="e.g. grief, self-harm"
+                    placeholder={WRITE_OPTION_HINTS.cwPlaceholder}
                     autoFocus={!contentWarning}
                   />
                   <span className="shrink-0 text-ui-xs tabular-nums text-pencil">
@@ -865,7 +866,7 @@ export default function PostForm({
               <OptionRow
                 id="opt-nsfw"
                 label="NSFW"
-                hint="Hidden unless readers opt in on the web"
+                hint={WRITE_OPTION_HINTS.nsfw}
                 checked={postNSFW}
                 onChange={() => handleDefaultSettings("postNSFW")}
               />
@@ -895,11 +896,13 @@ export default function PostForm({
 
       <Sheet open={closeAsk} onOpenChange={setCloseAsk}>
         <SheetContent
-          title={canSaveDraft ? "Save this as a draft?" : "Discard your changes?"}
+          title={editingDraft ? "Save your changes?" : canSaveDraft ? "Save this as a draft?" : "Discard your changes?"}
           description={
-            canSaveDraft
-              ? "Drafts are on your profile, here and in the app."
-              : "Your post stays as it was."
+            editingDraft
+              ? "Your draft keeps what it had unless you save."
+              : canSaveDraft
+                ? "Drafts are on your profile, here and in the app."
+                : "Your post stays as it was."
           }
         >
           <div className="flex flex-col gap-2 px-gutter pb-4 sm:px-6 sm:pb-6">
@@ -986,7 +989,8 @@ function OptionRow({
 function PostingAsChip({ ctx, anonymous }: { ctx: CurrentAccountValue; anonymous: boolean }) {
   const { account } = ctx;
   const switchable = canSwitchAccounts(ctx) && !anonymous;
-  const line = postingAsLine(account?.username, anonymous, switchable);
+  // "Sal Marin" over "@saltandsignal · tap to switch account" (Write.dc.html).
+  const line = postingAsLine(account?.username, anonymous, switchable, account?.displayName);
   const chipClass =
     "flex min-h-tap items-center gap-2.5 self-start rounded-pill border border-rule bg-paper py-1 pl-1 pr-3 text-left text-ui";
 

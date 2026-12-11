@@ -5,9 +5,7 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import {
   IconHome,
-  IconHomeFilled,
   IconMail,
-  IconMailFilled,
   IconMessagePlus,
   IconPencil,
   IconUsers,
@@ -54,7 +52,7 @@ export function mainActionFor(pathname: string): { href: string; label: string; 
  * of the links) breaking through the top of the bar, ringed in the bar's
  * colour; it writes, or starts a message in Messages. It's placed with
  * left/top, not transforms, so pressing it only scales it in place. The
- * current section gets a sand circle. With `desktopRail` it hides from
+ * current section gets a sand circle around its outline icon (Feed.dc.html). With `desktopRail` it hides from
  * 1024px, where the rail takes over; full-screen pages (Write, New message)
  * hide it.
  */
@@ -74,14 +72,14 @@ export default function BottomNav({
   if (isFullScreenPage(pathname)) return null;
 
   const left: Item[] = [
-    { href: "/explore", label: "Home", icon: IconHome, activeIcon: IconHomeFilled, match: (p) => p.startsWith("/explore") },
+    { href: "/explore", label: "Home", icon: IconHome, activeIcon: IconHome, match: (p) => p.startsWith("/explore") },
     { href: "/connect", label: "Connect", icon: IconUsers, activeIcon: IconUsers, match: (p) => p.startsWith("/connect") },
   ];
   const messages: Item = {
     href: "/messages",
     label: "Messages",
     icon: IconMail,
-    activeIcon: IconMailFilled,
+    activeIcon: IconMail,
     match: (p) => p.startsWith("/messages"),
     badge: unreadMessages,
   };

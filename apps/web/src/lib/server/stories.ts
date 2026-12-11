@@ -5,6 +5,7 @@ import { readingRateLimiter, writeRateLimiter } from "@/utils/rate-limit";
 import { moderateText } from "@/utils/text-moderation";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { checkCommunityPosting } from "@/lib/server/posts";
+import { supporterIds } from "@/lib/server/profiles";
 import { isOwnUpload, STORY_COVER_PREFIX } from "@ostracon/shared/message-rules";
 import { r2PublicBases } from "@/lib/r2-url";
 import {
@@ -445,7 +446,15 @@ export type ChapterSummary = {
 
 export type StoryView = {
   story: StoryRow;
-  author: { id: string; username: string; display_name: string | null; avatar_url: string | null } | null;
+  author: {
+    id: string;
+    username: string;
+    display_name: string | null;
+    avatar_url: string | null;
+    is_verified: boolean | null;
+    /** An Ostracon+ supporter (the rosette after their name). */
+    supporter: boolean;
+  } | null;
   community: { id: string; name: string; display_name: string | null } | null;
   isOwner: boolean;
   /** Everything the viewer can see, in order (owners: drafts and scheduled too). */
@@ -474,9 +483,13 @@ export async function getStoryView(
   if (!story) return null;
   const row = story as StoryRow;
 
-  const [{ data: author }, { data: community }, { data: chapters }, follow, progress] =
+  const [{ data: author }, { data: community }, { data: chapters }, follow, progress, supporters] =
     await Promise.all([
-      supabase.from("profiles").select("id, username, display_name, avatar_url").eq("id", row.user_id).maybeSingle(),
+      supabase
+        .from("profiles")
+        .select("id, username, display_name, avatar_url, is_verified")
+        .eq("id", row.user_id)
+        .maybeSingle(),
       row.community_id
         ? supabase
             .from("communities")
@@ -501,6 +514,7 @@ export async function getStoryView(
       viewerId
         ? readingProgress(supabase, viewerId, storyId)
         : Promise.resolve({ chapterId: null, position: 0, readChapterIds: [] }),
+      supporterIds([row.user_id]),
     ]);
 
   // story_follows shows each user only their own rows; the viewer can see
@@ -520,7 +534,9 @@ export async function getStoryView(
 
   return {
     story: row,
-    author: (author as StoryView["author"]) ?? null,
+    author: author
+      ? { ...(author as Omit<NonNullable<StoryView["author"]>, "supporter">), supporter: supporters.has(row.user_id) }
+      : null,
     community: (community as StoryView["community"]) ?? null,
     isOwner: viewerId === row.user_id,
     chapters: all,

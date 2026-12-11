@@ -19,19 +19,20 @@ export function CommunityRow({
       accessibilityRole="link"
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: SPACE.screen, paddingVertical: 12, backgroundColor: pressed ? c.sand : "transparent" })}
     >
-      <Avatar uri={community.avatarUrl} name={community.displayName ?? community.name} size={44} square />
-      <View style={{ flex: 1, gap: 1 }}>
+      <Avatar uri={community.avatarUrl} name={community.displayName ?? community.name} size={48} square />
+      {/* Connect.dc.html: name, description, then "3.2k members · Open to join". */}
+      <View style={{ flex: 1, gap: 2 }}>
         <Txt variant="uiStrong" numberOfLines={1}>
           {community.displayName ?? community.name}
         </Txt>
-        <Txt variant="meta" numberOfLines={1}>
-          {[memberCountLabel(community.memberCount), community.detail].filter(Boolean).join(" · ")}
-        </Txt>
         {community.description ? (
-          <Txt variant="small" numberOfLines={2}>
+          <Txt variant="small" tone="pencil" numberOfLines={2}>
             {community.description}
           </Txt>
         ) : null}
+        <Txt variant="meta" numberOfLines={1}>
+          {[memberCountLabel(community.memberCount), community.detail].filter(Boolean).join(" · ")}
+        </Txt>
       </View>
       {right}
     </Pressable>

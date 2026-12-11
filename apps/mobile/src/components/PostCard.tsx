@@ -10,15 +10,17 @@ import { useViewerSettings } from "@/hooks/useViewer";
 import { parseHtml, previewBlocks } from "@/lib/html";
 import { authorLine, coversFor, kickerFor, metaParts, quoteCardText, repostChoices, withReposted } from "@/lib/post-view";
 import { haptics } from "@/lib/haptics";
-import { canRepost, commentsLine, postShareUrl, repostActionLabel, repostedByLine } from "@ostracon/shared/post-rules";
+import { POST_OPTIONS_LABEL, canRepost, commentsLine, postShareUrl, repostActionLabel, repostedByLine } from "@ostracon/shared/post-rules";
 import { personName } from "@ostracon/shared/display-name";
-import { REPOSTS_TAB } from "@ostracon/shared/post-people";
-import { formatTimeAgo } from "@ostracon/shared/format-time";
+import { COMMENTS_TAB, REPOSTS_TAB } from "@ostracon/shared/post-people";
+import { REACTION_SETS } from "@ostracon/shared/reactions";
+import { formatPostTime } from "@ostracon/shared/format-time";
 import { useColors } from "@/theme/theme";
 import { FONTS, MOTION, RADII } from "@/theme/tokens";
 import { Covered } from "./Covered";
 import { HtmlContent } from "./HtmlContent";
-import { IconDots, IconLock, IconQuote, IconRepeat, IconShare2 } from "./icons";
+import { IconDots, IconLock, IconPencil, IconRepeat, IconShare2 } from "./icons";
+import { AnonymousAvatar, Tag } from "./PostBits";
 import { PostMenu } from "./PostMenu";
 import { PostPeopleSheet } from "./PostPeopleSheet";
 import { ReactionBar } from "./ReactionBar";
@@ -43,12 +45,15 @@ export const PostCard = memo(function PostCard({
   const [menu, setMenu] = useState(false);
   const [peopleTab, setPeopleTab] = useState<string | null>(null);
   const [repostSheet, setRepostSheet] = useState(false);
+  // The CW chip shows once the text is open (as on the web).
+  const [coversOpened, setCoversOpened] = useState(false);
   const toast = useToast();
   const blocks = useMemo(() => parseHtml(post.content), [post.content]);
   const shown = useMemo(() => (full ? { blocks, truncated: false } : previewBlocks(blocks)), [blocks, full]);
   const covers = coversFor(post, viewer);
   const kicker = kickerFor(post);
   const anonymous = post.isAnonymous;
+  const cw = (post.contentWarning ?? "").trim();
   const { api, supabase, userId } = useSession();
   // Press-in: the post screen gets this copy of the post (so it opens
   // with the post already there) and its comments start loading.
@@ -64,7 +69,7 @@ export const PostCard = memo(function PostCard({
   const openAuthor = () => {
     if (!anonymous && post.author?.username) router.push(`/profile/${post.author.username}`);
   };
-  const when = formatTimeAgo(new Date(post.publishedAt));
+  const when = formatPostTime(new Date(post.publishedAt));
   const meta = metaParts(post);
   const quote = quoteCardText(post.quote, viewer);
   const repostable = canRepost(post);
@@ -90,7 +95,7 @@ export const PostCard = memo(function PostCard({
       ? { label: repostActionLabel(reposted), icon: IconRepeat, onPress: toggleRepost }
       : {
           label: "Quote post",
-          icon: IconQuote,
+          icon: IconPencil,
           onPress: () => {
             setRepostSheet(false);
             router.push({ pathname: "/write", params: { quote: post.id } });
@@ -106,7 +111,13 @@ export const PostCard = memo(function PostCard({
   const body = (
     <View style={{ gap: 10 }}>
       {kicker ? (
-        <Txt variant="label" tone="coral" onPress={post.story ? () => router.push(`/story/${post.story!.id}`) : undefined}>
+        <Txt
+          variant="label"
+          tone="coral"
+          accessibilityRole="link"
+          // A chapter opens in the reader; a thread's name opens the post (as on the web).
+          onPress={post.story ? () => router.push(`/story/${post.story!.id}/${post.id}`) : full ? undefined : open}
+        >
           {kicker}
         </Txt>
       ) : null}
@@ -115,7 +126,15 @@ export const PostCard = memo(function PostCard({
           {post.title}
         </Txt>
       ) : null}
-      <Covered covers={covers}>
+      {post.isNsfw || (cw && (coversOpened || !covers.some((x) => x.kind === "cw"))) ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          {post.isNsfw ? <Tag label="NSFW" solid accessibilityLabel="Not safe for work" /> : null}
+          {cw && (coversOpened || !covers.some((x) => x.kind === "cw")) ? (
+            <Tag label={`CW · ${cw}`} accessibilityLabel={`Content warning: ${cw}`} />
+          ) : null}
+        </View>
+      ) : null}
+      <Covered covers={covers} onOpened={() => setCoversOpened(true)}>
         <HtmlContent blocks={shown.blocks} size={full ? 19 : 18} selectable={full} />
         {shown.truncated ? (
           <Txt variant="small" tone="coral" style={{ marginTop: 6 }}>
@@ -129,22 +148,25 @@ export const PostCard = memo(function PostCard({
             onPress={() => router.push(`/post/${post.quote!.id}`)}
             accessibilityRole="link"
             accessibilityLabel={`Quoted post by ${quote.author}${quote.title ? `: ${quote.title}` : ""}. ${quote.body}`}
-            style={{ borderWidth: 1, borderColor: c.ruleStrong, borderRadius: RADII.card - 4, padding: 12, gap: 4, backgroundColor: c.paper }}
+            style={{ borderWidth: 1, borderColor: c.rule, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, gap: 4, backgroundColor: c.paper }}
           >
-            <Txt variant="small" style={{ fontFamily: FONTS.sansSemibold }} numberOfLines={1}>
+            <Txt variant="small" style={{ fontFamily: FONTS.sansSemibold, fontSize: 12 }} numberOfLines={1}>
               {quote.author}
             </Txt>
-            {quote.title ? (
-              <Txt variant="uiStrong" numberOfLines={2}>
-                {quote.title}
+            {quote.covered ? (
+              <Txt variant="ui" tone="pencil" numberOfLines={2}>
+                {quote.body}
               </Txt>
-            ) : null}
-            <Txt variant="small" tone={quote.covered ? "pencil" : "ink"} numberOfLines={4} style={quote.covered ? { fontStyle: "italic" } : undefined}>
-              {quote.body}
-            </Txt>
+            ) : (
+              // The title runs into the excerpt, in the reading face (as on the web).
+              <Txt variant="bodySmall" numberOfLines={4} style={{ fontSize: 15, lineHeight: 22 }}>
+                {quote.title ? <Txt variant="bodySmall" style={{ fontFamily: FONTS.serifMedium, fontSize: 15, lineHeight: 22 }}>{quote.title} </Txt> : null}
+                {quote.body}
+              </Txt>
+            )}
           </Pressable>
         ) : (
-          <View style={{ borderWidth: 1, borderColor: c.rule, borderRadius: RADII.card - 4, padding: 12 }}>
+          <View style={{ borderWidth: 1, borderColor: c.rule, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: c.paper }}>
             <Txt variant="small" tone="pencil">
               {quote.text}
             </Txt>
@@ -179,13 +201,15 @@ export const PostCard = memo(function PostCard({
       ) : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Pressable onPress={openAuthor} disabled={anonymous} accessibilityRole={anonymous ? undefined : "link"} hitSlop={4}>
-          <Avatar uri={anonymous ? null : post.author?.avatarUrl} name={anonymous ? "A" : post.author?.username} size={36} />
+          {anonymous ? <AnonymousAvatar size={36} /> : <Avatar uri={post.author?.avatarUrl} name={post.author?.username} size={36} />}
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Txt variant="uiStrong" numberOfLines={1} onPress={anonymous ? undefined : openAuthor}>
-            {authorLine(post.author, anonymous)}
-            {post.isOwn && anonymous ? <Txt variant="meta"> · you</Txt> : null}
-          </Txt>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Txt variant="uiStrong" numberOfLines={1} style={{ flexShrink: 1 }} onPress={anonymous ? undefined : openAuthor}>
+              {authorLine(post.author, anonymous)}
+            </Txt>
+            {post.isOwn && anonymous ? <Tag label="Yours · only you see this" /> : null}
+          </View>
           <Txt variant="meta" numberOfLines={1}>
             {when}
             {meta.community ? (
@@ -194,20 +218,18 @@ export const PostCard = memo(function PostCard({
                 · in {meta.community}
               </Txt>
             ) : null}
+            {meta.lock ? (
+              // "· [lock] Followers", inline (Feed.dc.html); read out as who can see it.
+              <Txt variant="meta" accessibilityLabel={meta.lock.description}>
+                {" · "}
+                <IconLock size={12} color={c.pencil} strokeWidth={1.5} />
+                {` ${meta.lock.label}`}
+              </Txt>
+            ) : null}
             {meta.edited ? " · edited" : ""}
           </Txt>
-          {meta.lock ? (
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-              accessible
-              accessibilityLabel={meta.lock.description}
-            >
-              <Icon icon={IconLock} size={13} tone="pencil" />
-              <Txt variant="meta">{meta.lock.label}</Txt>
-            </View>
-          ) : null}
         </View>
-        <IconButton icon={IconDots} label="More options" tone="pencil" onPress={() => setMenu(true)} />
+        <IconButton icon={IconDots} label={POST_OPTIONS_LABEL} tone="pencil" onPress={() => setMenu(true)} />
       </View>
 
       {full ? (
@@ -221,20 +243,16 @@ export const PostCard = memo(function PostCard({
       {/* A thin rule between the content and the reactions. */}
       <View style={{ gap: 2, borderTopWidth: 1, borderTopColor: c.rule, paddingTop: 4 }}>
         <ReactionBar postId={post.id} summary={post.reactions} open={post.reactionsOpen} onPeople={setPeopleTab} />
-        {/* "9 comments · Reply", or "Comments off" (Feed.dc.html). */}
+        {/* "9 comments · Reply", or "Comments off" (Feed.dc.html). The post
+            screen has its own "N comments" heading, so only the buttons here. */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Pressable
-            onPressIn={full ? undefined : warm}
-            onPress={full ? undefined : open}
-            disabled={full}
-            accessibilityRole={full ? "text" : "button"}
-            style={{ justifyContent: "center", minHeight: full ? 24 : 40 }}
-            hitSlop={full ? undefined : 4}
-          >
-            <Txt variant="small" tone="pencil">
-              {commentsLine(post.commentsOpen, post.commentCount)}
-            </Txt>
-          </Pressable>
+          {full ? null : (
+            <Pressable onPressIn={warm} onPress={open} accessibilityRole="button" style={{ justifyContent: "center", minHeight: 40 }} hitSlop={4}>
+              <Txt variant="small" tone="pencil">
+                {commentsLine(post.commentsOpen, post.commentCount)}
+              </Txt>
+            </Pressable>
+          )}
           {!full && post.commentsOpen ? (
             <>
               <Txt variant="small" tone="pencil" importantForAccessibility="no" accessibilityElementsHidden>
@@ -284,6 +302,7 @@ export const PostCard = memo(function PostCard({
           onRemoved?.(post.id);
         }}
         onAuthorHidden={onAuthorHidden}
+        onWhoReacted={() => setPeopleTab(REACTION_SETS[post.reactions.set].reactions[0]?.key ?? COMMENTS_TAB)}
       />
     </View>
   );

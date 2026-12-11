@@ -4,11 +4,11 @@
  * Only the account itself sees either. Pure, for both apps and `node --test`.
  */
 
-export const PROFILE_TABS = ["posts", "stories", "communities", "reacted", "drafts"] as const;
+export const PROFILE_TABS = ["posts", "stories", "communities", "drafts", "reacted"] as const;
 export type ProfileTab = (typeof PROFILE_TABS)[number];
 
 /** Tabs only the profile's owner sees. */
-export const OWN_PROFILE_TABS: readonly ProfileTab[] = ["reacted", "drafts"];
+export const OWN_PROFILE_TABS: readonly ProfileTab[] = ["drafts", "reacted"];
 
 export const PROFILE_TAB_LABELS: Record<ProfileTab, string> = {
   posts: "Posts",

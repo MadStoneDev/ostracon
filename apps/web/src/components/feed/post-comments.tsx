@@ -3,13 +3,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
-import { IconX } from "@tabler/icons-react";
+import { IconMask, IconX } from "@tabler/icons-react";
 
 import { createClient } from "@/utils/supabase/client";
 import { addComment } from "@/utils/supabase/comment-actions";
 import { plainTextToHtml } from "@ostracon/shared/plain-text";
 import { ANONYMOUS_AUTHOR_LABEL, anonymousCommentLabel } from "@ostracon/shared/anonymous";
 import { threadComments } from "@ostracon/shared/comment-threads";
+import { NO_COMMENTS_YET, commentsOffNote } from "@ostracon/shared/post-rules";
 import { Avatar } from "@/components/ui/avatar";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { replyAsLabel, useCurrentAccount } from "@/components/account/current-account";
@@ -77,6 +78,15 @@ export default function PostComments({
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const mention = useMentionField<HTMLInputElement>(newComment, setNewComment, "above", inputRef);
+
+  // From a card's Reply (/post/:id#reply): the comment box, ready to type.
+  useEffect(() => {
+    if (window.location.hash !== "#reply") return;
+    const box = inputRef.current;
+    if (!box) return;
+    box.scrollIntoView({ block: "center" });
+    box.focus({ preventScroll: true });
+  }, []);
   const threads = useMemo(() => threadComments(comments), [comments]);
 
   const startReply = (comment: Comment) => {
@@ -239,14 +249,13 @@ export default function PostComments({
 
       {!commentsOpen && (
         <p className="mx-1 text-ui text-pencil">
-          The author turned comments off for this post.
-          {count > 0 ? " Earlier comments are still shown." : ""}
+          {commentsOffNote(count)}
         </p>
       )}
 
       {count === 0 && commentsOpen && (
         <p className="mx-1 py-4 font-reading text-body-sm text-pencil">
-          No comments yet. Say something kind.
+          {NO_COMMENTS_YET}
         </p>
       )}
 
@@ -278,6 +287,7 @@ export default function PostComments({
         <form
           onSubmit={handleSubmitComment}
           aria-label="Write a comment"
+          id="reply"
           data-keyboard-dock
           className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 -mx-gutter mt-2 flex flex-col gap-1.5 border-t border-rule bg-sheet px-3 pb-3 pt-2.5 md:-mx-6 lg:bottom-0 lg:mx-0 lg:rounded-t-card-lg lg:border-x"
         >
@@ -298,11 +308,13 @@ export default function PostComments({
           )}
           <div className="flex items-center gap-2.5">
             {viewerIsAnonymousAuthor ? (
-              <Avatar name="Anonymous" size="md" />
+              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-paper">
+                <IconMask size={18} />
+              </span>
             ) : (
               account && (
                 <span title={`Commenting as @${account.username}`}>
-                  <Avatar src={account.avatarUrl} name={account.username} size="md" />
+                  <Avatar src={account.avatarUrl} name={account.username} size="md" className="size-9" />
                 </span>
               )
             )}

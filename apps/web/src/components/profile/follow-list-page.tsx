@@ -4,8 +4,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { IconArrowLeft } from "@tabler/icons-react";
 
 import { createClient } from "@/utils/supabase/server";
-import { getProfileHeader, listFollowPeople, FOLLOW_LIST_LIMIT } from "@/lib/server/profiles";
+import { getProfileHeader, listFollowPeople } from "@/lib/server/profiles";
 import { formatCount } from "@ostracon/shared/format-count";
+import {
+  FOLLOW_LIST_LIMIT,
+  FOLLOW_LIST_LIMIT_NOTE,
+  followListEmpty,
+  followTabLabel,
+} from "@ostracon/shared/profile-copy";
 import { Tabs } from "@/components/ui/tabs";
 import FollowList from "@/components/profile/follow-list";
 
@@ -52,12 +58,12 @@ export default async function FollowListPage({
             {
               value: "followers",
               href: `${base}/followers`,
-              label: `${formatCount(header.followersCount)} ${header.followersCount === 1 ? "follower" : "followers"}`,
+              label: followTabLabel("followers", formatCount(header.followersCount), header.followersCount),
             },
             {
               value: "following",
               href: `${base}/following`,
-              label: `${formatCount(header.followingCount)} following`,
+              label: followTabLabel("following", formatCount(header.followingCount), header.followingCount),
             },
           ]}
           className="px-2"
@@ -66,19 +72,11 @@ export default async function FollowListPage({
       <div className="pt-3">
         <FollowList
           people={people}
-          emptyText={
-            which === "followers"
-              ? header.isOwn
-                ? "No followers yet."
-                : `No one follows ${handle} yet.`
-              : header.isOwn
-                ? "You don't follow anyone yet."
-                : `${handle} doesn't follow anyone yet.`
-          }
+          emptyText={followListEmpty(which, header.isOwn, header.username)}
         />
         {total > FOLLOW_LIST_LIMIT && (
           <p className="py-4 text-center text-ui-sm text-pencil">
-            Showing the {FOLLOW_LIST_LIMIT} most recent.
+            {FOLLOW_LIST_LIMIT_NOTE}
           </p>
         )}
       </div>

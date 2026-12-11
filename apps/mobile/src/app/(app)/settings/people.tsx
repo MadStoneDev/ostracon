@@ -7,6 +7,7 @@ import { Avatar, Button, Loading, Screen, Section, Txt } from "@/components/ui";
 import { useSession } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
 import { personName } from "@ostracon/shared/display-name";
+import { PEOPLE_LISTS, peopleSectionTitle } from "@ostracon/shared/account-copy";
 
 type P = { id: string; username: string; display_name: string | null; avatar_url: string | null };
 
@@ -32,7 +33,8 @@ export default function People() {
     });
   }, [supabase, userId]);
 
-  function row(p: P, action: string, run: () => Promise<unknown>, after: () => void) {
+  function row(p: P, list: typeof PEOPLE_LISTS.blocked | typeof PEOPLE_LISTS.muted, run: () => Promise<unknown>, after: () => void) {
+    const action = list.action;
     return (
       <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12 }}>
         <Avatar uri={p.avatar_url} name={p.username} size={36} />
@@ -48,9 +50,9 @@ export default function People() {
             run()
               .then(() => {
                 after();
-                toast(`${action}ed ${personName(p.display_name, p.username)}`);
+                toast(list.done(personName(p.display_name, p.username)));
               })
-              .catch(() => toast("Couldn't update that. Try again."))
+              .catch(() => toast(PEOPLE_LISTS.failed))
           }
         />
       </View>
@@ -64,11 +66,23 @@ export default function People() {
         <Loading />
       ) : (
         <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 20 }}>
-          <Section title="Blocked" footer="They can't see your posts or message you, and you don't see theirs.">
-            {blocked.length ? blocked.map((p) => row(p, "Unblock", () => unblock(api, p.id), () => setBlocked((l) => l?.filter((x) => x.id !== p.id) ?? null))) : <Txt variant="meta" style={{ padding: 12 }}>No one.</Txt>}
+          <Section title={peopleSectionTitle(PEOPLE_LISTS.blocked.title, blocked.length)} footer={PEOPLE_LISTS.blocked.footer}>
+            {blocked.length ? (
+              blocked.map((p) => row(p, PEOPLE_LISTS.blocked, () => unblock(api, p.id), () => setBlocked((l) => l?.filter((x) => x.id !== p.id) ?? null)))
+            ) : (
+              <Txt variant="ui" tone="pencil" style={{ padding: 16 }}>
+                {PEOPLE_LISTS.blocked.empty}
+              </Txt>
+            )}
           </Section>
-          <Section title="Muted" footer="Their posts stay out of your feeds. They aren't told.">
-            {muted.length ? muted.map((p) => row(p, "Unmute", () => unmute(api, p.id), () => setMuted((l) => l.filter((x) => x.id !== p.id)))) : <Txt variant="meta" style={{ padding: 12 }}>No one.</Txt>}
+          <Section title={peopleSectionTitle(PEOPLE_LISTS.muted.title, muted.length)} footer={PEOPLE_LISTS.muted.footer}>
+            {muted.length ? (
+              muted.map((p) => row(p, PEOPLE_LISTS.muted, () => unmute(api, p.id), () => setMuted((l) => l.filter((x) => x.id !== p.id))))
+            ) : (
+              <Txt variant="ui" tone="pencil" style={{ padding: 16 }}>
+                {PEOPLE_LISTS.muted.empty}
+              </Txt>
+            )}
           </Section>
         </ScrollView>
       )}

@@ -10,6 +10,8 @@ test("missing settings read as the web's defaults", () => {
   assert.equal(s.push_notifications.messages, true);
   assert.equal(readSettings({ push_notifications: { messages: false } }).push_notifications.messages, false);
   assert.equal(readSettings({ allow_messages: "anyone?" }).allow_messages, "followers");
+  assert.equal(readSettings(null).email_digest_frequency, "never");
+  assert.equal(readSettings({ email_digest_frequency: "weekly" }).email_digest_frequency, "weekly");
 });
 
 test("the app never writes the NSFW opt-in or date of birth, and keeps the web's other keys", () => {
@@ -32,7 +34,7 @@ test("every server-only key is left out (migration 018), preferences kept", () =
 
 test("NSFW is read-only in the app", () => {
   assert.equal(nsfwRow(true).value, "On");
-  assert.match(nsfwRow(false).hint, /website/);
+  assert.equal(nsfwRow(false).hint, "Web only. Your apps follow this setting.");
 });
 
 test("explicit tags are neither shown nor added in the app", () => {
@@ -41,4 +43,5 @@ test("explicit tags are neither shown nor added in the app", () => {
   assert.match(tagError("bdsm", []) ?? "", /website/);
   assert.match(tagError("grief", ["grief"]) ?? "", /already/);
   assert.match(tagError("  ", []) ?? "", /Type/);
+  assert.match(tagError("spiders", [], ["spiders"]) ?? "", /already/);
 });

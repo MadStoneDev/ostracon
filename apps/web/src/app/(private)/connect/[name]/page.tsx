@@ -7,11 +7,13 @@ import { createClient } from "@/utils/supabase/server";
 import { fetchUserSettings } from "@/utils/supabase/fetch-supabase";
 import {
   COMMUNITY_CATEGORY_LABELS,
+  COMMUNITY_TEXT,
   isCommunityCategory,
   isModeratorRole,
   joinState,
   joinTypeLabel,
   memberCountLabel,
+  moderatorRoleLabel,
   needsApproval,
   parseCommunityRules,
 } from "@ostracon/shared/community-rules";
@@ -246,7 +248,7 @@ export default async function CommunityPage({ params, searchParams }: CommunityP
         {tab === "rules" &&
           (rules.length === 0 ? (
             <p className="py-6 text-center text-ui text-pencil">
-              No rules yet beyond Ostracon&apos;s own.{" "}
+              {COMMUNITY_TEXT.noRules}{" "}
               <Link href="/terms-of-service" className="text-coral-ink hover:underline">
                 Read those
               </Link>
@@ -285,7 +287,7 @@ export default async function CommunityPage({ params, searchParams }: CommunityP
                 Moderators
               </h2>
               {moderators.length === 0 ? (
-                <p className="text-ui text-pencil">No moderators listed.</p>
+                <p className="text-ui text-pencil">{COMMUNITY_TEXT.noModerators}</p>
               ) : (
                 <ul className="flex flex-col gap-1">
                   {moderators.map((m) => (
@@ -302,7 +304,7 @@ export default async function CommunityPage({ params, searchParams }: CommunityP
                           )}
                         </span>
                         <span className="text-ui-sm text-pencil">
-                          {m.id === community.created_by ? "owner" : m.role === "admin" ? "admin" : "moderator"}
+                          {moderatorRoleLabel(m.role, m.id === community.created_by)}
                         </span>
                       </Link>
                     </li>

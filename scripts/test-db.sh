@@ -126,4 +126,8 @@ run migrations/022_posts_feeds.sql
 echo "== re-running 022 (must be a no-op)"
 run migrations/022_posts_feeds.sql
 run tests/022_posts_feeds.test.sql
+run migrations/023_first_run_muted_words.sql
+echo "== re-running 023 (must be a no-op)"
+run migrations/023_first_run_muted_words.sql
+run tests/023_first_run_muted_words.test.sql
 echo "All database tests passed."

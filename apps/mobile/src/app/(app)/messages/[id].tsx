@@ -1,7 +1,7 @@
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, View } from "react-native";
+import { Alert, FlatList, Pressable, View } from "react-native";
 import { KeyboardAvoid } from "@/components/Keyboard";
 import { ApiError, friendlyError } from "@/api/http";
 import {
@@ -18,7 +18,21 @@ import {
 } from "@/api/messages";
 import { block } from "@/api/people";
 import { CrisisPanel } from "@/components/CrisisPanel";
-import { IconBan, IconDots, IconFlag, IconGif, IconMicrophone, IconPhoto, IconPlus, IconTrash, IconVolumeOff } from "@/components/icons";
+import {
+  IconBan,
+  IconBell,
+  IconBellOff,
+  IconChevronLeft,
+  IconDots,
+  IconFlag,
+  IconGif,
+  IconMessageReport,
+  IconMicrophone,
+  IconPhoto,
+  IconPlus,
+  IconTrash,
+  IconUser,
+} from "@/components/icons";
 import { GifSheet } from "@/components/messages/GifSheet";
 import { MessageBubble } from "@/components/messages/MessageBubble";
 import { RequestCard } from "@/components/messages/RequestCard";
@@ -27,13 +41,13 @@ import { REACTION_ICONS } from "@/components/ReactionBar";
 import { ReplyBox } from "@/components/ReplyBox";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
-import { ActionMenu, Button, EmptyState, Field, IconButton, Loading, Screen, Sheet, Txt, type MenuItem } from "@/components/ui";
+import { ActionMenu, Avatar, Button, EmptyState, Field, Icon, IconButton, Loading, Screen, Sheet, Txt, type MenuItem } from "@/components/ui";
 import { Image } from "expo-image";
 import { MAX_ALT_TEXT_LENGTH, normaliseAltText } from "@ostracon/shared/uploads";
 import { addMessage, chatRows, mergeOlder } from "@/lib/chat";
 import { haptics } from "@/lib/haptics";
 import { conversationRefusal } from "@/lib/requests";
-import { conversationName, inboxTime } from "@ostracon/shared/inbox";
+import { INBOX_WORDS, blockConfirm, conversationName, inboxTime, personName } from "@ostracon/shared/inbox";
 import { applyReactionToggle, MESSAGE_REACTIONS, type MessageReactionKey } from "@ostracon/shared/message-reactions";
 import { MAX_MESSAGE_LENGTH } from "@ostracon/shared/message-rules";
 import { messageAsLabel } from "@ostracon/shared/posting-as";
@@ -158,7 +172,7 @@ export default function Conversation() {
     return (
       <Screen>
         <TopBar back search={false} />
-        <EmptyState title="This conversation isn't available" />
+        <EmptyState title={INBOX_WORDS.unavailable} />
       </Screen>
     );
   }
@@ -277,55 +291,82 @@ export default function Conversation() {
             .catch((e) => toast(friendlyError(e))),
       });
     } else {
-      items.push({ label: "Report message", icon: IconFlag, destructive: true, onPress: () => router.push({ pathname: "/report", params: { type: "message", targetId: m.id } }) });
+      items.push({ label: "Report message", icon: IconMessageReport, destructive: true, onPress: () => router.push({ pathname: "/report", params: { type: "message", targetId: m.id } }) });
     }
     return items;
   }
 
+  // The person's one name (DESIGN.md › Names).
+  const personLabel = person ? personName(person) : null;
+
+  function confirmBlock() {
+    if (!person || !personLabel) return;
+    const confirm = blockConfirm(personLabel, false);
+    Alert.alert(confirm.title, confirm.body, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Block",
+        style: "destructive",
+        onPress: () =>
+          block(api, person.id)
+            .then(() => {
+              toast(`Blocked ${personLabel}`);
+              router.back();
+            })
+            .catch(() => toast("Couldn't block them")),
+      },
+    ]);
+  }
+
+  // Conversation.dc.html: the same items, order and icons as the web.
   const convoMenu: MenuItem[] = [
-    ...(person ? [{ label: `View @${person.username}`, onPress: () => router.push(`/profile/${person.username}`) }] : []),
     {
       label: muted ? "Unmute conversation" : "Mute conversation",
-      icon: IconVolumeOff,
+      icon: muted ? IconBell : IconBellOff,
       onPress: () =>
         setConversationMuted(api, id, !muted)
           .then((now) => {
             haptics.selection();
             setMuted(now);
-            toast(now ? "Muted. You won't be notified about this chat." : "Unmuted");
+            toast(now ? INBOX_WORDS.mutedToast : INBOX_WORDS.unmutedToast);
           })
           .catch((e) => toast((e instanceof ApiError && conversationRefusal(muted ? "unmute" : "mute", e.status, e.body)?.message) || friendlyError(e))),
     },
-    ...(person
+    ...(person && personLabel
       ? [
-          { label: `Report @${person.username}`, icon: IconFlag, destructive: true, onPress: () => router.push({ pathname: "/report", params: { type: "user", targetId: person.id, label: `@${person.username}` } }) },
-          {
-            label: `Block @${person.username}`,
-            icon: IconBan,
-            destructive: true,
-            onPress: () =>
-              Alert.alert(`Block @${person.username}?`, "They won't be able to message you or see your posts.", [
-                { text: "Cancel", style: "cancel" },
-                {
-                  text: "Block",
-                  style: "destructive",
-                  onPress: () =>
-                    block(api, person.id)
-                      .then(() => {
-                        toast(`Blocked @${person.username}`);
-                        router.back();
-                      })
-                      .catch(() => toast("Couldn't block. Try again.")),
-                },
-              ]),
-          },
+          { label: "View profile", icon: IconUser, onPress: () => router.push(`/profile/${person.username}`) },
+          { label: `Report ${personLabel}`, icon: IconFlag, onPress: () => router.push({ pathname: "/report", params: { type: "user", targetId: person.id, label: personLabel } }) },
+          // After the menu has closed: iOS won't present an alert over a sheet that's still dismissing.
+          { label: `Block ${personLabel}`, icon: IconBan, destructive: true, onPress: () => setTimeout(confirmBlock, 400) },
         ]
       : []),
   ];
 
   return (
     <Screen edges={["top", "bottom"]}>
-      <TopBar back title={name} search={false} right={<IconButton icon={IconDots} label="Conversation options" onPress={() => setMenu(true)} />} />
+      {/* Conversation.dc.html: back, their avatar, name and @handle (a group: its name and how many people), options. */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.rule, backgroundColor: c.sheet }}>
+        <IconButton icon={IconChevronLeft} label="Back to messages" onPress={() => (router.canGoBack() ? router.back() : router.replace("/messages"))} />
+        <Pressable
+          onPress={person ? () => router.push(`/profile/${person.username}`) : undefined}
+          disabled={!person}
+          accessibilityRole={person ? "link" : "header"}
+          accessibilityLabel={person ? `${name}, @${person.username}. View profile` : `${name}, ${c2.others.length + 1} people`}
+          style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}
+        >
+          <Avatar uri={person?.avatar_url} name={person ? person.username : name} size={38} />
+          <View style={{ flex: 1 }}>
+            <Txt variant="uiStrong" numberOfLines={1}>
+              {name}
+            </Txt>
+            <Txt variant="meta" numberOfLines={1}>
+              {person ? `@${person.username}` : `${c2.others.length + 1} people`}
+            </Txt>
+          </View>
+        </Pressable>
+        {muted ? <Icon icon={IconBellOff} size={18} tone="pencil" /> : null}
+        <IconButton icon={IconDots} label="Conversation options" onPress={() => setMenu(true)} />
+      </View>
       <KeyboardAvoid>
         <FlatList
           inverted
@@ -364,6 +405,7 @@ export default function Conversation() {
                 sender={p ? { username: p.username, displayName: p.display_name ?? null, avatarUrl: p.avatar_url } : null}
                 showSender={c2.isGroup && item.firstOfRun}
                 showAvatar={item.lastOfRun}
+                group={!!c2.isGroup}
                 reactions={reactions[item.message.id] ?? []}
                 onLongPress={() => {
                   haptics.selection();
@@ -375,9 +417,14 @@ export default function Conversation() {
             );
           }}
           ListEmptyComponent={
-            <Txt variant="meta" style={{ textAlign: "center", padding: 24, transform: [{ scaleY: -1 }] }}>
-              {person ? `Say hello to @${person.username}.` : "Say hello."}
-            </Txt>
+            <View style={{ alignItems: "center", gap: 4, padding: 24, transform: [{ scaleY: -1 }] }}>
+              <Txt variant="heading" style={{ textAlign: "center" }}>
+                {INBOX_WORDS.conversationEmptyTitle}
+              </Txt>
+              <Txt variant="ui" tone="pencil" style={{ textAlign: "center" }}>
+                {INBOX_WORDS.conversationEmptyBody}
+              </Txt>
+            </View>
           }
         />
         {waitingOnMe ? (
@@ -391,6 +438,7 @@ export default function Conversation() {
           <ReplyBox
             placeholder={messageAsLabel(account.username)}
             maxLength={MAX_MESSAGE_LENGTH}
+            avatarSize={36}
             onSend={(text) => send({ content: text, messageType: "text" })}
             leading={
               <View style={{ paddingBottom: 6 }}>
@@ -432,10 +480,10 @@ export default function Conversation() {
             />
           ) : null}
           <Field
-            label="Alt text (optional)"
+            label={INBOX_WORDS.altTextLabel}
             value={photoAlt}
             onChangeText={setPhotoAlt}
-            placeholder="Describe the photo for people who can't see it"
+            placeholder={INBOX_WORDS.altTextPlaceholder}
             maxLength={MAX_ALT_TEXT_LENGTH}
             multiline
           />

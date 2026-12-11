@@ -41,6 +41,9 @@ export const postsApi = {
   /** Repost (public, named posts whose author allows it; not your own). */
   repost: (api: Api, postId: string) => api.put<{ reposted: boolean }>(`/api/posts/${postId}/repost`),
   unrepost: (api: Api, postId: string) => api.del<{ reposted: boolean }>(`/api/posts/${postId}/repost`),
+  /** Save for later, or take it out of Saved (PUT/DELETE /api/posts/:id/save). */
+  save: (api: Api, postId: string) => api.put<{ saved: boolean }>(`/api/posts/${postId}/save`),
+  unsave: (api: Api, postId: string) => api.del<{ saved: boolean }>(`/api/posts/${postId}/save`),
   /** People to suggest after "@". */
   mentions: (api: Api, path: string) => api.get<{ people: MentionPerson[] }>(path),
 };

@@ -86,6 +86,35 @@ export const JOIN_STATE_LABELS: Record<JoinState, string> = {
   request: "Request",
 };
 
+/** Words both apps use around joining and leaving (Connect, community page). */
+export const COMMUNITY_TEXT = {
+  joined: (name: string) => `Joined ${name}`,
+  requestSent: "Request sent. A moderator will look at it.",
+  requestWithdrawn: "Request withdrawn",
+  left: (name: string) => `Left ${name}`,
+  leaveTitle: (name: string) => `Leave ${name}?`,
+  leaveBody: "Its posts stop showing in your feed. You can join again later.",
+  leaveConfirm: "Leave",
+  creatorCantLeave: "You created this community. Transfer it in Settings before leaving.",
+  startCommunity: "Start a community",
+  noPostsTitle: "No posts here yet",
+  noPostsBody: "Be the first to post.",
+  noRules: "No rules yet beyond Ostracon's own.",
+  noModerators: "No moderators listed.",
+  report: "Report this community",
+} as const;
+
+/** Connect's list heading: "Your communities", "All communities" or the topic. */
+export function connectHeading(tab: ConnectTab, topic: ConnectTopic): string {
+  if (tab === "joined") return "Your communities";
+  return topic ? COMMUNITY_CATEGORY_LABELS[topic] : "All communities";
+}
+
+/** How a moderator is labelled in About: the creator is "owner". */
+export function moderatorRoleLabel(role: string | null | undefined, isCreator: boolean): string {
+  return isCreator ? "owner" : role === "admin" ? "admin" : "moderator";
+}
+
 /** Community roles that moderate (community_members.role). */
 export function isModeratorRole(role: string | null | undefined): boolean {
   return role === "admin" || role === "moderator";

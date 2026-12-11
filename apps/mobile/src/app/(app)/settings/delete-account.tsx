@@ -7,6 +7,7 @@ import { Button, Card, ErrorNote, Field, Screen, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
 import { useAccounts, useSession } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
+import { DELETE_ACCOUNT } from "@ostracon/shared/account-copy";
 
 /**
  * Delete the account from the app (App Store 5.1.1(v)): POST
@@ -55,20 +56,21 @@ export default function DeleteAccount() {
 
   return (
     <Screen>
-      <TopBar back title="Delete my account" search={false} />
+      <TopBar back title={DELETE_ACCOUNT.row} search={false} />
       <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}>
         <Card style={{ gap: 8 }}>
-          <Txt variant="heading">This can't be undone</Txt>
+          <Txt variant="heading" accessibilityRole="header">
+            {DELETE_ACCOUNT.title}
+          </Txt>
           <Txt variant="bodySmall">
-            Deleting @{account.username} removes your profile, posts, stories, comments and reactions, and signs you out everywhere. Messages you sent show as
-            from a deleted account. If you own a community, hand it over or delete it first.
+            {DELETE_ACCOUNT.body(account.username ?? "")} {DELETE_ACCOUNT.communities}
           </Txt>
           <Txt variant="bodySmall">Want a copy of your data first? We'll email you a download link (it works for 7 days).</Txt>
           {exported ? <Txt variant="meta">{exported}</Txt> : <Button label="Email me my data" kind="ghost" loading={exporting} onPress={emailExport} />}
         </Card>
-        <Field label={`Type ${account.username} to confirm`} value={confirm} onChangeText={setConfirm} autoCapitalize="none" autoCorrect={false} />
+        <Field label={DELETE_ACCOUNT.confirmLabel(account.username ?? "")} value={confirm} onChangeText={setConfirm} autoCapitalize="none" autoCorrect={false} />
         {error ? <ErrorNote message={error} /> : null}
-        <Button label={`Delete @${account.username}`} kind="danger" size="lg" disabled={!matches} loading={busy} onPress={remove} />
+        <Button label={DELETE_ACCOUNT.button} accessibilityLabel={`${DELETE_ACCOUNT.button}: @${account.username}`} kind="danger" size="lg" disabled={!matches} loading={busy} onPress={remove} />
         <Txt variant="meta">Other accounts signed in on this phone aren't affected.</Txt>
       </KeyboardScroll>
     </Screen>

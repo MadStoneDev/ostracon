@@ -13,7 +13,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { APP_VERSION } from "@/config";
-import { accountLabel, canAddAccount, otherAccounts } from "@/lib/accounts";
+import { MAX_ACCOUNTS, accountLabel, canAddAccount, otherAccounts } from "@/lib/accounts";
+import { ACCOUNTS } from "@ostracon/shared/account-copy";
 import { haptics } from "@/lib/haptics";
 import { openWebsite } from "@/lib/open";
 import { hasPin } from "@/lib/pin-store";
@@ -273,9 +274,13 @@ function DrawerContent({ onClose, topInset, bottomInset }: { onClose: () => void
           >
             <Icon icon={IconPlus} size={18} tone="pencil" />
           </View>
-          <Txt variant="ui">Add another account</Txt>
+          <Txt variant="ui">{ACCOUNTS.add}</Txt>
         </Pressable>
-      ) : null}
+      ) : (
+        <Txt variant="small" tone="pencil" style={{ paddingHorizontal: 8, paddingVertical: 8 }}>
+          {ACCOUNTS.full(MAX_ACCOUNTS, "phone")}
+        </Txt>
+      )}
 
       <View style={{ height: 1, backgroundColor: c.rule, marginVertical: 8, marginHorizontal: 8 }} />
 

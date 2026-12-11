@@ -224,3 +224,42 @@ export function excerpt(text: string | null | undefined, max = 60): string | nul
   const space = cut.lastIndexOf(" ");
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
+
+/** The icon in a notification's circle (each app maps the name to its Tabler icon; reactions use the reaction's own icon). */
+export type NotificationIconName = "message" | "at" | "user-plus" | "mail" | "repeat" | "quote" | "users" | "shield-check" | "heart";
+
+export function notificationIconName(type: string): NotificationIconName {
+  switch (type) {
+    case "comment":
+    case "reply":
+      return "message";
+    case "mention":
+      return "at";
+    case "follow":
+      return "user-plus";
+    case "message":
+      return "mail";
+    case "repost":
+      return "repeat";
+    case "quote":
+      return "quote";
+    case "community_invite":
+    case "community_join_approved":
+    case "community_join_rejected":
+      return "users";
+    case "appeal_approved":
+    case "appeal_rejected":
+    case "moderation_action":
+    case "age_warning":
+      return "shield-check";
+    default:
+      return "heart";
+  }
+}
+
+/** The empty list's heading, by filter. */
+export function notificationsEmptyTitle(filter: NotificationFilter): string {
+  return filter === "all" ? "Nothing yet" : filter === "mentions" ? "No replies or mentions yet" : "Nothing about stories yet";
+}
+
+export const NOTIFICATIONS_EMPTY_BODY = "When people react, reply, follow you or message you, it shows up here.";

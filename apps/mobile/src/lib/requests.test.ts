@@ -6,7 +6,7 @@ import { acceptedMessage, conversationRefusal, declinedMessage } from "./request
 test("accept and decline toasts follow the answer's group flag", () => {
   assert.equal(acceptedMessage(true), "Joined the group");
   assert.equal(acceptedMessage(false), "Accepted");
-  assert.equal(declinedMessage(true), "Left the group invite");
+  assert.equal(declinedMessage(true), "Invite declined");
   assert.equal(declinedMessage(false), "Request declined");
 });
 

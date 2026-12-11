@@ -3,17 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import PullToRefresh from "react-simple-pull-to-refresh";
-import { IconArrowUp, IconPencil } from "@tabler/icons-react";
+import { IconCompass, IconFeather, IconFlame, IconPencil } from "@tabler/icons-react";
 import Post from "@/components/feed/single-post";
 import { Tabs, UNDER_TOP_BAR, tabId, tabPanelId } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { useCurrentAccount } from "@/components/account/current-account";
-import MutedShade from "@/components/feed/post/muted-shade";
 import { createClient } from "@/utils/supabase/client";
 import { useRouter } from "next/navigation";
-import { FEED_TAB_OPTIONS, HOT_TAB_NOTE, type FeedPage, type FeedPost, type FeedTab } from "@ostracon/shared/feeds";
+import { FEED_EMPTY, FEED_END_NOTE, FEED_TAB_OPTIONS, HOT_TAB_NOTE, type FeedPage, type FeedPost, type FeedTab } from "@ostracon/shared/feeds";
 import {
   appendPage,
   applyPending,
@@ -339,13 +338,13 @@ export default function ExploreFeed({
           className="flex flex-col gap-stack"
         >
           {label && (
+            // An ink pill, as in the app (coral stays for the main action).
             <Button
-              variant="accent"
+              variant="primary"
               size="sm"
               className="sticky top-[6.75rem] z-20 self-center shadow-pop lg:top-16"
               onClick={showNew}
             >
-              <IconArrowUp aria-hidden="true" />
               {label}
             </Button>
           )}
@@ -396,6 +395,7 @@ export default function ExploreFeed({
                   quote: post.quote ?? null,
                 }}
                 repostedBy={post.repostedBy ?? null}
+                mutedTags={post.mutedTags}
                 onRepostedChange={(viewerReposted) =>
                   patchPostEverywhere<FeedPost>(webCache, currentUserId, post.id, (p) => ({ ...p, viewerReposted }))
                 }
@@ -409,11 +409,7 @@ export default function ExploreFeed({
                 onPointerDown={() => warm(post)}
                 onFocusCapture={() => warm(post)}
               >
-                {post.mutedTags.length > 0 ? (
-                  <MutedShade labels={post.mutedTags}>{card}</MutedShade>
-                ) : (
-                  card
-                )}
+                {card}
               </div>
             );
           })}
@@ -448,37 +444,31 @@ export default function ExploreFeed({
                   Load more posts
                 </Button>
               ) : (
-                <p>You&apos;re all caught up</p>
+                <p>{FEED_END_NOTE}</p>
               )}
             </div>
           )}
 
           {loaded && posts.length === 0 && (
-            <div className="flex flex-col items-center gap-4 px-4 py-10 text-center">
-              {tab === "following" ? (
-                <>
-                  <p className="max-w-sm font-reading text-body-sm text-pencil">
-                    Nothing here yet. Follow people or join communities to fill your feed, or have a
-                    look at Discover.
-                  </p>
-                  <Button variant="secondary" onClick={() => switchTab("discover")}>
-                    Go to Discover
-                  </Button>
-                </>
-              ) : tab === "hot" ? (
-                <p className="max-w-sm font-reading text-body-sm text-pencil">
-                  Nothing&apos;s taking off right now. Posts people react to and talk about show up here.
-                </p>
+            // The same words and button as the app (packages/shared/src/feeds.ts).
+            <div className="flex flex-col items-center gap-2.5 px-4 py-10 text-center">
+              {(() => {
+                const EmptyIcon = tab === "following" ? IconFeather : tab === "hot" ? IconFlame : IconCompass;
+                return <EmptyIcon size={28} stroke={1.5} className="text-pencil" aria-hidden="true" />;
+              })()}
+              <p className="font-reading text-title font-semibold">{FEED_EMPTY[tab].title}</p>
+              <p className="max-w-sm text-ui-lg text-pencil">{FEED_EMPTY[tab].body}</p>
+              {FEED_EMPTY[tab].action.to === "write" ? (
+                <Button asChild variant="accent" className="mt-1.5">
+                  <Link href="/post/new">
+                    <IconPencil aria-hidden="true" />
+                    {FEED_EMPTY[tab].action.label}
+                  </Link>
+                </Button>
               ) : (
-                <>
-                  <p className="font-reading text-body-sm text-pencil">No posts from the last week yet.</p>
-                  <Button asChild variant="accent">
-                    <Link href="/post/new">
-                      <IconPencil aria-hidden="true" />
-                      Write something
-                    </Link>
-                  </Button>
-                </>
+                <Button variant="secondary" className="mt-1.5" onClick={() => switchTab("discover")}>
+                  {FEED_EMPTY[tab].action.label}
+                </Button>
               )}
             </div>
           )}

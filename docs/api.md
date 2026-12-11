@@ -457,6 +457,14 @@ The app's repost button opens Repost (or Undo repost) / Quote post / Cancel;
 Quote post opens Write with the original attached (`quoteOf`). On your own
 post only Quote post is offered.
 
+### `PUT /api/posts/:id/save` and `DELETE /api/posts/:id/save`
+
+Save a post for later (your Saved list), or take it out. No body. Both are
+idempotent: `200` `{ "saved": true | false }`. `404` for a bad id, `429` when
+writing too fast. The same code as the website's Save / Saved menu item
+(`apps/web/src/lib/server/saves.ts`); rows are your own `saved_fragments`
+(RLS), which you can read to show whether a post is saved.
+
 ### Post card extras
 
 Feed posts carry these already (see Feeds). Elsewhere, call
@@ -554,8 +562,8 @@ The story, its chapters and your place in it. `404` if you can't see it.
 ```json
 {
   "story": { "...": "Story, as above" },
-  "author": { "id": "uuid", "username": "ada", "displayName": "Ada or null", "avatarUrl": null },
-  "community": { "id": "uuid", "name": "serial-fiction" },
+  "author": { "id": "uuid", "username": "ada", "displayName": "Ada or null", "avatarUrl": null, "verified": false, "supporter": true },
+  "community": { "id": "uuid", "name": "serial-fiction", "displayName": "Serial Fiction Club or null" },
   "isOwner": false,
   "following": true,
   "followerCount": 12,
@@ -586,7 +594,10 @@ The story, its chapters and your place in it. `404` if you can't see it.
   1); both are `null` for a chapter with no text.
 - `chapters` is what you can see, in order. For the author it includes drafts,
   scheduled and removed chapters, which have `number: null`.
-- `resume` is where "Continue reading" goes: the chapter you were in (unless
+- `author.supporter` and `author.verified` show the badges after the
+  author's name; `community.displayName` is the name to show (fall back to
+  `name`).
+- `resume` is where "Continue" goes: the chapter you were in (unless
   you finished it, then the next), else the first unread chapter. `started`
   is false for a story you haven't opened ("Start reading"). `null` when there
   are no chapters to read.
@@ -738,6 +749,10 @@ visibility, NSFW opt-in, removed posts), return the same post shape, and page
 with an opaque `cursor`: pass `nextCursor` back as `?cursor=` until it is
 `null`. There are no offsets. A cursor from the other feed, or a malformed one,
 starts from the top.
+
+Your muted words (see "Muted words") leave posts out of all three (F.24). A
+page can then hold fewer than `limit` posts while `nextCursor` is still set:
+keep paging until it's `null`.
 
 Query: `cursor` (optional), `limit` (1-50, default 20).
 
@@ -1314,7 +1329,7 @@ push and the rate limit apply.
 The web's search (`loadSearch()` in `apps/web/src/lib/server/search.ts`), read as
 the caller, so row-level security applies, and with the same rules: people
 you've blocked or muted (and who blocked you) left out, your blocked tags
-left out, visibility (followers, mutuals) respected. Session cookie or
+and posts with your muted words left out, visibility (followers, mutuals) respected. Session cookie or
 Bearer; account rules; 60 a minute.
 
 | Query | Notes |
@@ -1497,6 +1512,88 @@ subscriptions is. Call the database functions (migration 014) with any key:
 - `rpc("supporter_ids", { p_ids: ["uuid", …] })`: the ids among them (up to
   200) that are supporters now.
 - `rpc("is_supporter", { p_id: "uuid" })`: `true` or `false`.
+
+## First run
+
+After profile setup a new account sees Welcome (Welcome.dc.html) once: a
+few active communities to join and a few active people to follow, then "Go
+to your feed" (Following, once anything is picked) or "Go to Discover", and
+"Skip for now". The web sends setup to `/welcome`; the app opens its
+Welcome screen after `POST /api/profile/setup`. Wording and types:
+`packages/shared/src/welcome.ts`. Migration 023.
+
+### `GET /api/welcome`
+
+```json
+{
+  "name": "Sal",
+  "communities": [{ "id": "…", "name": "night-shift", "displayName": "Night Shift",
+    "avatarUrl": null, "memberCount": 3200, "joinType": "open", "isNsfw": false, "recentPosts": 12 }],
+  "people": [{ "id": "…", "username": "nora", "displayName": "Nora", "avatarUrl": null,
+    "bio": "Writes about night shifts", "recentPosts": 6 }],
+  "welcomed": false
+}
+```
+
+- `name`: the display name, else `@handle`.
+- `communities`: up to 3 you haven't joined, most posts in the last 14 days
+  first, then members (`welcome_communities()`). Never paid communities or
+  ones you're banned from; NSFW ones only with the NSFW opt-in, and never
+  in an app session with `APP_NSFW=off`.
+- `people`: up to 3 who posted publicly most in the last 7 days
+  (`welcome_people()`), never you, anyone you follow or muted, or anyone
+  where either of you blocked the other.
+- `welcomed`: whether Welcome was already shown to this account.
+- Joining and following use the usual routes (`POST /api/communities/:name/join`,
+  `PUT /api/users/:id/follow`).
+
+Session cookie or Bearer; account rules (setup done, 21+, Terms).
+
+### `POST /api/welcome`
+
+Records that Welcome was shown (`profile_private.welcomed_at`, set once;
+calling again keeps the first time): `{ "welcomed": true }`. Both clients
+call it as soon as the screen opens. Accounts from before migration 023
+count as welcomed.
+
+## Muted words
+
+Settings › Muted words (MutedWords.dc.html): a word or phrase muted
+forever, for 24 hours or for 7 days. Posts with it (title, text, content
+warning or thread title) leave Following, Hot, Discover and search;
+notifications about a comment, or a post by someone else, with it are
+hidden (unread counts too); reply pushes with it aren't sent. All of it
+happens on the server and in the database, so the website and the app
+agree. Your own posts and comments are never hidden from you.
+
+Matching (`muted_text_normalize()` and `muted_words_match()`, migration
+023): case and punctuation don't matter and tags and HTML are ignored; whole
+words only; a phrase matches its words in a row. "election" hides
+"#Election night" but not "elections"; "spoilers: severance" hides
+"SPOILERS - Severance!". Rules and wording: `packages/shared/src/muted-words.ts`.
+
+The list is private: table `muted_words`, readable, insertable and
+deletable only by its owner (row-level security; no updates); at most 200
+per person, 100 characters each. Expired words stop matching at once and
+are cleared the next time the list is read.
+
+### `GET /api/muted-words`
+
+`{ "words": [{ "id", "phrase", "expiresAt": "… or null (forever)", "createdAt" }] }`,
+newest first, only those in force.
+
+### `POST /api/muted-words`
+
+`{ "phrase": "spoilers: severance", "duration": "forever" | "day" | "week" }`
+(`duration` defaults to `"forever"`). `201` `{ "word": { … } }`. Spaces are
+squeezed; muting the same words again (any case or punctuation) replaces
+the old entry with the new duration. `400` empty, over 100 characters, or
+no letter or number; `409` already 200 words. Write rate limit.
+
+### `DELETE /api/muted-words/:id`
+
+Unmute. `{}`; idempotent (someone else's id changes nothing). `404` for an
+id that isn't a UUID. Write rate limit.
 
 ## Settings
 

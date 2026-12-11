@@ -6,6 +6,7 @@ import { ApiError } from "@/api/http";
 import { postsApi, type FeedPost } from "@/api/posts";
 import { haptics } from "@/lib/haptics";
 import { formatCount } from "@ostracon/shared/format-count";
+import { REACTION_FAILED_NOTE, REACTIONS_OFF_NOTE } from "@ostracon/shared/post-rules";
 import {
   REACTION_SETS,
   applyViewerReaction,
@@ -73,7 +74,7 @@ export function ReactionBar({
     if (busy) return;
     const next = reactionAfterTap(state.viewerReaction, key);
     if (next !== null && !open) {
-      toast("Reactions are off for this post.");
+      toast(REACTIONS_OFF_NOTE);
       return;
     }
     haptics.light();
@@ -89,7 +90,7 @@ export function ReactionBar({
       if (current) patchPostEverywhere<FeedPost>(viewCache, current.userId, postId, (p) => ({ ...p, reactions: res.reactions }));
     } catch (e) {
       setState(before);
-      toast(e instanceof ApiError && e.status === 403 ? "Reactions are off for this post." : "Couldn't save that reaction.");
+      toast(e instanceof ApiError && e.status === 403 ? REACTIONS_OFF_NOTE : REACTION_FAILED_NOTE);
     } finally {
       setBusy(false);
     }

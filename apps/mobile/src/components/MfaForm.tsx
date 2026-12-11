@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { useState } from "react";
 import { View } from "react-native";
 import { Button, Field, Txt } from "./ui";
+import { TWO_STEP } from "@ostracon/shared/account-copy";
 
 /**
  * Two-step sign-in: the account has a TOTP factor and the session is aal1.
@@ -55,10 +56,10 @@ export function MfaForm({
   return (
     <View style={{ gap: 16 }}>
       <Txt variant="title" accessibilityRole="header">
-        Two-step sign-in
+        {TWO_STEP.name}
       </Txt>
       <Txt variant="ui" tone="pencil">
-        Enter the 6-digit code from your authenticator app.
+        {TWO_STEP.codeHint}
       </Txt>
       <Field
         label="Code"
@@ -71,9 +72,9 @@ export function MfaForm({
         error={error}
         onSubmitEditing={verify}
       />
-      <Button label="Continue" size="lg" full loading={busy} onPress={verify} />
+      <Button label={TWO_STEP.verify} size="lg" full loading={busy} onPress={verify} />
       {onCancel ? <Button label="Not now" kind="ghost" onPress={onCancel} /> : null}
-      <Button label="Sign out" kind="ghost" onPress={onSignOut} />
+      <Button label={TWO_STEP.signOut} kind="ghost" onPress={onSignOut} />
     </View>
   );
 }

@@ -162,3 +162,40 @@ export function suggestedPeople<T extends { id: string }>(lists: readonly (reado
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Wording the web and the app both show (Inbox.dc.html, Conversation.dc.html).
+
+export const INBOX_WORDS = {
+  chatsEmptyTitle: "No conversations yet",
+  chatsEmptyBody: "Start one from someone's profile, or with New message, the coral button.",
+  requestsIntro: "People you don't follow land here. They can't see you've read it until you accept.",
+  requestsEmpty: "No requests right now.",
+  messageRequest: "Message request",
+  groupInviteBody: "Accept to see the messages and join in.",
+  noMessageYet: "No message yet.",
+  conversationEmptyTitle: "No messages yet",
+  conversationEmptyBody: "Say hello. Take your time.",
+  unavailable: "This conversation isn't available.",
+  mutedToast: "Conversation muted",
+  unmutedToast: "Notifications on for this conversation",
+  altTextLabel: "Alt text (optional)",
+  altTextPlaceholder: "Describe the photo for people who can't see it",
+} as const;
+
+/** The Decline confirmation on a request card. */
+export function declineConfirm(isGroup: boolean, fromUsername: string | null | undefined): { title: string; body: string } {
+  if (isGroup) return { title: "Decline this invite?", body: "You won't join the group. The others aren't told." };
+  const who = fromUsername ? `@${fromUsername} isn't` : "They aren't";
+  return { title: "Decline this request?", body: `The request and its messages are deleted. ${who} told.` };
+}
+
+/** The Block confirmation, from a request card or a conversation. `name` is the person's one name. */
+export function blockConfirm(name: string, fromRequest: boolean): { title: string; body: string } {
+  return {
+    title: `Block ${name}?`,
+    body: fromRequest
+      ? "They can't message you or see your posts, and this request is declined. You can unblock them in Settings."
+      : "They can't message you or see your posts. You can unblock them in Settings.",
+  };
+}

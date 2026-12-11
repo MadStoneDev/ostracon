@@ -5,6 +5,7 @@ import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import { calculateAge } from "@/utils/validation";
 import { MIN_AGE } from "@ostracon/shared/age";
+import { SETUP } from "@ostracon/shared/account-copy";
 
 export const metadata = {
   title: "Set up your profile | Ostracon",
@@ -48,12 +49,12 @@ export default async function ProfileSetup() {
   return (
     <SystemPage logo="none" footer={false} className="justify-start pt-7 sm:justify-center">
       <div className="flex flex-col gap-4">
-        <SystemHeading title="Make it yours.">
-          <p>You can post anonymously any time. Your username is how people find you otherwise.</p>
+        <SystemHeading title={SETUP.title}>
+          <p>{SETUP.intro}</p>
         </SystemHeading>
         <ProfileSetupForm />
         <div className="flex flex-wrap items-center gap-x-2 text-ui text-pencil">
-          Signed in with the wrong email?
+          {SETUP.wrongEmail}
           <SignOutButton variant="ghost" size="sm" className="-ml-2" />
         </div>
       </div>

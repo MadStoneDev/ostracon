@@ -30,6 +30,28 @@ export const FEED_TAB_OPTIONS: readonly { value: FeedTab; label: string }[] = [
 /** The line under the tabs on Hot (Feed.dc.html). */
 export const HOT_TAB_NOTE = "Most reacted to and talked about in the last 24 hours";
 
+/** What each tab says when it's empty, and its one button (web and app). */
+export const FEED_EMPTY: Readonly<Record<FeedTab, { title: string; body: string; action: { label: string; to: "discover" | "write" } }>> = {
+  following: {
+    title: "Nothing here yet",
+    body: "Follow people and join communities, and their posts show up here, newest first.",
+    action: { label: "See Discover", to: "discover" },
+  },
+  hot: {
+    title: "Nothing's hot yet",
+    body: "Posts people react to and talk about in the last day show up here.",
+    action: { label: "See Discover", to: "discover" },
+  },
+  discover: {
+    title: "Quiet for now",
+    body: "Recent public posts show up here. Why not write the first?",
+    action: { label: "Write", to: "write" },
+  },
+};
+
+/** Under the last post of a feed. */
+export const FEED_END_NOTE = "You're all caught up";
+
 /** How often the server ranks Hot again (the cache's freshness). */
 export const HOT_REFRESH_MS = 5 * 60_000;
 /** How many posts the ranking keeps. */

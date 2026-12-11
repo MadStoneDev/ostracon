@@ -71,7 +71,12 @@ type AccountsState = {
   /** Add an account from a fresh session (after the sign-in code). */
   addSession: (session: NewSession) => Promise<{ ok: true } | { ok: false; error: string }>;
   switchTo: (userId: string) => Promise<void>;
-  signOut: (userId?: string) => Promise<void>;
+  /**
+   * Sign an account out of this phone. With `everywhere`, every session of
+   * that account ends on every device and its push tokens go (Settings ›
+   * Security › Sign out everywhere); throws if the server refused.
+   */
+  signOut: (userId?: string, options?: { everywhere?: boolean }) => Promise<void>;
   refresh: () => Promise<void>;
   unlock: () => void;
   lockNow: () => void;
@@ -330,14 +335,20 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(
-    async (userId?: string) => {
+    async (userId?: string, options?: { everywhere?: boolean }) => {
       const id = userId ?? listRef.current.currentId;
       if (!id) return;
-      if (id === listRef.current.currentId) settlePrompt(false);
       const sb = clientFor(id);
+      if (options?.everywhere) {
+        // Every device's push rows (owner-only RLS), then every session.
+        await sb.from("push_tokens").delete().eq("user_id", id);
+        const { error } = await sb.auth.signOut({ scope: "global" });
+        if (error) throw error;
+      }
+      if (id === listRef.current.currentId) settlePrompt(false);
       await unregisterAccount(id).catch(() => {});
       try {
-        await sb.auth.signOut({ scope: "local" });
+        if (!options?.everywhere) await sb.auth.signOut({ scope: "local" });
       } catch {
         // Signed out locally either way.
       }

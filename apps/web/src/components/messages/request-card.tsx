@@ -18,7 +18,7 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import ReportButton from "@/components/report-button";
 import ReportMessageDialog from "@/components/messages/report-message-dialog";
 import { toast } from "@/hooks/use-toast";
-import { messagePreview, personName, requestKindLine } from "@ostracon/shared/inbox";
+import { INBOX_WORDS, blockConfirm, declineConfirm, messagePreview, personName, requestKindLine } from "@ostracon/shared/inbox";
 import type { InboxRequest } from "@/lib/server/inbox";
 
 /**
@@ -30,10 +30,13 @@ export default function RequestCard({
   request,
   currentUser,
   onResolved,
+  afterDecline,
 }: {
   request: InboxRequest;
   currentUser: User;
   onResolved?: (id: string) => void;
+  /** After Decline or Block (the request is gone): defaults to refreshing in place. */
+  afterDecline?: () => void;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -68,7 +71,8 @@ export default function RequestCard({
         if (!res.success) return fail(res.error);
         onResolved?.(request.id);
         toast({ title: isGroup ? "Invite declined" : "Request declined" });
-        router.refresh();
+        if (afterDecline) afterDecline();
+        else router.refresh();
       }),
     );
 
@@ -86,7 +90,8 @@ export default function RequestCard({
         resolve();
         onResolved?.(request.id);
         toast({ title: `Blocked ${handle}` });
-        router.refresh();
+        if (afterDecline) afterDecline();
+        else router.refresh();
       }),
     );
 
@@ -99,17 +104,17 @@ export default function RequestCard({
           <span className="truncate text-ui-xs text-pencil">
             {isGroup
               ? requestKindLine({ inviter: from, memberCount: request.group!.memberCount })
-              : "Message request"}
+              : INBOX_WORDS.messageRequest}
           </span>
         </div>
       </div>
 
       <p className="text-ui-lg leading-snug">
         {isGroup
-          ? "Accept to see the messages and join in."
+          ? INBOX_WORDS.groupInviteBody
           : request.message
             ? messagePreview(request.message)
-            : "No message yet."}
+            : INBOX_WORDS.noMessageYet}
       </p>
 
       <div className="flex gap-2">
@@ -144,12 +149,8 @@ export default function RequestCard({
       <ConfirmDialog
         open={confirmDecline}
         onOpenChange={setConfirmDecline}
-        title={isGroup ? "Decline this invite?" : "Decline this request?"}
-        description={
-          isGroup
-            ? "You won't join the group. The others aren't told."
-            : `The request and its messages are deleted. ${from ? `@${from.username} isn't` : "They aren't"} told.`
-        }
+        title={declineConfirm(isGroup, from?.username).title}
+        description={declineConfirm(isGroup, from?.username).body}
         confirmLabel="Decline"
         onConfirm={decline}
         isLoading={pending}
@@ -157,8 +158,8 @@ export default function RequestCard({
       <ConfirmDialog
         open={confirmBlock}
         onOpenChange={setConfirmBlock}
-        title={`Block ${handle}?`}
-        description="They can't message you or see your posts, and this request is declined. You can unblock them in Settings."
+        title={blockConfirm(handle, true).title}
+        description={blockConfirm(handle, true).body}
         confirmLabel="Block"
         variant="destructive"
         onConfirm={block}

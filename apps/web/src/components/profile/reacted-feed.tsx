@@ -6,6 +6,7 @@ import { IconSquareRoundedPlus } from "@tabler/icons-react";
 
 import Post from "@/components/feed/single-post";
 import { loadReactedPage, type ReactedFeedPage } from "@/actions/profile-tab-actions";
+import { REACTED_EMPTY } from "@ostracon/shared/profile-copy";
 
 /**
  * The Reacted tab (your own profile only): posts you reacted to, newest
@@ -47,13 +48,14 @@ export default function ReactedFeed({
   if (posts.length === 0 && !cursor) {
     return (
       <div className="p-8 text-center">
-        <p className="mb-4 text-pencil">Posts you react to show here. Only you can see this list.</p>
+        <p className="mb-1 text-ui-lg font-medium">{REACTED_EMPTY.title}</p>
+        <p className="mb-4 text-ui text-pencil">{REACTED_EMPTY.body}</p>
         <Link
           href="/explore"
           className="press my-6 inline-flex h-11 items-center justify-center gap-2 rounded-pill border border-rule-strong px-5 text-ui-lg text-ink hover:bg-sand"
         >
           <IconSquareRoundedPlus size={24} stroke={1.5} aria-hidden="true" />
-          Find some posts to react to
+          {REACTED_EMPTY.action}
         </Link>
       </div>
     );

@@ -68,8 +68,4 @@ export function minutesLabel(minutes: number | null): string | null {
   return `${Math.max(1, Math.round(minutes))} min read`;
 }
 
-/** "Start reading" / "Continue reading · Chapter 2". */
-export function resumeLabel(resume: { number: number; started: boolean } | null): string | null {
-  if (!resume) return null;
-  return resume.started ? `Continue reading · Chapter ${resume.number}` : "Start reading";
-}
+// "Continue · Chapter 2" is resumeLabel in @ostracon/shared/story-rules.

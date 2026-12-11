@@ -45,6 +45,10 @@ export function destinationFor(webPath: string | null | undefined): Destination 
       return { kind: "app", href: "/search" };
     case "/settings":
       return { kind: "app", href: "/settings" };
+    case "/settings/muted-words":
+      return { kind: "app", href: "/settings/muted-words" };
+    case "/welcome":
+      return { kind: "app", href: "/welcome" };
   }
   return { kind: "web", path: clean };
 }

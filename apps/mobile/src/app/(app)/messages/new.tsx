@@ -53,9 +53,10 @@ export default function NewMessage() {
       .from("profiles")
       .select(PERSON)
       .eq("username", to)
+      .neq("id", userId)
       .maybeSingle()
       .then(({ data }) => data && setPicked([data as P]));
-  }, [to, supabase]);
+  }, [to, supabase, userId]);
 
   // Suggested: the people you follow.
   useEffect(() => {

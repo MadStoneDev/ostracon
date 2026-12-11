@@ -1,65 +1,122 @@
 import { router } from "expo-router";
-import { Alert, Share } from "react-native";
+import { useEffect, useState } from "react";
+import { Alert } from "react-native";
 import { friendlyError } from "@/api/http";
 import { block, mute } from "@/api/people";
 import { postsApi, type FeedPost } from "@/api/posts";
-import { WEBSITE_URL } from "@/config";
 import { canActOnAuthor } from "@/lib/post-view";
 import { useAccounts } from "@/state/accounts";
-import { IconBan, IconExternalLink, IconFlag, IconTrash, IconVolumeOff } from "./icons";
+import {
+  IconBan,
+  IconBookmark,
+  IconBookmarkFilled,
+  IconFlag,
+  IconPencil,
+  IconTrash,
+  IconUserExclamation,
+  IconUsersGroup,
+  IconVolume3,
+} from "./icons";
 import { useToast } from "./toast";
 import { ActionMenu, type MenuItem } from "./ui";
 import { personName } from "@ostracon/shared/display-name";
+import { DELETE_POST_CONFIRM, blockConfirm, mutedToast, savedToast } from "@ostracon/shared/post-rules";
 
-/** "…" on a post: share, report, mute, block; delete for your own. */
+/**
+ * "…" on a post (the web's order and icons): Save / Saved, Who reacted
+ * (the people sheet), then Edit and Delete for your own post, or Report
+ * post, Report, Mute and Block its author (not for anonymous posts). Repost
+ * and share are buttons on the card.
+ */
 export function PostMenu({
   post,
   open,
   onClose,
   onRemoved,
   onAuthorHidden,
+  onWhoReacted,
 }: {
   post: FeedPost;
   open: boolean;
   onClose: () => void;
   onRemoved?: () => void;
   onAuthorHidden?: (authorId: string) => void;
+  /** Opens the people sheet. */
+  onWhoReacted?: () => void;
 }) {
   const { api, supabase, current } = useAccounts();
   const toast = useToast();
+  const [saved, setSaved] = useState<boolean | null>(null);
+  const userId = current?.userId ?? null;
+
+  // Whether it's saved: read when the menu opens (your own rows only, RLS).
+  useEffect(() => {
+    if (!open || !supabase || !userId) return;
+    let live = true;
+    supabase
+      .from("saved_fragments")
+      .select("fragment_id")
+      .eq("user_id", userId)
+      .eq("fragment_id", post.id)
+      .maybeSingle()
+      .then(({ data }) => live && setSaved(!!data));
+    return () => {
+      live = false;
+    };
+  }, [open, supabase, userId, post.id]);
+
   if (!current || !supabase) return null;
   const author = post.author;
-  const handle = author?.username ? personName(author.displayName, author.username) : "them";
+  const who = author?.username ? personName(author.displayName, author.username) : "them";
+
+  async function toggleSave() {
+    const next = !saved;
+    setSaved(next);
+    try {
+      const r = next ? await postsApi.save(api, post.id) : await postsApi.unsave(api, post.id);
+      setSaved(r.saved);
+      toast(savedToast(r.saved));
+    } catch (e) {
+      setSaved(!next);
+      toast(friendlyError(e));
+    }
+  }
+
   const items: MenuItem[] = [
-    {
-      label: "Share link",
-      icon: IconExternalLink,
-      onPress: () => Share.share({ message: `${WEBSITE_URL}/post/${post.id}`, url: `${WEBSITE_URL}/post/${post.id}` }),
-    },
+    { label: saved ? "Saved" : "Save", icon: saved ? IconBookmarkFilled : IconBookmark, onPress: () => void toggleSave() },
   ];
+  if (onWhoReacted) items.push({ label: "Who reacted", icon: IconUsersGroup, onPress: onWhoReacted });
+
   if (post.isOwn) {
-    items.push({
-      label: "Delete post",
-      icon: IconTrash,
-      destructive: true,
-      onPress: () =>
-        Alert.alert("Delete this post?", "It and its comments are gone for good.", [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Delete",
-            style: "destructive",
-            onPress: async () => {
-              try {
-                await postsApi.remove(api, post.id);
-                toast("Post deleted");
-                onRemoved?.();
-              } catch (e) {
-                toast(friendlyError(e));
-              }
+    items.push(
+      {
+        label: "Edit",
+        icon: IconPencil,
+        onPress: () => router.push({ pathname: "/write", params: { edit: post.id } }),
+      },
+      {
+        label: "Delete",
+        icon: IconTrash,
+        destructive: true,
+        onPress: () =>
+          Alert.alert(DELETE_POST_CONFIRM.title, DELETE_POST_CONFIRM.body, [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: DELETE_POST_CONFIRM.confirm,
+              style: "destructive",
+              onPress: async () => {
+                try {
+                  await postsApi.remove(api, post.id);
+                  toast(DELETE_POST_CONFIRM.done);
+                  onRemoved?.();
+                } catch (e) {
+                  toast(friendlyError(e));
+                }
+              },
             },
-          },
-        ]),
-    });
+          ]),
+      },
+    );
   } else {
     items.push({
       label: "Report post",
@@ -67,15 +124,21 @@ export function PostMenu({
       onPress: () => router.push({ pathname: "/report", params: { type: "post", targetId: post.id } }),
     });
     if (author && canActOnAuthor(author.id, current.userId)) {
+      const confirm = blockConfirm(who);
       items.push(
         {
-          label: `Mute ${handle}`,
-          icon: IconVolumeOff,
+          label: `Report ${who}`,
+          icon: IconUserExclamation,
+          onPress: () => router.push({ pathname: "/report", params: { type: "user", targetId: author.id, label: who } }),
+        },
+        {
+          label: `Mute ${who}`,
+          icon: IconVolume3,
           detail: "Hide their posts. They won't know.",
           onPress: async () => {
             try {
               await mute(api, author.id);
-              toast(`Muted ${handle}`);
+              toast(mutedToast(who));
               onAuthorHidden?.(author.id);
             } catch (e) {
               toast(friendlyError(e));
@@ -83,20 +146,20 @@ export function PostMenu({
           },
         },
         {
-          label: `Block ${handle}`,
+          label: `Block ${who}`,
           icon: IconBan,
           destructive: true,
           detail: "They can't see your posts or message you.",
           onPress: () =>
-            Alert.alert(`Block ${handle}?`, "You won't see each other's posts, and neither of you can message the other.", [
+            Alert.alert(confirm.title, confirm.body, [
               { text: "Cancel", style: "cancel" },
               {
-                text: "Block",
+                text: confirm.confirm,
                 style: "destructive",
                 onPress: async () => {
                   try {
                     await block(api, author.id);
-                    toast(`Blocked ${handle}`);
+                    toast(confirm.done);
                     onAuthorHidden?.(author.id);
                   } catch (e) {
                     toast(friendlyError(e));
@@ -104,11 +167,6 @@ export function PostMenu({
                 },
               },
             ]),
-        },
-        {
-          label: `Report ${handle}`,
-          icon: IconFlag,
-          onPress: () => router.push({ pathname: "/report", params: { type: "user", targetId: author.id, label: handle } }),
         },
       );
     }

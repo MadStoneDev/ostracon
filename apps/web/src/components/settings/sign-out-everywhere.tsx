@@ -10,6 +10,7 @@ import { signOutEverywhere } from "@/actions/account-actions";
 import { AFTER_SWITCH_PATH, loadFresh } from "@/lib/accounts/switching";
 import { wipeActiveWebCache } from "@/lib/view-cache";
 import { toast } from "@/hooks/use-toast";
+import { SIGN_OUT_EVERYWHERE } from "@ostracon/shared/account-copy";
 
 /**
  * Settings → Security → "Sign out everywhere": ends every session of this
@@ -25,12 +26,12 @@ export default function SignOutEverywhere() {
   return (
     <>
       <SettingsSection
-        title="Sessions"
-        footer="Lost a phone, or signed in on a computer that isn't yours? This signs you out there too. You'll need to sign in again on this device."
+        title={SIGN_OUT_EVERYWHERE.section}
+        footer={SIGN_OUT_EVERYWHERE.footer}
       >
         <SettingsLinkRow
-          label="Sign out everywhere"
-          hint={`Every device signed in to ${handle}`}
+          label={SIGN_OUT_EVERYWHERE.label}
+          hint={SIGN_OUT_EVERYWHERE.hint(handle)}
           icon={<IconDevicesX aria-hidden="true" />}
           onClick={() => setOpen(true)}
           danger
@@ -40,12 +41,9 @@ export default function SignOutEverywhere() {
       <ConfirmDialog
         open={open}
         onOpenChange={(next) => !busy && setOpen(next)}
-        title="Sign out everywhere?"
-        description={
-          `${handle} will be signed out on every device, this one included, and push notifications to them will stop.` +
-          (otherAccounts.length > 0 ? " Your other accounts on this browser stay signed in." : "")
-        }
-        confirmLabel="Sign out everywhere"
+        title={SIGN_OUT_EVERYWHERE.title}
+        description={SIGN_OUT_EVERYWHERE.body(handle, otherAccounts.length > 0, "browser")}
+        confirmLabel={SIGN_OUT_EVERYWHERE.confirm}
         variant="destructive"
         isLoading={busy}
         onConfirm={async () => {
@@ -61,7 +59,7 @@ export default function SignOutEverywhere() {
             // fall through
           }
           setBusy(false);
-          toast({ title: "Couldn't sign out everywhere", description: "Please try again.", variant: "destructive" });
+          toast({ title: SIGN_OUT_EVERYWHERE.failed, variant: "destructive" });
         }}
       />
     </>

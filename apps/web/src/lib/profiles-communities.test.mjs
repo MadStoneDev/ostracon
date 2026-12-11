@@ -14,6 +14,8 @@ import {
   parseCommunityRules,
   isCommunityCategory,
   isModeratorRole,
+  connectHeading,
+  moderatorRoleLabel,
 } from "@ostracon/shared/community-rules";
 import { threadComments, commentTotal } from "@ostracon/shared/comment-threads";
 import { wordCount, minutesToRead, readTimeLabel, WORDS_PER_MINUTE } from "@ostracon/shared/story-rules";
@@ -64,6 +66,12 @@ test("Connect: tabs, the topic filter, join states and labels", () => {
   assert.equal(memberCountLabel(2_500_000), "2.5m members");
   assert.ok(isCommunityCategory("small_wins") && !isCommunityCategory("memes"));
   assert.ok(isModeratorRole("admin") && isModeratorRole("moderator") && !isModeratorRole("member"));
+  assert.equal(connectHeading("joined", null), "Your communities");
+  assert.equal(connectHeading("discover", null), "All communities");
+  assert.equal(connectHeading("discover", "stories"), "Stories");
+  assert.equal(moderatorRoleLabel("admin", true), "owner");
+  assert.equal(moderatorRoleLabel("admin", false), "admin");
+  assert.equal(moderatorRoleLabel("moderator", false), "moderator");
 });
 
 test("community rules: objects or strings, empty ones dropped", () => {

@@ -40,7 +40,7 @@ export function PostList({
   cacheKey: string | null;
   fetchIds: (cursor: string | null) => Promise<IdPage>;
   header?: ReactElement;
-  empty: { title: string; body?: string };
+  empty: { title: string; body?: string; action?: ReactElement };
 }) {
   const c = useColors();
   const { reduceMotion } = useTheme();
@@ -118,7 +118,7 @@ export function PostList({
               <Loading />
             )
           ) : (
-            <EmptyState title={empty.title} body={empty.body} />
+            <EmptyState title={empty.title} body={empty.body} action={empty.action} />
           )
         }
         onEndReached={more}

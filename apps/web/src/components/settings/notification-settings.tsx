@@ -19,19 +19,9 @@ import { useUserSettings } from "@/components/settings/use-user-settings";
 import { toast } from "@/hooks/use-toast";
 import type { UserSettings } from "@/types/settings.types";
 import { browserPushUse } from "@/actions/account-actions";
+import { EMAIL_DIGEST_OPTIONS, NOTIFICATIONS, PUSH_SWITCHES } from "@ostracon/shared/account-copy";
 
-const PUSH_SWITCHES: {
-  key: keyof UserSettings["push_notifications"];
-  label: string;
-  staffOnly?: boolean;
-}[] = [
-  { key: "messages", label: "Messages and message requests" },
-  { key: "replies", label: "Replies to my posts" },
-  { key: "reactions", label: "Reactions to my posts" },
-  { key: "follows", label: "New followers" },
-  { key: "stories", label: "New chapters in stories I follow" },
-  { key: "priority_reports", label: "Top-priority reports (staff)", staffOnly: true },
-];
+// The switches, titles and digest options are shared with the app.
 
 type PushState = "unsupported" | "off" | "on" | "denied";
 
@@ -144,8 +134,8 @@ export default function NotificationSettings({ isStaff }: { isStaff: boolean }) 
       ) : (
         <>
           <SettingsSection
-            title="Send me a push for"
-            footer="Bursts are grouped, at most one a minute. Muted conversations never send pushes."
+            title={NOTIFICATIONS.pushTitle}
+            footer={NOTIFICATIONS.pushFooter}
           >
             {PUSH_SWITCHES.filter((sw) => !sw.staffOnly || isStaff).map((sw) => (
               <SettingsSwitchRow
@@ -158,8 +148,8 @@ export default function NotificationSettings({ isStaff }: { isStaff: boolean }) 
             ))}
           </SettingsSection>
 
-          <SettingsSection title="Email">
-            <SettingsControlRow label="Email digest" htmlFor="email-digest">
+          <SettingsSection title={NOTIFICATIONS.emailTitle}>
+            <SettingsControlRow label={NOTIFICATIONS.digest} htmlFor="email-digest">
               <Select
                 value={settings.email_digest_frequency || "never"}
                 onValueChange={(v) => update({ email_digest_frequency: v as UserSettings["email_digest_frequency"] })}
@@ -168,9 +158,11 @@ export default function NotificationSettings({ isStaff }: { isStaff: boolean }) 
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="never">Never</SelectItem>
-                  <SelectItem value="daily">Daily</SelectItem>
-                  <SelectItem value="weekly">Weekly</SelectItem>
+                  {EMAIL_DIGEST_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </SettingsControlRow>

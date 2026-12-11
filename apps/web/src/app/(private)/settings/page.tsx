@@ -19,10 +19,16 @@ export default async function Settings() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/auth");
 
-  const [{ data: profile }, blocked, muted, factors, subscription] = await Promise.all([
+  const [{ data: profile }, blocked, muted, mutedWords, factors, subscription] = await Promise.all([
     supabase.from("profiles").select("username, display_name").eq("id", user.id).single(),
     supabase.from("blocked_users").select("blocked_id", { count: "exact", head: true }).eq("blocker_id", user.id),
     supabase.from("muted_users").select("muted_id", { count: "exact", head: true }).eq("muter_id", user.id),
+    // Active muted words: forever, or not expired yet.
+    supabase
+      .from("muted_words")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
     supabase.auth.mfa.listFactors(),
     getUserSubscription(user.id),
   ]);
@@ -33,7 +39,7 @@ export default async function Settings() {
     <SettingsHome
       username={profile?.username ?? ""}
       displayName={(profile?.display_name as string | null) ?? null}
-      counts={{ people: (blocked.count ?? 0) + (muted.count ?? 0) }}
+      counts={{ people: (blocked.count ?? 0) + (muted.count ?? 0), mutedWords: mutedWords.error ? null : (mutedWords.count ?? 0) }}
       security={{ twoFactor, pin: isPinEnabled(user) }}
       plus={{ active: subscription?.status === "active", priceLabel: PLUS_PRICE_LABEL }}
     />

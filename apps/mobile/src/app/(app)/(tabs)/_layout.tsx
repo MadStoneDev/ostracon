@@ -4,12 +4,12 @@ import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEdgeSwipe } from "@/components/Drawer";
 import { IconHome, IconMail, IconMessagePlus, IconPencil, IconUsers } from "@/components/icons";
-import { Avatar, Icon, PressScale, type TablerIcon } from "@/components/ui";
+import { Avatar, Icon, PressScale, Txt, type TablerIcon } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
 import { useAccounts } from "@/state/accounts";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
-import { MOTION, RADII } from "@/theme/tokens";
+import { FONTS, MOTION, RADII } from "@/theme/tokens";
 
 /** The tabs in the bottom nav. Notifications is a tab screen too, but opens from the TopBar's bell. */
 const TABS: Record<string, { label: string; icon: TablerIcon }> = {
@@ -80,19 +80,27 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         >
           <Icon icon={meta.icon} size={22} tone={focused ? "ink" : "pencil"} />
           {count > 0 ? (
+            // The unread count, as on the web (99+ past 99).
             <View
               style={{
                 position: "absolute",
-                top: 6,
-                right: 7,
-                width: 10,
-                height: 10,
-                borderRadius: 5,
+                top: 2,
+                right: 2,
+                minWidth: 18,
+                height: 18,
+                paddingHorizontal: 4,
+                borderRadius: 9,
                 backgroundColor: c.coral,
                 borderWidth: 2,
                 borderColor: c.sheet,
+                alignItems: "center",
+                justifyContent: "center",
               }}
-            />
+            >
+              <Txt variant="small" tone="onCoral" maxFontSizeMultiplier={1.2} style={{ fontFamily: FONTS.sansSemibold, fontSize: 10, lineHeight: 12 }}>
+                {count > 99 ? "99+" : count}
+              </Txt>
+            </View>
           ) : null}
         </View>
       </Pressable>
@@ -101,7 +109,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const main = inMessages
     ? { label: "New message", icon: IconMessagePlus, go: () => router.push("/messages/new") }
     : {
-        label: current?.username ? `Write, posting as @${current.username}` : "Write",
+        label: "Write",
         icon: IconPencil,
         go: () => router.push("/write"),
       };

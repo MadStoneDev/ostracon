@@ -14,7 +14,6 @@ import { setFragmentReaction, deleteFragment } from "@/actions/fragment-actions"
 import { saveFragment, unsaveFragment } from "@/actions/save-actions";
 
 import Link from "next/link";
-import SinglePostReply from "@/components/ui/single-post-reply";
 import { PostAuthor } from "@/components/feed/post/post-author";
 import { PostMenu } from "@/components/feed/post/post-menu";
 import { PostContent } from "@/components/feed/post/post-content";
@@ -22,7 +21,15 @@ import { PostActions } from "@/components/feed/post/post-actions";
 import { ContentWarningGate } from "@/components/feed/post/content-warning-gate";
 import { RepostLine } from "@/components/feed/post/repost-line";
 import { QuoteCard } from "@/components/feed/post/quote-card";
-import { canRepost } from "@ostracon/shared/post-rules";
+import {
+  DELETE_POST_CONFIRM,
+  REACTION_FAILED_NOTE,
+  REACTIONS_OFF_NOTE,
+  canRepost,
+  savedToast,
+} from "@ostracon/shared/post-rules";
+import { COMMENTS_TAB } from "@ostracon/shared/post-people";
+import { toast } from "@/hooks/use-toast";
 import { extrasFromRow, type PostExtras, type PostExtrasRow } from "@ostracon/shared/post-extras";
 import type { FeedReposter } from "@ostracon/shared/feeds";
 import { Card } from "@/components/ui/card";
@@ -34,6 +41,7 @@ import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { personName } from "@ostracon/shared/display-name";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import {
+  REACTION_SETS,
   applyViewerReaction,
   reactionAfterTap,
   type ReactionSummary,
@@ -95,6 +103,8 @@ type PostProps = {
   repostedBy?: FeedReposter | null;
   /** After a repost or undo (the feed keeps its cached copy in step). */
   onRepostedChange?: (reposted: boolean) => void;
+  /** Tags the reader muted: the text stays covered until they choose to see it. */
+  mutedTags?: string[];
 };
 
 export default function Post({
@@ -128,6 +138,7 @@ export default function Post({
   extras: extrasProp,
   repostedBy = null,
   onRepostedChange,
+  mutedTags = [],
 }: PostProps) {
   // Hooks
   const router = useRouter();
@@ -136,7 +147,6 @@ export default function Post({
   // State management
   const [isCurrentUserPost, setIsCurrentUserPost] = useState(isOwnHint);
   const [blurred, setBlurred] = useState(nsfw && blur);
-  const [startReply, setStartReply] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -150,6 +160,9 @@ export default function Post({
   const anonymous = isAnonymousAuthor(authorId);
   const readerPrefs = useReaderPrefs();
   const [cwOpen, setCwOpen] = useState(false);
+  const [mutedOpen, setMutedOpen] = useState(false);
+  // The people sheet (long press a reaction, or the menu's Who reacted).
+  const [peopleTab, setPeopleTab] = useState<string | null>(null);
 
   // Initialize state with pre-fetched data
   const [baseState, setBaseState] = useState<PostState>({
@@ -181,6 +194,7 @@ export default function Post({
       if (!result.success) {
         throw new Error(result.error || "Failed to delete post");
       }
+      toast({ title: DELETE_POST_CONFIRM.done });
 
       if (isExpanded) {
         router.push("/explore");
@@ -321,12 +335,6 @@ export default function Post({
     setBlurred(nsfw && blur);
   }, [nsfw, blur]);
 
-  // Ensure start reply is false if comments are not allowed
-  useEffect(() => {
-    if (!commentsAllowed && startReply) {
-      setStartReply(false);
-    }
-  }, [commentsAllowed, startReply]);
 
   // Tap a reaction: set it, switch to it, or remove it if it's yours.
   const handleReact = useCallback(
@@ -335,7 +343,10 @@ export default function Post({
       const previous = baseState.reactions;
       const next = reactionAfterTap(previous.viewerReaction, key);
       // Reactions off: only removing your own still works.
-      if (!reactionsAllowed && next !== null) return;
+      if (!reactionsAllowed && next !== null) {
+        toast({ title: REACTIONS_OFF_NOTE });
+        return;
+      }
 
       const { data: userData } = await supabase.auth.getUser();
       if (!userData?.user) {
@@ -352,16 +363,18 @@ export default function Post({
       try {
         const result = await setFragmentReaction(postId, next);
         if (!result.success || !result.data) {
-          throw new Error(result.error || "Failed to update reaction");
+          throw new Error(result.error || REACTION_FAILED_NOTE);
         }
         const confirmed = result.data.reactions;
         setBaseState((prev) => ({ ...prev, reactions: confirmed }));
         onReactionsChange?.(confirmed);
-      } catch {
+      } catch (error) {
         setBaseState((prev) => ({ ...prev, reactions: previous }));
         startTransition(() => {
           updateOptimisticState({ reactions: previous });
         });
+        const message = error instanceof Error ? error.message : "";
+        toast({ title: /reactions are off/i.test(message) ? REACTIONS_OFF_NOTE : REACTION_FAILED_NOTE });
       }
     },
     [
@@ -387,34 +400,24 @@ export default function Post({
 
       if (!result.success) {
         setIsSaved(previousSaved);
+        toast({ title: result.error || "Couldn't save that" });
+      } else {
+        toast({ title: savedToast(!previousSaved) });
       }
     } catch {
       setIsSaved(previousSaved);
+      toast({ title: "Couldn't save that" });
     }
   }, [isSaved, postId]);
 
-  const handleCommentAdded = useCallback(() => {
-    if (isPending) return;
-
-    startTransition(() => {
-      updateOptimisticState({
-        hasCommented: true,
-        commentCount: optimisticState.commentCount + 1,
-      });
-    });
-
-    setBaseState((prev) => ({
-      ...prev,
-      hasCommented: true,
-      commentCount: prev.commentCount + 1,
-    }));
-  }, [isPending, updateOptimisticState, optimisticState.commentCount]);
 
   // If this post has been deleted, don't render it
   if (isDeleted) {
     return null;
   }
 
+  // Covers, outermost first (shared with the app): a muted tag, then the CW.
+  const mutedClosed = mutedTags.length > 0 && !mutedOpen && !isCurrentUserPost;
   const cwClosed =
     !!contentWarning &&
     !cwOpen &&
@@ -471,6 +474,7 @@ export default function Post({
             isSaved={isSaved}
             onToggleSave={currentUser ? handleToggleSave : undefined}
             onDelete={() => setShowDeleteConfirm(true)}
+            onWhoReacted={currentUser ? () => setPeopleTab(REACTION_SETS[optimisticState.reactions.set].reactions[0]?.key ?? COMMENTS_TAB) : undefined}
           />
         )}
       </header>
@@ -484,14 +488,16 @@ export default function Post({
         </Link>
       )}
 
-      {(nsfw || (contentWarning && !cwClosed)) && (
+      {(nsfw || (contentWarning && !cwClosed && !mutedClosed)) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {nsfw && <NsfwChip />}
-          {contentWarning && !cwClosed && <CwChip label={contentWarning} />}
+          {contentWarning && !cwClosed && !mutedClosed && <CwChip label={contentWarning} />}
         </div>
       )}
 
-      {cwClosed ? (
+      {mutedClosed ? (
+        <ContentWarningGate cover={{ kind: "muted", tags: mutedTags }} onOpen={() => setMutedOpen(true)} />
+      ) : cwClosed ? (
         <ContentWarningGate warning={contentWarning!} onOpen={() => setCwOpen(true)} />
       ) : (
         <PostContent
@@ -505,7 +511,7 @@ export default function Post({
         />
       )}
 
-      {extras.quote && !cwClosed && !blurred && <QuoteCard quote={extras.quote} blurNsfw={blur} />}
+      {extras.quote && !cwClosed && !mutedClosed && !blurred && <QuoteCard quote={extras.quote} blurNsfw={blur} />}
 
       {!referenceOnly && (
         <PostActions
@@ -517,9 +523,12 @@ export default function Post({
           commentsAllowed={commentsAllowed}
           commentCount={optimisticState.commentCount}
           hasCommented={optimisticState.hasCommented}
-          onReply={isExpanded ? undefined : () => setStartReply(true)}
+          // Reply opens the post with the comment box ready (as in the app).
+          onReply={isExpanded ? undefined : () => router.push(`/post/${postId}#reply`)}
+          peopleTab={peopleTab}
+          onPeopleTab={setPeopleTab}
           variant={isExpanded ? "page" : "feed"}
-          hidden={blurred || cwClosed}
+          hidden={blurred || cwClosed || mutedClosed}
           signedIn={!!currentUser}
           repost={
             currentUser
@@ -527,6 +536,7 @@ export default function Post({
                   canRepost: canRepost({ visibility, isAnonymous: anonymous, allowReposts: extras.allowReposts }),
                   isOwn: isCurrentUserPost,
                   reposted: !!extras.viewerReposted,
+                  count: extras.repostCount ?? 0,
                   onRepostedChange: (reposted) => {
                     setFetchedExtras((e) => ({ ...(extrasProp ?? e ?? {}), viewerReposted: reposted }));
                     onRepostedChange?.(reposted);
@@ -537,15 +547,6 @@ export default function Post({
         />
       )}
 
-      {!referenceOnly && commentsAllowed && !isExpanded && (
-        <SinglePostReply
-          startReply={startReply}
-          setStartReply={setStartReply}
-          postId={postId}
-          content={content}
-          onCommentAdded={handleCommentAdded}
-        />
-      )}
 
       {deleteError && (
         <p role="alert" className="text-ui text-destructive">
@@ -555,9 +556,9 @@ export default function Post({
       <ConfirmDialog
         open={showDeleteConfirm}
         onOpenChange={setShowDeleteConfirm}
-        title="Delete this post?"
-        description="It's removed for everyone. This can't be undone."
-        confirmLabel="Delete"
+        title={DELETE_POST_CONFIRM.title}
+        description={DELETE_POST_CONFIRM.body}
+        confirmLabel={DELETE_POST_CONFIRM.confirm}
         variant="destructive"
         isLoading={isDeleting}
         onConfirm={handleDeletePost}

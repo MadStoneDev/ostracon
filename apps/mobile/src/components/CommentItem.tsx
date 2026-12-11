@@ -1,47 +1,74 @@
 import { router } from "expo-router";
 import { useMemo, useRef, useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Alert, Pressable, TextInput, View } from "react-native";
 import { ApiError, friendlyError } from "@/api/http";
 import { postsApi, setCommentLike, type CommentRow } from "@/api/posts";
 import { commentLikeRefusal } from "@/lib/comment-likes";
-import { parseHtml } from "@/lib/html";
+import { htmlToText, parseHtml, textToHtml } from "@/lib/html";
 import { haptics } from "@/lib/haptics";
-import { ANONYMOUS_AUTHOR_LABEL, isAnonymousAuthor } from "@ostracon/shared/anonymous";
-import { formatTimeAgo } from "@ostracon/shared/format-time";
+import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@ostracon/shared/anonymous";
+import { formatPostTime } from "@ostracon/shared/format-time";
+import { deleteCommentConfirm } from "@ostracon/shared/post-rules";
 import { useAccounts } from "@/state/accounts";
+import { useColors } from "@/theme/theme";
 import { FONTS } from "@/theme/tokens";
+import { CrisisPanel } from "./CrisisPanel";
 import { HtmlContent } from "./HtmlContent";
-import { IconArrowBackUp, IconDots, IconFlag, IconHeart, IconTrash } from "./icons";
+import { IconArrowBackUp, IconDots, IconFlag, IconHeart, IconHeartFilled, IconPencil, IconTrash } from "./icons";
+import { MentionSuggestions, useMentions } from "./MentionSuggestions";
+import { AnonymousAvatar, Tag } from "./PostBits";
 import { useToast } from "./toast";
-import { ActionMenu, Avatar, Icon, IconButton, Txt, type MenuItem } from "./ui";
+import { ActionMenu, Avatar, Button, Icon, IconButton, Txt, type MenuItem } from "./ui";
 import { personName } from "@ostracon/shared/display-name";
 
+/** Who a comment is by, for "Replying to …": "Anonymous · author" for an anonymous post's author. */
 export function commentAuthorLabel(c: CommentRow): string {
   if (isAnonymousAuthor(c.user_id)) return ANONYMOUS_AUTHOR_LABEL;
   if (!c.author) return "someone";
   return personName(c.author.display_name, c.author.username);
 }
 
-/** A comment: author ("Anonymous · author" for an anonymous post's author), text, like, reply. */
+/**
+ * A comment (PostDetail.dc.html): name, "author" when the post's author wrote
+ * it, "· 2h", "· edited"; the text; like and reply; and "…" (Edit and Delete
+ * for yours, Report for anyone else's). Edit works in place, with @mentions,
+ * as on the web.
+ */
 export function CommentItem({
   comment,
   isReply,
+  isAuthor,
   onReply,
   onDeleted,
+  onEdited,
 }: {
   comment: CommentRow;
   isReply?: boolean;
+  /** Written by the post's author (anonymous authors are known by the placeholder). */
+  isAuthor?: boolean;
   onReply?: () => void;
   onDeleted: () => void;
+  /** After an edit is saved: the new HTML. */
+  onEdited?: (content: string) => void;
 }) {
+  const c = useColors();
   const { api, current } = useAccounts();
   const toast = useToast();
   const [liked, setLiked] = useState(comment.likedByMe);
   const [count, setCount] = useState(comment.likeCount);
   const [menu, setMenu] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [crisis, setCrisis] = useState(false);
+  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  // Set only just after picking a person, to put the cursor after the name.
+  const [forced, setForced] = useState<{ start: number; end: number } | undefined>(undefined);
+  const suggest = useMentions(editing ? editText : "", selection);
   const saving = useRef(false);
   const blocks = useMemo(() => parseHtml(comment.content), [comment.content]);
   const anonymous = isAnonymousAuthor(comment.user_id);
+  const name = anonymous ? ANONYMOUS_LABEL : comment.author ? personName(comment.author.display_name, comment.author.username) : "someone";
 
   async function toggleLike() {
     if (!current || saving.current) return;
@@ -63,17 +90,45 @@ export function CommentItem({
     }
   }
 
+  function startEdit() {
+    setEditText(htmlToText(comment.content));
+    setSelection(null);
+    setEditing(true);
+  }
+
+  async function saveEdit() {
+    const text = editText.trim();
+    if (!text || text === htmlToText(comment.content).trim()) {
+      setEditing(false);
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const html = textToHtml(text);
+      const res = await postsApi.editComment(api, comment.id, html);
+      onEdited?.(html);
+      setEditing(false);
+      setCrisis(!!res.showCrisisResources);
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  const confirm = deleteCommentConfirm(!!isReply);
   const items: MenuItem[] = comment.isMine
     ? [
+        { label: "Edit", icon: IconPencil, onPress: startEdit },
         {
-          label: "Delete comment",
+          label: "Delete",
           icon: IconTrash,
           destructive: true,
           onPress: () =>
-            Alert.alert("Delete this comment?", isReply ? undefined : "Its replies go too.", [
+            Alert.alert(confirm.title, confirm.body, [
               { text: "Cancel", style: "cancel" },
               {
-                text: "Delete",
+                text: confirm.confirm,
                 style: "destructive",
                 onPress: async () => {
                   try {
@@ -102,19 +157,79 @@ export function CommentItem({
         onPress={() => comment.author && router.push(`/profile/${comment.author.username}`)}
         accessibilityRole={anonymous ? undefined : "link"}
       >
-        <Avatar uri={anonymous ? null : comment.author?.avatar_url} name={anonymous ? "A" : comment.author?.username} size={isReply ? 28 : 34} />
+        {anonymous ? (
+          <AnonymousAvatar size={isReply ? 28 : 34} />
+        ) : (
+          <Avatar uri={comment.author?.avatar_url} name={comment.author?.username} size={isReply ? 28 : 34} />
+        )}
       </Pressable>
       <View style={{ flex: 1, gap: 4 }}>
+        {/* Name, "author", "· 2h · edited", and the options button top right (as on the web). */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Txt variant="small" style={{ fontFamily: FONTS.sansSemibold, flexShrink: 1 }} numberOfLines={1}>
-            {commentAuthorLabel(comment)}
-          </Txt>
-          <Txt variant="meta">
-            {formatTimeAgo(new Date(comment.created_at))}
-            {comment.is_edited ? " · edited" : ""}
-          </Txt>
+          <View style={{ flex: 1, flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 6, rowGap: 2 }}>
+            <Txt variant="small" style={{ fontFamily: FONTS.sansSemibold, flexShrink: 1 }} numberOfLines={1}>
+              {name}
+            </Txt>
+            {anonymous || isAuthor ? <Tag label="author" /> : null}
+            <Txt variant="meta">
+              · {formatPostTime(new Date(comment.created_at))}
+              {comment.is_edited ? " · edited" : ""}
+            </Txt>
+          </View>
+          <View style={{ marginTop: -10, marginRight: -10 }}>
+            <IconButton icon={IconDots} label="Comment options" size={18} tone="pencil" onPress={() => setMenu(true)} />
+          </View>
         </View>
-        <HtmlContent blocks={blocks} size={16} lineHeight={1.5} selectable />
+        {editing ? (
+          <View style={{ gap: 8 }}>
+            <MentionSuggestions
+              people={suggest.people}
+              onPick={(person) => {
+                const next = suggest.pick(person);
+                if (!next) return;
+                setEditText(next.text);
+                setSelection(next.selection);
+                setForced(next.selection);
+              }}
+            />
+            <TextInput
+              autoFocus
+              value={editText}
+              onChangeText={setEditText}
+              selection={forced}
+              onSelectionChange={(e) => {
+                setSelection(e.nativeEvent.selection);
+                setForced(undefined);
+              }}
+              multiline
+              maxLength={5000}
+              accessibilityLabel="Edit your comment"
+              selectionColor={c.coral}
+              style={{
+                minHeight: 80,
+                maxHeight: 200,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: c.ruleStrong,
+                backgroundColor: c.paper,
+                paddingHorizontal: 12,
+                paddingTop: 10,
+                paddingBottom: 10,
+                fontFamily: FONTS.sans,
+                fontSize: 15,
+                color: c.ink,
+                textAlignVertical: "top",
+              }}
+            />
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button label="Save" size="sm" loading={savingEdit} disabled={!editText.trim()} onPress={saveEdit} />
+              <Button label="Cancel" size="sm" kind="ghost" onPress={() => setEditing(false)} />
+            </View>
+          </View>
+        ) : (
+          <HtmlContent blocks={blocks} size={16} lineHeight={1.5} selectable />
+        )}
+        {crisis ? <CrisisPanel context="comment" onDismiss={() => setCrisis(false)} /> : null}
         <View style={{ flexDirection: "row", alignItems: "center", marginLeft: -10 }}>
           <Pressable
             onPress={toggleLike}
@@ -123,7 +238,7 @@ export function CommentItem({
             accessibilityState={{ selected: liked }}
             style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 10 }}
           >
-            <Icon icon={IconHeart} size={17} tone={liked ? "coral" : "pencil"} />
+            {liked ? <Icon icon={IconHeartFilled} size={17} color={c.coral} /> : <Icon icon={IconHeart} size={17} tone="pencil" />}
             {count > 0 ? (
               <Txt variant="small" tone={liked ? "coral" : "pencil"}>
                 {count}
@@ -134,6 +249,7 @@ export function CommentItem({
             <Pressable
               onPress={onReply}
               accessibilityRole="button"
+              accessibilityLabel={`Reply to ${name}`}
               style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 10 }}
             >
               <Icon icon={IconArrowBackUp} size={17} tone="pencil" />
@@ -142,8 +258,6 @@ export function CommentItem({
               </Txt>
             </Pressable>
           ) : null}
-          <View style={{ flex: 1 }} />
-          <IconButton icon={IconDots} label="Comment options" size={18} tone="pencil" onPress={() => setMenu(true)} />
         </View>
       </View>
       <ActionMenu open={menu} onClose={() => setMenu(false)} items={items} />

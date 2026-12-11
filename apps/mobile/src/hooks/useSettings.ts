@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { saveStatusText } from "@ostracon/shared/account-copy";
 import { readSettings, settingsToSave, type AppSettings } from "@/lib/settings";
 import { useAccounts, useSession } from "@/state/accounts";
 
@@ -56,6 +57,7 @@ export function useSettings() {
   return { settings, status, update, showNsfw: !!privateProfile?.show_nsfw };
 }
 
+/** The line under a section that saves as you change it (same words as the web). */
 export function saveLabel(status: SaveState): string | undefined {
-  return status === "saving" ? "Saving…" : status === "saved" ? "Saved" : status === "error" ? "Couldn't save. Try again." : undefined;
+  return saveStatusText(status) || undefined;
 }

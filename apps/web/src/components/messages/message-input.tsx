@@ -24,6 +24,7 @@ import { MAX_MESSAGE_LENGTH } from "@ostracon/shared/message-rules";
 import { messageAsLabel } from "@ostracon/shared/posting-as";
 import { useCurrentAccount } from "@/components/account/current-account";
 import { MAX_ALT_TEXT_LENGTH } from "@ostracon/shared/uploads";
+import { INBOX_WORDS } from "@ostracon/shared/inbox";
 
 type MessageInputProps = {
   /** Rejects with an Error whose message is shown to the user. */
@@ -183,7 +184,7 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
   const clock = `${Math.floor(recordingTime / 60)}:${(recordingTime % 60).toString().padStart(2, "0")}`;
 
   return (
-    <div className="shrink-0 border-t border-rule bg-sheet px-2.5 pb-3 pt-2.5">
+    <div className="shrink-0 border-t border-rule bg-sheet px-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
       {notice && (
         <div role="alert" className="mb-2 flex items-start gap-2.5 rounded-card border border-rule bg-paper p-3 text-ui leading-relaxed">
           <IconInfoCircle size={20} className="mt-px shrink-0 text-coral-ink" aria-hidden="true" />
@@ -243,12 +244,12 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
 
       {attachment?.type === "image" && (
         <label className="mb-2 ml-11 flex flex-col gap-1">
-          <span className="text-ui-xs text-pencil">Alt text (describe the photo for people who can&apos;t see it)</span>
+          <span className="text-ui-xs text-pencil">{INBOX_WORDS.altTextLabel}</span>
           <input
             value={alt}
             onChange={(e) => setAlt(e.target.value)}
             maxLength={MAX_ALT_TEXT_LENGTH}
-            placeholder="e.g. A grey cat asleep on a windowsill"
+            placeholder={INBOX_WORDS.altTextPlaceholder}
             className="h-10 rounded-[10px] border border-rule-strong bg-paper px-3 text-ui text-ink placeholder:text-pencil/80 focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50"
           />
         </label>
@@ -275,7 +276,7 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
           <MenuTrigger asChild>
             <button
               type="button"
-              aria-label="Add a GIF, photo or voice message"
+              aria-label="Add a photo, GIF or voice message"
               disabled={isRecording || isUploading}
               className="press grid h-11 w-10 shrink-0 place-items-center rounded-full text-pencil hover:bg-sand hover:text-ink disabled:opacity-50 data-[state=open]:bg-sand"
             >
@@ -283,11 +284,11 @@ export default function MessageInput({ onSendMessage, username, avatarUrl }: Mes
             </button>
           </MenuTrigger>
           <MenuContent align="start" side="top">
-            <MenuItem icon={<IconGif />} onSelect={() => setShowGifPicker(true)}>
-              GIF
-            </MenuItem>
             <MenuItem icon={<IconPhoto />} onSelect={() => fileInputRef.current?.click()}>
               Photo
+            </MenuItem>
+            <MenuItem icon={<IconGif />} onSelect={() => setShowGifPicker(true)}>
+              GIF
             </MenuItem>
             <MenuItem icon={<IconMicrophone />} onSelect={startRecording}>
               Voice message

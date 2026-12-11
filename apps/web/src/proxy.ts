@@ -26,6 +26,7 @@ export async function proxy(request: NextRequest) {
     "/settings",
     "/story",
     "/switch",
+    "/welcome",
   ];
 
   // Skip for static files and API routes
