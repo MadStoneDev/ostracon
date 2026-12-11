@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { pushGroupInvites } from "@/lib/push/events";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { personName } from "@ostracon/shared/display-name";
+import { GROUP_MAX_MEMBERS } from "@ostracon/shared/inbox";
 
 /**
  * Starting a chat or group, shared by the web's createConversation action
@@ -10,8 +11,8 @@ import { personName } from "@ostracon/shared/display-name";
  * Callers check who is asking and the message rate limit. Server only.
  */
 
-/** Most people you can add when starting a group (besides you). */
-export const MAX_GROUP_INVITES = 50;
+/** Most people you can add when starting a group (besides you): a group holds 50 (migration 025). */
+export const MAX_GROUP_INVITES = GROUP_MAX_MEMBERS - 1;
 export const MAX_GROUP_TITLE_LENGTH = 100;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

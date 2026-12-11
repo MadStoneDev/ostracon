@@ -30,6 +30,64 @@ export function leftGroupText(name: string | null | undefined): string {
   return `${name || "Someone"} left`;
 }
 
+/**
+ * The notice posted when someone added with "Add people" accepts (migration
+ * 025): a system message from the person who joined, content
+ * "added:<inviter id>".
+ */
+export function isAddedNotice(message: Pick<InboxMessage, "message_type" | "content"> | null | undefined): boolean {
+  return !!message && message.message_type === "system" && !!message.content?.startsWith("added:");
+}
+
+/** Who invited the person in an added notice, or null. */
+export function addedNoticeInviterId(message: Pick<InboxMessage, "message_type" | "content"> | null | undefined): string | null {
+  if (!isAddedNotice(message)) return null;
+  return message!.content!.slice("added:".length) || null;
+}
+
+/** A group notice ("<name> left", "<name> added <name>"), shown as a line, not a bubble. */
+export function isGroupNotice(message: Pick<InboxMessage, "message_type" | "content"> | null | undefined): boolean {
+  return !!message && message.message_type === "system";
+}
+
+/**
+ * "<inviter> added <name>". With `viewer`, the viewer's own part reads
+ * "You" / "you": "You added Sam", "Kai added you".
+ */
+export function addedGroupText(
+  inviter: { id?: string | null; name: string | null | undefined },
+  added: { id?: string | null; name: string | null | undefined },
+  viewerId?: string | null,
+): string {
+  const who = viewerId && inviter.id === viewerId ? "You" : inviter.name || "Someone";
+  const whom = viewerId && added.id === viewerId ? "you" : added.name || "someone";
+  return `${who} added ${whom}`;
+}
+
+/**
+ * The line a group notice shows in the conversation and the inbox, or null
+ * for an ordinary message. `nameOf` gives a member's one name (people who
+ * left too).
+ */
+export function groupNoticeText(
+  message: Pick<InboxMessage, "message_type" | "content" | "sender_id"> | null | undefined,
+  nameOf: (id: string) => string | null | undefined,
+  viewerId?: string | null,
+): string | null {
+  if (!isGroupNotice(message)) return null;
+  const sender = message!.sender_id;
+  if (isLeaveNotice(message)) return leftGroupText(sender ? nameOf(sender) : null);
+  if (isAddedNotice(message)) {
+    const inviter = addedNoticeInviterId(message);
+    return addedGroupText(
+      { id: inviter, name: inviter ? nameOf(inviter) : null },
+      { id: sender, name: sender ? nameOf(sender) : null },
+      viewerId,
+    );
+  }
+  return null;
+}
+
 /** Members of a conversation still in it (not those who left a group). */
 export function currentMembers<T extends { status?: string | null }>(rows: readonly T[] | null | undefined): T[] {
   return (rows ?? []).filter((r) => r.status !== "left");
@@ -37,12 +95,19 @@ export function currentMembers<T extends { status?: string | null }>(rows: reado
 
 /**
  * What a message says in a one-line preview. `senderName` is the sender's
- * one name, for "<name> left".
+ * one name, for "<name> left"; `inviterName` the inviter's, for "<inviter>
+ * added <name>".
  */
-export function messagePreview(message: InboxMessage | null | undefined, senderName?: string | null): string {
+export function messagePreview(
+  message: InboxMessage | null | undefined,
+  senderName?: string | null,
+  inviterName?: string | null,
+): string {
   if (!message) return "No messages yet";
   if (message.is_deleted) return "Message deleted";
   if (isLeaveNotice(message)) return leftGroupText(senderName);
+  if (isAddedNotice(message)) return addedGroupText({ name: inviterName }, { name: senderName });
+  if (isGroupNotice(message)) return "Message";
   switch (message.message_type) {
     case "image":
       return message.content?.trim() ? `Photo · ${message.content.trim()}` : "Photo";
@@ -60,9 +125,18 @@ export function chatRowPreview(
   message: InboxMessage | null | undefined,
   viewerId: string,
   senderName?: string | null,
+  inviterName?: string | null,
 ): string {
-  const text = messagePreview(message, senderName);
-  if (isLeaveNotice(message)) return text;
+  if (message && !message.is_deleted && isAddedNotice(message)) {
+    const inviter = addedNoticeInviterId(message);
+    return addedGroupText(
+      { id: inviter, name: inviterName },
+      { id: message.sender_id, name: senderName },
+      viewerId,
+    );
+  }
+  const text = messagePreview(message, senderName, inviterName);
+  if (isGroupNotice(message)) return text;
   return message && message.sender_id === viewerId ? `You: ${text}` : text;
 }
 
@@ -154,6 +228,26 @@ export const MESSAGE_PAGE_SIZE = 50;
 /** The most people one new message can go to (the server's MAX_GROUP_INVITES is higher). */
 export const NEW_MESSAGE_MAX_PEOPLE = 10;
 
+/** The most people a group holds: members and invites, not those who left (migration 025). */
+export const GROUP_MAX_MEMBERS = 50;
+
+/**
+ * How many more people "Add people" can pick for a group of `memberCount`
+ * (everyone in it or invited, you included): at most a New message's worth
+ * at a time, and never past GROUP_MAX_MEMBERS.
+ */
+export function addPeopleRoom(memberCount: number): number {
+  return Math.max(0, Math.min(NEW_MESSAGE_MAX_PEOPLE, GROUP_MAX_MEMBERS - memberCount));
+}
+
+/** The toast after "Add people": how many invites went, and who couldn't be invited. */
+export function addPeopleResult(sent: number, refused: readonly { name: string; error: string }[]): string {
+  const parts: string[] = [];
+  if (sent > 0) parts.push(sent === 1 ? "Invite sent. They'll join once they accept." : `${sent} invites sent. They'll join once they accept.`);
+  for (const r of refused) parts.push(`${r.name}: ${r.error}`);
+  return parts.join(" ") || "No one was invited.";
+}
+
 /** "New message", or "New group" once two or more people are picked. */
 export function newMessageHeading(pickedCount: number): string {
   return pickedCount > 1 ? "New group" : "New message";
@@ -207,6 +301,12 @@ export const INBOX_WORDS = {
     "You won't get its messages or notifications any more, and the others will see you left. You can only come back if someone invites you again and you accept.",
   leaveConfirm: "Leave",
   leftToast: "You left the group",
+  addPeople: "Add people",
+  addPeopleSend: "Send invites",
+  addPeopleNote: "Each person gets an invite and joins once they accept. A group holds up to 50 people.",
+  addPeopleFull: "This group is full: a group holds up to 50 people.",
+  inTheGroup: "In the group",
+  invited: "Invited",
   altTextPlaceholder: "Describe the photo for people who can't see it",
 } as const;
 

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- embedded rows */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  addedNoticeInviterId,
   currentMembers,
   groupMemberCount,
   personName,
@@ -24,6 +25,8 @@ export type InboxChat = {
   lastMessage: (InboxMessage & { id: string }) | null;
   /** The last message's sender's one name (for "<name> left"). */
   lastSenderName?: string | null;
+  /** Who invited the sender, for "<inviter> added <name>" (migration 025). */
+  lastInviterName?: string | null;
   lastMessageAt: string | null;
   lastReadAt: string | null;
   muted: boolean;
@@ -146,6 +149,10 @@ export async function loadInbox(supabase: SupabaseClient, userId: string): Promi
       others,
       lastMessage: last,
       lastSenderName: last?.sender_id ? personName(people.get(last.sender_id) ?? null) || null : null,
+      lastInviterName: (() => {
+        const inviter = addedNoticeInviterId(last);
+        return inviter ? personName(people.get(inviter) ?? null) || null : null;
+      })(),
       lastMessageAt: last?.created_at ?? c.last_message_at ?? c.created_at ?? null,
       lastReadAt: lastRead.get(c.id) ?? null,
       muted: muted.has(c.id),

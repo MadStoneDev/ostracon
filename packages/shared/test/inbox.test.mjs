@@ -3,6 +3,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  addPeopleResult,
+  addPeopleRoom,
+  addedGroupText,
+  addedNoticeInviterId,
+  GROUP_MAX_MEMBERS,
+  groupNoticeText,
+  isAddedNotice,
+  isGroupNotice,
   blockConfirm,
   declineConfirm,
   chatRowPreview,
@@ -116,4 +124,49 @@ test("decline and block confirmations", () => {
   assert.equal(blockConfirm("Sal Marin", false).title, "Block Sal Marin?");
   assert.match(blockConfirm("Sal", true).body, /this request is declined/);
   assert.doesNotMatch(blockConfirm("Sal", false).body, /request/);
+});
+
+test("added notice: \"<inviter> added <name>\", with You / you for the viewer", () => {
+  const added = msg({ message_type: "system", content: "added:kai", sender_id: "sam" });
+  assert.equal(isAddedNotice(added), true);
+  assert.equal(isGroupNotice(added), true);
+  assert.equal(isAddedNotice(msg()), false);
+  assert.equal(addedNoticeInviterId(added), "kai");
+  const names = { kai: "Kai", sam: "Sam" };
+  const nameOf = (id) => names[id] ?? null;
+  assert.equal(groupNoticeText(added, nameOf), "Kai added Sam");
+  assert.equal(groupNoticeText(added, nameOf, "kai"), "You added Sam");
+  assert.equal(groupNoticeText(added, nameOf, "sam"), "Kai added you");
+  assert.equal(groupNoticeText(added, () => null), "Someone added someone");
+  assert.equal(groupNoticeText(msg({ message_type: "system", content: "left", sender_id: "sam" }), nameOf), "Sam left");
+  assert.equal(groupNoticeText(msg(), nameOf), null);
+  assert.equal(addedGroupText({ name: "Kai" }, { name: "Sam" }), "Kai added Sam");
+});
+
+test("added notice in the inbox: never \"You:\", and names both people", () => {
+  const added = msg({ message_type: "system", content: "added:kai", sender_id: "sam" });
+  assert.equal(chatRowPreview(added, "me", "Sam", "Kai"), "Kai added Sam");
+  assert.equal(chatRowPreview(added, "kai", "Sam", null), "You added Sam");
+  assert.equal(chatRowPreview(added, "sam", null, "Kai"), "Kai added you");
+  assert.equal(messagePreview(added, "Sam", "Kai"), "Kai added Sam");
+  assert.equal(messagePreview(msg({ message_type: "system", content: "something new" })), "Message");
+});
+
+test("add people: up to a New message's worth at a time, and 50 in a group", () => {
+  assert.equal(GROUP_MAX_MEMBERS, 50);
+  assert.equal(addPeopleRoom(3), NEW_MESSAGE_MAX_PEOPLE);
+  assert.equal(addPeopleRoom(45), 5);
+  assert.equal(addPeopleRoom(50), 0);
+  assert.equal(addPeopleRoom(60), 0);
+  assert.deepEqual(togglePick([{ id: "a" }], { id: "b" }, addPeopleRoom(49)), [{ id: "a" }]);
+});
+
+test("add people: the toast says what went and what didn't", () => {
+  assert.equal(addPeopleResult(1, []), "Invite sent. They'll join once they accept.");
+  assert.equal(addPeopleResult(2, []), "2 invites sent. They'll join once they accept.");
+  assert.equal(
+    addPeopleResult(1, [{ name: "Sam", error: "This user isn't accepting messages" }]),
+    "Invite sent. They'll join once they accept. Sam: This user isn't accepting messages",
+  );
+  assert.equal(addPeopleResult(0, []), "No one was invited.");
 });

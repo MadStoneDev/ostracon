@@ -1043,12 +1043,33 @@ member; `404` for a conversation you're not in.
 
 ### `POST /api/conversations/:id/members`
 
-Invite someone to a group you're in: `{ "userId": "uuid" }` (message rate
-limit). `201 { "status": "pending" }` (an invite they accept or decline, with
-a push) or `"accepted"` (someone who follows you is added straight away, as
-when the group was made). Someone who left comes back as `pending`, so
-rejoining always takes their yes. Their message permissions and blocks
-apply (`403`); `400` for a 1:1 chat or a bad id.
+"Add people" (F.26): invite someone to a group you're in, `{ "userId":
+"uuid" }`, one person a request (the message rate limit counts each). Anyone
+accepted in the group can invite. The website's and the app's "Add people"
+item in the conversation menu opens the New message picker and calls this
+once for each person picked (`invite_to_group()`, migrations 024 and 025).
+
+- `201 { "status": "pending" }`: always an invite they accept or decline
+  (with the group-invite push), even when they follow you, and the same for
+  someone who left. Someone already invited or in the group comes back as
+  `"pending"` or `"accepted"` and nothing changes.
+- When they accept (`POST …/accept`), the group gets a system message from
+  them, `message_type: "system"`, `content: "added:<inviter's user id>"`:
+  show it as "<inviter> added <name>" ("You added Sam", "Kai added you";
+  `groupNoticeText` in `packages/shared/src/inbox.ts`). The inbox preview
+  reads the same (`chatRowPreview` with the inviter's name). People the
+  group started with get no notice.
+- Their invite (`get_my_group_requests()`, the Requests card) names who
+  invited them.
+- A group holds at most 50 people: everyone in it or invited, not those who
+  left (`GROUP_MAX_MEMBERS`; a group can start with up to 49 others).
+
+| Status | When |
+| --- | --- |
+| 400 | A 1:1 chat; not a user id; yourself; the group is full ("This group is full: a group holds up to 50 people") |
+| 403 | A block either way; they don't take messages ("This user isn't accepting messages"), or only from people they follow and they don't follow you |
+| 404 | You're not an accepted member (or no such conversation) |
+| 429 | The message rate limit |
 
 Write requests and mutes through these routes rather than straight to
 `conversation_participants`, `conversations` and `muted_conversations`, so
@@ -1427,6 +1448,32 @@ push and the rate limit apply.
   `400` "You're not a member". Same auth and limit.
 - Moderators for the About tab: `community_members` with `role` `admin` or
   `moderator`; `communities.created_by` is the owner.
+- Running a community (the website's community settings; session cookie or
+  Bearer, account rules; `404` no such community, `403` not allowed):
+  - `PATCH /api/communities/:name` (admins and moderators): any of
+    `display_name`, `description`, `is_nsfw`, `rules`, `join_type` (`open`,
+    `approval_required`), `post_permission` (`members`, `mods`),
+    `category`. `200` with the community.
+  - `DELETE /api/communities/:name` (admins): deletes it and everything in
+    it. `200 { "success": true }`.
+  - `POST /api/communities/:name/requests/:userId` `{ "approve": true |
+    false }` (admins and moderators; 10 a minute): answers a join request
+    and notifies them. `200 { "status": "approved" | "rejected" }`; `404`
+    no pending request.
+  - `PATCH /api/communities/:name/members/:userId` `{ "role": "member" |
+    "moderator" | "admin" }` (the owner, or admins for non-admins; only the
+    owner makes admins; never the owner). `200 { "success": true }`.
+  - `DELETE /api/communities/:name/members/:userId` (admins and moderators;
+    moderators can't remove admins; never the owner): removes a member.
+    `200 { "success": true }`.
+  - `POST /api/communities/:name/bans/:userId` `{ "reason"?: "…",
+    "expires_at"?: "ISO time" | null }` (admins, moderators and the owner;
+    10 a minute): bans them and removes their membership and any request
+    (`200 { "status": "banned" }`; `400` the owner or the Anonymous
+    placeholder). `DELETE` lifts the ban (`200 { "status": "unbanned" }`).
+  - `POST /api/communities/:name/transfer-ownership` `{ "newOwnerId":
+    "uuid" }` (the owner): the new owner must be an admin or moderator; both
+    end up admins. `200 { "success": true }`.
 - The composer opens with a community picked from
   `/post/new?community=<id>` (members only; communities set to "mods only"
   need a moderator).
@@ -1938,6 +1985,58 @@ and Bearer (`apiAuth()`, see Authentication), and rate limits answer `503`
 instead of `429` when Valkey is down. The web's server actions for sign-in,
 profile setup and edits, follow, block, mute and starting a conversation
 now call the same code as the routes.
+
+## Website-only and internal routes
+
+The website uses these; the apps don't need them (the app keeps its PIN on
+the phone, and sells nothing).
+
+- `GET /api/check-username?username=` (signed in): `{ "available": true }`
+  or `{ "available": false, "reason": "invalid" | "reserved" | "taken" }`
+  (`400` with `error` for a malformed name). Your own name counts as
+  available; case doesn't matter. Profile setup and edits use it.
+- The web's PIN lock (the PIN is kept in Valkey; `profile_private` records
+  that there is one). Signed in; 5 a minute for the writes.
+  - `GET /api/pin/check-pin`: `{ "hasPin": true | false }`.
+  - `GET /api/pin/check-lock`: `{ "isLocked": true | false }` (`503` while
+    Valkey can't be reached).
+  - `POST /api/pin/set` `{ "pin": "1234" }` (4 digits): `{ "success": true }`.
+  - `POST /api/pin/remove`: `{ "success": true }`.
+  - `POST /api/pin/lock`: locks now (`400` "No PIN set").
+  - `POST /api/pin/unlock` `{ "pin": "1234" }`: `{ "success": true,
+    "redirectUrl": "/explore" }`; `401 { "error": "Invalid PIN",
+    "remainingAttempts": n }`; after 5 wrong tries it stays locked (`429`).
+  `check-lock`, `check-pin` and `unlock` work before the Terms are accepted.
+- `POST /api/moderation/check-image` `{ "imageUrl": "…", "context"?: "…" }`
+  (signed in; write rate limit): checks one of your own uploads with
+  Sightengine and queues flagged or blocked ones for staff. `200 {
+  "blocked", "flagged", "nsfw", "riskLevel", "reasons" }`; `400` for a URL
+  that isn't your upload. (Uploads through `POST /api/upload` are already
+  checked.)
+- Ostracon+ on the website (Stripe): `POST /api/stripe/checkout` `{
+  "priceId": "price_…" }` and `POST /api/stripe/portal` (signed in) answer
+  `{ "url": "https://checkout.stripe.com/…" }` to send the browser to;
+  `POST /api/stripe/webhook` takes Stripe's events (checked with
+  `STRIPE_WEBHOOK_SECRET`; checkout completed, invoices paid or failed,
+  subscriptions changed or deleted) and answers `{ "received": true }`.
+- `POST /api/push/send` (`Authorization: Bearer $CRON_SECRET`): queue a push
+  for one user, `{ "userId", "category", "title", "body"?, "url"?, "tag"?
+  }`, with their settings, mutes and batching. For scripts and testing.
+  `{ "queued": true }`.
+- Scheduled jobs, `GET` with `Authorization: Bearer $CRON_SECRET` (`401`
+  without it), run by Coolify's Scheduled Tasks
+  (`docs/RICHARD-CHECKLIST.md`):
+
+  | Route | Does | Answers |
+  | --- | --- | --- |
+  | `/api/cron/push-flush` | Sends batched pushes (every minute) | `{ "users", "pushed", "dropped", "receipts" }` |
+  | `/api/cron/publish-scheduled` | Publishes scheduled posts and pushes new chapters | `{ "published": n }` |
+  | `/api/cron/hot-refresh` | Recomputes the Hot tab | `{ "asOf", "posts": n }` |
+  | `/api/cron/lift-suspensions` | Lifts suspensions that have ended | `{ "lifted": n }` |
+  | `/api/cron/purge-blocked-dms` | Deletes the text of old blocked messages | `{ "purged": n }` |
+  | `/api/cron/age-warnings-expire` | Suspends accounts whose age warning ran out | `{ "suspended": n }` |
+  | `/api/cron/email-digest` | Sends the email digest | `{ "sent": n }` |
+  | `/api/cron/moderation-summary` | Emails staff the overdue moderation items | `{ "overdue": n, "sent": true \| false }` |
 
 ## Not covered here
 

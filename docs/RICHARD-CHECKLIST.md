@@ -13,6 +13,16 @@ phase, the tags already on GitHub (v0.4.0, v0.5.0), the app's work for E.7
 `main` (E.7, `f9c2d94`) whose migrations show up in the generated
 `database.types.ts` (002–011, 013–018; regenerated in "Types after 18").
 
+Taken out when Phase F closed (F.26, 2026-12-11), as done: the Coolify
+change and the F.15 push (GitHub `main` is at F.22 and has the `v0.6.0`
+tag), every web deploy up to F.22, migrations 012 and 018–022 and the type
+regenerations after them (they're in the `database.types.ts` you generated
+on 2026-12-11, now in `apps/web/`), the app's `.env`, and decisions later
+phases settled (the profile photo carousel and the Reacted tab's name, the
+F.24 board questions, editing posts in the app), plus two "found, not
+fixed" notes fixed since (the `posts_moderation` insert policy went in 006;
+the comment box's `handleSubmitComment` is the live one now).
+
 ## First: the monorepo (F.15)
 
 The website moved to `apps/web`, the app to `apps/mobile`, the rules and
@@ -21,25 +31,13 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ### Do, in this order
 
-- [ ] **Change Coolify before you push** (the website's application):
-  - Base Directory: `/` (the repository root; leave it at the root).
-  - Install Command: `npm ci --workspace apps/web --include-workspace-root`
-  - Build Command: `npm run build --workspace apps/web`
-  - Start Command: `npm run start --workspace apps/web`
-  - Watch Paths (one per line):
-    `apps/web/**`, `packages/shared/**`, `package.json`,
-    `package-lock.json`, `.npmrc`
-  - The root `package.json` also has `build` and `start` scripts that run
-    the web's, so Coolify's defaults (`npm ci`, `npm run build`,
-    `npm run start` at the root) still deploy the site if a field is left
-    empty; they just install the app's packages too (slower).
-  - Leave the port (3000) and every environment variable as they are. If
-    any environment variable or file is set with a path (none should be),
-    it is now under `apps/web/`.
-- [ ] **Push** when Coolify is saved: `git push origin main --tags` (sends
-      F.12, F.14, the "Types after 18" commit, the merge and the `v0.6.0`
-      tag). Watch the first deploy's log: the install runs at the root and
-      the build in `apps/web`.
+- [ ] **Run migrations 023, 024 and 025 before you push** (Coolify deploys
+      on push, and the F.23–F.26 web needs them; see F.24, F.25 and F.26
+      under Web), and regenerate the types (F.26).
+- [ ] **Push F.23–F.26 and the moved tag**: `git push origin main`, then
+      `git push --force origin v0.6.0`. The `v0.6.0` on GitHub is still on
+      F.17 (`c3629db`); locally it now marks F.26, the end of Phase F. Watch
+      the deploy's log.
 - [ ] **After the deploy**: open the site, sign in, like a comment (F.14),
       and check a mobile-only commit later doesn't start a deploy.
 - [ ] **Local copies**: in any other clone of `ostracon`, pull, delete the
@@ -57,6 +55,39 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.26: add people to a group chat; Phase F closed (2026-12-11)
+
+Order matters: migrations 023 and 024 (F.24, F.25), then 025, then the push
+(which deploys the web).
+
+- [ ] **Run migration 025** in Supabase Studio's SQL editor, after 024:
+      `supabase/migrations/025_add_people_to_groups.sql` (one transaction;
+      safe to run twice). It records who invited each member, makes every
+      invite one the person accepts (even when they follow you), posts
+      "<inviter> added <name>" to the group when they accept, and holds a
+      group to 50 people (members and invites).
+- [ ] **Regenerate `database.types.ts`** into `apps/web/` after 023–025
+      (023: `muted_words`, `profile_private.welcomed_at`; 024:
+      `profile_photos.alt_text`, `photo_key`,
+      `conversation_participants.left_at`; 025:
+      `conversation_participants.invited_by`; new functions). Your
+      2026-12-11 run wrote it at the repo root (from the root
+      `.supatypes.json`); F.26 copied it into `apps/web/`. Run it from
+      `apps/web/` next time (or set the root `.supatypes.json` output to
+      `./apps/web/database.types.ts`) and delete the root copy.
+- [ ] **Add people** (accounts A, B in a group; C follows A; D takes
+      messages from everyone; E only from people they follow): the
+      conversation menu › Add people opens the New message picker headed
+      "Add people", without the group name or first message, and the group's
+      members aren't offered. Pick C and D, send: "2 invites sent…". C and D
+      each get a Group invite under Requests ("Group invite from A"), even C
+      who follows A. C accepts: everyone sees "A added C" in the chat ("You
+      added C" for A, "A added you" for C) and in the inbox. Try E: the error
+      names them and says why; nobody else is affected. B (not only A) can
+      add people too.
+- [ ] **Full**: a group with 50 people (members and pending invites) has
+      Add people greyed out, and the database refuses a 51st.
+
 ### Phase F.25: profile photos, leave group, Reacted for everyone (2026-12-11)
 
 Order matters: the migration first, then the web deploy.
@@ -72,9 +103,6 @@ Order matters: the migration first, then the web deploy.
       transaction; safe to run twice). It adds alt text to profile photos
       and sets the limit to 6 for everyone, adds the Reacted switch and the
       functions that read it, and adds leaving a group (`status: 'left'`).
-- [ ] **Regenerate `database.types.ts`** after 024 (new columns
-      `profile_photos.alt_text`, `photo_key`,
-      `conversation_participants.left_at`; new functions).
 - [ ] **Sightengine models**: profile photos use `nudity-2.1`, `gore-2.0`,
       `self-harm`, `violence`, `weapon`, `offensive-2.0` and
       `face-attributes` (the under-18 check). Make sure the plan includes
@@ -105,8 +133,7 @@ Order matters: the migration first, then the web deploy.
 - [ ] **Leave group**: in a group, the conversation menu › Leave group ›
       Leave. The others see "<name> left" in the chat and the inbox. You
       get no more messages or pushes and the group leaves your inbox. To
-      come back you need a new invite (`POST /api/conversations/:id/members`;
-      there's no Add people button yet), which you accept.
+      come back you need a new invite (Add people, F.26), which you accept.
 - [ ] **Post page**: on a phone the top bar has Back and "Post" instead of
       the logo; on desktop the column starts with Back and "Post".
 - [ ] **Decided (board)**: the F.24 questions are settled in DESIGN.md: the
@@ -123,8 +150,6 @@ Order matters: the migration first, then the web deploy (the new web reads
       `supabase/migrations/023_first_run_muted_words.sql` (one transaction;
       safe to run twice). Every account that exists when it runs counts as
       already welcomed.
-- [ ] **Regenerate `database.types.ts`** after 023 (new table
-      `muted_words`, column `profile_private.welcomed_at`).
 - [ ] **Deploy the web** (version 0.6.0 now, matching the app).
 - [ ] **First run**: sign up with a new email, finish setup: you land on
       "Welcome, <name>." with up to 3 communities (most active; no NSFW ones
@@ -147,24 +172,11 @@ Order matters: the migration first, then the web deploy (the new web reads
       post with the reply box focused; Settings › Blocked & muted tags has
       "Other tags" with "Add a tag"; two-step sign-in asks before turning
       off; the updated-Terms and two-step code pages use the new layout.
-- [ ] **Decide**: the board's Connect topics sheet has a "New" topic; there
-      isn't one (no data for it yet). Keep or drop it on the board.
-- [ ] **Decide**: DESIGN.md says the logo sits on every screen's top bar,
-      while the PostDetail board shows Back. The website keeps the logo on
-      the post page and the app keeps Back. Pick one for the board.
-- [ ] **Board wording**: Setup.dc.html says "Available" / "That one's
-      taken."; both apps use the shared username messages. Update the board
-      or say which to use.
 
 ### Phase F.23: Hot tab, reposts and quotes, mentions, images (2026-12-11)
 
-Order matters: the migration first, then the web deploy (the new web needs
-the new database functions; the old web keeps working on the new database).
+Migration 022 is in. Deploy the web (the F.26 push).
 
-- [ ] **Run migration 022** in Supabase Studio's SQL editor:
-      `supabase/migrations/022_posts_feeds.sql` (one transaction; safe to
-      run twice).
-- [ ] **Deploy the web.**
 - [ ] **Coolify Scheduled Task** (app container) to keep Hot fresh:
 
       | Name | Frequency | Command |
@@ -293,17 +305,6 @@ and the post and profile pages read side by side instead of one after
 another, and comment counts come from one database row per post instead of
 every comment row.
 
-- [ ] **Run the migration**: paste and run
-      `supabase/migrations/021_comment_stats.sql` (after 020) in Supabase
-      Studio. One transaction, safe to run twice. It adds
-      `fragment_comment_stats()`. The web and the app fall back to the old
-      counting until it's there, so the order doesn't matter, but run it
-      before judging the speed.
-- [ ] **Regenerate the types** after 021 (`database.types.ts`), as after 018.
-- [ ] **Deploy the web.** `next.config.ts` turns on `staleTimes` (pages
-      you've seen in the last 5 minutes come back at once from the browser's
-      copy, then refresh quietly). Account switches and sign-outs still load
-      the page fresh.
 - [ ] **Try it on the web** (DevTools → Network, "Fast 4G" to see it):
       1. Home: scroll Following, switch to Discover and back: both tabs
          appear at once and Following is where you left it.
@@ -353,12 +354,6 @@ moderated before storing, and every refusal says what went wrong.
       development. Then change the two variables and redeploy. Images
       uploaded before keep their r2.dev URLs (they keep working while r2.dev
       access stays on).
-- [ ] **Run the migration**: paste and run
-      `supabase/migrations/020_profile_tabs.sql` (after 019) in Supabase
-      Studio. One transaction, safe to run twice. It adds the bio limit (500
-      characters, new writes only), an index for drafts, and
-      `my_reacted_posts()` for the Reacted tab. Deploy the web after it.
-- [ ] **Regenerate the types** after 020 (`database.types.ts`), as after 018.
 - [ ] **Try it on the web**: change your photo, add a banner, try a
       HEIC photo and a file over 10 MB (both refused, saying why), write a
       bio with **bold**, *italic*, ~~strike~~, a link and an empty line;
@@ -385,13 +380,6 @@ under a thin rule; comments are a text line ("9 comments", "Comments off").
 A person is shown by one name everywhere (display name, else @handle),
 except the profile header.
 
-- [ ] **See how many duplicates 019 will remove** (before running it), in
-      Supabase Studio's SQL editor:
-      `select count(*) - count(distinct (fragment_id, user_id)) from fragment_reactions;`
-- [ ] **Run the migration**: paste and run
-      `supabase/migrations/019_one_reaction_per_post.sql` (after 018). One
-      transaction, safe to run twice. Then deploy the web (the route and
-      the new web code need 019; the old web code works with it).
 - [ ] **On the website** (accounts A and B, a post by A):
   - [ ] B picks Hug, then Same: only Same is lit and Hug's count goes back
         down; tap Same again: none. Reload: it stuck.
@@ -420,14 +408,6 @@ signed-in clients can't insert or delete `comment_reactions` any more. In
 server-only keys (NSFW opt-in, date of birth/age, moderation, billing,
 Ostracon+); ordinary preferences are unchanged. No data moves.
 
-- [ ] **Deploy the web (the F.15 push above), and run the migration if it
-      isn't in yet.** The new web code works before and after 018; the old
-      web code's like button fails once 018 is in. The regenerated
-      `database.types.ts` already has `settings_key_is_server_only`, so 018
-      looks to be in the database already: until F.14 is deployed, comment
-      likes on the live site fail. Otherwise, in Supabase Studio's SQL
-      editor, paste and run `supabase/migrations/018_comment_likes_settings.sql`
-      (after 017). One transaction, safe to run twice.
 - [ ] **Check nothing in prod already holds a server-only key** you'd want
       to keep changing from a client (they'd stay as they are, but can't be
       changed by the user any more):
@@ -517,14 +497,6 @@ Migration **012_account_devices.sql** (device linking, staff only).
       sessions (httpOnly cookie) and keys the device hashes. Without it,
       production runs with one account per browser and records no devices.
       Changing it later signs people out of their *other* accounts only.
-- [ ] **Run migration 012** in Supabase Studio:
-      `supabase/migrations/012_account_devices.sql` (one transaction, safe to
-      run twice). The regenerated `database.types.ts` has no
-      `account_devices` table or `record_account_device()` /
-      `accounts_sharing_device()`, although it has everything from 013–018,
-      so 012 looks not to have been run. Without it, "Accounts on this
-      device" in the admin stays empty (the proxy logs the failed insert).
-      Regenerate the types afterwards.
 - [ ] **Landing** (signed out, `/`): hero, How it works, Safety, Ostracon+
       (A$2.49 / A$24.99, "Coming soon"), App Store / Google Play placeholders,
       footer. `/robots.txt` allows only `/`, `/info`, `/support`, the Terms and
@@ -675,12 +647,6 @@ Found, not fixed:
         and "N min read" by each chapter (older chapters were counted by the
         migration).
 
-Decide:
-
-- [ ] **The profile photo carousel isn't in the new design**, so it's
-      gone from profiles (photos already uploaded stay in `profile_photos`).
-      Say if you want it back somewhere.
-
 ### Phase D.4: Reaction sets (2026-12-08)
 
 - [ ] **Test** (two accounts, A posts, B reacts):
@@ -705,8 +671,6 @@ Decide:
       it). Say if you'd rather drop them and start counts from zero.
 - [ ] **Switching notifies again** (the notification is replaced, so the
       author sees the latest one), but only the first reaction pushes.
-- [ ] **The profile "Likes" tab** lists posts you've reacted to, with
-      any reaction. Say if it should be renamed "Reactions".
 
 ### Phase D.3: Stories (2026-12-08)
 
@@ -884,16 +848,6 @@ Decide:
       `apps/web/src/lib/push/push-policy.ts`). Top-priority staff pushes have
       their own 60-second slot so they're never held behind ordinary ones.
 
-Found, not fixed:
-
-- `posts_moderation` still has the old "Anyone can report posts" INSERT
-  policy, so a user could write a row with `risk_level = 'critical'` straight
-  to the database and land it at the top of `/admin/reports` (no push: pushes
-  only come from app code). Worth narrowing to `reported_by = auth.uid()` and
-  non-critical once the app's own auto-flags use the service role.
-- The comment composer in `post-comments.tsx` (`handleSubmitComment`) is dead
-  code that would insert directly; the live composer uses `addComment`.
-
 ### Phase C.3: support, terms and hardening (2026-12-08)
 
 - [ ] **Turnstile keys in production**: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and
@@ -1008,6 +962,20 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.26: add people to a group chat (2026-12-11)
+
+No new build (no native modules or app.json changes; version 0.6.0), so it
+runs from Metro on the F.19+ dev build. Needs migration 025 and the F.26 web
+deploy first.
+
+- [ ] **Add people**: a group's options › Add people opens the New message
+      screen as "Add people" (no group name, no first message; people already
+      in the group aren't listed). Pick two, send: the toast says the
+      invites went, and the screen closes back to the chat. When one
+      accepts, "<you> added <name>" appears in the chat (live) and in the
+      inbox. Someone who doesn't take messages from you is named with the
+      reason. Android's back button and the X close it.
 
 ### F.25: profile photos, leave group, Reacted, suspended page (2026-12-11)
 
@@ -1185,7 +1153,6 @@ new native module**), except messages and conversations, which stay in
 memory only. Signing an account out (or "Sign out everywhere" on the web,
 once the app notices the session is gone) deletes that account's copy.
 
-- [ ] **Do the web's F.20 steps first** (migration 021, deploy).
 - [ ] **Ship it**: if your installed build already has F.19's
       `expo-file-system`, an OTA update (`eas update`) is enough; otherwise
       build as for F.19.
@@ -1215,7 +1182,7 @@ bytes with `expo-file-system`, a **new native module**, so they need a new
 build: an OTA update isn't enough. Voice notes from the app (M4A) were also
 refused by the server before; they're accepted now.
 
-- [ ] **Do the web's F.19 steps first** (Coolify variables, migration 020).
+- [ ] **Do the web's F.19 step first** (the two Coolify variables).
 - [ ] **Build** from `apps/mobile`: `npx expo prebuild -p android --clean`
       and `-p ios --clean` (or `eas build --profile development` / your
       release profile). `npm run check:native` lists `expo-file-system` as
@@ -1334,10 +1301,6 @@ push) for `EXPO_PUBLIC_API_URL`; a development build is enough.
 
 ### Before anything: one-time setup
 
-- [ ] Copy `apps/mobile/.env.example` to `apps/mobile/.env` and fill in the
-      Supabase URL and publishable key (the web app's
-      `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`)
-      and the Giphy key.
 - [ ] `npx eas-cli@latest login`, then `npx eas-cli@latest init` in
       `apps/mobile`. It writes the EAS project id into `app.json`
       (`extra.eas.projectId`); also put it in `.env` as
@@ -1346,8 +1309,8 @@ push) for `EXPO_PUBLIC_API_URL`; a development build is enough.
       `npx eas-cli@latest build --profile development --platform ios`
       (and/or `android`), install it from the link, then `npx expo start`.
 - [ ] The app talks to the web server's routes only: delete
-      `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS` from your `.env` and any EAS
-      environment if it's still there. `EXPO_PUBLIC_API_URL` must point at a
+      `EXPO_PUBLIC_MOCK_MISSING_ENDPOINTS` from any EAS environment if it's
+      still there (your `.env` no longer has it). `EXPO_PUBLIC_API_URL` must point at a
       web deploy with F.10 and E.7 (migrations up to 017) for everything
       below; F.13's checks need F.12 and the comment like needs F.14.
 
@@ -1442,14 +1405,6 @@ Decide:
       "worried" report shows the crisis panel after sending. Anonymous posts
       offer no mute/block/report-user. Your own posts offer Delete.
 
-Decide:
-
-- [ ] **Editing posts isn't in the app.** Posts are rich HTML from the web
-      editor; the app's composer is plain text, so editing would drop
-      formatting. Delete works. Edit on the website for now, or decide on a
-      rich-text editor for the app. (Selling Ostracon+ in the apps: see
-      `docs/mobile/STORE.md`.)
-
 ### F.3 Stories
 
 - [ ] Open a story from a chapter's "Story · Ch. N" line (or a profile's
@@ -1541,7 +1496,7 @@ Decide:
       VoiceOver: the message's actions are under the rotor's "Actions".
 - [ ] "…" in a chat: View @x, Mute / Unmute conversation, Report @x, Block
       @x (asks first, then leaves the chat).
-- [ ] **New message** (pencil in Messages, or the message icon on a
+- [ ] **New message** (the main button in Messages, or the message icon on a
       profile): search people, pick one for a chat or several for a group
       (with an optional name). Starting a 1:1 you already have opens it.
       Someone who doesn't take messages from you is refused with the web's

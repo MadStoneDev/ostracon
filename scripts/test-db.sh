@@ -134,4 +134,8 @@ run migrations/024_profile_photos_leave_group.sql
 echo "== re-running 024 (must be a no-op)"
 run migrations/024_profile_photos_leave_group.sql
 run tests/024_profile_photos_leave_group.test.sql
+run migrations/025_add_people_to_groups.sql
+echo "== re-running 025 (must be a no-op)"
+run migrations/025_add_people_to_groups.sql
+run tests/025_add_people_to_groups.test.sql
 echo "All database tests passed."

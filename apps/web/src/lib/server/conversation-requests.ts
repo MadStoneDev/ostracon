@@ -227,9 +227,11 @@ export async function leaveGroup(
 }
 
 /**
- * Invite someone into a group you're in (invite_to_group). Someone who left
- * comes back as a pending invite (they accept it to rejoin); anyone else
- * follows the usual message rules. They get the invite push.
+ * Invite someone into a group you're in (invite_to_group; "Add people").
+ * Always an invite they accept (migration 025), after the usual message
+ * rules (blocks, who can message them); a group holds 50 people. Once they
+ * accept, the group sees "<inviter> added <name>". Someone already invited
+ * or in the group is left as they are. They get the invite push.
  */
 export async function inviteToGroup(
   ctx: WriteContext,

@@ -88,7 +88,7 @@ export default function Inbox() {
           renderItem={({ item }) => {
             const name = conversationName(item.title, item.isGroup, item.others);
             const isUnread = isConversationUnread(item.lastMessage, userId, item.lastReadAt);
-            const preview = chatRowPreview(item.lastMessage, userId, item.lastSenderName);
+            const preview = chatRowPreview(item.lastMessage, userId, item.lastSenderName, item.lastInviterName);
             return (
               <Pressable
                 onPress={() => router.push(`/messages/${item.id}`)}

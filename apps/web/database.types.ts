@@ -12,6 +12,38 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_devices: {
+        Row: {
+          device_hash: string
+          user_id: string
+          first_seen_at: string
+          last_seen_at: string
+          seen_count: number
+        }
+        Insert: {
+          device_hash: string
+          user_id: string
+          first_seen_at?: string
+          last_seen_at?: string
+          seen_count?: number
+        }
+        Update: {
+          device_hash?: string
+          user_id?: string
+          first_seen_at?: string
+          last_seen_at?: string
+          seen_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_devices_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       age_verification_warnings: {
         Row: {
           id: string
@@ -578,6 +610,8 @@ export type Database = {
           last_read_at: string | null
           joined_at: string | null
           status: string
+          left_at: string | null
+          invited_by: string | null
         }
         Insert: {
           conversation_id: string
@@ -585,6 +619,8 @@ export type Database = {
           last_read_at?: string | null
           joined_at?: string | null
           status?: string
+          left_at?: string | null
+          invited_by?: string | null
         }
         Update: {
           conversation_id?: string
@@ -592,6 +628,8 @@ export type Database = {
           last_read_at?: string | null
           joined_at?: string | null
           status?: string
+          left_at?: string | null
+          invited_by?: string | null
         }
         Relationships: [
           {
@@ -599,6 +637,13 @@ export type Database = {
             columns: ["conversation_id"]
             isOneToOne: false
             referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_participants_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -1071,6 +1116,9 @@ export type Database = {
           story_id: string | null
           chapter_position: number | null
           word_count: number | null
+          edited_at: string | null
+          allow_reposts: boolean
+          quote_of: string | null
         }
         Insert: {
           id?: string
@@ -1096,6 +1144,9 @@ export type Database = {
           story_id?: string | null
           chapter_position?: number | null
           word_count?: number | null
+          edited_at?: string | null
+          allow_reposts?: boolean
+          quote_of?: string | null
         }
         Update: {
           id?: string
@@ -1121,6 +1172,9 @@ export type Database = {
           story_id?: string | null
           chapter_position?: number | null
           word_count?: number | null
+          edited_at?: string | null
+          allow_reposts?: boolean
+          quote_of?: string | null
         }
         Relationships: [
           {
@@ -1398,6 +1452,7 @@ export type Database = {
           is_deleted: boolean | null
           created_at: string | null
           updated_at: string | null
+          media_alt: string | null
         }
         Insert: {
           id?: string
@@ -1410,6 +1465,7 @@ export type Database = {
           is_deleted?: boolean | null
           created_at?: string | null
           updated_at?: string | null
+          media_alt?: string | null
         }
         Update: {
           id?: string
@@ -1422,6 +1478,7 @@ export type Database = {
           is_deleted?: boolean | null
           created_at?: string | null
           updated_at?: string | null
+          media_alt?: string | null
         }
         Relationships: [
           {
@@ -1631,6 +1688,41 @@ export type Database = {
           },
         ]
       }
+      muted_words: {
+        Row: {
+          id: string
+          user_id: string
+          phrase: string
+          normalized: string | null
+          expires_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          phrase: string
+          normalized?: string | null
+          expires_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          phrase?: string
+          normalized?: string | null
+          expires_at?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "muted_words_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
           id: string
@@ -1808,25 +1900,31 @@ export type Database = {
           id: string
           user_id: string
           photo_url: string
-          display_order: number | null
+          display_order: number
           created_at: string | null
           updated_at: string | null
+          alt_text: string | null
+          photo_key: string | null
         }
         Insert: {
           id?: string
           user_id: string
           photo_url: string
-          display_order?: number | null
+          display_order?: number
           created_at?: string | null
           updated_at?: string | null
+          alt_text?: string | null
+          photo_key?: string | null
         }
         Update: {
           id?: string
           user_id?: string
           photo_url?: string
-          display_order?: number | null
+          display_order?: number
           created_at?: string | null
           updated_at?: string | null
+          alt_text?: string | null
+          photo_key?: string | null
         }
         Relationships: [
           {
@@ -1849,6 +1947,7 @@ export type Database = {
           show_nsfw: boolean
           show_nsfw_changed_at: string | null
           feed_tab: string | null
+          welcomed_at: string | null
         }
         Insert: {
           user_id: string
@@ -1860,6 +1959,7 @@ export type Database = {
           show_nsfw?: boolean
           show_nsfw_changed_at?: string | null
           feed_tab?: string | null
+          welcomed_at?: string | null
         }
         Update: {
           user_id?: string
@@ -1871,6 +1971,7 @@ export type Database = {
           show_nsfw?: boolean
           show_nsfw_changed_at?: string | null
           feed_tab?: string | null
+          welcomed_at?: string | null
         }
         Relationships: [
           {
@@ -2360,6 +2461,7 @@ export type Database = {
           legacy_series_slug: string | null
           created_at: string
           updated_at: string
+          cover_alt: string | null
         }
         Insert: {
           id?: string
@@ -2375,6 +2477,7 @@ export type Database = {
           legacy_series_slug?: string | null
           created_at?: string
           updated_at?: string
+          cover_alt?: string | null
         }
         Update: {
           id?: string
@@ -2390,6 +2493,7 @@ export type Database = {
           legacy_series_slug?: string | null
           created_at?: string
           updated_at?: string
+          cover_alt?: string | null
         }
         Relationships: [
           {
@@ -2945,6 +3049,12 @@ export type Database = {
         }
         Returns: string
       }
+      accounts_sharing_device: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: Json[]
+      }
       admin_find_users_by_email: {
         Args: {
           p_query: string
@@ -3025,17 +3135,81 @@ export type Database = {
         }
         Returns: Json[]
       }
+      feed_following_items: {
+        Args: {
+          p_before_at: string
+          p_before_id: string
+          p_limit: number
+        }
+        Returns: Json[]
+      }
+      feed_hot_visible: {
+        Args: {
+          p_ids: string[]
+        }
+        Returns: string[]
+      }
+      fragment_comment_stats: {
+        Args: {
+          p_fragment_ids: string[]
+        }
+        Returns: Json[]
+      }
       fragment_is_nsfw: {
         Args: {
           p_fragment_id: string
         }
         Returns: boolean
       }
+      fragment_is_repostable: {
+        Args: {
+          p_fragment_id: string
+        }
+        Returns: boolean
+      }
+      fragment_people_all: {
+        Args: {
+          p_fragment_id: string
+          p_tab: string
+        }
+        Returns: Json[]
+      }
+      fragment_people_counts: {
+        Args: {
+          p_fragment_id: string
+        }
+        Returns: Json
+      }
+      fragment_post_extras: {
+        Args: {
+          p_fragment_ids: string[]
+        }
+        Returns: Json[]
+      }
       fragment_reaction_summaries: {
         Args: {
           p_fragment_ids: string[]
         }
         Returns: Json[]
+      }
+      fragment_visible_to: {
+        Args: {
+          p_fragment_id: string
+          p_user_id: string
+        }
+        Returns: boolean
+      }
+      fragments_under_review: {
+        Args: {
+          p_ids: string[]
+        }
+        Returns: string[]
+      }
+      fragments_with_muted_words: {
+        Args: {
+          p_ids: string[]
+        }
+        Returns: string[]
       }
       get_allow_messages: {
         Args: {
@@ -3054,11 +3228,40 @@ export type Database = {
         }
         Returns: Json[]
       }
+      has_left_conversation: {
+        Args: {
+          p_conversation_id: string
+        }
+        Returns: boolean
+      }
+      hot_candidates: {
+        Args: {
+          p_as_of: string
+          p_limit: number
+        }
+        Returns: Json[]
+      }
+      hot_score: {
+        Args: {
+          p_reactions: number
+          p_comments: number
+          p_published_at: string
+          p_as_of: string
+        }
+        Returns: number
+      }
       html_word_count: {
         Args: {
           p_html: string
         }
         Returns: number
+      }
+      invite_to_group: {
+        Args: {
+          p_conversation_id: string
+          p_user_id: string
+        }
+        Returns: string
       }
       is_active_conversation_participant: {
         Args: {
@@ -3110,6 +3313,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      leave_group: {
+        Args: {
+          p_conversation_id: string
+        }
+        Returns: boolean
+      }
       lift_expired_suspensions: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -3120,15 +3329,80 @@ export type Database = {
         }
         Returns: string
       }
+      muted_text_normalize: {
+        Args: {
+          p_text: string
+        }
+        Returns: string
+      }
+      muted_word_hit_for: {
+        Args: {
+          p_user: string
+          p_fragment_id: string
+          p_comment_id: string
+        }
+        Returns: boolean
+      }
+      muted_words_match: {
+        Args: {
+          p_normalized: string
+          p_words: string[]
+        }
+        Returns: boolean
+      }
+      my_reacted_posts: {
+        Args: {
+          p_before_at: string
+          p_before_id: string
+          p_limit: number
+        }
+        Returns: Json[]
+      }
       my_recent_message_count: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      notification_hits_muted_word: {
+        Args: {
+          p_notification_id: string
+        }
+        Returns: boolean
+      }
+      notify_mentions: {
+        Args: {
+          p_actor: string
+          p_fragment_id: string
+          p_comment_id: string
+          p_usernames: string[]
+        }
+        Returns: string[]
+      }
+      profile_reacted_posts: {
+        Args: {
+          p_user_id: string
+          p_before_at: string
+          p_before_id: string
+          p_limit: number
+        }
+        Returns: Json[]
+      }
+      profile_visible_to_viewer: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: boolean
       }
       purge_blocked_dm_text: {
         Args: {
           p_older_than: string
         }
         Returns: number
+      }
+      reacted_posts_shown: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: boolean
       }
       reaction_set_for: {
         Args: {
@@ -3137,6 +3411,13 @@ export type Database = {
         }
         Returns: string
       }
+      record_account_device: {
+        Args: {
+          p_device_hash: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       remove_flagged_image: {
         Args: {
           p_actor_id: string
@@ -3144,6 +3425,12 @@ export type Database = {
           p_note: string
         }
         Returns: Json
+      }
+      reorder_profile_photos: {
+        Args: {
+          p_ids: string[]
+        }
+        Returns: undefined
       }
       reorder_story_chapters: {
         Args: {
@@ -3207,15 +3494,43 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      viewer_blocks_either: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: boolean
+      }
       viewer_filtered_tag_ids: {
         Args: {
           p_include_muted: boolean
         }
         Returns: string[]
       }
+      viewer_muted_words: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      viewer_mutes: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: boolean
+      }
       viewer_shows_nsfw: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      welcome_communities: {
+        Args: {
+          p_limit: number
+        }
+        Returns: Json[]
+      }
+      welcome_people: {
+        Args: {
+          p_limit: number
+        }
+        Returns: Json[]
       }
     }
     Enums: {

@@ -3,7 +3,7 @@
 import { messageRateLimiter } from "@/utils/rate-limit";
 import { cookieWriteContext } from "@/lib/server/write-auth";
 import { startConversation } from "@/lib/server/conversations";
-import { acceptRequest, declineRequest, leaveGroup } from "@/lib/server/conversation-requests";
+import { acceptRequest, declineRequest, inviteToGroup, leaveGroup } from "@/lib/server/conversation-requests";
 import { writeRateLimiter } from "@/utils/rate-limit";
 
 type ActionResult<T = null> = {
@@ -76,4 +76,32 @@ export async function leaveGroupChat(conversationId: string): Promise<ActionResu
   const result = await leaveGroup(ctx, conversationId);
   if (!result.success) return { success: false, error: result.error };
   return { success: true };
+}
+
+/**
+ * "Add people" in a group: invite each picked person (the same code as
+ * POST /api/conversations/:id/members, one call per person, each counted
+ * by the message rate limit). Returns who was invited and who couldn't be,
+ * with the reason.
+ */
+export async function inviteToGroupChat(
+  conversationId: string,
+  userIds: string[],
+): Promise<ActionResult<{ invited: string[]; refused: { userId: string; error: string }[] }>> {
+  const ctx = await cookieWriteContext();
+  if (!ctx) return { success: false, error: "Not authenticated" };
+  if (!Array.isArray(userIds) || userIds.length === 0) return { success: false, error: "Pick someone to add" };
+  const invited: string[] = [];
+  const refused: { userId: string; error: string }[] = [];
+  for (const userId of Array.from(new Set(userIds))) {
+    const { success: allowed } = await messageRateLimiter.limit(ctx.userId);
+    if (!allowed) {
+      refused.push({ userId, error: "Too many requests. Please slow down." });
+      continue;
+    }
+    const result = await inviteToGroup(ctx, conversationId, userId);
+    if (result.success) invited.push(userId);
+    else refused.push({ userId, error: result.error });
+  }
+  return { success: invited.length > 0 || refused.length === 0, data: { invited, refused } };
 }

@@ -17,6 +17,7 @@ import {
   IconMessageReport,
   IconTrash,
   IconUser,
+  IconUserPlus,
 } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
@@ -39,7 +40,14 @@ import ReportMessageDialog from "@/components/messages/report-message-dialog";
 import RequestCard from "@/components/messages/request-card";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { formatDateForGrouping, formatMessageTime } from "@ostracon/shared/format-time";
-import { INBOX_WORDS, MESSAGE_PAGE_SIZE, blockConfirm, isLeaveNotice, leftGroupText } from "@ostracon/shared/inbox";
+import {
+  GROUP_MAX_MEMBERS,
+  INBOX_WORDS,
+  MESSAGE_PAGE_SIZE,
+  blockConfirm,
+  groupNoticeText,
+  isGroupNotice,
+} from "@ostracon/shared/inbox";
 import { leaveGroupChat } from "@/actions/conversation-actions";
 import { muteConversation, unmuteConversation } from "@/actions/conversation-mute-actions";
 import { toggleMessageReaction } from "@/actions/message-reaction-actions";
@@ -135,6 +143,17 @@ export default function ConversationContent({
     [conversation.participants, conversation.formerMembers],
   );
 
+  // Ids with a name to show; a notice from anyone else reloads the members.
+  const knownIds = useRef(new Set<string>());
+  useEffect(() => {
+    knownIds.current = new Set([currentUser.id, ...byId.keys()]);
+  }, [currentUser.id, byId]);
+  const nameOf = (id: string) => {
+    if (id === currentUser.id) return "You";
+    const p = byId.get(id);
+    return p ? personName(p.display_name, p.username) : null;
+  };
+
   // Leave a group (F.25): the others see "<name> left"; nothing more
   // reaches you from it.
   const leave = async () => {
@@ -157,6 +176,8 @@ export default function ConversationContent({
         (payload) => {
           const incoming = payload.new as MessageType;
           stickToBottom.current = true;
+          // Someone just joined ("<inviter> added <name>"): load the members again for their name.
+          if (isGroupNotice(incoming) && incoming.sender_id && !knownIds.current.has(incoming.sender_id)) router.refresh();
           setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
         },
       )
@@ -180,7 +201,7 @@ export default function ConversationContent({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [conversation.id, supabase]);
+  }, [conversation.id, supabase, router]);
 
   // New messages scroll into view; loading older ones doesn't.
   useEffect(() => {
@@ -370,6 +391,13 @@ export default function ConversationContent({
             )}
             {conversation.is_group && (
               <>
+                <MenuItem
+                  icon={<IconUserPlus />}
+                  disabled={conversation.participants.length + 1 >= GROUP_MAX_MEMBERS}
+                  onSelect={() => router.push(`/messages/${conversation.id}/add`)}
+                >
+                  {INBOX_WORDS.addPeople}
+                </MenuItem>
                 <MenuSeparator />
                 <MenuItem icon={<IconDoorExit />} danger onSelect={() => setConfirmLeave(true)}>
                   {INBOX_WORDS.leaveGroup}
@@ -400,10 +428,13 @@ export default function ConversationContent({
                   const mine = m.sender_id === currentUser.id;
                   const sender = mine ? null : m.sender_id ? byId.get(m.sender_id) : undefined;
                   const prev = day.items[i - 1];
-                  if (isLeaveNotice(m)) {
+                  if (isGroupNotice(m)) {
+                    // "<name> left", "<inviter> added <name>" (You / you for yourself).
+                    const text = groupNoticeText(m, nameOf, currentUser.id);
+                    if (!text) return null;
                     return (
                       <p key={m.id} className="self-center px-3 py-1 text-center text-ui-xs text-pencil">
-                        {leftGroupText(sender ? personName(sender.display_name, sender.username) : null)}
+                        {text}
                       </p>
                     );
                   }

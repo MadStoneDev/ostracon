@@ -1,18 +1,28 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FlatList, Platform, Pressable, TextInput, View } from "react-native";
 import { KeyboardAvoid } from "@/components/Keyboard";
-import { ConversationError, messagesApi, startConversation } from "@/api/messages";
+import { ConversationError, inviteToGroup, messagesApi, startConversation } from "@/api/messages";
 import { ApiError, friendlyError } from "@/api/http";
 import { CrisisPanel } from "@/components/CrisisPanel";
 import { IconCheck, IconX } from "@/components/icons";
 import { useSwipeDown } from "@/components/useSwipeDown";
+import { useToast } from "@/components/toast";
 import { Avatar, Button, ErrorNote, Icon, IconButton, Screen, SendButton, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
 import { closeScreen } from "@/lib/nav";
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import { personName } from "@ostracon/shared/display-name";
-import { newMessageHeading, suggestedPeople, togglePick } from "@ostracon/shared/inbox";
+import {
+  INBOX_WORDS,
+  NEW_MESSAGE_MAX_PEOPLE,
+  addPeopleResult,
+  addPeopleRoom,
+  currentMembers,
+  newMessageHeading,
+  suggestedPeople,
+  togglePick,
+} from "@ostracon/shared/inbox";
 import { MAX_MESSAGE_LENGTH } from "@ostracon/shared/message-rules";
 import { ilikePattern, normaliseQuery } from "@ostracon/shared/search";
 import { useSession } from "@/state/accounts";
@@ -29,10 +39,17 @@ const PERSON = "id, username, display_name, avatar_url";
  * picked people as chips and a search; suggested people (who you follow);
  * a group name from two people; the first message at the bottom. The main
  * button opens it while you're in Messages.
+ *
+ * With ?group=<id> it is that group's "Add people" (F.26): the same picker,
+ * headed "Add people", without the group name or first message; people
+ * already in the group (or invited) aren't offered, and send invites each
+ * picked person (POST /api/conversations/:id/members), who joins once they
+ * accept.
  */
 export default function NewMessage() {
   const c = useColors();
-  const { to } = useLocalSearchParams<{ to?: string }>();
+  const toast = useToast();
+  const { to, group } = useLocalSearchParams<{ to?: string; group?: string }>();
   const { api, supabase, userId, account } = useSession();
   const [q, setQ] = useState("");
   const [found, setFound] = useState<P[] | null>(null);
@@ -46,6 +63,19 @@ export default function NewMessage() {
   const [crisis, setCrisis] = useState<{ id: string; sent: boolean } | null>(null);
   // Android has no swipe-down for modal screens; iOS closes them natively.
   const swipe = useSwipeDown(closeScreen, Platform.OS === "android");
+  // Add people: everyone in the group or invited (you included).
+  const [memberIds, setMemberIds] = useState<string[] | null>(null);
+  const members = useMemo(() => new Set(memberIds ?? []), [memberIds]);
+  const max = group ? addPeopleRoom(members.size) : NEW_MESSAGE_MAX_PEOPLE;
+
+  useEffect(() => {
+    if (!group) return;
+    supabase
+      .from("conversation_participants")
+      .select("user_id, status")
+      .eq("conversation_id", group)
+      .then(({ data }) => setMemberIds(currentMembers((data ?? []) as { user_id: string; status: string | null }[]).map((r) => r.user_id)));
+  }, [group, supabase]);
 
   useEffect(() => {
     if (!to) return;
@@ -97,10 +127,36 @@ export default function NewMessage() {
   function toggle(p: P) {
     haptics.selection();
     setError(null);
-    setPicked((list) => togglePick(list, p));
+    setPicked((list) => togglePick(list, p, max));
+  }
+
+  // Add people: an invite each; say who couldn't be invited and why.
+  async function invite(conversationId: string) {
+    if (!picked.length || busy) return;
+    setBusy(true);
+    setError(null);
+    let sent = 0;
+    const refused: { name: string; error: string }[] = [];
+    for (const p of picked) {
+      try {
+        await inviteToGroup(api, conversationId, p.id);
+        sent += 1;
+      } catch (e) {
+        refused.push({ name: personName(p.display_name, p.username), error: friendlyError(e) });
+      }
+    }
+    setBusy(false);
+    if (!sent) {
+      setError(addPeopleResult(0, refused));
+      return;
+    }
+    haptics.light();
+    toast(addPeopleResult(sent, refused));
+    closeScreen(`/messages/${conversationId}`);
   }
 
   async function send() {
+    if (group) return invite(group);
     if (!picked.length || busy) return;
     setBusy(true);
     setError(null);
@@ -134,8 +190,9 @@ export default function NewMessage() {
     router.replace(`/messages/${id}`);
   }
 
-  const heading = newMessageHeading(picked.length);
-  const rows = found ?? suggested;
+  const heading = group ? INBOX_WORDS.addPeople : newMessageHeading(picked.length);
+  // Add people never offers someone already in the group or invited.
+  const rows = (found ?? suggested).filter((p) => !members.has(p.id));
   const searching = found !== null;
 
   return (
@@ -150,7 +207,7 @@ export default function NewMessage() {
             {heading}
           </Txt>
         </View>
-        <SendButton label={picked.length > 1 ? "Start the group" : "Send"} ready={picked.length > 0} busy={busy} onPress={send} />
+        <SendButton label={group ? INBOX_WORDS.addPeopleSend : picked.length > 1 ? "Start the group" : "Send"} ready={picked.length > 0} busy={busy} onPress={send} />
       </View>
       {crisis ? (
         <View style={{ padding: SPACE.screen, gap: 16 }}>
@@ -215,7 +272,7 @@ export default function NewMessage() {
             style={{ flex: 1, minWidth: 120, height: 36, fontFamily: FONTS.sans, fontSize: 15, color: c.ink }}
           />
         </View>
-        {picked.length > 1 ? (
+        {!group && picked.length > 1 ? (
           <View
             style={{
               flexDirection: "row",
@@ -240,6 +297,11 @@ export default function NewMessage() {
               style={{ flex: 1, height: 36, fontFamily: FONTS.sans, fontSize: 15, color: c.ink }}
             />
           </View>
+        ) : null}
+        {group && memberIds && max === 0 ? (
+          <Txt variant="small" tone="pencil" style={{ paddingHorizontal: 16, paddingTop: 10 }}>
+            {INBOX_WORDS.addPeopleFull}
+          </Txt>
         ) : null}
         {error ? (
           <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
@@ -305,12 +367,14 @@ export default function NewMessage() {
           }}
           ListFooterComponent={
             <Txt variant="meta" style={{ paddingHorizontal: 8, paddingTop: 12, lineHeight: 18 }}>
-              People who don&apos;t follow you get it as a request. Pick more than one to start a group; each person accepts
-              their own invite.
+              {group
+                ? INBOX_WORDS.addPeopleNote
+                : "People who don't follow you get it as a request. Pick more than one to start a group; each person accepts their own invite."}
             </Txt>
           }
         />
-        {/* The first message, at the bottom (above the keyboard). */}
+        {/* The first message, at the bottom (above the keyboard); not when adding people. */}
+        {group ? null : (
         <View
           style={{
             flexDirection: "row",
@@ -349,6 +413,7 @@ export default function NewMessage() {
             }}
           />
         </View>
+        )}
       </KeyboardAvoid>
       )}
     </Screen>

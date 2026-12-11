@@ -6,16 +6,17 @@ import { IconCheck, IconX } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import { createClient } from "@/utils/supabase/client";
-import { createConversation } from "@/actions/conversation-actions";
+import { createConversation, inviteToGroupChat } from "@/actions/conversation-actions";
 import { sendMessage } from "@/actions/message-actions";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { SendButton } from "@/components/ui/send-button";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { useCurrentAccount } from "@/components/account/current-account";
+import { toast } from "@/hooks/use-toast";
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import { personName } from "@ostracon/shared/display-name";
-import { newMessageHeading, togglePick } from "@ostracon/shared/inbox";
+import { INBOX_WORDS, NEW_MESSAGE_MAX_PEOPLE, addPeopleResult, addPeopleRoom, newMessageHeading, togglePick } from "@ostracon/shared/inbox";
 import { MAX_MESSAGE_LENGTH } from "@ostracon/shared/message-rules";
 import { ilikePattern, normaliseQuery } from "@ostracon/shared/search";
 
@@ -30,8 +31,24 @@ const PERSON = "id, username, display_name, avatar_url";
  * picked people as chips and a search; suggested people (who you follow);
  * a group name from two people; the first message at the bottom. The main
  * button opens it while you're in Messages.
+ *
+ * With `addTo` it is a group's "Add people" (F.26): the same picker, headed
+ * "Add people", without the group name or first message; the people
+ * already in the group (or invited) aren't offered, and send invites the
+ * picked people, who join once they accept.
  */
-export default function NewMessage({ userId, suggested, initial = [] }: { userId: string; suggested: Person[]; initial?: Person[] }) {
+export default function NewMessage({
+  userId,
+  suggested,
+  initial = [],
+  addTo,
+}: {
+  userId: string;
+  suggested: Person[];
+  initial?: Person[];
+  /** Add people to this group: its id, and everyone in it or invited (you included). */
+  addTo?: { conversationId: string; memberIds: string[] };
+}) {
   const router = useRouter();
   const { account } = useCurrentAccount();
   const supabase = React.useMemo(() => createClient(), []);
@@ -45,6 +62,8 @@ export default function NewMessage({ userId, suggested, initial = [] }: { userId
   // The first message had self-harm language: the help lines, then the chat.
   const [crisis, setCrisis] = React.useState<{ id: string; sent: boolean } | null>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
+  const members = React.useMemo(() => new Set(addTo?.memberIds ?? []), [addTo]);
+  const max = addTo ? addPeopleRoom(members.size) : NEW_MESSAGE_MAX_PEOPLE;
 
   React.useEffect(() => {
     const query = normaliseQuery(q).replace(/^@/, "");
@@ -69,7 +88,7 @@ export default function NewMessage({ userId, suggested, initial = [] }: { userId
 
   const toggle = (p: Person) => {
     setError(null);
-    setPicked((list) => togglePick(list, p));
+    setPicked((list) => togglePick(list, p, max));
   };
 
   const close = () => {
@@ -77,7 +96,32 @@ export default function NewMessage({ userId, suggested, initial = [] }: { userId
     else router.replace("/messages");
   };
 
+  // Add people: an invite each; say who couldn't be invited and why.
+  const invite = async () => {
+    if (!addTo || !picked.length || busy) return;
+    setBusy(true);
+    setError(null);
+    const result = await inviteToGroupChat(
+      addTo.conversationId,
+      picked.map((p) => p.id),
+    );
+    setBusy(false);
+    const invited = result.data?.invited ?? [];
+    const refused = (result.data?.refused ?? []).map((r) => {
+      const p = picked.find((x) => x.id === r.userId);
+      return { name: p ? personName(p.display_name, p.username) : "Someone", error: r.error };
+    });
+    if (!invited.length) {
+      setError(refused.length ? addPeopleResult(0, refused) : result.error || "Couldn't send the invites.");
+      return;
+    }
+    toast({ title: addPeopleResult(invited.length, refused) });
+    router.replace(`/messages/${addTo.conversationId}`);
+    router.refresh();
+  };
+
   const send = async () => {
+    if (addTo) return invite();
     if (!picked.length || busy) return;
     setBusy(true);
     setError(null);
@@ -113,8 +157,9 @@ export default function NewMessage({ userId, suggested, initial = [] }: { userId
     router.refresh();
   };
 
-  const heading = newMessageHeading(picked.length);
-  const rows = found ?? suggested;
+  const heading = addTo ? INBOX_WORDS.addPeople : newMessageHeading(picked.length);
+  // Add people never offers someone already in the group or invited.
+  const rows = (found ?? suggested).filter((p) => !members.has(p.id));
   const searching = found !== null;
   const ready = picked.length > 0;
 
@@ -141,7 +186,7 @@ export default function NewMessage({ userId, suggested, initial = [] }: { userId
           onClick={send}
           disabled={!ready}
           loading={busy}
-          aria-label={picked.length > 1 ? "Start the group" : "Send"}
+          aria-label={addTo ? INBOX_WORDS.addPeopleSend : picked.length > 1 ? "Start the group" : "Send"}
         />
       </header>
 
@@ -188,7 +233,7 @@ export default function NewMessage({ userId, suggested, initial = [] }: { userId
               className="h-9 min-w-[120px] flex-1 bg-transparent text-ui-lg text-ink outline-none placeholder:text-pencil"
             />
           </div>
-          {picked.length > 1 && (
+          {!addTo && picked.length > 1 && (
             <label className="flex items-center gap-2.5 border-b border-sand px-4 py-2.5">
               <span className="text-ui text-pencil">Group name</span>
               <input
@@ -200,6 +245,11 @@ export default function NewMessage({ userId, suggested, initial = [] }: { userId
                 className="h-9 flex-1 bg-transparent text-ui-lg text-ink outline-none placeholder:text-pencil"
               />
             </label>
+          )}
+          {addTo && max === 0 && (
+            <p role="status" className="px-4 pt-3 text-ui text-pencil">
+              {INBOX_WORDS.addPeopleFull}
+            </p>
           )}
           {error && (
             <p role="alert" className="px-4 pt-3 text-ui text-destructive">
@@ -242,12 +292,14 @@ export default function NewMessage({ userId, suggested, initial = [] }: { userId
               );
             })}
             <p className="px-2 pt-3 text-ui-xs leading-normal text-pencil">
-              People who don&apos;t follow you get it as a request. Pick more than one to start a group; each person
-              accepts their own invite.
+              {addTo
+                ? INBOX_WORDS.addPeopleNote
+                : "People who don't follow you get it as a request. Pick more than one to start a group; each person accepts their own invite."}
             </p>
           </div>
 
-          {/* The first message, at the bottom. */}
+          {/* The first message, at the bottom (not when adding people). */}
+          {!addTo && (
           <form
             aria-label="First message"
             onSubmit={(e) => {
@@ -272,6 +324,7 @@ export default function NewMessage({ userId, suggested, initial = [] }: { userId
               className="h-11 min-w-0 flex-1 rounded-pill border border-rule-strong bg-sheet px-3.5 text-ui-lg text-ink outline-none placeholder:text-pencil focus:border-coral-ink focus:ring-2 focus:ring-coral/50"
             />
           </form>
+          )}
         </>
       )}
     </section>

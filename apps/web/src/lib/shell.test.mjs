@@ -28,6 +28,8 @@ test("Write, New message and a conversation open full screen", () => {
   assert.equal(isFullScreenPage("/post/abc/edit"), true);
   assert.equal(isFullScreenPage("/messages/new"), true);
   assert.equal(isFullScreenPage("/messages/abc-123"), true);
+  assert.equal(isFullScreenPage("/messages/abc-123/add"), true);
+  assert.equal(isFullScreenPage("/messages/abc-123/other"), false);
   assert.equal(isFullScreenPage("/messages"), false);
   assert.equal(isFullScreenPage("/post/abc"), false);
 });

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GIPHY_KEY } from "@/config";
 import { uploadFile } from "./upload";
-import { currentMembers, groupMemberCount, MESSAGE_PAGE_SIZE, personName, type InboxMessage, type InboxPerson } from "@ostracon/shared/inbox";
+import { addedNoticeInviterId, currentMembers, groupMemberCount, MESSAGE_PAGE_SIZE, personName, type InboxMessage, type InboxPerson } from "@ostracon/shared/inbox";
 import { summariseMessageReactions, type MessageReactionCount, type MessageReactionKey, type MessageReactionRow } from "@ostracon/shared/message-reactions";
 import type { Api } from "./http";
 
@@ -27,6 +27,8 @@ export type InboxChat = {
   lastMessage: (InboxMessage & { id: string }) | null;
   /** The last message's sender's one name (for "<name> left"). */
   lastSenderName?: string | null;
+  /** Who invited the sender, for "<inviter> added <name>" (migration 025). */
+  lastInviterName?: string | null;
   lastMessageAt: string | null;
   lastReadAt: string | null;
   muted: boolean;
@@ -107,6 +109,10 @@ export async function loadInbox(supabase: SupabaseClient, userId: string): Promi
       others,
       lastMessage: last,
       lastSenderName: last?.sender_id ? personName(people.get(last.sender_id) ?? null) || null : null,
+      lastInviterName: (() => {
+        const inviter = addedNoticeInviterId(last);
+        return inviter ? personName(people.get(inviter) ?? null) || null : null;
+      })(),
       lastMessageAt: last?.created_at ?? (c.last_message_at as string | null) ?? (c.created_at as string | null) ?? null,
       lastReadAt: lastRead.get(c.id as string) ?? null,
       muted: muted.has(c.id as string),
@@ -278,6 +284,17 @@ export async function setConversationMuted(api: Api, conversationId: string, mut
 }
 
 export class ConversationError extends Error {}
+
+/**
+ * "Add people" (F.26): invite one person into a group you're in, POST
+ * /api/conversations/:id/members (the web's inviteToGroupChat code: blocks,
+ * who can message them, the message rate limit, 50 people at most). They
+ * join once they accept; the group then sees "<you> added <name>".
+ */
+export async function inviteToGroup(api: Api, conversationId: string, userId: string): Promise<"pending" | "accepted"> {
+  const r = await api.post<{ status?: string }>(`/api/conversations/${encodeURIComponent(conversationId)}/members`, { userId });
+  return r.status === "accepted" ? "accepted" : "pending";
+}
 
 /**
  * Start a chat or a group: POST /api/conversations (the web's

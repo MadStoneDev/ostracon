@@ -212,6 +212,52 @@ test("invite: someone who left comes back pending and gets the invite push", asy
   );
 });
 
+test("add people: the database's refusals come back as 400 and 403 with its words", async () => {
+  fake.rpc.invite_to_group = () => ({
+    data: null,
+    error: { code: "22023", message: "This group is full: a group holds up to 50 people" },
+  });
+  let res = await members.POST(
+    req("POST", `/api/conversations/${GROUP}/members`, { as: "bearer:alice", body: { userId: BOB } }),
+    params({ id: GROUP }),
+  );
+  assert.equal(res.status, 400);
+  assert.match((await json(res)).error, /50 people/);
+  fake.rpc.invite_to_group = () => ({
+    data: null,
+    error: { code: "42501", message: "Message blocked: a block is in effect with this user" },
+  });
+  res = await members.POST(
+    req("POST", `/api/conversations/${GROUP}/members`, { as: "bearer:alice", body: { userId: BOB } }),
+    params({ id: GROUP }),
+  );
+  assert.equal(res.status, 403);
+  fake.rpc.invite_to_group = () => ({ data: null, error: { code: "P0002", message: "Conversation not found" } });
+  res = await members.POST(
+    req("POST", `/api/conversations/${GROUP}/members`, { as: "bearer:alice", body: { userId: BOB } }),
+    params({ id: GROUP }),
+  );
+  assert.equal(res.status, 404);
+});
+
+test("add people: the web's action invites each person and says who couldn't be", async () => {
+  const actions = await import("../../actions/conversation-actions.ts");
+  fake.rpc.invite_to_group = (args) =>
+    args.p_user_id === SAM
+      ? { data: null, error: { code: "42501", message: "This user isn't accepting messages" } }
+      : { data: "pending", error: null };
+  cookieAs(ALICE);
+  const result = await actions.inviteToGroupChat(GROUP, [BOB, SAM, BOB]);
+  assert.equal(result.success, true);
+  assert.deepEqual(result.data, {
+    invited: [BOB],
+    refused: [{ userId: SAM, error: "This user isn't accepting messages" }],
+  });
+  assert.equal((await actions.inviteToGroupChat(GROUP, [])).success, false);
+  cookieAs(null);
+  assert.equal((await actions.inviteToGroupChat(GROUP, [BOB])).success, false);
+});
+
 // ---------------------------------------------------------------------------
 // The app's suspended page
 // ---------------------------------------------------------------------------

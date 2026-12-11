@@ -200,7 +200,7 @@ function ChatRow({ chat, viewerId, active }: { chat: InboxChat; viewerId: string
             {time && <span className="shrink-0 text-ui-xs text-pencil">{time}</span>}
           </span>
           <span className={cn("truncate text-ui", unread ? "text-ink" : "text-pencil")}>
-            {chatRowPreview(chat.lastMessage, viewerId, chat.lastSenderName)}
+            {chatRowPreview(chat.lastMessage, viewerId, chat.lastSenderName, chat.lastInviterName)}
           </span>
         </span>
         {unread && (

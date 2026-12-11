@@ -33,6 +33,7 @@ import {
   IconTrash,
   IconUser,
   IconDoorExit,
+  IconUserPlus,
 } from "@/components/icons";
 import { GifSheet } from "@/components/messages/GifSheet";
 import { MessageBubble } from "@/components/messages/MessageBubble";
@@ -48,7 +49,16 @@ import { MAX_ALT_TEXT_LENGTH, normaliseAltText } from "@ostracon/shared/uploads"
 import { addMessage, chatRows, mergeOlder } from "@/lib/chat";
 import { haptics } from "@/lib/haptics";
 import { conversationRefusal } from "@/lib/requests";
-import { INBOX_WORDS, blockConfirm, conversationName, inboxTime, isLeaveNotice, leftGroupText, personName } from "@ostracon/shared/inbox";
+import {
+  GROUP_MAX_MEMBERS,
+  INBOX_WORDS,
+  blockConfirm,
+  conversationName,
+  groupNoticeText,
+  inboxTime,
+  isGroupNotice,
+  personName,
+} from "@ostracon/shared/inbox";
 import { applyReactionToggle, MESSAGE_REACTIONS, type MessageReactionKey } from "@ostracon/shared/message-reactions";
 import { MAX_MESSAGE_LENGTH } from "@ostracon/shared/message-rules";
 import { messageAsLabel } from "@ostracon/shared/posting-as";
@@ -91,12 +101,15 @@ export default function Conversation() {
   const [photo, setPhoto] = useState<{ uri: string; mime: string | null } | null>(null);
   const [photoAlt, setPhotoAlt] = useState("");
   const idsRef = useRef<Set<string>>(new Set());
+  // Everyone with a name on screen; a group notice from anyone else reloads the members.
+  const knownRef = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     // Shares a press-in prefetch that's still running.
     const d = await viewCache.dedupe(userId, cacheKey, () => loadConversation(supabase, userId, id));
     setData(d);
     if (d.kind === "chat") {
+      knownRef.current = new Set([userId, ...d.others.map((p) => p.id), ...d.formerMembers.map((p) => p.id)]);
       setMessages(d.messages);
       setReactions(d.reactions);
       setHasOlder(d.hasOlder);
@@ -104,6 +117,12 @@ export default function Conversation() {
       markConversationRead(supabase, userId, id).then(unread.refresh);
     }
   }, [supabase, userId, id, cacheKey, unread]);
+
+  // For the live handler, which shouldn't resubscribe when load changes.
+  const loadRef = useRef(load);
+  useEffect(() => {
+    loadRef.current = load;
+  }, [load]);
 
   useEffect(() => {
     load().catch(() => setData((d) => d ?? { kind: "missing" }));
@@ -135,7 +154,10 @@ export default function Conversation() {
     const ch = supabase
       .channel(`conversation:${id}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter }, (p) => {
-        setMessages((list) => addMessage(list, p.new as Message));
+        const m = p.new as Message;
+        setMessages((list) => addMessage(list, m));
+        // Someone just joined ("<inviter> added <name>"): read the members again for their name.
+        if (isGroupNotice(m) && m.sender_id && !knownRef.current.has(m.sender_id)) loadRef.current().catch(() => {});
         markConversationRead(supabase, userId, id).then(unread.refresh);
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter }, (p) => {
@@ -164,6 +186,10 @@ export default function Conversation() {
     [chat?.others, chat?.formerMembers],
   );
   const rows = useMemo(() => [...chatRows(messages, userId)].reverse(), [messages, userId]);
+  const nameOf = (pid: string) => {
+    const p = people.get(pid);
+    return p ? personName(p) : null;
+  };
 
   if (!data) {
     return (
@@ -345,7 +371,12 @@ export default function Conversation() {
           { label: `Block ${personLabel}`, icon: IconBan, destructive: true, onPress: () => setTimeout(confirmBlock, 400) },
         ]
       : []),
-    // Groups: leave, after a confirm (F.25). 1:1 chats keep Delete in the inbox.
+    // Groups: add people (F.26: the New message picker; anyone in the group,
+    // up to 50 people), then leave, after a confirm (F.25). 1:1 chats keep
+    // Delete in the inbox.
+    ...(c2.isGroup && c2.others.length + 1 < GROUP_MAX_MEMBERS
+      ? [{ label: INBOX_WORDS.addPeople, icon: IconUserPlus, onPress: () => router.push({ pathname: "/messages/new", params: { group: id } }) }]
+      : []),
     ...(c2.isGroup ? [{ label: INBOX_WORDS.leaveGroup, icon: IconDoorExit, destructive: true, onPress: () => setTimeout(confirmLeave, 400) }] : []),
   ];
 
@@ -425,10 +456,13 @@ export default function Conversation() {
               );
             }
             const p = item.message.sender_id ? people.get(item.message.sender_id) : null;
-            if (isLeaveNotice(item.message)) {
+            if (isGroupNotice(item.message)) {
+              // "<name> left", "<inviter> added <name>" (You / you for yourself).
+              const text = groupNoticeText(item.message, nameOf, userId);
+              if (!text) return null;
               return (
                 <Txt variant="meta" style={{ textAlign: "center", paddingVertical: 8 }}>
-                  {leftGroupText(p ? personName(p) : "Someone")}
+                  {text}
                 </Txt>
               );
             }

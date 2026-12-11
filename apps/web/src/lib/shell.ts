@@ -71,8 +71,13 @@ export function pageTitleFor(path: string | null | undefined): string {
  */
 export function isFullScreenPage(path: string | null | undefined): boolean {
   const p = (path ?? "").split("?")[0].replace(/\/+$/, "");
-  // A conversation (/messages/:id) too, like the app's: its own header and message box.
-  return p === "/post/new" || /^\/messages\/[^/]+$/.test(p) || /^\/post\/[^/]+\/edit$/.test(p);
+  // A conversation (/messages/:id) too, like the app's: its own header and
+  // message box; and a group's Add people (/messages/:id/add).
+  return (
+    p === "/post/new" ||
+    /^\/messages\/[^/]+(\/add)?$/.test(p) ||
+    /^\/post\/[^/]+\/edit$/.test(p)
+  );
 }
 
 /**
