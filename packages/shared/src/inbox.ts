@@ -20,10 +20,29 @@ export type InboxPerson = {
   avatar_url: string | null;
 };
 
-/** What a message says in a one-line preview. */
-export function messagePreview(message: InboxMessage | null | undefined): string {
+/** The notice posted when someone leaves a group (migration 024): a system message saying "left". */
+export function isLeaveNotice(message: Pick<InboxMessage, "message_type" | "content"> | null | undefined): boolean {
+  return !!message && message.message_type === "system" && message.content === "left";
+}
+
+/** "<name> left", in the conversation and the inbox. */
+export function leftGroupText(name: string | null | undefined): string {
+  return `${name || "Someone"} left`;
+}
+
+/** Members of a conversation still in it (not those who left a group). */
+export function currentMembers<T extends { status?: string | null }>(rows: readonly T[] | null | undefined): T[] {
+  return (rows ?? []).filter((r) => r.status !== "left");
+}
+
+/**
+ * What a message says in a one-line preview. `senderName` is the sender's
+ * one name, for "<name> left".
+ */
+export function messagePreview(message: InboxMessage | null | undefined, senderName?: string | null): string {
   if (!message) return "No messages yet";
   if (message.is_deleted) return "Message deleted";
+  if (isLeaveNotice(message)) return leftGroupText(senderName);
   switch (message.message_type) {
     case "image":
       return message.content?.trim() ? `Photo · ${message.content.trim()}` : "Photo";
@@ -40,8 +59,10 @@ export function messagePreview(message: InboxMessage | null | undefined): string
 export function chatRowPreview(
   message: InboxMessage | null | undefined,
   viewerId: string,
+  senderName?: string | null,
 ): string {
-  const text = messagePreview(message);
+  const text = messagePreview(message, senderName);
+  if (isLeaveNotice(message)) return text;
   return message && message.sender_id === viewerId ? `You: ${text}` : text;
 }
 
@@ -180,6 +201,12 @@ export const INBOX_WORDS = {
   mutedToast: "Conversation muted",
   unmutedToast: "Notifications on for this conversation",
   altTextLabel: "Alt text (optional)",
+  leaveGroup: "Leave group",
+  leaveConfirmTitle: "Leave this group?",
+  leaveConfirmBody:
+    "You won't get its messages or notifications any more, and the others will see you left. You can only come back if someone invites you again and you accept.",
+  leaveConfirm: "Leave",
+  leftToast: "You left the group",
   altTextPlaceholder: "Describe the photo for people who can't see it",
 } as const;
 

@@ -130,4 +130,8 @@ run migrations/023_first_run_muted_words.sql
 echo "== re-running 023 (must be a no-op)"
 run migrations/023_first_run_muted_words.sql
 run tests/023_first_run_muted_words.test.sql
+run migrations/024_profile_photos_leave_group.sql
+echo "== re-running 024 (must be a no-op)"
+run migrations/024_profile_photos_leave_group.sql
+run tests/024_profile_photos_leave_group.test.sql
 echo "All database tests passed."

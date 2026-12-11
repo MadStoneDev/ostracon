@@ -305,6 +305,26 @@ export const RESTRICTED = {
   helpLine: "Need to talk to someone now? Lifeline 13 11 14 · Emergency 000",
 } as const;
 
+/**
+ * GET /api/account/restriction: why your account is restricted (the app's
+ * suspended page, as the web's /error page).
+ */
+export type AccountRestriction = {
+  status: "active" | "suspended" | "banned" | "deactivated";
+  /** When a suspension ends; null for none (or until a moderator lifts it). */
+  until: string | null;
+  /** The rule broken, as the moderator picked it. */
+  rule: string | null;
+  /** The moderator's note. */
+  note: string | null;
+  since: string | null;
+};
+
+/** "for breaking a rule: <rule>" after "A moderator suspended @x until …". */
+export function restrictionRuleText(rule: string | null | undefined): string {
+  return rule ? ` for breaking a rule: ${rule}` : "";
+}
+
 export const AGE_RESTRICTED = {
   title: (minAge: number) => `Ostracon is for adults ${minAge} and over.`,
   body: "Based on the date of birth you gave, you can't use Ostracon yet. If that's a mistake, contact support.",

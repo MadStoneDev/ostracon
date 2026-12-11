@@ -20,6 +20,7 @@ import { openWebsite } from "@/lib/open";
 import { hasPin } from "@/lib/pin-store";
 import { nsfwRow, WHO_CAN_MESSAGE } from "@/lib/settings";
 import { SETTINGS, onOff, signOutLabel, whoCanMessageLabel } from "@ostracon/shared/account-copy";
+import { SHOW_REACTED_COPY } from "@ostracon/shared/profile-tabs";
 import { personName } from "@ostracon/shared/display-name";
 import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
 import { useAccounts, useSession } from "@/state/accounts";
@@ -152,6 +153,12 @@ export default function Settings() {
             onChange={(v) => update({ expand_content_warnings: v })}
           />
           <ToggleRow label={SETTINGS.privateProfile} value={settings.make_profile_private} onChange={(v) => update({ make_profile_private: v })} />
+          <ToggleRow
+            label={SHOW_REACTED_COPY.label}
+            detail={SHOW_REACTED_COPY.hint}
+            value={settings.show_reacted_posts}
+            onChange={(v) => update({ show_reacted_posts: v })}
+          />
           <Row link label={SETTINGS.tags} value={String(tagCount)} onPress={() => router.push("/settings/tags")} />
           <Row link label={SETTINGS.mutedWords} onPress={() => router.push("/settings/muted-words")} />
           <Row

@@ -16,6 +16,7 @@ import {
   fetchUserProfilesByIds,
 } from "@/utils/supabase/fetch-supabase";
 import { listDrafts } from "@/lib/server/profile-tabs";
+import { listProfilePhotos } from "@/lib/server/profile-photos";
 import { loadReactedPage } from "@/actions/profile-tab-actions";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -66,9 +67,10 @@ export default async function ProfilePage({
   const [postedFeed, reacted, drafts, stories, communities, { data: profileRow }] =
     await Promise.all([
       fetchPostedFeedWithInteractions(header.id, currentUser.id, 0),
-      // Reacted and Drafts are on your own profile only (migration 020).
-      own
-        ? loadReactedPage(null).catch((error) => {
+      // Drafts are yours only; Reacted shows to others unless its owner
+      // hid it (migration 024).
+      own || header.reactedVisible
+        ? loadReactedPage(null, 20, own ? null : header.id).catch((error) => {
             console.error("[profile] reacted:", error);
             return { posts: [], userProfiles: {}, nextCursor: null };
           })
@@ -83,6 +85,12 @@ export default async function ProfilePage({
       listUserCommunities(supabase, header.id, { includeNsfw: own || showNsfw }),
       supabase.from("profiles").select("*").eq("id", header.id).maybeSingle(),
     ]);
+  const photos = header.blocked
+    ? []
+    : await listProfilePhotos(supabase, header.id).catch((error) => {
+        console.error("[profile] photos:", error);
+        return [];
+      });
 
   const authorIds = [...(postedFeed ?? [])]
     .map((post) => post.user_id)
@@ -104,6 +112,7 @@ export default async function ProfilePage({
       userProfiles={userProfiles}
       stories={stories}
       communities={communities}
+      photos={photos}
     />
     </>
   );

@@ -235,6 +235,7 @@ export function IconButton({
   tone = "ink",
   size = 22,
   badge,
+  disabled,
 }: {
   icon: TablerIcon;
   label: string;
@@ -242,15 +243,18 @@ export function IconButton({
   tone?: "ink" | "pencil" | "coral";
   size?: number;
   badge?: boolean;
+  disabled?: boolean;
 }) {
   const c = useColors();
   return (
     <PressScale
-      onPress={onPress}
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={disabled ? { disabled: true } : undefined}
       scale={MOTION.pressReaction}
-      style={{ width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", borderRadius: RADII.pill }}
+      style={{ width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", borderRadius: RADII.pill, opacity: disabled ? 0.4 : 1 }}
     >
       <Icon icon={icon} size={size} tone={tone} />
       {badge ? (

@@ -85,3 +85,7 @@ export { default as IconCircleCheck } from "@tabler/icons-react-native/IconCircl
 export { default as IconAlertCircle } from "@tabler/icons-react-native/IconAlertCircle";
 export { default as IconArrowLeft } from "@tabler/icons-react-native/IconArrowLeft";
 export { default as IconBellCheck } from "@tabler/icons-react-native/IconBellCheck";
+export { default as IconArrowUp } from "@tabler/icons-react-native/IconArrowUp";
+export { default as IconArrowDown } from "@tabler/icons-react-native/IconArrowDown";
+export { default as IconPhotoPlus } from "@tabler/icons-react-native/IconPhotoPlus";
+export { default as IconDoorExit } from "@tabler/icons-react-native/IconDoorExit";

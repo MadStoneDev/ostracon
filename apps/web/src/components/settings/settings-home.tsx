@@ -29,6 +29,7 @@ import {
 import { useUserSettings } from "@/components/settings/use-user-settings";
 import type { UserSettings } from "@/types/settings.types";
 import { SETTINGS, WHO_CAN_MESSAGE } from "@ostracon/shared/account-copy";
+import { SHOW_REACTED_COPY } from "@ostracon/shared/profile-tabs";
 
 
 /**
@@ -163,6 +164,13 @@ export default function SettingsHome({
               label="Make my profile private"
               checked={!!settings.make_profile_private}
               onChange={(on) => update({ make_profile_private: on })}
+            />
+            <SettingsSwitchRow
+              id="show-reacted"
+              label={SHOW_REACTED_COPY.label}
+              hint={SHOW_REACTED_COPY.hint}
+              checked={settings.show_reacted_posts !== false}
+              onChange={(on) => update({ show_reacted_posts: on })}
             />
             <SettingsLinkRow label={SETTINGS.tags} value={tagCount ?? undefined} href="/settings/content" />
             <SettingsLinkRow

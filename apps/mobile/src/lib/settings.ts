@@ -17,6 +17,8 @@ export type AppSettings = {
   blur_sensitive_content: boolean;
   expand_content_warnings: boolean;
   make_profile_private: boolean;
+  /** Others see your Reacted tab (on unless set to false; migration 024 reads it). */
+  show_reacted_posts: boolean;
   allow_messages: AllowMessages;
   content_tag_blocklist: string[];
   content_tag_mutelist: string[];
@@ -28,6 +30,7 @@ const DEFAULTS: AppSettings = {
   blur_sensitive_content: true,
   expand_content_warnings: false,
   make_profile_private: false,
+  show_reacted_posts: true,
   allow_messages: "followers",
   content_tag_blocklist: [],
   content_tag_mutelist: [],
@@ -46,6 +49,7 @@ export function readSettings(stored: Record<string, unknown> | null | undefined)
     blur_sensitive_content: s.blur_sensitive_content !== false,
     expand_content_warnings: s.expand_content_warnings === true,
     make_profile_private: s.make_profile_private === true,
+    show_reacted_posts: s.show_reacted_posts !== false,
     allow_messages: allow === "everyone" || allow === "none" || allow === "followers" ? allow : DEFAULTS.allow_messages,
     content_tag_blocklist: strings(s.content_tag_blocklist),
     content_tag_mutelist: strings(s.content_tag_mutelist),

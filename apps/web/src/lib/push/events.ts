@@ -93,17 +93,23 @@ export async function pushNewMessage(senderId: string, conversationId: string) {
   }
 }
 
-/** People added to a group who haven't accepted yet: a group invite. */
-export async function pushGroupInvites(inviterId: string, conversationId: string) {
+/**
+ * People added to a group who haven't accepted yet: a group invite. With
+ * `onlyUserId`, just that person (an invite into a group that already
+ * exists, F.25).
+ */
+export async function pushGroupInvites(inviterId: string, conversationId: string, onlyUserId?: string) {
   try {
     const admin = createAdminClient();
+    let pendingQuery = admin
+      .from("conversation_participants")
+      .select("user_id")
+      .eq("conversation_id", conversationId)
+      .eq("status", "pending");
+    if (onlyUserId) pendingQuery = pendingQuery.eq("user_id", onlyUserId);
     const [{ data: conversation }, { data: pending }, inviter] = await Promise.all([
       admin.from("conversations").select("title").eq("id", conversationId).maybeSingle(),
-      admin
-        .from("conversation_participants")
-        .select("user_id")
-        .eq("conversation_id", conversationId)
-        .eq("status", "pending"),
+      pendingQuery,
       usernameOf(inviterId),
     ]);
     if (!pending?.length) return;
@@ -118,7 +124,8 @@ export async function pushGroupInvites(inviterId: string, conversationId: string
         tag: `conv:${conversationId}`,
         conversationId,
         actorId: inviterId,
-        dedupeKey: `invite:${conversationId}`,
+        // A later invite (after leaving) is a new one.
+        dedupeKey: onlyUserId ? `invite:${conversationId}:${Date.now()}` : `invite:${conversationId}`,
       })),
     );
   } catch (error) {

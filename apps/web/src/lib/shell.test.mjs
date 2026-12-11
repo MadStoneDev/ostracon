@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { isFullScreenPage, pageTitleFor } from "./shell.ts";
+import { hasBackButton, isFullScreenPage, pageTitleFor } from "./shell.ts";
 
 test("the TopBar names the page", () => {
   assert.equal(pageTitleFor("/explore"), "Feed");
@@ -30,4 +30,12 @@ test("Write, New message and a conversation open full screen", () => {
   assert.equal(isFullScreenPage("/messages/abc-123"), true);
   assert.equal(isFullScreenPage("/messages"), false);
   assert.equal(isFullScreenPage("/post/abc"), false);
+});
+
+test("the post page has Back in the top bar (board decision); Write and edit don't", () => {
+  assert.equal(hasBackButton("/post/abc"), true);
+  assert.equal(hasBackButton("/post/abc?comment=1"), true);
+  assert.equal(hasBackButton("/post/new"), false);
+  assert.equal(hasBackButton("/post/abc/edit"), false);
+  assert.equal(hasBackButton("/explore"), false);
 });

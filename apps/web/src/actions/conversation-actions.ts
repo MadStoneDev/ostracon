@@ -3,7 +3,8 @@
 import { messageRateLimiter } from "@/utils/rate-limit";
 import { cookieWriteContext } from "@/lib/server/write-auth";
 import { startConversation } from "@/lib/server/conversations";
-import { acceptRequest, declineRequest } from "@/lib/server/conversation-requests";
+import { acceptRequest, declineRequest, leaveGroup } from "@/lib/server/conversation-requests";
+import { writeRateLimiter } from "@/utils/rate-limit";
 
 type ActionResult<T = null> = {
   success: boolean;
@@ -57,6 +58,22 @@ export async function declineMessageRequest(
   const ctx = await cookieWriteContext();
   if (!ctx) return { success: false, error: "Not authenticated" };
   const result = await declineRequest(ctx, conversationId);
+  if (!result.success) return { success: false, error: result.error };
+  return { success: true };
+}
+
+/**
+ * Leave a group chat ("Leave group" in the conversation menu). The others
+ * see "<name> left"; you get no more messages or pushes from it.
+ * src/lib/server/conversation-requests.ts (POST
+ * /api/conversations/:id/leave runs the same code).
+ */
+export async function leaveGroupChat(conversationId: string): Promise<ActionResult> {
+  const ctx = await cookieWriteContext();
+  if (!ctx) return { success: false, error: "Not authenticated" };
+  const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
+  if (!allowed) return { success: false, error: "Too many requests. Please slow down." };
+  const result = await leaveGroup(ctx, conversationId);
   if (!result.success) return { success: false, error: result.error };
   return { success: true };
 }

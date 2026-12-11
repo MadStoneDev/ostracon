@@ -87,6 +87,23 @@ The versions must be the current ones, so the app can't accept a document it
 didn't show: anything else is `409` with the current versions. `200`: the
 same body as `GET`, `accepted: true`. Write rate limit.
 
+### `GET /api/account/restriction`
+
+Why the account is paused, for the app's suspended page (F.25; the web's
+`/error` page reads the same thing). Works while suspended or banned (it is
+one of the few routes that does). Reading rate limit.
+
+```json
+{ "status": "suspended", "until": "2026-12-20T00:00:00Z", "rule": "Be kind", "note": "Please be kind.", "since": "2026-12-01T00:00:00Z" }
+```
+
+`status` is `active`, `suspended`, `banned` or `deactivated`. `rule` is the
+rule the moderator picked and `note` their note to you (both `null` when
+there isn't one; always `null` when active). Show `rule` as "…for breaking
+a rule: <rule>" and `note` after "Moderator's note:"
+(`restrictionRuleText` and `RESTRICTED.noteLabel` in
+`packages/shared/src/account-copy.ts`).
+
 **Rate limits** are kept in Valkey and **fail closed**: over the limit is
 `429` (with `Retry-After` in seconds); Valkey unreachable is `503` ("try
 again in a moment"), never let through. Limits are per account unless noted.
@@ -1006,6 +1023,33 @@ idempotent.
 `400` for `hours` that isn't a number from 1 to 8760, `415` for a body that
 isn't JSON, `404` from `PUT` if you aren't in the conversation.
 
+### `POST /api/conversations/:id/leave`
+
+Leave a group chat (F.25). Write rate limit; the web's Leave group runs the
+same code (`leave_group()`, migration 024). `200 { "left": true }`.
+
+- Everyone still in it sees a system message, `message_type: "system"`,
+  `content: "left"`, from the person who left: show it as "<name> left"
+  (`isLeaveNotice` and `leftGroupText` in `packages/shared/src/inbox.ts`),
+  and the inbox preview reads the same.
+- Whoever left keeps no access: no new messages, no pushes, the
+  conversation drops out of their inbox. Their row stays with
+  `status: "left"` so their old messages keep a name; lists of members
+  should skip `left` rows (`currentMembers`).
+- They can only come back through a new invite they accept.
+
+`400` for a 1:1 chat (those keep Delete) or if you're not an accepted
+member; `404` for a conversation you're not in.
+
+### `POST /api/conversations/:id/members`
+
+Invite someone to a group you're in: `{ "userId": "uuid" }` (message rate
+limit). `201 { "status": "pending" }` (an invite they accept or decline, with
+a push) or `"accepted"` (someone who follows you is added straight away, as
+when the group was made). Someone who left comes back as `pending`, so
+rejoining always takes their yes. Their message permissions and blocks
+apply (`403`); `400` for a 1:1 chat or a bad id.
+
 Write requests and mutes through these routes rather than straight to
 `conversation_participants`, `conversations` and `muted_conversations`, so
 the rate limit and any later checks apply. (Direct writes still work under
@@ -1065,12 +1109,18 @@ the person, so ignore them. Signed-out (`anon`) sockets get nothing.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `type` | string | `post`, `comment`, `user`, `message`, `image` or `community`. |
-| `targetId` | string | The post, comment, user, message or community id; for `image`, the image URL. |
-| `reason` | string | Posts and comments: one of the flag reasons in `packages/shared/src/reports.ts` (`worried`, `self_harm`, `nsfw`, `violence`, `harassment`, `personal_info`, `impersonation`, `illegal_content`, `spam`). Messages: one of `MESSAGE_REPORT_REASONS` in `packages/shared/src/message-rules.ts`. Users, images and communities: free text, up to 300 characters. |
+| `type` | string | `post`, `comment`, `user`, `message`, `image`, `community` or `photo` (a profile photo). |
+| `targetId` | string | The post, comment, user, message, community or profile photo id; for `image`, the image URL. |
+| `reason` | string | Posts and comments: one of the flag reasons in `packages/shared/src/reports.ts` (`worried`, `self_harm`, `nsfw`, `violence`, `harassment`, `personal_info`, `impersonation`, `illegal_content`, `spam`). Messages: one of `MESSAGE_REPORT_REASONS` in `packages/shared/src/message-rules.ts`. Profile photos: one of `PROFILE_PHOTO_REPORT_REASONS` in `packages/shared/src/profile-photos.ts` (`minor`, `nudity`, `violence`, `hate`, `impersonation`, `other`). Users, images and communities: free text, up to 300 characters. |
 | `details` | string | Posts and comments: at least 15 words, except `worried` and `self_harm` (optional). Up to 2,000 characters. |
 
 `201`: `{ "reported": true }`
+
+Profile photo reports go to the admin image queue (`images_moderation`,
+"Profile photo: <reason>"), where a moderator can remove the photo. `minor`
+is critical and alerts staff straight away. One open report per person and
+photo (`409`); you can't report your own (`400`); `404` for a photo you
+can't see.
 
 Community reports (migration 011) go to `community_reports`, one open report
 per person and community (`409` for a second). Staff see them in the queue.
@@ -1185,8 +1235,9 @@ the parsed tree as text, never as HTML. The table also refuses a bio over
 
 ### Your drafts and reactions
 
-Only the signed-in account can read these; they're the Drafts and Reacted
-tabs on your own profile. Session cookie or Bearer; account rules; reading
+Your Drafts and Reacted tabs. Drafts are only ever yours; your Reacted tab
+also shows to others unless you turn off "Show posts I've reacted to"
+(below). Session cookie or Bearer; account rules; reading
 rate limit (60 a minute). Both lists are keyset-paged: pass the response's
 `nextCursor` back as `?cursor=` (URL-encode it), `null` means the end.
 `?limit=` is 1–40, default 20. `Cache-Control: private, no-store`.
@@ -1237,6 +1288,64 @@ posts you can still see; never drafts or deleted posts.
 ```
 
 Load the posts themselves as you would any list of ids.
+
+#### `GET /api/users/:id/reacted`
+
+Someone's Reacted tab (F.25): the same body and paging as
+`/api/me/reacted`, from `profile_reacted_posts()` (migration 024). It shows
+unless they turned off **Settings › Privacy › "Show posts I've reacted to"**
+(`profile_private.settings.show_reacted_posts`, on unless `false`;
+`reacted_posts_shown(user)` tells you, as an RPC, whether to show the tab).
+Turned off: `403 { "code": "hidden" }`. The database checks it too, as well
+as blocks either way, a private profile you don't follow, and a suspended or
+banned account (an empty list), and leaves out posts you can't see and
+posts by people you've blocked. Your own id works like `/api/me/reacted`.
+
+### Profile photos
+
+Up to six photos on anyone's profile (free), shown as a strip under the bio
+(migration 024; `packages/shared/src/profile-photos.ts`). Session cookie
+or Bearer; account rules.
+
+```json
+{ "photos": [{ "id": "uuid", "url": "https://…", "alt": "At the beach", "position": 0, "createdAt": "…" }], "max": 6 }
+```
+
+#### `GET /api/me/photos` and `GET /api/users/:id/photos`
+
+Yours, or someone's, in order (reading rate limit). Someone else's follow
+their account: nothing across a block either way, from a suspended or banned
+account, or from a private profile you don't follow (an empty list).
+
+#### `POST /api/me/photos`
+
+Add one at the end: multipart form data, `file` (JPEG, PNG, WebP, GIF or
+HEIC, up to the upload limit) and optional `alt` (up to 1,000 characters).
+Write rate limit (shared with uploads). The photo is checked before it is
+stored (Sightengine, on R2 in `ostracon-images/profile-photos/`):
+
+- fine: swimwear, bikinis, lingerie, underwear;
+- refused: nudity, sexual content, gore or graphic violence, self-harm,
+  weapons aimed at people, hate symbols, and any photo where a face is
+  likely under 18.
+
+`201 { "photo": {…}, "photos": [...] }`. Refusals:
+
+| Status | `code` | |
+| --- | --- | --- |
+| `422` | `rejected` | `rules` lists the rules broken (`minor`, `nudity`, `sexual`, `gore`, `self_harm`, `weapon`, `hate`); `error` says which in words ("It breaks our rule: no nudity."). Show `error`. |
+| `409` | `limit` | Six already. |
+| `413` / `415` | `too_large` / `wrong_type` | As `POST /api/upload`. |
+| `503` | `unchecked` | The check couldn't run; nothing was stored. Try again. |
+
+#### `PATCH /api/me/photos/:id`, `DELETE /api/me/photos/:id`, `PUT /api/me/photos/order`
+
+`PATCH { "alt": "…" | null }` sets or clears the alt text
+(`200 { "photo" }`). `DELETE` removes it from your profile and from storage
+(`200 { "deleted": true, "photos": [...] }`). `PUT { "ids": [...] }` sets the
+order: exactly your photos, each once (`400` otherwise; `200 { "photos" }`).
+Write rate limit; `404` for a photo that isn't yours. Moderators remove
+reported photos from the admin image queue.
 
 #### `GET /api/users/:handle/communities`
 

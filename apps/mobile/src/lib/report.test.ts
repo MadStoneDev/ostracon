@@ -30,3 +30,11 @@ test("messages use the message reasons; people and communities are free text", (
   assert.equal(isReportType("post"), true);
   assert.equal(isReportType("story"), false);
 });
+
+test("a profile photo picks one of the photo reasons (F.25)", () => {
+  assert.ok(reasonsFor("photo")?.some((r) => r.value === "minor"));
+  assert.equal(reportProblem("photo", "", ""), "Pick a reason.");
+  assert.equal(reportProblem("photo", "nudity", ""), null);
+  assert.deepEqual(reportBody("photo", "p1", "minor", ""), { type: "photo", targetId: "p1", reason: "minor" });
+  assert.equal(isReportType("photo"), true);
+});

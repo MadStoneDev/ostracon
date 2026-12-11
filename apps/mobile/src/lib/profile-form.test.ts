@@ -5,12 +5,13 @@ import { cleanDisplayName, displayNameError, profilePatch, setupBody, setupError
 import { usernameError } from "./gate.ts";
 
 test("usernames are 3 to 30 letters, numbers or underscores, not reserved", () => {
-  assert.equal(usernameError("ab"), "Usernames are at least 3 characters.");
+  // The shared wording (packages/shared/src/usernames.ts), as on the web.
+  assert.equal(usernameError("ab"), "At least 3 characters.");
   assert.equal(usernameError("abc"), null);
   assert.equal(usernameError("a".repeat(30)), null);
-  assert.equal(usernameError("a".repeat(31)), "Usernames are at most 30 characters.");
-  assert.equal(usernameError("sal-x"), "Use letters, numbers and underscores only.");
-  assert.equal(usernameError("Admin"), "That username is reserved.");
+  assert.equal(usernameError("a".repeat(31)), "30 characters at most.");
+  assert.equal(usernameError("sal-x"), "Letters, numbers and underscores only.");
+  assert.equal(usernameError("Admin"), "@Admin isn't available. Try another.");
 });
 
 test("display names are one trimmed line of up to 40 characters", () => {

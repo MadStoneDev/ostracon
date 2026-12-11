@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GIPHY_KEY } from "@/config";
 import { uploadFile } from "./upload";
-import { groupMemberCount, MESSAGE_PAGE_SIZE, type InboxMessage, type InboxPerson } from "@ostracon/shared/inbox";
+import { currentMembers, groupMemberCount, MESSAGE_PAGE_SIZE, personName, type InboxMessage, type InboxPerson } from "@ostracon/shared/inbox";
 import { summariseMessageReactions, type MessageReactionCount, type MessageReactionKey, type MessageReactionRow } from "@ostracon/shared/message-reactions";
 import type { Api } from "./http";
 
@@ -25,6 +25,8 @@ export type InboxChat = {
   isGroup: boolean;
   others: InboxPerson[];
   lastMessage: (InboxMessage & { id: string }) | null;
+  /** The last message's sender's one name (for "<name> left"). */
+  lastSenderName?: string | null;
   lastMessageAt: string | null;
   lastReadAt: string | null;
   muted: boolean;
@@ -59,7 +61,7 @@ export async function loadInbox(supabase: SupabaseClient, userId: string): Promi
     const { data, error } = await supabase
       .from("conversations")
       .select(
-        "id, title, is_group, is_accepted, initiated_by, created_at, last_message_at, conversation_participants (user_id), messages (id, content, created_at, sender_id, message_type, is_deleted)",
+        "id, title, is_group, is_accepted, initiated_by, created_at, last_message_at, conversation_participants (user_id, status), messages (id, content, created_at, sender_id, message_type, is_deleted)",
       )
       .in("id", ids)
       .order("last_message_at", { ascending: false, nullsFirst: false })
@@ -87,7 +89,7 @@ export async function loadInbox(supabase: SupabaseClient, userId: string): Promi
     createdAt: g.invited_at,
   }));
   for (const c of conversations) {
-    const others = ((c.conversation_participants as { user_id: string }[]) ?? [])
+    const others = currentMembers((c.conversation_participants as { user_id: string; status?: string | null }[]) ?? [])
       .map((p) => p.user_id)
       .filter((id) => id !== userId)
       .map((id) => people.get(id))
@@ -104,6 +106,7 @@ export async function loadInbox(supabase: SupabaseClient, userId: string): Promi
       isGroup: !!c.is_group,
       others,
       lastMessage: last,
+      lastSenderName: last?.sender_id ? personName(people.get(last.sender_id) ?? null) || null : null,
       lastMessageAt: last?.created_at ?? (c.last_message_at as string | null) ?? (c.created_at as string | null) ?? null,
       lastReadAt: lastRead.get(c.id as string) ?? null,
       muted: muted.has(c.id as string),
@@ -124,6 +127,8 @@ export type ConversationData =
       isAccepted: boolean;
       initiatedBy: string | null;
       others: InboxPerson[];
+      /** People who left the group, for their old messages and "<name> left". */
+      formerMembers: InboxPerson[];
       messages: Message[];
       hasOlder: boolean;
       reactions: Record<string, MessageReactionCount[]>;
@@ -139,7 +144,7 @@ export type ConversationData =
 export async function loadConversation(supabase: SupabaseClient, userId: string, id: string): Promise<ConversationData> {
   const [{ data: participant }, { data: conversation }, { data: newest }, { data: mutedRow }] = await Promise.all([
     supabase.from("conversation_participants").select("status").eq("conversation_id", id).eq("user_id", userId).maybeSingle(),
-    supabase.from("conversations").select("id, title, is_group, is_accepted, initiated_by, conversation_participants!inner (user_id)").eq("id", id).maybeSingle(),
+    supabase.from("conversations").select("id, title, is_group, is_accepted, initiated_by, conversation_participants!inner (user_id, status)").eq("id", id).maybeSingle(),
     supabase.from("messages").select("*").eq("conversation_id", id).order("created_at", { ascending: false }).limit(MESSAGE_PAGE_SIZE),
     supabase.from("muted_conversations").select("user_id").eq("user_id", userId).eq("conversation_id", id).maybeSingle(),
   ]);
@@ -166,9 +171,12 @@ export async function loadConversation(supabase: SupabaseClient, userId: string,
   if (!conversation) return { kind: "missing" };
   const c = conversation as Row;
   const messages = [...((newest ?? []) as Message[])].reverse();
-  const otherIds = ((c.conversation_participants as { user_id: string }[]) ?? []).map((p) => p.user_id).filter((x) => x !== userId);
-  const [{ data: others }, reactions] = await Promise.all([
-    otherIds.length ? supabase.from("profiles").select("id, username, display_name, avatar_url").in("id", otherIds) : Promise.resolve({ data: [] }),
+  const allIds = ((c.conversation_participants as { user_id: string }[]) ?? []).map((p) => p.user_id).filter((x) => x !== userId);
+  const otherIds = currentMembers((c.conversation_participants as { user_id: string; status?: string | null }[]) ?? [])
+    .map((p) => p.user_id)
+    .filter((x) => x !== userId);
+  const [{ data: everyone }, reactions] = await Promise.all([
+    allIds.length ? supabase.from("profiles").select("id, username, display_name, avatar_url").in("id", allIds) : Promise.resolve({ data: [] }),
     loadReactions(supabase, userId, messages.map((m) => m.id)),
   ]);
   return {
@@ -178,7 +186,8 @@ export async function loadConversation(supabase: SupabaseClient, userId: string,
     isGroup: !!c.is_group,
     isAccepted: c.is_accepted !== false,
     initiatedBy: (c.initiated_by as string | null) ?? null,
-    others: (others ?? []) as InboxPerson[],
+    others: ((everyone ?? []) as InboxPerson[]).filter((p) => otherIds.includes(p.id)),
+    formerMembers: ((everyone ?? []) as InboxPerson[]).filter((p) => !otherIds.includes(p.id)),
     messages,
     hasOlder: (newest ?? []).length === MESSAGE_PAGE_SIZE,
     reactions,

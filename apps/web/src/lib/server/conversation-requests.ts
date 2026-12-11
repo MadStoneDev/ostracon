@@ -1,11 +1,14 @@
+import { after } from "next/server";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { MAX_MUTE_HOURS } from "@/lib/server/relationships";
+import { pushGroupInvites } from "@/lib/push/events";
 
 /**
- * Message requests (accept, decline) and muting a conversation, shared by
+ * Message requests (accept, decline), leaving and inviting into a group
+ * (F.25, migration 024) and muting a conversation, shared by
  * the web's server actions (src/actions/conversation-actions.ts,
  * conversation-mute-actions.ts) and the JSON routes
- * (POST /api/conversations/:id/accept|decline, PUT/DELETE
+ * (POST /api/conversations/:id/accept|decline|leave|members, PUT/DELETE
  * /api/conversations/:id/mute). Reads and writes go through the user's
  * client, so row-level security still decides what they may change; the
  * checks here turn its silent no-ops into errors. Callers check who is
@@ -195,4 +198,51 @@ export async function unmuteConversation(
     return failure("Failed to unmute conversation", 500);
   }
   return { success: true, muted: false };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The database's refusal as a response (leave_group, invite_to_group). */
+function rpcFailure(error: { code?: string; message?: string }, fallback: string): WriteFailure {
+  if (error.code === "P0002") return failure(NOT_FOUND, 404);
+  if (error.code === "22023") return failure(error.message || fallback, 400);
+  if (error.code === "42501") return failure(error.message || "You can't do that", 403);
+  console.error("[conversations]", fallback, error);
+  return failure(fallback, 500);
+}
+
+/**
+ * Leave a group chat (leave_group). The others see "<name> left"; you get
+ * nothing more from it (no messages, no pushes) and can only come back
+ * through a new invite you accept. 1:1 chats can't be left: they keep
+ * Delete.
+ */
+export async function leaveGroup(
+  ctx: WriteContext,
+  conversationId: string,
+): Promise<ConversationResult<{ left: true }>> {
+  const { error } = await ctx.supabase.rpc("leave_group", { p_conversation_id: conversationId });
+  if (error) return rpcFailure(error, "Couldn't leave the group. Please try again.");
+  return { success: true, left: true };
+}
+
+/**
+ * Invite someone into a group you're in (invite_to_group). Someone who left
+ * comes back as a pending invite (they accept it to rejoin); anyone else
+ * follows the usual message rules. They get the invite push.
+ */
+export async function inviteToGroup(
+  ctx: WriteContext,
+  conversationId: string,
+  userId: unknown,
+): Promise<ConversationResult<{ status: "pending" | "accepted" }>> {
+  if (typeof userId !== "string" || !UUID_RE.test(userId)) return failure("userId must be a user id", 400);
+  const { data, error } = await ctx.supabase.rpc("invite_to_group", {
+    p_conversation_id: conversationId,
+    p_user_id: userId,
+  });
+  if (error) return rpcFailure(error, "Couldn't send the invite. Please try again.");
+  const status = data === "accepted" ? "accepted" : "pending";
+  if (status === "pending") after(() => pushGroupInvites(ctx.userId, conversationId, userId));
+  return { success: true, status };
 }

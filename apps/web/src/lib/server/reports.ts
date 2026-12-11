@@ -12,6 +12,11 @@ import {
 import { pushStaffPriorityReport } from "@/lib/push/events";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
+import {
+  isProfilePhotoReportReason,
+  profilePhotoReportLabel,
+  profilePhotoReportRisk,
+} from "@ostracon/shared/profile-photos";
 
 /**
  * User reports. Users can't write to report tables (migration 006), so every
@@ -297,6 +302,73 @@ export async function reportImage(
   if (error) {
     console.error("Error reporting image:", error);
     return failure("Failed to report image", 500);
+  }
+  return { success: true };
+}
+
+/**
+ * Report a profile photo (F.25): anyone who can see it. It goes into the
+ * admin queue (images_moderation, as "Profile photo: <reason>"), where a
+ * moderator can remove it (remove_flagged_image). One open report per
+ * person and photo; a child in the photo goes to the top.
+ */
+export async function reportProfilePhoto(
+  ctx: WriteContext,
+  photoId: string,
+  reason: string,
+  details?: string | null,
+): Promise<ReportResult> {
+  const slow = await limited(ctx.userId);
+  if (slow) return slow;
+  if (typeof photoId !== "string" || !UUID_RE.test(photoId)) return failure("Photo not found", 404);
+  if (!isProfilePhotoReportReason(reason)) return failure("Choose a reason", 400);
+  const trimmed = (details ?? "").trim();
+  if (trimmed.length > MAX_FLAG_DETAILS_LENGTH) {
+    return failure(`Details must be ${MAX_FLAG_DETAILS_LENGTH} characters or less`, 400);
+  }
+
+  // As the user: only a photo they can see (blocks and visibility apply).
+  const { data: photo } = await ctx.supabase
+    .from("profile_photos")
+    .select("id, user_id, photo_url")
+    .eq("id", photoId)
+    .maybeSingle();
+  if (!photo) return failure("Photo not found", 404);
+  const row = photo as { user_id: string; photo_url: string };
+  if (row.user_id === ctx.userId) return failure("You can't report your own photo", 400);
+
+  const admin = createAdminClient();
+  const { data: existing } = await admin
+    .from("images_moderation")
+    .select("id")
+    .eq("image_url", row.photo_url)
+    .eq("reported_by", ctx.userId)
+    .eq("status", "pending")
+    .limit(1);
+  if (existing && existing.length > 0) return failure("You have already reported this photo", 409);
+
+  const label = profilePhotoReportLabel(reason);
+  const risk = profilePhotoReportRisk(reason);
+  const { error } = await admin.from("images_moderation").insert({
+    image_url: row.photo_url,
+    uploaded_by: row.user_id,
+    reported_by: ctx.userId,
+    reason: `Profile photo: ${label}${trimmed ? ` (${trimmed})` : ""}`.slice(0, 2300),
+    risk_level: risk,
+    status: "pending",
+  });
+  if (error) {
+    console.error("Error reporting profile photo:", error);
+    return failure("Failed to report photo", 500);
+  }
+  if (risk === "critical") {
+    after(() =>
+      pushStaffPriorityReport({
+        title: "Profile photo reported: a child is in it",
+        body: "Top priority. Open /admin/reports.",
+        dedupeKey: `photo:${reason}:${photoId}`,
+      }),
+    );
   }
   return { success: true };
 }

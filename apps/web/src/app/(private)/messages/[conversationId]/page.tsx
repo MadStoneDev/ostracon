@@ -6,7 +6,7 @@ import { IconChevronLeft } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
 import ConversationContent from "@/components/messages/conversation-content";
 import RequestCard from "@/components/messages/request-card";
-import { INBOX_WORDS, MESSAGE_PAGE_SIZE, conversationName, groupMemberCount } from "@ostracon/shared/inbox";
+import { INBOX_WORDS, MESSAGE_PAGE_SIZE, conversationName, currentMembers, groupMemberCount } from "@ostracon/shared/inbox";
 import { summariseMessageReactions } from "@ostracon/shared/message-reactions";
 
 type Person = { id: string; username: string; display_name: string | null; avatar_url: string | null };
@@ -99,7 +99,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
   const [{ data: conversation }, { data: newest }, { data: mutedRow }] = await Promise.all([
     supabase
       .from("conversations")
-      .select("id, title, is_group, is_accepted, initiated_by, conversation_participants!inner (user_id)")
+      .select("id, title, is_group, is_accepted, initiated_by, conversation_participants!inner (user_id, status)")
       .eq("id", conversationId)
       .single(),
     // The newest page; older ones load on request.
@@ -120,13 +120,16 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
   if (!conversation) return <Unavailable>{INBOX_WORDS.unavailable}</Unavailable>;
 
   const messages = [...(newest ?? [])].reverse();
-  const otherIds = (conversation.conversation_participants as { user_id: string }[])
+  const rows = conversation.conversation_participants as { user_id: string; status?: string | null }[];
+  // Everyone's names (people who left too, for their messages and "<name> left").
+  const allIds = rows.map((p) => p.user_id).filter((id) => id !== user.id);
+  const otherIds = currentMembers(rows)
     .map((p) => p.user_id)
     .filter((id) => id !== user.id);
 
-  const [{ data: others }, { data: reactionRows }] = await Promise.all([
-    otherIds.length
-      ? supabase.from("profiles").select("id, username, display_name, avatar_url").in("id", otherIds)
+  const [{ data: everyone }, { data: reactionRows }] = await Promise.all([
+    allIds.length
+      ? supabase.from("profiles").select("id, username, display_name, avatar_url").in("id", allIds)
       : Promise.resolve({ data: [] as Person[] }),
     messages.length
       ? supabase
@@ -137,7 +140,8 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
       : Promise.resolve({ data: [] as { message_id: string; user_id: string; emojis: string[] | null }[] }),
   ]);
 
-  const participants = (others ?? []) as Person[];
+  const participants = ((everyone ?? []) as Person[]).filter((p) => otherIds.includes(p.id));
+  const formerMembers = ((everyone ?? []) as Person[]).filter((p) => !otherIds.includes(p.id));
 
   // Opening it marks it read.
   await supabase
@@ -158,6 +162,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
         name: conversationName(conversation.title, conversation.is_group, participants),
         messages,
         participants,
+        formerMembers,
       }}
       initialMuted={!!mutedRow}
       reactionsMap={summariseMessageReactions(reactionRows ?? [], user.id)}

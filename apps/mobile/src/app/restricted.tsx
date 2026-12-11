@@ -1,18 +1,33 @@
+import { useEffect, useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { Button, Logo, Screen, Txt } from "@/components/ui";
 import { openWebsite } from "@/lib/open";
 import { useAccounts } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
-import { RESTRICTED } from "@ostracon/shared/account-copy";
+import { RESTRICTED, restrictionRuleText, type AccountRestriction } from "@ostracon/shared/account-copy";
+import { useColors } from "@/theme/theme";
 
 /**
  * Suspended, banned or deactivated (System.dc.html), as the web's /error
  * page: who and until when, Appeal this decision, Contact support and Sign
- * out, and the help line. The rule and the moderator's note are only on the
- * website for now (the app's profile read doesn't include them).
+ * out, and the help line. The rule broken and the moderator's note come
+ * from GET /api/account/restriction (F.25), as the web shows them.
  */
 export default function Restricted() {
-  const { profile, signOut } = useAccounts();
+  const c = useColors();
+  const { profile, signOut, api } = useAccounts();
+  const [details, setDetails] = useState<AccountRestriction | null>(null);
+  useEffect(() => {
+    if (!api) return;
+    let live = true;
+    api
+      .get<AccountRestriction>("/api/account/restriction")
+      .then((d) => live && setDetails(d))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [api]);
   const status = profile?.account_status;
   const reason = status === "banned" ? "banned" : status === "deactivated" ? "deactivated" : "suspended";
   const until = profile?.suspended_until ? new Date(profile.suspended_until) : null;
@@ -22,9 +37,9 @@ export default function Restricted() {
   const title = RESTRICTED[reason].title;
   const body =
     reason === "suspended"
-      ? `A moderator suspended ${who} ${ends ? `until ${ends}` : RESTRICTED.noEnd}.`
+      ? `A moderator suspended ${who} ${ends ? `until ${ends}` : RESTRICTED.noEnd}${restrictionRuleText(details?.rule)}.`
       : reason === "banned"
-        ? `A moderator banned ${who}.`
+        ? `A moderator banned ${who}${restrictionRuleText(details?.rule)}.`
         : RESTRICTED.deactivated.body;
   const more = reason === "suspended" ? RESTRICTED.suspended.more(!!ends) : reason === "banned" ? RESTRICTED.banned.more : null;
 
@@ -38,6 +53,13 @@ export default function Restricted() {
         <Txt variant="ui" tone="pencil" style={{ fontSize: 16, lineHeight: 25 }}>
           {body}
         </Txt>
+        {details?.note && reason !== "deactivated" ? (
+          <View style={{ borderWidth: 1, borderColor: c.rule, backgroundColor: c.sheet, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 }}>
+            <Txt variant="ui">
+              {RESTRICTED.noteLabel} “{details.note}”
+            </Txt>
+          </View>
+        ) : null}
         {more ? (
           <Txt variant="ui" tone="pencil">
             {more}

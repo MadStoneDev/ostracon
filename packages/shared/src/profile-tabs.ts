@@ -1,14 +1,35 @@
 /**
- * Profile tabs and the two private lists behind them (docs/api.md ›
- * Profiles): Drafts (GET /api/me/drafts) and Reacted (GET /api/me/reacted).
- * Only the account itself sees either. Pure, for both apps and `node --test`.
+ * Profile tabs and the lists behind the last two (docs/api.md › Profiles):
+ * Drafts (GET /api/me/drafts), only ever yours, and Reacted (GET
+ * /api/me/reacted for yours, GET /api/users/:id/reacted for someone
+ * else's). Reacted shows to everyone who can see the profile unless its
+ * owner turned off "Show posts I've reacted to" (Settings › Privacy, on by
+ * default; the database enforces it, migration 024). Pure, for both apps
+ * and `node --test`.
  */
 
 export const PROFILE_TABS = ["posts", "stories", "communities", "drafts", "reacted"] as const;
 export type ProfileTab = (typeof PROFILE_TABS)[number];
 
 /** Tabs only the profile's owner sees. */
-export const OWN_PROFILE_TABS: readonly ProfileTab[] = ["drafts", "reacted"];
+export const OWN_PROFILE_TABS: readonly ProfileTab[] = ["drafts"];
+
+/**
+ * The privacy setting (profile_private.settings) behind other people's view
+ * of your Reacted tab. Missing means on.
+ */
+export const SHOW_REACTED_SETTING = "show_reacted_posts";
+
+export const SHOW_REACTED_COPY = {
+  label: "Show posts I've reacted to",
+  hint: "Turned off, only you see your Reacted tab.",
+  hidden: "Only they can see the posts they've reacted to.",
+} as const;
+
+/** Whether settings let other people see the Reacted tab (on unless set to false). */
+export function showsReactedPosts(settings: Record<string, unknown> | null | undefined): boolean {
+  return settings?.[SHOW_REACTED_SETTING] !== false;
+}
 
 export const PROFILE_TAB_LABELS: Record<ProfileTab, string> = {
   posts: "Posts",
@@ -18,9 +39,16 @@ export const PROFILE_TAB_LABELS: Record<ProfileTab, string> = {
   drafts: "Drafts",
 };
 
-/** The tabs a viewer gets on a profile, in order. */
-export function profileTabs(own: boolean): ProfileTab[] {
-  return PROFILE_TABS.filter((t) => own || !OWN_PROFILE_TABS.includes(t));
+/**
+ * The tabs a viewer gets on a profile, in order. Visitors get Reacted when
+ * its owner shows it (`reactedVisible`, from the profile's API).
+ */
+export function profileTabs(own: boolean, reactedVisible = true): ProfileTab[] {
+  return PROFILE_TABS.filter((t) => {
+    if (own) return true;
+    if (OWN_PROFILE_TABS.includes(t)) return false;
+    return t !== "reacted" || reactedVisible;
+  });
 }
 
 export function isProfileTab(value: unknown): value is ProfileTab {

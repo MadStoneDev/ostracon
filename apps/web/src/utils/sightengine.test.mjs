@@ -3,7 +3,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 
-import { moderateImageBuffer } from "./sightengine.ts";
+import { moderateImageBuffer, moderateProfilePhoto, profilePhotoRules } from "./sightengine.ts";
 
 const bytes = new Uint8Array([0xff, 0xd8, 0xff]);
 const realFetch = globalThis.fetch;
@@ -88,4 +88,50 @@ test("missing credentials: refused in production, skipped in development", async
   assert.equal(dev.unchecked, false);
   assert.equal(dev.blocked, false);
   assert.equal(calls.length, 0);
+});
+
+// Profile photos (F.25): the stricter policy.
+test("profile photos: swimwear, bikinis, lingerie and underwear pass", () => {
+  assert.deepEqual(
+    profilePhotoRules({
+      nudity: { very_suggestive: 0.9, suggestive: 0.95, mildly_suggestive: 0.9, suggestive_classes: { bikini: 0.9, lingerie: 0.8 } },
+      faces: [{ attributes: { minor: 0.05 } }],
+      weapon: { classes: { firearm: 0.9 }, firearm_action: { aiming_safe: 0.9, aiming_threat: 0.01, aiming_camera: 0.02 } },
+      offensive: { asian_swastika: 0.9, middle_finger: 0.9 },
+      violence: { prob: 0.9, classes: { combat_sport: 0.9, physical_violence: 0.1 } },
+    }),
+    [],
+  );
+});
+
+test("profile photos: each rule is named", () => {
+  const cases = [
+    [{ faces: [{ attributes: { minor: 0.2 } }, { attributes: { minor: 0.7 } }] }, ["minor"]],
+    [{ nudity: { sexual_display: 0.8 } }, ["nudity"]],
+    [{ nudity: { sexual_activity: 0.8 } }, ["sexual"]],
+    [{ nudity: { erotica: 0.6 } }, ["sexual"]],
+    [{ gore: { prob: 0.7 } }, ["gore"]],
+    [{ violence: { prob: 0.9, classes: { physical_violence: 0.8 } } }, ["gore"]],
+    [{ violence: 0.9 }, ["gore"]],
+    [{ "self-harm": { prob: 0.8 } }, ["self_harm"]],
+    [{ weapon: { firearm_action: { aiming_threat: 0.8 } } }, ["weapon"]],
+    [{ weapon: { firearm_action: { aiming_camera: 0.8 } } }, ["weapon"]],
+    [{ offensive: { nazi: 0.9 } }, ["hate"]],
+    [{ offensive: { supremacist: 0.9, confederate: 0.9 } }, ["hate"]],
+  ];
+  for (const [result, rules] of cases) assert.deepEqual(profilePhotoRules(result), rules, JSON.stringify(result));
+});
+
+test("profile photos: the check posts the bytes with the face and hate-symbol models; failures are unchecked", async () => {
+  stubFetch(json({ status: "success", faces: [{ attributes: { minor: 0.9 } }], nudity: { sexual_display: 0.9 } }));
+  const r = await moderateProfilePhoto(bytes, "a.jpg", "image/jpeg");
+  assert.deepEqual(r.rules.sort(), ["minor", "nudity"]);
+  assert.equal(r.riskLevel, "critical");
+  assert.match(calls[0].init.body.get("models"), /face-attributes/);
+  assert.match(calls[0].init.body.get("models"), /offensive/);
+  stubFetch(json({}, 500));
+  assert.equal((await moderateProfilePhoto(bytes, "a.jpg", "image/jpeg")).unchecked, true);
+  delete process.env.SIGHTENGINE_API_USER;
+  process.env.NODE_ENV = "production";
+  assert.equal((await moderateProfilePhoto(bytes, "a.jpg", "image/jpeg")).unchecked, true);
 });

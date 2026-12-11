@@ -3,6 +3,8 @@
  * `node --test` can run support.test.mjs.
  */
 
+import { USERNAME_CHARACTERS_PROBLEM } from "@ostracon/shared/usernames";
+
 export const SUPPORT_REASONS = [
   { value: "account", label: "Account Issues" },
   { value: "technical", label: "Technical Problems" },
@@ -76,7 +78,7 @@ export function validateSupportMessage(
   }
 
   if (username && !/^[a-zA-Z0-9_]{1,30}$/.test(username)) {
-    errors.username = "Usernames are letters, numbers and underscores.";
+    errors.username = USERNAME_CHARACTERS_PROBLEM;
   }
 
   if (!email) errors.email = "Please enter your email address.";

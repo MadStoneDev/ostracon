@@ -6,19 +6,25 @@ import { IconSquareRoundedPlus } from "@tabler/icons-react";
 
 import Post from "@/components/feed/single-post";
 import { loadReactedPage, type ReactedFeedPage } from "@/actions/profile-tab-actions";
-import { REACTED_EMPTY } from "@ostracon/shared/profile-copy";
+import { REACTED_EMPTY, REACTED_EMPTY_OTHER } from "@ostracon/shared/profile-copy";
 
 /**
- * The Reacted tab (your own profile only): posts you reacted to, newest
- * reaction first. The first page comes with the profile page; "Load more"
- * fetches the next one by cursor (my_reacted_posts, migration 020).
+ * The Reacted tab: posts reacted to, newest reaction first, on anyone's
+ * profile unless its owner turned off "Show posts I've reacted to"
+ * (migration 024). The first page comes with the profile page; "Load more"
+ * fetches the next one by cursor.
  */
 export default function ReactedFeed({
   initial,
   blurSensitive,
+  userId = null,
+  own = true,
 }: {
   initial: ReactedFeedPage;
   blurSensitive: boolean;
+  /** Someone else's profile: whose list. */
+  userId?: string | null;
+  own?: boolean;
 }) {
   const [posts, setPosts] = useState(initial.posts);
   const [profiles, setProfiles] = useState(initial.userProfiles);
@@ -31,7 +37,7 @@ export default function ReactedFeed({
     setLoading(true);
     setError(null);
     try {
-      const page = await loadReactedPage(cursor);
+      const page = await loadReactedPage(cursor, 20, userId);
       setPosts((prev) => {
         const seen = new Set(prev.map((p) => p.id));
         return [...prev, ...page.posts.filter((p) => !seen.has(p.id))];
@@ -44,6 +50,15 @@ export default function ReactedFeed({
       setLoading(false);
     }
   };
+
+  if (posts.length === 0 && !cursor && !own) {
+    return (
+      <div className="p-8 text-center">
+        <p className="mb-1 text-ui-lg font-medium">{REACTED_EMPTY_OTHER.title}</p>
+        <p className="text-ui text-pencil">{REACTED_EMPTY_OTHER.body}</p>
+      </div>
+    );
+  }
 
   if (posts.length === 0 && !cursor) {
     return (
@@ -107,7 +122,9 @@ export default function ReactedFeed({
             {loading ? "Loading..." : "Load more"}
           </button>
         ) : (
-          <p className="text-ui text-pencil">That&apos;s everything you&apos;ve reacted to.</p>
+          <p className="text-ui text-pencil">
+            {own ? "That's everything you've reacted to." : "That's everything they've reacted to."}
+          </p>
         )}
       </div>
     </section>

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { IconX } from "@tabler/icons-react";
+import { IconChevronLeft, IconChevronRight, IconX } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { ALT_BADGE } from "@ostracon/shared/uploads";
 
@@ -13,6 +13,11 @@ import { ALT_BADGE } from "@ostracon/shared/uploads";
  * out, and sits under the image in the viewer. `ViewableImage` is the
  * thumbnail: a button around the image, with a small "ALT" badge when it
  * has alt text.
+ *
+ * A set of images (profile photos, F.25): pass `count`, `index` and
+ * `onNavigate`; swipe sideways at normal size, use the arrow keys or the
+ * side buttons to move through them, with "Photo 2 of 5" at the top.
+ * `actions` sit in the top bar (Report photo).
  */
 
 const MAX_SCALE = 4;
@@ -24,14 +29,39 @@ export function ImageViewer({
   alt,
   open,
   onOpenChange,
+  count = 1,
+  index = 0,
+  onNavigate,
+  counterLabel,
+  actions,
 }: {
   src: string;
   alt?: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** How many images in the set (1: a single image). */
+  count?: number;
+  index?: number;
+  onNavigate?: (index: number) => void;
+  /** "Photo 2 of 5". */
+  counterLabel?: string;
+  actions?: React.ReactNode;
 }) {
   const [view, setView] = React.useState<View>({ scale: 1, x: 0, y: 0 });
   const [dragY, setDragY] = React.useState(0);
+  const [dragX, setDragX] = React.useState(0);
+  const axis = React.useRef<"x" | "y" | null>(null);
+  const many = count > 1 && !!onNavigate;
+  const go = React.useCallback(
+    (step: -1 | 1) => {
+      if (!many) return;
+      const next = index + step;
+      if (next < 0 || next >= count) return;
+      setView({ scale: 1, x: 0, y: 0 });
+      onNavigate?.(next);
+    },
+    [many, index, count, onNavigate],
+  );
   const [touching, setTouching] = React.useState(false);
   const pointers = React.useRef(new Map<number, { x: number; y: number }>());
   const gesture = React.useRef<{ dist: number; scale: number; x: number; y: number; px: number; py: number } | null>(null);
@@ -40,6 +70,7 @@ export function ImageViewer({
   const reset = () => {
     setView({ scale: 1, x: 0, y: 0 });
     setDragY(0);
+    setDragX(0);
   };
   const clamp = (scale: number) => Math.min(MAX_SCALE, Math.max(1, scale));
 
@@ -84,7 +115,12 @@ export function ImageViewer({
     } else if (view.scale > 1) {
       setView((v) => ({ ...v, x: g.x + (pts[0].x - g.px), y: g.y + (pts[0].y - g.py) }));
     } else {
-      setDragY(Math.max(0, pts[0].y - g.py));
+      const dx = pts[0].x - g.px;
+      const dy = pts[0].y - g.py;
+      // The first clear direction wins: sideways moves through a set, down closes.
+      if (!axis.current && Math.hypot(dx, dy) > 8) axis.current = many && Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (axis.current === "x") setDragX(dx);
+      else if (axis.current === "y") setDragY(Math.max(0, dy));
     }
   };
 
@@ -96,6 +132,9 @@ export function ImageViewer({
         onOpenChange(false);
         return;
       }
+      if (view.scale <= 1 && Math.abs(dragX) > 70) go(dragX < 0 ? 1 : -1);
+      axis.current = null;
+      setDragX(0);
       setDragY(0);
       if (view.scale <= 1) setView({ scale: 1, x: 0, y: 0 });
       gesture.current = null;
@@ -123,9 +162,21 @@ export function ImageViewer({
         <DialogPrimitive.Content
           aria-describedby={undefined}
           className="fixed inset-0 z-[60] flex flex-col text-white focus:outline-none"
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight") go(1);
+            else if (e.key === "ArrowLeft") go(-1);
+          }}
         >
-          <DialogPrimitive.Title className="sr-only">{alt ? `Image: ${alt}` : "Image"}</DialogPrimitive.Title>
-          <div className="flex justify-end p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <DialogPrimitive.Title className="sr-only">
+            {counterLabel ? `${counterLabel}${alt ? `: ${alt}` : ""}` : alt ? `Image: ${alt}` : "Image"}
+          </DialogPrimitive.Title>
+          <div className="flex items-center justify-end gap-2 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+            {counterLabel && (
+              <p aria-hidden="true" className="mr-auto pl-2 text-ui text-white/80">
+                {counterLabel}
+              </p>
+            )}
+            {actions}
             <DialogPrimitive.Close
               aria-label="Close"
               className="grid size-11 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
@@ -148,10 +199,32 @@ export function ImageViewer({
               draggable={false}
               className="absolute inset-0 m-auto max-h-full max-w-full object-contain"
               style={{
-                transform: `translate(${view.x}px, ${view.y + dragY}px) scale(${view.scale})`,
+                transform: `translate(${view.x + dragX}px, ${view.y + dragY}px) scale(${view.scale})`,
                 transition: touching ? "none" : "transform 160ms ease-out",
               }}
             />
+            {many && index > 0 && (
+              <button
+                type="button"
+                aria-label="Previous photo"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => go(-1)}
+                className="absolute left-3 top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 md:grid"
+              >
+                <IconChevronLeft size={22} aria-hidden="true" />
+              </button>
+            )}
+            {many && index < count - 1 && (
+              <button
+                type="button"
+                aria-label="Next photo"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => go(1)}
+                className="absolute right-3 top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 md:grid"
+              >
+                <IconChevronRight size={22} aria-hidden="true" />
+              </button>
+            )}
           </div>
           {alt && (
             <p className="max-h-[30vh] overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 text-ui text-white/90">

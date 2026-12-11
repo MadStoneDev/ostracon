@@ -3,6 +3,7 @@ import React, { cache } from "react";
 import Link from "next/link";
 import PostScreen from "@/components/feed/post-screen";
 import QuietRefresh from "@/components/system/quiet-refresh";
+import { BackHeader } from "@/components/ui/top-bar";
 import SeriesNav from "@/components/feed/post/series-nav";
 import ChapterOfStory from "@/components/story/chapter-of-story";
 import { getStoryView } from "@/lib/server/stories";
@@ -21,6 +22,7 @@ import { getVisibilityContext, canViewByVisibility } from "@/utils/visibility";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { POST_UNAVAILABLE } from "@ostracon/shared/post-rules";
+import { pageTitleFor } from "@/lib/shell";
 
 /**
  * The post with its counts, once per request: generateMetadata and the
@@ -160,6 +162,7 @@ export default async function PostPage({
   return (
     <>
       <QuietRefresh token={crypto.randomUUID()} />
+      <BackHeader title={pageTitleFor(`/post/${postId}`)} />
       <CrisisNotice />
       {seriesContext && authorUsername && (
         <SeriesNav context={seriesContext} authorUsername={authorUsername} />

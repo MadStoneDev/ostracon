@@ -35,6 +35,7 @@
     "./posting-as": "./src/posting-as.ts",
     "./profile-colours": "./src/profile-colours.ts",
     "./profile-copy": "./src/profile-copy.ts",
+    "./profile-photos": "./src/profile-photos.ts",
     "./profile-tabs": "./src/profile-tabs.ts",
     "./r2-urls": "./src/r2-urls.ts",
     "./reactions": "./src/reactions.ts",

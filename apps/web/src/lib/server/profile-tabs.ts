@@ -10,12 +10,14 @@ import {
 } from "@ostracon/shared/profile-tabs";
 
 /**
- * The two private profile tabs (migration 020), read as the caller so
- * row-level security applies: Drafts (your fragments with is_draft, posts
- * and story chapters, most recently changed first) and Reacted (posts you
- * reacted to, newest reaction first, my_reacted_posts). Used by the web's
- * profile page and GET /api/me/drafts, /api/me/drafts/:id and
- * /api/me/reacted (docs/api.md). Server only.
+ * The Drafts and Reacted profile tabs (migrations 020 and 024), read as the
+ * caller so row-level security applies: Drafts (your fragments with
+ * is_draft, posts and story chapters, most recently changed first, only
+ * ever yours) and Reacted (posts someone reacted to, newest reaction
+ * first: my_reacted_posts for yours, profile_reacted_posts for anyone's,
+ * which is empty unless they show it and their profile is visible to you).
+ * Used by the web's profile page and GET /api/me/drafts, /api/me/drafts/:id,
+ * /api/me/reacted and /api/users/:id/reacted (docs/api.md). Server only.
  */
 
 const DRAFT_COLUMNS =
@@ -152,18 +154,33 @@ export async function getDraft(supabase: SupabaseClient, userId: string, id: str
   };
 }
 
-/** Posts you reacted to, newest reaction first, keyset-paged. */
+/**
+ * Whether other people see this person's Reacted tab ("Show posts I've
+ * reacted to", on unless they turned it off). False on any error.
+ */
+export async function reactedShown(supabase: SupabaseClient, userId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("reacted_posts_shown", { p_user_id: userId });
+  if (error) {
+    console.error("[reacted] shown:", error);
+    return false;
+  }
+  return data === true;
+}
+
+/**
+ * Posts reacted to, newest reaction first, keyset-paged: yours, or with
+ * `userId` someone else's (empty unless the database lets you see it).
+ */
 export async function listReacted(
   supabase: SupabaseClient,
-  options: { cursor?: string | null; limit?: number } = {},
+  options: { cursor?: string | null; limit?: number; userId?: string } = {},
 ): Promise<ReactedPage> {
   const limit = options.limit ?? 20;
   const cursor = decodeProfileCursor(options.cursor);
-  const { data, error } = await supabase.rpc("my_reacted_posts", {
-    p_before_at: cursor?.at ?? null,
-    p_before_id: cursor?.id ?? null,
-    p_limit: limit + 1,
-  });
+  const page = { p_before_at: cursor?.at ?? null, p_before_id: cursor?.id ?? null, p_limit: limit + 1 };
+  const { data, error } = options.userId
+    ? await supabase.rpc("profile_reacted_posts", { p_user_id: options.userId, ...page })
+    : await supabase.rpc("my_reacted_posts", page);
   if (error) throw new Error(`reacted: ${error.message}`);
   const rows = ((data ?? []) as { fragment_id: string; reaction_key: string; reacted_at: string }[]).map((r) => ({
     postId: r.fragment_id,

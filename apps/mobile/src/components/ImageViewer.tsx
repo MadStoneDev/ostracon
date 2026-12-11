@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ALT_BADGE } from "@ostracon/shared/uploads";
-import { closesOnRelease, isSwipeDown } from "@/lib/swipe";
+import { closesOnRelease, isSwipeDown, isSwipeSideways, sidewaysStep } from "@/lib/swipe";
 import {
   DOUBLE_TAP_MS,
   canSwipeToClose,
@@ -35,6 +35,10 @@ import { IconX } from "./icons";
  * out, drag to look around while zoomed, swipe down to close at 1x (or the
  * X, or Android's back). The alt text, if any, is shown at the bottom and
  * is the image's accessible name. Built on PanResponder: no native module.
+ *
+ * A set (profile photos, F.25): pass `count`, `index` and `onNavigate`;
+ * swipe sideways at 1x to move through them, with "Photo 2 of 5" at the
+ * top. `actions` sit beside the X (Report photo).
  */
 export function ImageViewer({
   uri,
@@ -42,7 +46,17 @@ export function ImageViewer({
   label = "Image",
   open,
   onClose,
+  count = 1,
+  index = 0,
+  onNavigate,
+  counterLabel,
+  actions,
 }: {
+  count?: number;
+  index?: number;
+  onNavigate?: (index: number) => void;
+  counterLabel?: string;
+  actions?: ReactNode;
   uri: string;
   alt?: string | null;
   /** What the image is, when it has no alt text ("Photo", "Banner"). */
@@ -56,6 +70,7 @@ export function ImageViewer({
   const [scale] = useState(() => new Animated.Value(1));
   const [pan] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
   const [drop] = useState(() => new Animated.Value(0));
+  const [slide] = useState(() => new Animated.Value(0));
   const [g] = useState(newGesture);
 
   useEffect(() => {
@@ -64,11 +79,18 @@ export function ImageViewer({
     scale.setValue(1);
     pan.setValue({ x: 0, y: 0 });
     drop.setValue(0);
-  }, [open, g, scale, pan, drop]);
+    slide.setValue(0);
+  }, [open, g, scale, pan, drop, slide]);
 
   const handlers = useMemo(
-    () => zoomResponder(g, { scale, pan, drop }, { width, height }, reduceMotion, onClose),
-    [g, scale, pan, drop, width, height, reduceMotion, onClose],
+    () =>
+      zoomResponder(g, { scale, pan, drop, slide }, { width, height }, reduceMotion, onClose, (step) => {
+        const next = index + step;
+        if (!onNavigate || next < 0 || next >= count) return false;
+        onNavigate(next);
+        return true;
+      }),
+    [g, scale, pan, drop, slide, width, height, reduceMotion, onClose, index, count, onNavigate],
   );
 
   const name = imageLabel(alt, label);
@@ -86,11 +108,19 @@ export function ImageViewer({
       <Animated.View style={{ flex: 1, backgroundColor: "#000", opacity: backdrop }} accessibilityViewIsModal>
         <Animated.View
           {...handlers.panHandlers}
-          style={{ flex: 1, transform: [{ translateY: drop }] }}
+          style={{ flex: 1, transform: [{ translateY: drop }, { translateX: slide }] }}
           accessible
           accessibilityRole="image"
-          accessibilityLabel={name}
-          accessibilityHint="Pinch or double tap to zoom. Swipe down to close."
+          accessibilityLabel={counterLabel ? `${counterLabel}. ${name}` : name}
+          accessibilityHint={
+            count > 1 ? "Swipe sideways for the next photo. Swipe down to close." : "Pinch or double tap to zoom. Swipe down to close."
+          }
+          accessibilityActions={count > 1 ? [{ name: "increment" }, { name: "decrement" }] : undefined}
+          onAccessibilityAction={(e) => {
+            const step = e.nativeEvent.actionName === "increment" ? 1 : -1;
+            const next = index + step;
+            if (onNavigate && next >= 0 && next < count) onNavigate(next);
+          }}
         >
           <Animated.View
             style={{ flex: 1, transform: [{ translateX: pan.x }, { translateY: pan.y }, { scale }] }}
@@ -98,7 +128,18 @@ export function ImageViewer({
             <Image source={{ uri }} style={{ flex: 1 }} contentFit="contain" accessibilityIgnoresInvertColors />
           </Animated.View>
         </Animated.View>
-        <View style={{ position: "absolute", top: insets.top + 4, right: 8 }}>
+        <View style={{ position: "absolute", top: insets.top + 4, left: 12, right: 8, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          {counterLabel ? (
+            <Text
+              style={{ color: "#F6F3EE", fontFamily: FONTS.sans, fontSize: 14, opacity: 0.85 }}
+              importantForAccessibility="no"
+              accessibilityElementsHidden
+            >
+              {counterLabel}
+            </Text>
+          ) : null}
+          <View style={{ flex: 1 }} />
+          {actions}
           <CloseOnDark onPress={onClose} />
         </View>
         {alt?.trim() ? (
@@ -150,10 +191,12 @@ const newGesture = (): Gesture => ({
 /** Pinch (two fingers), pan when zoomed, double tap, swipe down at 1x. */
 function zoomResponder(
   g: Gesture,
-  v: { scale: Animated.Value; pan: Animated.ValueXY; drop: Animated.Value },
+  v: { scale: Animated.Value; pan: Animated.ValueXY; drop: Animated.Value; slide: Animated.Value },
   box: { width: number; height: number },
   reduceMotion: boolean,
   onClose: () => void,
+  /** Move through a set; false when there's nothing that way. */
+  onStep: (step: -1 | 1) => boolean,
 ) {
   const animate = (toScale: number, toOffset: Point) => {
     g.scale = toScale;
@@ -168,7 +211,10 @@ function zoomResponder(
       Animated.spring(v.pan, { toValue: toOffset, useNativeDriver: true, bounciness: 0 }),
     ]).start();
   };
-  const settleDrop = () => Animated.spring(v.drop, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+  const settleDrop = () => {
+    Animated.spring(v.drop, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+    Animated.spring(v.slide, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+  };
   const touches = (e: GestureResponderEvent): Point[] => e.nativeEvent.touches.map((t) => ({ x: t.pageX, y: t.pageY }));
   const startPinch = (t: Point[]) => {
     g.pinching = true;
@@ -208,6 +254,8 @@ function zoomResponder(
         v.pan.setValue(g.offset);
       } else if (isSwipeDown(s.dx, s.dy)) {
         v.drop.setValue(Math.max(0, s.dy));
+      } else if (isSwipeSideways(s.dx, s.dy)) {
+        v.slide.setValue(s.dx);
       }
     },
     onPanResponderRelease: (_e, s) => {
@@ -231,6 +279,14 @@ function zoomResponder(
       if (canSwipeToClose(g.scale) && closesOnRelease(s.dy, s.vy)) {
         onClose();
         return;
+      }
+      if (canSwipeToClose(g.scale) && isSwipeSideways(s.dx, s.dy)) {
+        const step = sidewaysStep(s.dx, s.vx);
+        if (step && onStep(step)) {
+          v.slide.setValue(0);
+          v.drop.setValue(0);
+          return;
+        }
       }
       settleDrop();
     },

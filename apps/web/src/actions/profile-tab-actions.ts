@@ -21,18 +21,24 @@ export type ReactedFeedPage = {
 };
 
 /**
- * A page of the Reacted tab for the signed-in user: posts they reacted to,
- * newest reaction first (my_reacted_posts, migration 020; the same list as
- * GET /api/me/reacted), with the posts and their authors loaded.
+ * A page of a Reacted tab: posts reacted to, newest reaction first, with
+ * the posts and their authors loaded. Yours (my_reacted_posts, as GET
+ * /api/me/reacted), or with `userId` someone else's
+ * (profile_reacted_posts, migration 024, as GET /api/users/:id/reacted):
+ * empty unless they show it and you can see their profile.
  */
-export async function loadReactedPage(cursor: string | null, limit = 20): Promise<ReactedFeedPage> {
+export async function loadReactedPage(cursor: string | null, limit = 20, userId?: string | null): Promise<ReactedFeedPage> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { posts: [], userProfiles: {}, nextCursor: null };
 
-  const page = await listReacted(supabase as unknown as SupabaseClient, { cursor, limit });
+  const page = await listReacted(supabase as unknown as SupabaseClient, {
+    cursor,
+    limit,
+    userId: userId && userId !== user.id ? userId : undefined,
+  });
   const posts = await fetchPostsByIdsWithInteractions(
     page.items.map((i) => i.postId),
     user.id,

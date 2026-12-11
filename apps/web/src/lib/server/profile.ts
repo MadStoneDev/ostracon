@@ -9,7 +9,7 @@ import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
 import { checkDisplayName } from "@ostracon/shared/display-name";
 import { saveDisplayName } from "@/lib/server/display-name";
 // Usernames match whatever the case: "Nora" and "nora" are one name.
-import { likeExactly } from "@ostracon/shared/usernames";
+import { likeExactly, usernameMessage } from "@ostracon/shared/usernames";
 import { isOwnProfileImageUpload } from "@ostracon/shared/message-rules";
 import { checkBio, MAX_BIO_LENGTH } from "@ostracon/shared/bio";
 import { r2PublicBases } from "@/lib/r2-url";
@@ -64,7 +64,7 @@ export async function setUpProfile(
   const usernameError = getUsernameError(username);
   if (usernameError) return failure(usernameError, 400);
   if (!isValidUsername(username)) return failure("Invalid username format", 400);
-  if (isReservedUsername(username)) return { ...failure("This username is reserved", 400), code: "reserved" };
+  if (isReservedUsername(username)) return { ...failure(usernameMessage("reserved", username), 400), code: "reserved" };
 
   const { data: existingUser } = await supabase
     .from("profiles")

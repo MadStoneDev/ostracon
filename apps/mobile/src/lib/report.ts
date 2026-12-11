@@ -2,11 +2,12 @@
  * What a report needs, by type (api.md › Reports). Pure.
  */
 import { MESSAGE_REPORT_REASONS } from "@ostracon/shared/message-rules";
+import { PROFILE_PHOTO_REPORT_REASONS } from "@ostracon/shared/profile-photos";
 import { MAX_FLAG_DETAILS_LENGTH, POST_FLAG_REASONS, countWords, isTopPriorityFlagReason, minDetailWords } from "@ostracon/shared/reports";
 
-export type ReportType = "post" | "comment" | "user" | "message" | "image" | "community";
+export type ReportType = "post" | "comment" | "user" | "message" | "image" | "community" | "photo";
 
-export const REPORT_TYPES: readonly ReportType[] = ["post", "comment", "user", "message", "image", "community"];
+export const REPORT_TYPES: readonly ReportType[] = ["post", "comment", "user", "message", "image", "community", "photo"];
 
 export function isReportType(value: unknown): value is ReportType {
   return typeof value === "string" && (REPORT_TYPES as readonly string[]).includes(value);
@@ -18,6 +19,8 @@ export type ReasonOption = { value: string; label: string; hint?: string };
 export function reasonsFor(type: ReportType): ReasonOption[] | null {
   if (type === "post" || type === "comment") return POST_FLAG_REASONS.map((r) => ({ ...r }));
   if (type === "message") return MESSAGE_REPORT_REASONS.map((r) => ({ ...r }));
+  // A profile photo (F.25): the photo reasons, any of them goes to the admin queue.
+  if (type === "photo") return PROFILE_PHOTO_REPORT_REASONS.map((r) => ({ ...r }));
   return null;
 }
 
@@ -35,6 +38,8 @@ export function reportTitle(type: ReportType, label?: string | null): string {
       return label ? `Report ${label}` : "Report this community";
     case "image":
       return "Report this image";
+    case "photo":
+      return label ? `Report ${label}` : "Report this photo";
   }
 }
 

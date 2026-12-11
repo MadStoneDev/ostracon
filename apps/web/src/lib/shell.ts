@@ -74,3 +74,12 @@ export function isFullScreenPage(path: string | null | undefined): boolean {
   // A conversation (/messages/:id) too, like the app's: its own header and message box.
   return p === "/post/new" || /^\/messages\/[^/]+$/.test(p) || /^\/post\/[^/]+\/edit$/.test(p);
 }
+
+/**
+ * Pages whose top bar has Back in place of the logo, then the page title
+ * (the board decision in DESIGN.md: the post page, as in the app).
+ */
+export function hasBackButton(path: string | null | undefined): boolean {
+  const p = (path ?? "").split("?")[0].replace(/\/+$/, "");
+  return /^\/post\/[^/]+$/.test(p) && p !== "/post/new";
+}

@@ -11,6 +11,7 @@ import {
   IconBell,
   IconBellOff,
   IconChevronLeft,
+  IconDoorExit,
   IconDots,
   IconFlag,
   IconMessageReport,
@@ -38,7 +39,8 @@ import ReportMessageDialog from "@/components/messages/report-message-dialog";
 import RequestCard from "@/components/messages/request-card";
 import CrisisResources from "@/components/crisis/crisis-resources";
 import { formatDateForGrouping, formatMessageTime } from "@ostracon/shared/format-time";
-import { INBOX_WORDS, MESSAGE_PAGE_SIZE, blockConfirm } from "@ostracon/shared/inbox";
+import { INBOX_WORDS, MESSAGE_PAGE_SIZE, blockConfirm, isLeaveNotice, leftGroupText } from "@ostracon/shared/inbox";
+import { leaveGroupChat } from "@/actions/conversation-actions";
 import { muteConversation, unmuteConversation } from "@/actions/conversation-mute-actions";
 import { toggleMessageReaction } from "@/actions/message-reaction-actions";
 import { deleteMessage, sendMessage } from "@/actions/message-actions";
@@ -80,6 +82,8 @@ type ConversationType = {
   is_group: boolean | null;
   messages: MessageType[];
   participants: UserType[];
+  /** People who left the group (their old messages, "<name> left"). */
+  formerMembers?: UserType[];
 };
 
 /**
@@ -117,6 +121,7 @@ export default function ConversationContent({
   const [reporting, setReporting] = useState<MessageType | null>(null);
   const [reportPerson, setReportPerson] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   // null: hidden; "sent" / "blocked": the crisis panel after a message
   // with self-harm language.
   const [crisis, setCrisis] = useState<null | "sent" | "blocked">(null);
@@ -126,9 +131,22 @@ export default function ConversationContent({
   const person = conversation.is_group ? null : (conversation.participants[0] ?? null);
   const handle = person ? personName(person.display_name, person.username) : null;
   const byId = useMemo(
-    () => new Map(conversation.participants.map((p) => [p.id, p])),
-    [conversation.participants],
+    () => new Map([...(conversation.formerMembers ?? []), ...conversation.participants].map((p) => [p.id, p])),
+    [conversation.participants, conversation.formerMembers],
   );
+
+  // Leave a group (F.25): the others see "<name> left"; nothing more
+  // reaches you from it.
+  const leave = async () => {
+    const result = await leaveGroupChat(conversation.id);
+    if (!result.success) {
+      toast({ title: result.error || "Couldn't leave the group. Try again.", variant: "destructive" });
+      return;
+    }
+    toast({ title: INBOX_WORDS.leftToast });
+    router.push("/messages");
+    router.refresh();
+  };
 
   useEffect(() => {
     const channel = supabase
@@ -350,6 +368,14 @@ export default function ConversationContent({
                 </MenuItem>
               </>
             )}
+            {conversation.is_group && (
+              <>
+                <MenuSeparator />
+                <MenuItem icon={<IconDoorExit />} danger onSelect={() => setConfirmLeave(true)}>
+                  {INBOX_WORDS.leaveGroup}
+                </MenuItem>
+              </>
+            )}
           </MenuContent>
         </Menu>
       </header>
@@ -374,6 +400,13 @@ export default function ConversationContent({
                   const mine = m.sender_id === currentUser.id;
                   const sender = mine ? null : m.sender_id ? byId.get(m.sender_id) : undefined;
                   const prev = day.items[i - 1];
+                  if (isLeaveNotice(m)) {
+                    return (
+                      <p key={m.id} className="self-center px-3 py-1 text-center text-ui-xs text-pencil">
+                        {leftGroupText(sender ? personName(sender.display_name, sender.username) : null)}
+                      </p>
+                    );
+                  }
                   return (
                     <MessageBubble
                       key={m.id}
@@ -438,6 +471,17 @@ export default function ConversationContent({
         })()}
         onClose={() => setReporting(null)}
       />
+      {conversation.is_group && (
+        <ConfirmDialog
+          open={confirmLeave}
+          onOpenChange={setConfirmLeave}
+          title={INBOX_WORDS.leaveConfirmTitle}
+          description={INBOX_WORDS.leaveConfirmBody}
+          confirmLabel={INBOX_WORDS.leaveConfirm}
+          variant="destructive"
+          onConfirm={leave}
+        />
+      )}
       {person && (
         <>
           <ReportButton

@@ -3,6 +3,7 @@
   USERNAME_CHARACTERS,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
+  usernameFormatProblem,
 } from "@ostracon/shared/usernames";
 
 /**
@@ -155,23 +156,8 @@ export function getCommunityNameError(name: string): string | null {
  * Get error message for invalid username
  */
 export function getUsernameError(username: string): string | null {
-  if (!username || username.length === 0) {
-    return "Username is required";
-  }
-
-  if (username.length < USERNAME_MIN_LENGTH) {
-    return "Username must be at least 3 characters";
-  }
-
-  if (username.length > USERNAME_MAX_LENGTH) {
-    return "Username must be 30 characters or less";
-  }
-
-  if (!USERNAME_CHARACTERS.test(username)) {
-    return "Username can only contain letters, numbers, and underscores";
-  }
-
-  return null;
+  // The shared wording (packages/shared/src/usernames.ts), as the app's.
+  return usernameFormatProblem(username) ?? (username ? null : "Pick a username.");
 }
 
 /**

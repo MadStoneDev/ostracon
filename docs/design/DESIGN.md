@@ -1,4 +1,4 @@
-# Ostracon design (v0.5.0 redesign, updated 10 Dec 2026)
+# Ostracon design (v0.5.0 redesign, updated 11 Dec 2026: design package v5)
 
 The source of truth for the redesign. The live canvas is "Ostracon — Redesign" in Claude Design (owner: Richard). The `screens/*.dc.html` files are reference mock-ups: build the real screens in the app's own components and Tailwind. Do not copy their inline styles or their `DCLogic` scripts.
 
@@ -115,6 +115,7 @@ How reactions look and work (updated 10 Dec, F.18):
 | Connect (Joined / Discover, topics sheet) | Connect.dc.html | Designed |
 | Community page | Community.dc.html | Designed |
 | Profile: banner, visitor view and your own view (pencil, Drafts, Reacted) | Profile.dc.html | Designed |
+| Profile photos: a strip of up to six under the bio, viewer, add / reorder / delete / alt text (option A) | ProfilePhotos.dc.html | Designed (v5; the board file isn't in `screens/` yet, built from the brief) |
 | Followers and following | Followers.dc.html | Designed |
 | Post and comments (reply box shows who you're replying as; long-press a reaction for the people sheet) | PostDetail.dc.html | Designed |
 | Story contents page | StoryContents.dc.html | Designed |
@@ -155,6 +156,7 @@ Use an icon where the meaning is clear, with an accessible label: send (not "Pos
 ## Layout
 - **Splash (app only):** night charcoal `#171513` in both themes, the logo with "Ostracon" under it, centred. The website shows no splash.
 - **Top bar, every screen, app and mobile web:** the Ostracon logo as a button on the left (opens the side drawer), then the page heading (Feed, Connect, Notifications, Messages…), then search and Notifications (with an unread dot) on the right. Tabs sit directly under it; the bar and tabs stay put while scrolling. No second heading inside the page.
+- **Post page (board decision, v5):** Back in place of the logo, then the page title "Post", in the app and on the web (on desktop, where the top bar steps aside for the left rail, the same Back and title head the column).
 - **Side drawer:** your avatar, display name and @handle; your other signed-in accounts with unread counts (tap to switch); Add another account; a line; Your profile, Ostracon+, Settings, Help, Lock Ostracon (only with a PIN), a Night switch, Admin (staff only); at the bottom Need help now?, Sign out of @handle and the app version.
 - **Bottom nav:** Home, Connect, the main button, Messages, then your avatar (opens your profile). Notifications live in the top bar.
   - The main button is a 64px coral circle that breaks through the top of the nav, ringed in the nav's colour. It's its own element, not a nav tab. Pressing it scales it slightly in place; it never moves.
@@ -168,8 +170,11 @@ Use an icon where the meaning is clear, with an accessible label: send (not "Pos
 - **Write screen:** X on the left, the Vent / Thread / Story switcher in the centre of the header, and a coral send icon on the right (accessible name "Post as @handle" or "Post anonymously"). There's no "Write" title. Closing with unsaved text asks Save draft / Discard / Keep writing.
 - **Reply boxes:** the send button is a coral circle.
 - **Keyboard:** fields and the reply box always move above the keyboard, app-wide; nothing is ever covered.
-- **Connect:** two tabs, Joined and Discover. Discover has one "All topics" filter that opens a sheet of categories.
-- **Profile:** a banner across the top with the avatar overlapping it. Your own profile shows a pencil button (Edit profile) and two extra tabs only you can see, Drafts and Reacted. On the board, tap the avatar to switch between your view and a visitor's.
+- **Connect:** two tabs, Joined and Discover. Discover has one "All topics" filter that opens a sheet of categories. There is no "New" topic (board decision, v5).
+- **Usernames (board decision, v5):** the hint and every error under a username field use the shared wording (`packages/shared/src/usernames.ts`: "Letters, numbers and underscores…", "At least 3 characters.", "@name is taken. Try another."), on web and app alike.
+- **Profile:** a banner across the top with the avatar overlapping it. Your own profile shows a pencil button (Edit profile) and an extra tab only you can see, Drafts. The Reacted tab shows to everyone by default; Settings › Privacy › "Show posts I've reacted to" (on by default) turned off leaves it to you alone, and the server enforces it. On the board, tap the avatar to switch between your view and a visitor's.
+- **Profile photos (ProfilePhotos.dc.html, option A):** up to six, free for everyone. A strip of tall thumbnails (112 × 150, 12px corners) under the bio that scrolls sideways; tap one for the full-screen viewer, which swipes through them all ("Photo 2 of 5"). On your own profile "Add photo" (a dashed tile) sits at the end of the strip, and "Edit photos" reorders, deletes and adds alt text. Others can report a photo from the viewer. Swimwear, bikinis, lingerie and underwear are fine; nudity, sexual content, gore, self-harm, weapons aimed at people, hate symbols and any photo with a child in it are refused, and the refusal names the rule.
+- **Leaving a group:** "Leave group" in the conversation's menu, after a confirm; the others see a quiet centred line, "<name> left". 1:1 chats keep Delete.
 - **Desktop** (see Desktop.dc.html): a 260px left rail (logo, Home, Communities, Search, Notifications, Messages, Profile, a coral Write button, and the account button at the bottom); a 640px feed column; a 300px side column (your communities, help lines).
 
 ## Assets

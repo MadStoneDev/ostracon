@@ -5,7 +5,7 @@
  */
 import { MIN_AGE, calculateAge } from "@ostracon/shared/age";
 import { isCurrentlyRestricted } from "@ostracon/shared/account-access";
-import { isReservedName, USERNAME_CHARACTERS, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@ostracon/shared/usernames";
+import { usernameError as sharedUsernameError } from "@ostracon/shared/usernames";
 
 export type GateInput = {
   hasSession: boolean;
@@ -61,14 +61,9 @@ export function isOldEnough(dob: string | null): boolean {
 }
 
 /**
- * Username rules (packages/shared/src/usernames.ts, as the web's
- * getUsernameError), worded for the app.
+ * Username rules in the shared wording (packages/shared/src/usernames.ts,
+ * the same lines as the web's setup and its API).
  */
 export function usernameError(username: string): string | null {
-  if (!username) return "Pick a username.";
-  if (username.length < USERNAME_MIN_LENGTH) return "Usernames are at least 3 characters.";
-  if (username.length > USERNAME_MAX_LENGTH) return "Usernames are at most 30 characters.";
-  if (!USERNAME_CHARACTERS.test(username)) return "Use letters, numbers and underscores only.";
-  if (isReservedName(username)) return "That username is reserved.";
-  return null;
+  return sharedUsernameError(username);
 }

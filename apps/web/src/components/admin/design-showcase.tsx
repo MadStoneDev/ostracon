@@ -25,6 +25,7 @@ import {
   type ReactionSummary,
 } from "@ostracon/shared/reactions";
 import { PROFILE_COLOUR_IDS, PROFILE_COLOURS } from "@ostracon/shared/profile-colours";
+import { USERNAME_HINT } from "@ostracon/shared/usernames";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Field, Label } from "@/components/ui/label";
@@ -204,7 +205,7 @@ function Inputs() {
   const id = useId();
   return (
     <div className="flex flex-col gap-4">
-      <Field label="Username" hint="Letters, numbers and underscores." htmlFor={`${id}-u`}>
+      <Field label="Username" hint={USERNAME_HINT} htmlFor={`${id}-u`}>
         <Input id={`${id}-u`} placeholder="quietharbour" />
       </Field>
       <Field label="Email" htmlFor={`${id}-e`} error="That doesn't look like an email address.">

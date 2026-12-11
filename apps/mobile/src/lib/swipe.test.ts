@@ -9,7 +9,9 @@ import {
   isEdgeSwipeOpen,
   isSwipeDown,
   isSwipeLeft,
+  isSwipeSideways,
   opensOnRelease,
+  sidewaysStep,
   SWIPE_CLOSE_DISTANCE,
 } from "./swipe.ts";
 
@@ -47,4 +49,13 @@ test("letting go opens or closes the drawer after a long drag or a flick", () =>
   assert.equal(closesLeftOnRelease(-30, -0.9), true);
   assert.equal(closesLeftOnRelease(-30, 0), false);
   assert.equal(closesLeftOnRelease(30, -2), false);
+});
+
+test("sideways swipes move through a set of photos (F.25)", () => {
+  assert.equal(isSwipeSideways(40, 5), true);
+  assert.equal(isSwipeSideways(5, 40), false);
+  assert.equal(sidewaysStep(-80, 0), 1);
+  assert.equal(sidewaysStep(80, 0), -1);
+  assert.equal(sidewaysStep(-30, -0.8), 1);
+  assert.equal(sidewaysStep(-30, 0), 0);
 });

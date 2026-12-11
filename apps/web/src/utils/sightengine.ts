@@ -3,6 +3,8 @@
  * API keys are kept server-side only — never exposed to the client.
  */
 
+import type { ProfilePhotoRule } from "@ostracon/shared/profile-photos";
+
 export type ImageModerationResult = {
   /** Whether the image should be blocked entirely (e.g., full nudity) */
   blocked: boolean;
@@ -256,4 +258,146 @@ function analyseImageResult(result: any): ImageModerationResult {
     reasons,
     rawData: result,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Profile photos (F.25): a stricter policy than other images. Swimwear,
+// bikinis, lingerie and underwear are fine; nudity, sexual content, gore or
+// graphic violence, self-harm, weapons aimed at people, hate symbols and any
+// photo where a face is likely under 18 are refused, naming the rule
+// (packages/shared/src/profile-photos.ts).
+// ---------------------------------------------------------------------------
+
+const PROFILE_PHOTO_MODELS =
+  "nudity-2.1,gore-2.0,self-harm,violence,weapon,offensive-2.0,face-attributes";
+
+/** How sure the check must be before a rule counts as broken. */
+export const PROFILE_PHOTO_THRESHOLDS = {
+  minor: 0.5,
+  nudity: 0.5,
+  sexual: 0.5,
+  gore: 0.5,
+  violence: 0.6,
+  selfHarm: 0.5,
+  weapon: 0.5,
+  hate: 0.5,
+} as const;
+
+function num(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (value && typeof value === "object" && typeof (value as { prob?: unknown }).prob === "number") {
+    return (value as { prob: number }).prob;
+  }
+  return 0;
+}
+
+function pick(obj: unknown, ...path: string[]): unknown {
+  let cur: unknown = obj;
+  for (const key of path) {
+    if (!cur || typeof cur !== "object") return undefined;
+    cur = (cur as Record<string, unknown>)[key];
+  }
+  return cur;
+}
+
+/** The rules a Sightengine result breaks for a profile photo (empty: fine). */
+export function profilePhotoRules(result: unknown): ProfilePhotoRule[] {
+  const t = PROFILE_PHOTO_THRESHOLDS;
+  const rules = new Set<ProfilePhotoRule>();
+
+  // A child: any face likely under 18.
+  const faces = pick(result, "faces");
+  if (Array.isArray(faces) && faces.some((f) => num(pick(f, "attributes", "minor")) >= t.minor)) {
+    rules.add("minor");
+  }
+
+  // Nudity and sexual content; swimwear and underwear (suggestive) pass.
+  if (num(pick(result, "nudity", "sexual_display")) >= t.nudity) rules.add("nudity");
+  if (num(pick(result, "nudity", "sexual_activity")) >= t.sexual || num(pick(result, "nudity", "erotica")) >= t.sexual) {
+    rules.add("sexual");
+  }
+
+  // Gore or graphic violence.
+  // Violence: the physical-violence class when the model gives classes (a
+  // combat sport passes), else its overall score.
+  const violence = pick(result, "violence", "classes")
+    ? num(pick(result, "violence", "classes", "physical_violence"))
+    : num(pick(result, "violence"));
+  if (num(pick(result, "gore")) >= t.gore || violence >= t.violence) rules.add("gore");
+
+  if (num(pick(result, "self-harm")) >= t.selfHarm) rules.add("self_harm");
+
+  // Weapons aimed at people (at someone, or at the camera); a weapon held
+  // safely or a toy passes.
+  if (
+    num(pick(result, "weapon", "firearm_action", "aiming_threat")) >= t.weapon ||
+    num(pick(result, "weapon", "firearm_action", "aiming_camera")) >= t.weapon ||
+    num(pick(result, "violence", "classes", "firearm_threat")) >= t.weapon
+  ) {
+    rules.add("weapon");
+  }
+
+  // Hate symbols (not the Asian swastika, a religious symbol, or a gesture).
+  for (const key of ["nazi", "supremacist", "confederate", "terrorist"]) {
+    if (num(pick(result, "offensive", key)) >= t.hate) rules.add("hate");
+  }
+
+  return [...rules];
+}
+
+export type ProfilePhotoCheck = {
+  /** The check couldn't run: refuse rather than store an unchecked photo. */
+  unchecked: boolean;
+  /** Broken rules; empty when the photo is fine. */
+  rules: ProfilePhotoRule[];
+  riskLevel: "low" | "medium" | "high" | "critical";
+  rawData: unknown;
+};
+
+/** Check a profile photo's bytes before anything is stored. */
+export async function moderateProfilePhoto(
+  bytes: Uint8Array,
+  filename: string,
+  contentType: string,
+): Promise<ProfilePhotoCheck> {
+  const apiUser = process.env.SIGHTENGINE_API_USER;
+  const apiSecret = process.env.SIGHTENGINE_API_SECRET;
+  const unchecked: ProfilePhotoCheck = { unchecked: true, rules: [], riskLevel: "low", rawData: null };
+
+  if (!apiUser || !apiSecret) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("Sightengine credentials not configured; refusing profile photo");
+      return unchecked;
+    }
+    console.warn("Sightengine credentials not configured, skipping moderation");
+    return { unchecked: false, rules: [], riskLevel: "low", rawData: null };
+  }
+
+  try {
+    const form = new FormData();
+    form.append("media", new Blob([bytes as BlobPart], { type: contentType }), filename || "image");
+    form.append("models", PROFILE_PHOTO_MODELS);
+    form.append("api_user", apiUser);
+    form.append("api_secret", apiSecret);
+    const response = await fetch("https://api.sightengine.com/1.0/check.json", { method: "POST", body: form });
+    if (!response.ok) {
+      console.error("Sightengine API error:", response.status);
+      return unchecked;
+    }
+    const data = await response.json();
+    if (data?.status !== "success") {
+      console.error("Sightengine check failed:", data?.error?.message ?? data);
+      return unchecked;
+    }
+    const rules = profilePhotoRules(data);
+    const riskLevel = rules.some((r) => r === "minor" || r === "nudity" || r === "sexual")
+      ? "critical"
+      : rules.length
+        ? "high"
+        : "low";
+    return { unchecked: false, rules, riskLevel, rawData: data };
+  } catch (error) {
+    console.error("Error calling Sightengine:", error);
+    return unchecked;
+  }
 }

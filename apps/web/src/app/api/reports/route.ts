@@ -4,12 +4,14 @@ import {
   reportCommunity,
   reportImage,
   reportPost,
+  reportProfilePhoto,
   reportUserAccount,
 } from "@/lib/server/reports";
 import { reportMessageAs } from "@/lib/server/message-reports";
 
 /**
- * POST /api/reports: report a post, comment, user, message, image or community.
+ * POST /api/reports: report a post, comment, user, message, image, profile
+ * photo or community.
  * See docs/api.md. Same checks as the web report forms.
  */
 export const dynamic = "force-dynamic";
@@ -40,7 +42,9 @@ export async function POST(request: Request) {
               ? await reportImage(ctx, targetId, reason)
               : type === "community"
                 ? await reportCommunity(ctx, targetId, reason, details)
-                : ({ success: false, error: "Unknown report type", status: 400 } as const);
+                : type === "photo"
+                  ? await reportProfilePhoto(ctx, targetId, reason, details)
+                  : ({ success: false, error: "Unknown report type", status: 400 } as const);
 
   return result.success ? respond({ success: true, reported: true }, 201) : respond(result);
 }

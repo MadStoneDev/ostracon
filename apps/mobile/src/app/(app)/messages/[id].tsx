@@ -32,6 +32,7 @@ import {
   IconPlus,
   IconTrash,
   IconUser,
+  IconDoorExit,
 } from "@/components/icons";
 import { GifSheet } from "@/components/messages/GifSheet";
 import { MessageBubble } from "@/components/messages/MessageBubble";
@@ -47,7 +48,7 @@ import { MAX_ALT_TEXT_LENGTH, normaliseAltText } from "@ostracon/shared/uploads"
 import { addMessage, chatRows, mergeOlder } from "@/lib/chat";
 import { haptics } from "@/lib/haptics";
 import { conversationRefusal } from "@/lib/requests";
-import { INBOX_WORDS, blockConfirm, conversationName, inboxTime, personName } from "@ostracon/shared/inbox";
+import { INBOX_WORDS, blockConfirm, conversationName, inboxTime, isLeaveNotice, leftGroupText, personName } from "@ostracon/shared/inbox";
 import { applyReactionToggle, MESSAGE_REACTIONS, type MessageReactionKey } from "@ostracon/shared/message-reactions";
 import { MAX_MESSAGE_LENGTH } from "@ostracon/shared/message-rules";
 import { messageAsLabel } from "@ostracon/shared/posting-as";
@@ -157,7 +158,11 @@ export default function Conversation() {
   }, [data?.kind, supabase, userId, id, unread.refresh]);
 
   const chat = data?.kind === "chat" ? data : null;
-  const people = useMemo(() => new Map((chat?.others ?? []).map((p) => [p.id, p])), [chat?.others]);
+  // Former members too, so "<name> left" and their old messages keep a name.
+  const people = useMemo(
+    () => new Map([...(chat?.formerMembers ?? []), ...(chat?.others ?? [])].map((p) => [p.id, p])),
+    [chat?.others, chat?.formerMembers],
+  );
   const rows = useMemo(() => [...chatRows(messages, userId)].reverse(), [messages, userId]);
 
   if (!data) {
@@ -340,7 +345,29 @@ export default function Conversation() {
           { label: `Block ${personLabel}`, icon: IconBan, destructive: true, onPress: () => setTimeout(confirmBlock, 400) },
         ]
       : []),
+    // Groups: leave, after a confirm (F.25). 1:1 chats keep Delete in the inbox.
+    ...(c2.isGroup ? [{ label: INBOX_WORDS.leaveGroup, icon: IconDoorExit, destructive: true, onPress: () => setTimeout(confirmLeave, 400) }] : []),
   ];
+
+  function confirmLeave() {
+    Alert.alert(INBOX_WORDS.leaveConfirmTitle, INBOX_WORDS.leaveConfirmBody, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: INBOX_WORDS.leaveConfirm,
+        style: "destructive",
+        onPress: () =>
+          api
+            .post(`/api/conversations/${id}/leave`)
+            .then(() => {
+              haptics.selection();
+              toast(INBOX_WORDS.leftToast);
+              void unread.refresh();
+              router.replace("/messages");
+            })
+            .catch((e) => toast(friendlyError(e))),
+      },
+    ]);
+  }
 
   return (
     <Screen edges={["top", "bottom"]}>
@@ -398,6 +425,13 @@ export default function Conversation() {
               );
             }
             const p = item.message.sender_id ? people.get(item.message.sender_id) : null;
+            if (isLeaveNotice(item.message)) {
+              return (
+                <Txt variant="meta" style={{ textAlign: "center", paddingVertical: 8 }}>
+                  {leftGroupText(p ? personName(p) : "Someone")}
+                </Txt>
+              );
+            }
             return (
               <MessageBubble
                 message={item.message}

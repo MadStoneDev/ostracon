@@ -8,11 +8,21 @@ import {
   encodeProfileCursor,
   profileListLimit,
   profileTabs,
+  showsReactedPosts,
 } from "../src/profile-tabs.ts";
 
-test("Reacted and Drafts are on your own profile only", () => {
-  assert.deepEqual(profileTabs(false), ["posts", "stories", "communities"]);
+test("Drafts is yours only; Reacted shows to visitors unless its owner hid it", () => {
+  assert.deepEqual(profileTabs(false), ["posts", "stories", "communities", "reacted"]);
+  assert.deepEqual(profileTabs(false, false), ["posts", "stories", "communities"]);
   assert.deepEqual(profileTabs(true), ["posts", "stories", "communities", "drafts", "reacted"]);
+  assert.deepEqual(profileTabs(true, false), ["posts", "stories", "communities", "drafts", "reacted"]);
+});
+
+test("Show posts I've reacted to is on unless set to false", () => {
+  assert.equal(showsReactedPosts(null), true);
+  assert.equal(showsReactedPosts({}), true);
+  assert.equal(showsReactedPosts({ show_reacted_posts: true }), true);
+  assert.equal(showsReactedPosts({ show_reacted_posts: false }), false);
 });
 
 test("cursors round-trip and junk is ignored", () => {

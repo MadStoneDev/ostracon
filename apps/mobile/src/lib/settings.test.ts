@@ -12,6 +12,9 @@ test("missing settings read as the web's defaults", () => {
   assert.equal(readSettings({ allow_messages: "anyone?" }).allow_messages, "followers");
   assert.equal(readSettings(null).email_digest_frequency, "never");
   assert.equal(readSettings({ email_digest_frequency: "weekly" }).email_digest_frequency, "weekly");
+  // "Show posts I've reacted to" is on unless set to false (migration 024).
+  assert.equal(readSettings(null).show_reacted_posts, true);
+  assert.equal(readSettings({ show_reacted_posts: false }).show_reacted_posts, false);
 });
 
 test("the app never writes the NSFW opt-in or date of birth, and keeps the web's other keys", () => {

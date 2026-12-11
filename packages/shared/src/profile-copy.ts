@@ -31,9 +31,15 @@ export function communitiesEmpty(own: boolean, username: string): EmptyCopy {
 
 export const REACTED_EMPTY: EmptyCopy = {
   title: "Nothing yet",
-  body: "Posts you react to show here, newest first. Only you can see this list.",
+  body: "Posts you react to show here, newest first. Others see this tab too unless you turn off \"Show posts I've reacted to\" in Settings › Privacy.",
   action: "Find some posts to react to",
 };
+
+/** Someone else's empty Reacted tab. */
+export const REACTED_EMPTY_OTHER = {
+  title: "Nothing yet",
+  body: "Posts they react to show here, newest first.",
+} as const;
 
 export const DRAFTS_EMPTY: EmptyCopy = {
   title: "No drafts",

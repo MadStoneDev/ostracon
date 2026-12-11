@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { FOLLOW_LIST_LIMIT } from "@ostracon/shared/profile-copy";
+import { reactedShown } from "@/lib/server/profile-tabs";
 
 export { FOLLOW_LIST_LIMIT };
 
@@ -36,6 +37,11 @@ export type ProfileHeader = PersonSummary & {
   muted: boolean;
   /** The viewer blocked them. */
   blocked: boolean;
+  /**
+   * Their Reacted tab shows to the viewer ("Show posts I've reacted to",
+   * migration 024). Always true on your own profile.
+   */
+  reactedVisible: boolean;
 };
 
 const PERSON_COLUMNS = "id, username, display_name, avatar_url, bio, is_verified";
@@ -93,7 +99,7 @@ export async function getProfileHeader(
   const id = row.id as string;
   const isOwn = viewerId === id;
 
-  const [followersCount, followingCount, following, followsYou, muted, blocked, supporters] = await Promise.all([
+  const [followersCount, followingCount, following, followsYou, muted, blocked, supporters, reactedVisible] = await Promise.all([
     count(supabase.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", id)),
     count(supabase.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", id)),
     viewerId && !isOwn
@@ -133,6 +139,7 @@ export async function getProfileHeader(
         )
       : Promise.resolve(0),
     supporterIds([id]),
+    isOwn || !viewerId ? Promise.resolve(isOwn) : reactedShown(supabase, id),
   ]);
 
   return {
@@ -146,6 +153,7 @@ export async function getProfileHeader(
     followsYou: followsYou > 0,
     muted: muted > 0,
     blocked: blocked > 0,
+    reactedVisible,
   };
 }
 

@@ -21,6 +21,7 @@ const OWNER = {
   fragment_reactions: "user_id",
   muted_conversations: "user_id",
   muted_words: "user_id",
+  profile_photos: "user_id",
 };
 /** Tables only the server (service role) writes (comment likes: migration 018). */
 const SERVER_WRITES = new Set(["comment_reactions"]);

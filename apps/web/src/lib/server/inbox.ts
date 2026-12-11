@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- embedded rows */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  currentMembers,
   groupMemberCount,
+  personName,
   type InboxMessage,
   type InboxPerson,
 } from "@ostracon/shared/inbox";
@@ -20,6 +22,8 @@ export type InboxChat = {
   isGroup: boolean;
   others: InboxPerson[];
   lastMessage: (InboxMessage & { id: string }) | null;
+  /** The last message's sender's one name (for "<name> left"). */
+  lastSenderName?: string | null;
   lastMessageAt: string | null;
   lastReadAt: string | null;
   muted: boolean;
@@ -73,7 +77,7 @@ export async function loadInbox(supabase: SupabaseClient, userId: string): Promi
     const { data, error } = await supabase
       .from("conversations")
       .select(
-        "id, title, is_group, is_accepted, initiated_by, created_at, last_message_at, conversation_participants (user_id), messages (id, content, created_at, sender_id, message_type, is_deleted)",
+        "id, title, is_group, is_accepted, initiated_by, created_at, last_message_at, conversation_participants (user_id, status), messages (id, content, created_at, sender_id, message_type, is_deleted)",
       )
       .in("id", ids)
       .order("last_message_at", { ascending: false, nullsFirst: false })
@@ -88,6 +92,7 @@ export async function loadInbox(supabase: SupabaseClient, userId: string): Promi
 
   const personIds = new Set<string>();
   for (const c of conversations) {
+    // Everyone, those who left a group too, for "<name> left".
     for (const p of c.conversation_participants ?? []) if (p.user_id !== userId) personIds.add(p.user_id);
   }
   for (const g of groupInvites) {
@@ -117,7 +122,7 @@ export async function loadInbox(supabase: SupabaseClient, userId: string): Promi
   }
 
   for (const c of conversations) {
-    const others = ((c.conversation_participants ?? []) as { user_id: string }[])
+    const others = currentMembers((c.conversation_participants ?? []) as { user_id: string; status?: string | null }[])
       .map((p) => p.user_id)
       .filter((id) => id !== userId)
       .map((id) => people.get(id))
@@ -140,6 +145,7 @@ export async function loadInbox(supabase: SupabaseClient, userId: string): Promi
       isGroup: !!c.is_group,
       others,
       lastMessage: last,
+      lastSenderName: last?.sender_id ? personName(people.get(last.sender_id) ?? null) || null : null,
       lastMessageAt: last?.created_at ?? c.last_message_at ?? c.created_at ?? null,
       lastReadAt: lastRead.get(c.id) ?? null,
       muted: muted.has(c.id),

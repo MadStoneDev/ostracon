@@ -2,15 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { IconBell, IconInfoCircle, IconSearch } from "@tabler/icons-react";
+import { usePathname, useRouter } from "next/navigation";
+import { IconArrowLeft, IconBell, IconInfoCircle, IconSearch } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/ui/logo";
 import { SideDrawer } from "@/components/account/side-drawer";
 import { useAppUnreadCounts } from "@/hooks/use-unread-counts";
 import { hidesTopBar } from "@/lib/marketing";
-import { isFullScreenPage, pageTitleFor } from "@/lib/shell";
+import { hasBackButton, isFullScreenPage, pageTitleFor } from "@/lib/shell";
 
 /** Shared look for the bar's round 44px icon buttons. */
 const iconButton =
@@ -28,12 +28,15 @@ export function openSearch() {
  * dot. It stays put while the page scrolls; a page's tabs sit right under
  * it (PageTabs, sticky at the bar's height). Pages with their own header
  * (the landing page, sign-in, the lock screen) and the full-screen pages
- * (Write, New message) hide it. On desktop, inside the app shell, the left
+ * (Write, New message) hide it. The post page has Back in place of the
+ * logo (DESIGN.md board decision; BackHeader does the same on desktop).
+ * On desktop, inside the app shell, the left
  * rail replaces it (globals.css hides [data-top-bar] when the page has a
  * [data-app-rail]).
  */
 export default function TopBar({ signedIn, version }: { signedIn: boolean; version: string }) {
   const pathname = usePathname();
+  const router = useRouter();
   const counts = useAppUnreadCounts();
   const [drawer, setDrawer] = React.useState(false);
   if (hidesTopBar(pathname) || isFullScreenPage(pathname)) return null;
@@ -59,16 +62,27 @@ export default function TopBar({ signedIn, version }: { signedIn: boolean; versi
   return (
     <header data-top-bar className="sticky top-0 z-40 bg-paper">
       <div className="flex h-14 w-full items-center gap-1.5 px-2 pt-1.5">
-        <button
-          type="button"
-          aria-label="Open menu"
-          aria-haspopup="dialog"
-          aria-expanded={drawer}
-          onClick={() => setDrawer(true)}
-          className="press grid size-11 shrink-0 place-items-center rounded-field hover:bg-sand"
-        >
-          <Logo size={30} wordmark={false} />
-        </button>
+        {hasBackButton(pathname) ? (
+          <button
+            type="button"
+            aria-label="Back"
+            onClick={() => goBack(router)}
+            className="press grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-sand"
+          >
+            <IconArrowLeft size={22} stroke={1.5} aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label="Open menu"
+            aria-haspopup="dialog"
+            aria-expanded={drawer}
+            onClick={() => setDrawer(true)}
+            className="press grid size-11 shrink-0 place-items-center rounded-field hover:bg-sand"
+          >
+            <Logo size={30} wordmark={false} />
+          </button>
+        )}
         <h1 className="min-w-0 flex-1 truncate font-reading text-[1.375rem] font-semibold leading-tight">
           {pageTitleFor(pathname)}
         </h1>
@@ -97,5 +111,33 @@ export default function TopBar({ signedIn, version }: { signedIn: boolean; versi
       </div>
       <SideDrawer open={drawer} onOpenChange={setDrawer} version={version} />
     </header>
+  );
+}
+
+/** Back to where you came from, or the feed when the page was opened directly. */
+export function goBack(router: { back: () => void; push: (href: string) => void }) {
+  if (typeof window !== "undefined" && window.history.length > 1) router.back();
+  else router.push("/explore");
+}
+
+/**
+ * The desktop version of the post page's top bar (the phone TopBar steps
+ * aside next to the left rail): Back and the page title. Phones use the
+ * TopBar.
+ */
+export function BackHeader({ title }: { title: string }) {
+  const router = useRouter();
+  return (
+    <div className="sticky top-0 z-30 -mx-1 hidden h-14 items-center gap-1.5 bg-paper px-1 lg:flex">
+      <button
+        type="button"
+        aria-label="Back"
+        onClick={() => goBack(router)}
+        className="press grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-sand"
+      >
+        <IconArrowLeft size={22} stroke={1.5} aria-hidden="true" />
+      </button>
+      <h1 className="min-w-0 flex-1 truncate font-reading text-[1.375rem] font-semibold leading-tight">{title}</h1>
+    </div>
   );
 }

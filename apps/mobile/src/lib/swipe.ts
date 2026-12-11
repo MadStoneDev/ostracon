@@ -14,6 +14,18 @@ export function isSwipeDown(dx: number, dy: number): boolean {
   return dy > 8 && dy > Math.abs(dx) * 1.5;
 }
 
+/** A sideways swipe (moving through a set of photos, F.25). */
+export function isSwipeSideways(dx: number, dy: number): boolean {
+  return Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.5;
+}
+
+/** Which way a sideways swipe moves on release: 1 next, -1 previous, 0 stay. */
+export function sidewaysStep(dx: number, vx: number): -1 | 0 | 1 {
+  if (dx <= -70 || (dx < -24 && vx <= -0.5)) return 1;
+  if (dx >= 70 || (dx > 24 && vx >= 0.5)) return -1;
+  return 0;
+}
+
 export function closesOnRelease(dy: number, vy: number): boolean {
   return dy >= SWIPE_CLOSE_DISTANCE || (dy > 24 && vy >= SWIPE_CLOSE_VELOCITY);
 }

@@ -18,6 +18,11 @@
   content_tag_mutelist: string[];
 
   make_profile_private: boolean;
+  /**
+   * Others see your Reacted tab ("Show posts I've reacted to", on by
+   * default; the database reads it: migration 024).
+   */
+  show_reacted_posts: boolean;
   allow_messages: "followers" | "everyone" | "none";
 
   // Notifications

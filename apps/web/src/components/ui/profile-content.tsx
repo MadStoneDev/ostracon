@@ -23,6 +23,9 @@ import {
 import StoriesFeed, { type ProfileStory } from "@/components/profile/stories-feed";
 import CommunitiesList from "@/components/profile/communities-list";
 import { blockedNotice } from "@ostracon/shared/profile-copy";
+import ProfilePhotos from "@/components/profile/profile-photos";
+import type { ProfilePhoto } from "@ostracon/shared/profile-photos";
+import { personName } from "@ostracon/shared/display-name";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type Fragment = Database["public"]["Tables"]["fragments"]["Row"] & {
@@ -34,9 +37,10 @@ type Fragment = Database["public"]["Tables"]["fragments"]["Row"] & {
 type Tab = ProfileTab;
 
 /**
- * A profile (Profile.dc.html): the header, then tabs for Posts, Stories and
- * Communities; on your own profile also Reacted and Drafts (only you see
- * those). Tabs switch instantly: each tab, once opened, stays mounted (just
+ * A profile (Profile.dc.html): the header, the photos strip
+ * (ProfilePhotos.dc.html), then tabs for Posts, Stories, Communities and
+ * Reacted (unless its owner hid it); on your own profile also Drafts (only
+ * you see it). Tabs switch instantly: each tab, once opened, stays mounted (just
  * hidden), so what it loaded and how far it paged are kept. `?tab=` opens
  * one (the composer's "Save draft" lands on Drafts).
  */
@@ -51,6 +55,7 @@ export default function ProfileContent({
   userProfiles,
   stories = [],
   communities = [],
+  photos = [],
   initialTab,
 }: {
   currentUser: User;
@@ -58,7 +63,7 @@ export default function ProfileContent({
   /** The profile row, for the feeds. */
   profile: Profile;
   postedFeed: Fragment[] | null;
-  /** Own profile only: the first page of Reacted. */
+  /** The first page of Reacted (null when the viewer doesn't get the tab). */
   reacted: ReactedFeedPage | null;
   /** Own profile only: the first page of Drafts. */
   drafts: DraftsPage | null;
@@ -66,11 +71,12 @@ export default function ProfileContent({
   userProfiles: Record<string, Profile>;
   stories?: ProfileStory[];
   communities?: ProfileCommunity[];
+  photos?: ProfilePhoto[];
   /** From `?tab=`; ignored unless it's a tab this viewer has. */
   initialTab?: string | null;
 }) {
   const own = header.isOwn;
-  const available = profileTabs(own);
+  const available = profileTabs(own, header.reactedVisible);
   const [tab, setTab] = useState<Tab>(() =>
     isProfileTab(initialTab) && available.includes(initialTab) ? initialTab : "posts",
   );
@@ -111,7 +117,9 @@ export default function ProfileContent({
       case "communities":
         return <CommunitiesList communities={communities} isOwnProfile={own} username={header.username} />;
       case "reacted":
-        return reacted ? <ReactedFeed initial={reacted} blurSensitive={blurSensitive} /> : null;
+        return reacted ? (
+          <ReactedFeed initial={reacted} blurSensitive={blurSensitive} userId={own ? null : header.id} own={own} />
+        ) : null;
       case "drafts":
         return drafts ? <DraftsFeed initial={drafts} /> : null;
       case "posts":
@@ -138,6 +146,11 @@ export default function ProfileContent({
         </div>
       ) : (
       <>
+      <ProfilePhotos
+        initial={photos}
+        own={own}
+        ownerName={personName(header.display_name, header.username)}
+      />
       <Tabs
         items={items}
         value={tab}

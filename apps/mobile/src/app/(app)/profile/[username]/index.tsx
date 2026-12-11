@@ -17,19 +17,22 @@ import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
 import { ActionMenu, Avatar, Button, EmptyState, ErrorNote, IconButton, Loading, Screen, TabStrip, Txt } from "@/components/ui";
 import { CommunityRow } from "@/components/CommunityRow";
+import { ProfilePhotos } from "@/components/ProfilePhotos";
+import { photosApi } from "@/api/photos";
+import type { ProfilePhoto } from "@ostracon/shared/profile-photos";
 import { userCommunities, type ProfileCommunity } from "@/api/communities";
 import { haptics } from "@/lib/haptics";
 import { formatCount } from "@ostracon/shared/format-count";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
 import { PROFILE_TAB_LABELS, profileTabs, type ProfileTab, type ReactedPage } from "@ostracon/shared/profile-tabs";
-import { BLOCK_CONFIRM, REACTED_EMPTY, blockedNotice, communitiesEmpty, muteToast, NEW_STORY_LABEL, postsEmpty, storiesEmpty } from "@ostracon/shared/profile-copy";
+import { BLOCK_CONFIRM, REACTED_EMPTY, REACTED_EMPTY_OTHER, blockedNotice, communitiesEmpty, muteToast, NEW_STORY_LABEL, postsEmpty, storiesEmpty } from "@ostracon/shared/profile-copy";
 import { useSession } from "@/state/accounts";
 import { useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
 import { profileUpdates } from "@/state/profile-updates";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
 
-/** Posts, Stories, Communities, and on your own profile Reacted and Drafts (as on the web). */
+/** Posts, Stories, Communities, Reacted (unless its owner hid it), and on your own profile Drafts (as on the web). */
 type Tab = ProfileTab;
 
 const PAGE = 20;
@@ -96,17 +99,32 @@ export default function Profile() {
     setVisited((v) => (v.includes(t) ? v : [...v, t]));
   }
 
-  // Reacted: keyset pages from GET /api/me/reacted.
+  const profileId = profile?.id;
+  const isSelf = !!profileId && profileId === userId;
+
+  // Reacted: keyset pages from GET /api/me/reacted, or someone else's from
+  // GET /api/users/:id/reacted (F.25: shown unless they turned it off).
   const fetchReacted = useCallback(
     async (cursor: string | null): Promise<IdPage> => {
       const q = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
-      const r = await api.get<ReactedPage>(`/api/me/reacted?limit=${PAGE}${q}`);
+      const path = isSelf || !profileId ? "/api/me/reacted" : `/api/users/${profileId}/reacted`;
+      const r = await api.get<ReactedPage>(`${path}?limit=${PAGE}${q}`);
       return { ids: r.items.map((i) => i.postId), next: r.nextCursor };
     },
-    [api],
+    [api, isSelf, profileId],
+  );
+  const reactedShownQ = useCached<boolean>(userId, profileId && !isSelf ? `reacted-shown:${profileId}` : null, async () => {
+    const { data, error } = await supabase.rpc("reacted_posts_shown", { p_user_id: profileId });
+    if (error) throw error;
+    return data === true;
+  });
+
+  // Profile photos (F.25): the strip under the bio.
+  const photosKey = profileId ? `profile-photos:${profileId}` : null;
+  const photosQ = useCached<ProfilePhoto[]>(userId, photosKey, async () =>
+    (isSelf ? await photosApi.mine(api) : await photosApi.of(api, profileId!)).photos,
   );
 
-  const profileId = profile?.id;
   const showNsfw = !!privateProfile?.show_nsfw;
   const storiesQ = useCached<StoryListItem[]>(
     userId,
@@ -148,7 +166,7 @@ export default function Profile() {
   }
 
   const self = profile.id === userId;
-  const tabs = profileTabs(self);
+  const tabs = profileTabs(self, self || reactedShownQ.data === true);
   const name = profile.display_name?.trim() || `@${profile.username}`;
 
   async function toggleFollow() {
@@ -287,6 +305,17 @@ export default function Profile() {
           </View>
         ) : null}
       </View>
+      {!rel?.blocked && (self || (photosQ.data?.length ?? 0) > 0) ? (
+        <View style={{ paddingBottom: 14 }}>
+          <ProfilePhotos
+            api={api}
+            photos={photosQ.data ?? []}
+            onChange={(next) => photosQ.mutate(() => next)}
+            own={self}
+            ownerName={name}
+          />
+        </View>
+      ) : null}
       {/* Profile.dc.html: underline tabs; they scroll sideways when there are five. */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ flexGrow: 1 }}>
         <TabStrip options={tabs.map((t) => ({ value: t, label: PROFILE_TAB_LABELS[t] }))} value={tab} onChange={switchTab} style={{ flexGrow: 1 }} />
@@ -389,11 +418,15 @@ export default function Profile() {
                   }}
                 />
               ) : t === "reacted" ? (
-                <PostList cacheKey="me-reacted" fetchIds={fetchReacted} header={header} empty={{
-                    title: REACTED_EMPTY.title,
-                    body: REACTED_EMPTY.body,
-                    action: <Button label={REACTED_EMPTY.action!} kind="secondary" onPress={() => router.navigate("/")} />,
-                  }}
+                <PostList cacheKey={self ? "me-reacted" : `reacted:${profile.id}`} fetchIds={fetchReacted} header={header} empty={
+                    self
+                      ? {
+                          title: REACTED_EMPTY.title,
+                          body: REACTED_EMPTY.body,
+                          action: <Button label={REACTED_EMPTY.action!} kind="secondary" onPress={() => router.navigate("/")} />,
+                        }
+                      : { title: REACTED_EMPTY_OTHER.title, body: REACTED_EMPTY_OTHER.body }
+                  }
                 />
               ) : t === "drafts" ? (
                 <DraftsList header={header} reloadKey={focusCount} />

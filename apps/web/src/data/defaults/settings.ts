@@ -12,6 +12,7 @@ export const defaultSettings: UserSettings = {
   content_tag_mutelist: [],
 
   make_profile_private: false,
+  show_reacted_posts: true,
   allow_messages: "followers", // 'everyone', 'followers', 'none'
 
   // Notifications

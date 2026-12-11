@@ -57,6 +57,63 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.25: profile photos, leave group, Reacted for everyone (2026-12-11)
+
+Order matters: the migration first, then the web deploy.
+
+- [ ] **Add the v5 design files to the repo.** The prompt said `docs/design`
+      was updated to v5, but `ProfilePhotos.dc.html` and the other v5 files
+      weren't in the repo. Profile photos were built from the brief
+      (option A as described: a strip of tall thumbnails under the bio).
+      Drop the files into `docs/design/screens/` and check the strip
+      against them.
+- [ ] **Run migration 024** in Supabase Studio's SQL editor:
+      `supabase/migrations/024_profile_photos_leave_group.sql` (one
+      transaction; safe to run twice). It adds alt text to profile photos
+      and sets the limit to 6 for everyone, adds the Reacted switch and the
+      functions that read it, and adds leaving a group (`status: 'left'`).
+- [ ] **Regenerate `database.types.ts`** after 024 (new columns
+      `profile_photos.alt_text`, `photo_key`,
+      `conversation_participants.left_at`; new functions).
+- [ ] **Sightengine models**: profile photos use `nudity-2.1`, `gore-2.0`,
+      `self-harm`, `violence`, `weapon`, `offensive-2.0` and
+      `face-attributes` (the under-18 check). Make sure the plan includes
+      `weapon`, `offensive-2.0` and `face-attributes`; if a model isn't on
+      the plan the check fails and uploads say "try again" (nothing is
+      stored unchecked).
+- [ ] **Deploy the web.**
+- [ ] **Profile photos**: on your profile, "Add photo" at the end of the
+      strip: pick a beach photo, add alt text, Add photo. Add a few; the
+      count says "3 of 6"; the seventh is refused. Edit photos: move one
+      earlier, add alt text, delete one (asks first). Tap a thumbnail: the
+      viewer shows "Photo 2 of 3" and swipes (or arrow keys) through them.
+- [ ] **Refusals**: try a photo with a child in it, or a weapon pointed at
+      the camera: the message names the rule ("It breaks our rule: …") and
+      nothing is added; the attempt shows in the admin image queue as
+      rejected.
+- [ ] **Report a photo** (from another account): open their photo, Report
+      photo, pick a reason, Send: it shows in Admin › image queue as
+      "Profile photo: …"; Remove deletes it from their profile. Blocked
+      people and suspended accounts show no photos; a private profile shows
+      them to followers only.
+- [ ] **Reacted for everyone**: another account sees your Reacted tab. Turn
+      off Settings › Privacy › "Show posts I've reacted to": the tab
+      disappears for them (and `/api/users/<id>/reacted` says `403
+      hidden`); you still see yours. Note: who reacted to a single post is
+      still public in its "Who reacted" sheet; the switch hides the list,
+      not each reaction.
+- [ ] **Leave group**: in a group, the conversation menu › Leave group ›
+      Leave. The others see "<name> left" in the chat and the inbox. You
+      get no more messages or pushes and the group leaves your inbox. To
+      come back you need a new invite (`POST /api/conversations/:id/members`;
+      there's no Add people button yet), which you accept.
+- [ ] **Post page**: on a phone the top bar has Back and "Post" instead of
+      the logo; on desktop the column starts with Back and "Post".
+- [ ] **Decided (board)**: the F.24 questions are settled in DESIGN.md: the
+      post page has Back and its title on web and app, Connect has no "New"
+      topic, and username hints use the shared wording. Update the boards
+      to match if they still differ.
+
 ### Phase F.24: first run, muted words, app gaps, parity pass (2026-12-11)
 
 Order matters: the migration first, then the web deploy (the new web reads
@@ -951,6 +1008,28 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.25: profile photos, leave group, Reacted, suspended page (2026-12-11)
+
+No new build: no new native modules (the photo picker is the one the app
+already has), so it runs from Metro on the F.19+ dev build. Needs migration
+024 and the F.25 web deploy first.
+
+- [ ] **Profile photos**: your profile › Photos › Add photo: pick one, add
+      alt text, Add photo ("Checking your photo…"). Edit photos: reorder
+      with the arrows, Add alt text, delete (asks first). Tap a thumbnail
+      and swipe sideways through them; VoiceOver / TalkBack reads "Photo 2
+      of 3" and the alt text. A refused photo says which rule it broke.
+- [ ] **Report a photo**: on someone else's profile, open a photo, the flag
+      at the top › pick a reason › Send.
+- [ ] **Reacted**: someone else's profile has a Reacted tab unless they
+      turned off Settings › Privacy › "Show posts I've reacted to" (the
+      same switch is in the app's Settings).
+- [ ] **Leave group**: a group's options › Leave group › Leave: back to the
+      inbox with "You left the group"; the others see "<name> left".
+- [ ] **Suspended page**: suspend a test account with a rule and a note in
+      Admin: the app's suspended page says "…for breaking a rule: <rule>"
+      and shows "Moderator's note: …", as the website does.
 
 ### F.24: first run, muted words, app gaps, parity pass (2026-12-11)
 
