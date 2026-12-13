@@ -16,7 +16,7 @@ import {
   SUPPORT_REASONS,
   validateSupportMessage,
   type SupportFieldErrors,
-} from "@/lib/support";
+} from "@ostracon/shared/support";
 import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
 
 type Status =

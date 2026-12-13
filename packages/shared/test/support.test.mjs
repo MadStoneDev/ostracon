@@ -6,7 +6,7 @@ import {
   validateSupportMessage,
   escapeHtml,
   SUPPORT_LIMITS,
-} from "./support.ts";
+} from "../src/support.ts";
 
 const good = {
   name: "Ada Lovelace",

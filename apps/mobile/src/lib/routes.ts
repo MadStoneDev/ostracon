@@ -26,6 +26,8 @@ export function destinationFor(webPath: string | null | undefined): Destination 
   if ((r = new RegExp(`^/(?:story|stories)/(${UUID})(?:/(${UUID}))?$`, "i").exec(clean))) {
     return { kind: "app", href: r[2] ? `/story/${r[1]}/${r[2]}` : `/story/${r[1]}` };
   }
+  if ((r = new RegExp(`^/story/(${UUID})/edit$`, "i").exec(clean))) return { kind: "app", href: `/story/${r[1]}/edit` };
+  if (clean === "/profile/saved") return { kind: "app", href: "/saved" };
   if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})$/.exec(clean))) return { kind: "app", href: `/profile/${r[1]}` };
   if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})\/(followers|following)$/.exec(clean))) {
     return { kind: "app", href: `/profile/${r[1]}/followers?tab=${r[2]}` };
@@ -49,6 +51,11 @@ export function destinationFor(webPath: string | null | undefined): Destination 
       return { kind: "app", href: "/settings/muted-words" };
     case "/welcome":
       return { kind: "app", href: "/welcome" };
+    case "/support":
+    case "/support/contact":
+      return { kind: "app", href: "/support" };
+    case "/story/new":
+      return { kind: "app", href: "/story/new" };
   }
   return { kind: "web", path: clean };
 }

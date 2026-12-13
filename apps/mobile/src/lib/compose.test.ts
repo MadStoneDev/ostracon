@@ -149,3 +149,13 @@ test("a published post comes back to Write to edit, and saves in place", () => {
   assert.equal("scheduledFor" in r.body, false);
   assert.equal("quoteOf" in r.body, false);
 });
+
+test("formatting is posted as the web editor's HTML, and comes back for editing (F.27)", () => {
+  const { body } = buildRequest({ ...EMPTY_DRAFT, text: "a **bold** and ~~gone~~ ||secret||" });
+  assert.equal(body.content, '<p>a <strong class="font-bold">bold</strong> and <s>gone</s> ||secret||</p>');
+  const back = draftFromPost({
+    title: null, content: String(body.content), comments_open: true, reactions_open: true, is_nsfw: false, is_anonymous: false,
+    visibility: "public", content_warning: null, community_id: null, series_title: null, story_id: null, allow_reposts: true, tags: [],
+  });
+  assert.equal(back.text, "a **bold** and ~~gone~~ ||secret||");
+});

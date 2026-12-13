@@ -23,3 +23,10 @@ declare class URL {
 
 declare function atob(data: string): string;
 declare function btoa(data: string): string;
+
+declare class URLSearchParams {
+  constructor(init?: string | Record<string, string>);
+  set(name: string, value: string): void;
+  get(name: string): string | null;
+  toString(): string;
+}

@@ -1,12 +1,17 @@
 import * as WebBrowser from "expo-web-browser";
 import { router } from "expo-router";
 import { splitMentions } from "@ostracon/shared/mentions";
+import { useState } from "react";
 import { Text, View, type TextStyle } from "react-native";
-import type { Block, Inline } from "@/lib/html";
+import { SPOILER_COPY } from "@ostracon/shared/rich-text";
+import { withSpoilers, type Block, type Inline } from "@/lib/html";
 import { useColors } from "@/theme/theme";
 import { FONTS } from "@/theme/tokens";
 
-/** Post, comment and chapter text from parsed editor HTML (src/lib/html.ts). */
+/**
+ * Post, comment and chapter text from parsed editor HTML (src/lib/html.ts).
+ * `||spoilers||` show as an ink bar until tapped, as on the web (F.27).
+ */
 export function HtmlContent({
   blocks,
   size = 18,
@@ -20,49 +25,101 @@ export function HtmlContent({
 }) {
   const c = useColors();
   const base: TextStyle = { fontFamily: FONTS.serif, fontSize: size, lineHeight: size * lineHeight, color: c.ink };
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (id: string) =>
+    setRevealed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
-  const inline = (runs: Inline[], key: string) =>
-    runs.map((r, i) => {
-      const deco = [r.underline || r.href ? "underline" : "", r.strike ? "line-through" : ""].filter(Boolean).join(" ");
-      const style: TextStyle = {
-        ...(r.bold ? { fontFamily: FONTS.serifSemibold } : r.italic ? { fontFamily: FONTS.serifItalic } : {}),
-        ...(deco ? { textDecorationLine: deco as TextStyle["textDecorationLine"] } : {}),
-        ...(r.code ? { fontFamily: FONTS.sans, fontSize: size * 0.85, backgroundColor: c.sand } : {}),
-        ...(r.href ? { color: c.coralInk } : {}),
-      };
-      // "@name" in plain text opens that profile (F.23).
-      const parts = r.href || r.code ? null : splitMentions(r.text);
-      if (parts && parts.some((p) => p.type === "mention")) {
-        return (
-          <Text key={`${key}-${i}`} style={style}>
-            {parts.map((p, j) =>
-              p.type === "mention" ? (
-                <Text
-                  key={j}
-                  style={{ color: c.coralInk }}
-                  accessibilityRole="link"
-                  onPress={() => router.push(`/profile/${p.username}`)}
-                >
-                  {p.text}
-                </Text>
-              ) : (
-                p.text
-              ),
-            )}
-          </Text>
-        );
+  /** Runs, with each spoiler's runs gathered into one tappable span. */
+  const inline = (runs: Inline[], key: string) => {
+    const out: React.ReactNode[] = [];
+    const marked = withSpoilers(runs);
+    for (let i = 0; i < marked.length; ) {
+      const id = marked[i].spoiler;
+      if (!id) {
+        out.push(renderRun(marked[i], `${key}-${i}`));
+        i++;
+        continue;
       }
+      let j = i;
+      while (j < marked.length && marked[j].spoiler === id) j++;
+      const group = marked.slice(i, j);
+      const spoilerKey = `${key}-s${id}`;
+      const open = revealed.has(spoilerKey);
+      out.push(
+        open ? (
+          <Text
+            key={spoilerKey}
+            onPress={() => toggle(spoilerKey)}
+            accessibilityRole="button"
+            accessibilityHint={SPOILER_COPY.hideHint}
+            style={{ backgroundColor: c.sand }}
+          >
+            {group.map((r, k) => renderRun(r, `${spoilerKey}-${k}`))}
+          </Text>
+        ) : (
+          <Text
+            key={spoilerKey}
+            onPress={() => toggle(spoilerKey)}
+            accessibilityRole="button"
+            accessibilityLabel={SPOILER_COPY.hidden}
+            accessibilityHint={SPOILER_COPY.revealHint}
+            style={{ backgroundColor: c.ink, color: c.ink }}
+          >
+            {group.map((r) => r.text).join("")}
+          </Text>
+        ),
+      );
+      i = j;
+    }
+    return out;
+  };
+
+  function renderRun(r: Inline, runKey: string) {
+    const deco = [r.underline || r.href ? "underline" : "", r.strike ? "line-through" : ""].filter(Boolean).join(" ");
+    const style: TextStyle = {
+      ...(r.bold ? { fontFamily: FONTS.serifSemibold } : r.italic ? { fontFamily: FONTS.serifItalic } : {}),
+      ...(deco ? { textDecorationLine: deco as TextStyle["textDecorationLine"] } : {}),
+      ...(r.code ? { fontFamily: FONTS.sans, fontSize: size * 0.85, backgroundColor: c.sand } : {}),
+      ...(r.href ? { color: c.coralInk } : {}),
+    };
+    // "@name" in plain text opens that profile (F.23).
+    const parts = r.href || r.code ? null : splitMentions(r.text);
+    if (parts && parts.some((p) => p.type === "mention")) {
       return (
-        <Text
-          key={`${key}-${i}`}
-          style={style}
-          accessibilityRole={r.href ? "link" : undefined}
-          onPress={r.href ? () => WebBrowser.openBrowserAsync(r.href!) : undefined}
-        >
-          {r.text}
+        <Text key={runKey} style={style}>
+          {parts.map((p, j) =>
+            p.type === "mention" ? (
+              <Text
+                key={j}
+                style={{ color: c.coralInk }}
+                accessibilityRole="link"
+                onPress={() => router.push(`/profile/${p.username}`)}
+              >
+                {p.text}
+              </Text>
+            ) : (
+              p.text
+            ),
+          )}
         </Text>
       );
-    });
+    }
+    return (
+      <Text
+        key={runKey}
+        style={style}
+        accessibilityRole={r.href ? "link" : undefined}
+        onPress={r.href ? () => WebBrowser.openBrowserAsync(r.href!) : undefined}
+      >
+        {r.text}
+      </Text>
+    );
+  }
 
   const render = (list: Block[], prefix: string): React.ReactNode[] =>
     list.map((b, i) => {

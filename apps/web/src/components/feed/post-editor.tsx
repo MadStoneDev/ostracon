@@ -3,7 +3,8 @@ import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext
 import { $generateHtmlFromNodes } from "@lexical/html";
 import { $generateNodesFromDOM } from "@lexical/html";
 import { $getRoot, $getSelection, $insertNodes, $isRangeSelection } from "lexical";
-import { IconEyeOff, IconBold, IconItalic } from "@tabler/icons-react";
+import { IconEyeOff, IconBold, IconItalic, IconStrikethrough } from "@tabler/icons-react";
+import { POST_FORMATS, type PostFormat } from "@ostracon/shared/rich-text";
 
 import { AutoFocusPlugin } from "@lexical/react/LexicalAutoFocusPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -21,6 +22,7 @@ import {
   INLINE_CODE,
   ITALIC_STAR,
   ITALIC_UNDERSCORE,
+  STRIKETHROUGH,
 } from "@lexical/markdown";
 import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPlugin";
 
@@ -38,8 +40,18 @@ const BASIC_TRANSFORMERS = [
   ITALIC_UNDERSCORE,
   BOLD_ITALIC_STAR,
   BOLD_ITALIC_UNDERSCORE,
+  STRIKETHROUGH,
   INLINE_CODE,
 ];
+
+// The toolbar's icons; the formats, labels and markers are shared with the
+// app's formatting bar (packages/shared/src/rich-text.ts).
+const FORMAT_ICONS: Record<PostFormat, typeof IconBold> = {
+  bold: IconBold,
+  italic: IconItalic,
+  strike: IconStrikethrough,
+  spoiler: IconEyeOff,
+};
 
 interface EditorContentPluginProps {
   onChange: (text: string) => void;
@@ -63,17 +75,18 @@ function Toolbar(): React.ReactNode {
 
   return (
     <div className="flex items-center gap-1 rounded-pill bg-paper p-1 border border-rule self-start mb-2">
-      <ToolbarButton label="Bold" onClick={() => wrapSelection("**")}>
-        <IconBold size={14} />
-      </ToolbarButton>
-      <ToolbarButton label="Italic" onClick={() => wrapSelection("_")}>
-        <IconItalic size={14} />
-      </ToolbarButton>
-      <div className="w-px h-5 bg-rule mx-1" />
-      <ToolbarButton label="Spoiler (content warning)" onClick={() => wrapSelection("||")}>
-        <IconEyeOff size={14} />
-        <span className="ml-1 text-xs">Spoiler</span>
-      </ToolbarButton>
+      {POST_FORMATS.map((f) => {
+        const FormatIcon = FORMAT_ICONS[f.key];
+        return (
+          <span key={f.key} className="contents">
+            {f.key === "spoiler" && <div className="w-px h-5 bg-rule mx-1" />}
+            <ToolbarButton label={f.label} onClick={() => wrapSelection(f.marker)}>
+              <FormatIcon size={14} />
+              {f.key === "spoiler" && <span className="ml-1 text-xs">{f.label}</span>}
+            </ToolbarButton>
+          </span>
+        );
+      })}
     </div>
   );
 }

@@ -120,6 +120,22 @@ export function isModeratorRole(role: string | null | undefined): boolean {
   return role === "admin" || role === "moderator";
 }
 
+/**
+ * Can this member post in the community? Members can, unless the community
+ * is moderators-only (`post_permission = "mods"`), when only its admins and
+ * moderators can. The server checks the same (checkCommunityPosting in
+ * apps/web/src/lib/server/posts.ts); clients use this to offer "Post to…"
+ * and to list where Write can post.
+ */
+export function canPostInCommunity(opts: {
+  member: boolean;
+  role: string | null | undefined;
+  postPermission: string | null | undefined;
+}): boolean {
+  if (!opts.member) return false;
+  return opts.postPermission !== "mods" || isModeratorRole(opts.role);
+}
+
 /** "3.2k members", "1 member". */
 export function memberCountLabel(count: number | null | undefined): string {
   const n = Math.max(0, count ?? 0);

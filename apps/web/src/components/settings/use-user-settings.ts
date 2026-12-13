@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { settingsService } from "@/lib/settings";
 import { setNsfwOptIn } from "@/actions/content-settings-actions";
+import { saveDateOfBirthAction } from "@/actions/date-of-birth-actions";
 import { resetReaderPrefs } from "@/hooks/use-reader-prefs";
 import type { UserSettings } from "@/types/settings.types";
 
@@ -73,18 +74,20 @@ export function useUserSettings() {
     [flush],
   );
 
-  /** Set once; the database refuses changes after that. */
-  const saveDateOfBirth = useCallback(async (iso: string) => {
-    if (!settings) return false;
+  /**
+   * Set once (YYYY-MM-DD): the same checks as the app's
+   * (src/lib/server/date-of-birth.ts); the database refuses changes after that.
+   */
+  const saveDateOfBirth = useCallback(async (ymd: string): Promise<{ ok: true } | { ok: false; error: string }> => {
     try {
-      await settingsService.updateUserSettings({ ...settings, date_of_birth: iso });
-      const fresh = await settingsService.getUserSettings();
-      setSettings(fresh);
-      return !!fresh.date_of_birth;
+      const res = await saveDateOfBirthAction(ymd);
+      if (!res.success) return { ok: false, error: res.error };
+      setSettings((prev) => (prev ? { ...prev, date_of_birth: res.dateOfBirth } : prev));
+      return { ok: true };
     } catch {
-      return false;
+      return { ok: false, error: "Something went wrong. Please try again." };
     }
-  }, [settings]);
+  }, []);
 
   /** The NSFW opt-in: server only (setNsfwOptIn), web only. */
   const setNsfw = useCallback(async (on: boolean) => {

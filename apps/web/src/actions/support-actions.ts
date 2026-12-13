@@ -1,20 +1,15 @@
 "use server";
 
 import { headers } from "next/headers";
-import { getResend } from "@/lib/resend";
+import { emailSupportMessage, SUPPORT_SEND_FAILED, SUPPORT_TOO_MANY } from "@/lib/server/support";
 import { createClient } from "@/utils/supabase/server";
 import { supportRateLimiter } from "@/utils/rate-limit";
 import { clientIpFrom, verifyTurnstile } from "@/utils/turnstile";
-import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
 import {
-  escapeHtml,
   validateSupportMessage,
   type SupportFieldErrors,
   type SupportInput,
-} from "@/lib/support";
-
-const FROM_EMAIL =
-  process.env.RESEND_FROM_EMAIL || "Ostracon <noreply@ostracon.app>";
+} from "@ostracon/shared/support";
 
 export type SupportResult =
   | { success: true }
@@ -52,9 +47,7 @@ export async function sendSupportMessage(
   if (limits.some((l) => !l.success)) {
     return {
       success: false,
-      error:
-        "You've sent a few messages already. Please wait a few minutes, or email " +
-        `${SUPPORT_EMAIL} directly.`,
+      error: SUPPORT_TOO_MANY,
     };
   }
 
@@ -70,57 +63,8 @@ export async function sendSupportMessage(
     // Not signed in, or the session couldn't be read: send without it.
   }
 
-  const rows: [string, string][] = [
-    ["Name", msg.name],
-    ["Email", msg.email],
-    ["Username", msg.username ? `@${msg.username}` : "(not given)"],
-    ["Reason", msg.reasonLabel],
-    [
-      "Signed in as",
-      account
-        ? `${account.id}${account.email ? ` (${account.email})` : ""}`
-        : "not signed in",
-    ],
-  ];
-
-  const text =
-    rows.map(([k, v]) => `${k}: ${v}`).join("\n") + `\n\n${msg.message}\n`;
-  const html = `
-    <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 600px;">
-      <table style="border-collapse: collapse; margin-bottom: 16px;">
-        ${rows
-          .map(
-            ([k, v]) =>
-              `<tr><td style="padding: 2px 12px 2px 0; color: #666;">${escapeHtml(k)}</td><td style="padding: 2px 0;">${escapeHtml(v)}</td></tr>`,
-          )
-          .join("")}
-      </table>
-      <div style="white-space: pre-wrap; padding: 12px; background: #f5f5f5; border-radius: 6px;">${escapeHtml(msg.message)}</div>
-    </div>`;
-
-  try {
-    const { error } = await getResend().emails.send({
-      from: FROM_EMAIL,
-      to: SUPPORT_EMAIL,
-      replyTo: `${msg.name.replace(/["<>]/g, "")} <${msg.email}>`,
-      subject: `[Contact] ${msg.reasonLabel}: ${msg.name}`.slice(0, 200),
-      text,
-      html,
-    });
-    if (error) {
-      console.error("[support] Resend refused the message:", error);
-      return {
-        success: false,
-        error: `We couldn't send your message. Please try again, or email ${SUPPORT_EMAIL}.`,
-      };
-    }
-  } catch (error) {
-    console.error("[support] sending failed:", error);
-    return {
-      success: false,
-      error: `We couldn't send your message. Please try again, or email ${SUPPORT_EMAIL}.`,
-    };
-  }
+  const sent = await emailSupportMessage(msg, account);
+  if (!sent) return { success: false, error: SUPPORT_SEND_FAILED };
 
   return { success: true };
 }

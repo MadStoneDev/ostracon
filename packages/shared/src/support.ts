@@ -1,9 +1,10 @@
 /**
- * Contact form rules, shared by the form and the server action. Pure, so
+ * Contact form rules, shared by the web form, the server action, the app's
+ * Help screen and POST /api/support (F.27). Pure, so
  * `node --test` can run support.test.mjs.
  */
 
-import { USERNAME_CHARACTERS_PROBLEM } from "@ostracon/shared/usernames";
+import { USERNAME_CHARACTERS_PROBLEM } from "./usernames.ts";
 
 export const SUPPORT_REASONS = [
   { value: "account", label: "Account Issues" },

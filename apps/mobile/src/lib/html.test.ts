@@ -69,3 +69,21 @@ test("composer text becomes escaped editor HTML", () => {
   assert.equal(htmlToText(textToHtml("round\ntrip")), "round\ntrip");
   assert.equal(wordCount("  three little words "), 3);
 });
+
+test("spoilers: bars off, the words inside numbered, across marks (F.27)", async () => {
+  const { withSpoilers } = await import("./html.ts");
+  const [p] = parseHtml("<p>a ||b <strong>c</strong>|| d ||e||</p>");
+  assert.ok(p.type === "paragraph");
+  assert.deepEqual(
+    withSpoilers(p.inlines).map((r) => [r.text, r.spoiler ?? 0, !!r.bold]),
+    [
+      ["a ", 0, false],
+      ["b ", 1, false],
+      ["c", 1, true],
+      [" d ", 0, false],
+      ["e", 2, false],
+    ],
+  );
+  const plain = [{ text: "no bars | here" }];
+  assert.equal(withSpoilers(plain), plain);
+});

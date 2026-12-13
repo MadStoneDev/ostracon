@@ -3,7 +3,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { IconCheck, IconChevronDown } from "@tabler/icons-react";
-import { SUPPORT_REASONS } from "@/lib/support";
+import { SUPPORT_REASONS } from "@ostracon/shared/support";
 
 import {
   Command,

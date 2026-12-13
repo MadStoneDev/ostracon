@@ -339,3 +339,74 @@ export function chapterRowMeta(c: {
   if (c.isDraft) return "Draft · only you can see it";
   return `Scheduled · ${chapterDate(c.publishedAt)}`;
 }
+
+/**
+ * The story form and chapter list (the web's /story/new and
+ * /story/:id/edit, the app's New story and Edit story screens, F.27).
+ */
+export const STORY_FORM_COPY = {
+  newTitle: "New story",
+  editTitle: "Edit story",
+  intro: "A story has chapters you post over time. Readers can follow it and pick up where they left off.",
+  cover: "Cover",
+  coverHint: "Optional. Without one, readers see the title set on a plain cover.",
+  title: "Title",
+  titlePlaceholder: "The Lighthouse Keeper",
+  blurb: "Blurb",
+  blurbPlaceholder: "What's it about? A line or two for the contents page.",
+  status: "Status",
+  contentWarning: "Content warning (every chapter)",
+  contentWarningPlaceholder: "Optional, e.g. grief, violence",
+  nsfw: "NSFW",
+  nsfwHint: "Every chapter is hidden unless readers opt in on the web.",
+  community: "Community",
+  noCommunity: "None (your profile only)",
+  communityHint: "New chapters are posted there too.",
+  named: "Stories are always posted under your name. To share something anonymously, use Vent.",
+  create: "Create and write chapter 1",
+  save: "Save story",
+  saved: "Saved.",
+  chapters: "Chapters",
+  addChapter: "Add chapter",
+  noChapters: "No chapters yet.",
+  reorderHint: "Use the arrows to change the order.",
+  savingOrder: "Saving order…",
+  orderFailed: "Couldn't save the new order",
+  deleteStory: "Delete story",
+  editStory: "Edit story",
+} as const;
+
+/** The author's chapter list: "Draft", "Scheduled for 20 Dec, 9:00 am", "Removed by moderators", "Published". */
+export function managedChapterState(
+  c: { isDraft: boolean; publishedAt: string | null; isRemoved: boolean },
+  now: Date = new Date(),
+): string {
+  if (c.isRemoved) return "Removed by moderators";
+  if (c.isDraft) return "Draft";
+  if (c.publishedAt && new Date(c.publishedAt) > now) {
+    return `Scheduled for ${new Date(c.publishedAt).toLocaleString(undefined, {
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+    })}`;
+  }
+  return "Published";
+}
+
+/** Deleting a story: it takes every chapter (and their comments) with it. */
+export function deleteStoryConfirm(title: string, chapters: number): { title: string; body: string; confirm: string } {
+  return {
+    title: "Delete this story?",
+    body: `"${title}" and all ${chapters} of its ${chapters === 1 ? "chapter" : "chapters"} (with their comments) will be deleted. This can't be undone.`,
+    confirm: "Delete story",
+  };
+}
+
+/** Deleting one chapter from the chapter list. */
+export const DELETE_CHAPTER_CONFIRM = {
+  title: "Delete this chapter?",
+  body: "It's deleted with its comments and reactions. This can't be undone.",
+  confirm: "Delete chapter",
+  done: "Chapter deleted",
+} as const;

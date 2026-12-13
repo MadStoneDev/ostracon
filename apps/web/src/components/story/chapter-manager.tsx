@@ -12,7 +12,7 @@ import {
 } from "@tabler/icons-react";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { deleteStory, reorderStoryChapters } from "@/actions/story-actions";
-import { isChapterLive, moveItem } from "@ostracon/shared/story-rules";
+import { deleteStoryConfirm, isChapterLive, managedChapterState, moveItem } from "@ostracon/shared/story-rules";
 
 export type ManagedChapter = {
   id: string;
@@ -23,18 +23,9 @@ export type ManagedChapter = {
   deleted_at: string | null;
 };
 
+/** The same states as the app's chapter list (packages/shared/src/story-rules.ts). */
 function chapterState(c: ManagedChapter): string {
-  if (c.deleted_at) return "Removed by moderators";
-  if (c.is_draft) return "Draft";
-  if (c.published_at && new Date(c.published_at) > new Date()) {
-    return `Scheduled for ${new Date(c.published_at).toLocaleString(undefined, {
-      day: "numeric",
-      month: "short",
-      hour: "numeric",
-      minute: "2-digit",
-    })}`;
-  }
-  return "Published";
+  return managedChapterState({ isRemoved: !!c.deleted_at, isDraft: c.is_draft, publishedAt: c.published_at });
 }
 
 /**
@@ -186,9 +177,9 @@ export default function ChapterManager({
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title="Delete this story?"
-        description={`"${storyTitle}" and all ${chapters.length} of its chapters (with their comments) will be deleted. This can't be undone.`}
-        confirmLabel="Delete story"
+        title={deleteStoryConfirm(storyTitle, chapters.length).title}
+        description={deleteStoryConfirm(storyTitle, chapters.length).body}
+        confirmLabel={deleteStoryConfirm(storyTitle, chapters.length).confirm}
         variant="destructive"
         isLoading={deleting}
         onConfirm={async () => {

@@ -3,14 +3,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { sanitizePostHtml } from "@/utils/sanitize-html";
 import { linkMentions } from "@/lib/mention-html";
+import { spoilerPattern } from "@ostracon/shared/rich-text";
 
-// Convert ||spoiler text|| (and <<spoiler>>) into collapsible spans.
-// Runs before sanitize; the resulting <span class="spoiler"> is allowed through.
+// Convert ||spoiler text|| into collapsible spans (the app reads the same
+// pattern, packages/shared/src/rich-text.ts). Runs before sanitize; the
+// resulting <span class="spoiler"> is allowed through.
 function transformSpoilers(html: string): string {
-  return html
-    .replace(/\|\|([^|\n][^|]*?)\|\|/g, (_m, inner) =>
-      `<span class="spoiler" data-spoiler="1">${inner}</span>`,
-    );
+  return html.replace(spoilerPattern(), (_m, inner) => `<span class="spoiler" data-spoiler="1">${inner}</span>`);
 }
 
 interface HtmlContentProps {

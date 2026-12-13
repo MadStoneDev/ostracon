@@ -135,3 +135,14 @@ test("chapter row meta", async () => {
   assert.equal(chapterRowMeta({ ...base, live: false, isDraft: true }), "Draft · only you can see it");
   assert.match(chapterRowMeta({ ...base, live: false }), /^Scheduled · 1[23] Dec 2026$/);
 });
+
+test("the author's chapter states and the delete wording (F.27)", async () => {
+  const { managedChapterState, deleteStoryConfirm } = await import("../src/story-rules.ts");
+  const now = new Date("2026-12-14T00:00:00Z");
+  assert.equal(managedChapterState({ isRemoved: true, isDraft: true, publishedAt: null }, now), "Removed by moderators");
+  assert.equal(managedChapterState({ isRemoved: false, isDraft: true, publishedAt: null }, now), "Draft");
+  assert.match(managedChapterState({ isRemoved: false, isDraft: false, publishedAt: "2026-12-20T09:00:00Z" }, now), /^Scheduled for /);
+  assert.equal(managedChapterState({ isRemoved: false, isDraft: false, publishedAt: "2026-12-01T09:00:00Z" }, now), "Published");
+  assert.match(deleteStoryConfirm("Tides", 1).body, /all 1 of its chapter \(/);
+  assert.match(deleteStoryConfirm("Tides", 3).body, /"Tides" and all 3 of its chapters/);
+});

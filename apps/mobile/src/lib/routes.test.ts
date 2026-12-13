@@ -33,3 +33,11 @@ test("every notification the web links somewhere has a destination", () => {
   assert.equal(destinationFor(notificationHref({ ...base, type: "follow", actor: { username: "sal", avatar_url: null } })).kind, "app");
   assert.equal(destinationFor(notificationHref({ ...base, type: "appeal_approved" })).kind, "web");
 });
+
+test("Help, Saved and the story editor open in the app (F.27)", () => {
+  assert.deepEqual(destinationFor("/support"), { kind: "app", href: "/support" });
+  assert.deepEqual(destinationFor("/support/contact?reason=age"), { kind: "app", href: "/support" });
+  assert.deepEqual(destinationFor("/profile/saved"), { kind: "app", href: "/saved" });
+  assert.deepEqual(destinationFor("/story/new"), { kind: "app", href: "/story/new" });
+  assert.deepEqual(destinationFor(`/story/${id}/edit`), { kind: "app", href: `/story/${id}/edit` });
+});

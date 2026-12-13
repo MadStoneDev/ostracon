@@ -13,7 +13,7 @@ import DOMPurify from "isomorphic-dompurify";
  * restyle or cover the page. data-spoiler is added by the renderer itself.
  */
 export const POST_HTML_ALLOWED_TAGS = [
-  "p", "strong", "em", "b", "i", "code", "br", "a", "ul", "ol", "li",
+  "p", "strong", "em", "b", "i", "s", "code", "br", "a", "ul", "ol", "li",
   "h1", "h2", "h3", "h4", "h5", "h6", "span", "pre", "blockquote",
 ];
 
@@ -27,6 +27,7 @@ export const POST_HTML_ALLOWED_ATTR = ["class", "data-spoiler"];
 export const POST_HTML_ALLOWED_CLASSES: ReadonlySet<string> = new Set([
   "font-bold",
   "font-italic",
+  "line-through",
   "font-mono",
   "bg-gray-100",
   "dark:bg-gray-800",

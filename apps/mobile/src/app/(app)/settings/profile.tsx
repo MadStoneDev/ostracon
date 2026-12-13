@@ -15,6 +15,9 @@ import { profileUpdates, type SavedProfile } from "@/state/profile-updates";
 import { useColors } from "@/theme/theme";
 import { RADII, SPACE } from "@/theme/tokens";
 import { BIO_FORMAT_HINT } from "@ostracon/shared/bio";
+import { DATE_OF_BIRTH_COPY, checkDateOfBirth } from "@ostracon/shared/age";
+import { parseDateOfBirth } from "@/lib/gate";
+import { router } from "expo-router";
 
 type PatchResult = { updated: string[]; profile?: SavedProfile };
 
@@ -23,8 +26,8 @@ type PatchResult = { updated: string[]; profile?: SavedProfile };
  * server runs the display name through text moderation, cleans the bio and
  * checks the images are your own uploads; /api/upload checked them with
  * Sightengine before storing). The saved profile comes back and is shown
- * at once wherever it's open (src/state/profile-updates.ts). Usernames and
- * dates of birth can't be changed.
+ * at once wherever it's open (src/state/profile-updates.ts). Usernames
+ * can't be changed; a date of birth is set once (below, as on the web).
  */
 export default function EditProfile() {
   const c = useColors();
@@ -174,10 +177,104 @@ export default function EditProfile() {
             hint={`Use ${BIO_FORMAT_HINT}. Empty lines are kept.`}
             style={{ minHeight: 120, textAlignVertical: "top" }}
           />
-          <Txt variant="meta">Your username (@{account.username}) and date of birth can't be changed.</Txt>
           {error ? <ErrorNote message={error} /> : null}
           <Button label="Save" size="lg" full loading={busy} onPress={save} />
+          <DateOfBirthSetting />
+          <Txt variant="meta">
+            Your username (@{account.username}) can't be changed here.{" "}
+            <Txt variant="meta" accessibilityRole="link" style={{ textDecorationLine: "underline" }} onPress={() => router.push("/support?reason=account")}>
+              Contact support
+            </Txt>{" "}
+            if you need to.
+          </Txt>
         </KeyboardScroll>
     </Screen>
   );
+}
+
+/**
+ * Date of birth (the website's Settings › Display name & profile, F.27):
+ * shown once set, with the way to support to change it; set once if it's
+ * missing (PUT /api/me/date-of-birth: the same checks as the web, adults
+ * only, and the database refuses any change after that).
+ */
+function DateOfBirthSetting() {
+  const { api, privateProfile } = useSession();
+  const { refresh } = useAccounts();
+  const toast = useToast();
+  const [day, setDay] = useState("");
+  const [month, setMonth] = useState("");
+  const [year, setYear] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedDob, setSavedDob] = useState<string | null>(null);
+  const stored = savedDob ?? privateProfile?.date_of_birth ?? null;
+
+  async function save() {
+    const dob = parseDateOfBirth(day, month, year);
+    const checked = checkDateOfBirth(dob ?? "");
+    if (!checked.ok) {
+      setError(checked.error);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.put<{ dateOfBirth: string }>("/api/me/date-of-birth", { dateOfBirth: checked.value });
+      haptics.light();
+      setSavedDob(r.dateOfBirth);
+      toast(DATE_OF_BIRTH_COPY.saved);
+      refresh().catch(() => {});
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ gap: 8 }}>
+      <Txt variant="label">{DATE_OF_BIRTH_COPY.label}</Txt>
+      {stored ? (
+        <>
+          <Txt variant="ui">{formatDob(stored)}</Txt>
+          <Txt variant="meta">
+            {DATE_OF_BIRTH_COPY.lockedHint}{" "}
+            <Txt variant="meta" accessibilityRole="link" style={{ textDecorationLine: "underline" }} onPress={() => router.push("/support?reason=age")}>
+              Contact support
+            </Txt>
+          </Txt>
+        </>
+      ) : (
+        <>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Field value={day} onChangeText={setDay} placeholder="DD" keyboardType="number-pad" maxLength={2} accessibilityLabel="Day of birth" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field value={month} onChangeText={setMonth} placeholder="MM" keyboardType="number-pad" maxLength={2} accessibilityLabel="Month of birth" />
+            </View>
+            <View style={{ flex: 1.4 }}>
+              <Field value={year} onChangeText={setYear} placeholder="YYYY" keyboardType="number-pad" maxLength={4} accessibilityLabel="Year of birth" />
+            </View>
+          </View>
+          {error ? (
+            <Txt variant="small" tone="danger" accessibilityRole="alert">
+              {error}
+            </Txt>
+          ) : (
+            <Txt variant="meta">{DATE_OF_BIRTH_COPY.setHint}</Txt>
+          )}
+          <Button label={DATE_OF_BIRTH_COPY.save} kind="secondary" loading={busy} disabled={!day || !month || year.length < 4} onPress={save} />
+        </>
+      )}
+    </View>
+  );
+}
+
+/** "5 March 1990" from YYYY-MM-DD, without a time zone shifting the day. */
+function formatDob(ymd: string): string {
+  const [y, m, d] = ymd.slice(0, 10).split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return Number.isNaN(date.getTime()) ? ymd : date.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }

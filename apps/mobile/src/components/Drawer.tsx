@@ -285,16 +285,10 @@ function DrawerContent({ onClose, topInset, bottomInset }: { onClose: () => void
       <View style={{ height: 1, backgroundColor: c.rule, marginVertical: 8, marginHorizontal: 8 }} />
 
       <DrawerLink label="Your profile" onPress={() => go(`/profile/${current.username}`)} />
+      <DrawerLink label="Saved" onPress={() => go("/saved")} />
       {/* No Ostracon+ here: the app doesn't name or sell it (docs/mobile/STORE.md › Selling Ostracon+). */}
       <DrawerLink label="Settings" onPress={() => go("/settings")} />
-      <DrawerLink
-        label="Help"
-        accessibilityHint="Opens the website"
-        onPress={() => {
-          onClose();
-          openWebsite("/support");
-        }}
-      />
+      <DrawerLink label="Help" onPress={() => go("/support")} />
       {pinSet ? (
         <DrawerLink
           label="Lock Ostracon"

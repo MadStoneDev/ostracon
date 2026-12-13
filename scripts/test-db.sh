@@ -138,4 +138,8 @@ run migrations/025_add_people_to_groups.sql
 echo "== re-running 025 (must be a no-op)"
 run migrations/025_add_people_to_groups.sql
 run tests/025_add_people_to_groups.test.sql
+run migrations/026_saved_posts.sql
+echo "== re-running 026 (must be a no-op)"
+run migrations/026_saved_posts.sql
+run tests/026_saved_posts.test.sql
 echo "All database tests passed."

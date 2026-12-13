@@ -63,6 +63,11 @@ export const storiesApi = {
   create: (api: Api, body: Record<string, unknown>) => api.post<{ id: string }>("/api/stories", body),
   /** PATCH /api/stories/:id: e.g. { coverUrl, coverAlt } (null clears). */
   update: (api: Api, id: string, body: Record<string, unknown>) => api.patch<Record<string, unknown>>(`/api/stories/${id}`, body),
+  /** DELETE /api/stories/:id: the story and every chapter (F.27). */
+  remove: (api: Api, id: string) => api.del<{ deleted: boolean }>(`/api/stories/${id}`),
+  /** PUT /api/stories/:id/chapters/order: every chapter, drafts included, in the new order. */
+  reorder: (api: Api, id: string, chapterIds: string[]) =>
+    api.put<{ chapterIds: string[] }>(`/api/stories/${id}/chapters/order`, { chapterIds }),
   follow: (api: Api, id: string) => api.put<{ following: boolean }>(`/api/stories/${id}/follow`),
   unfollow: (api: Api, id: string) => api.del<{ following: boolean }>(`/api/stories/${id}/follow`),
   progress: (api: Api, id: string) => api.get<Progress>(`/api/stories/${id}/progress`),

@@ -6,14 +6,13 @@ import { friendlyError } from "@/api/http";
 import { storiesApi, type StoryDetail } from "@/api/stories";
 import { NameBadges } from "@/components/Badges";
 import { FollowStoryButton } from "@/components/FollowStoryButton";
-import { IconArrowLeft, IconCheck, IconPencil, IconPhoto } from "@/components/icons";
-import { StoryCoverField, coverBody, type CoverValue } from "@/components/StoryCoverField";
-import { useToast } from "@/components/toast";
+import { IconArrowLeft, IconCheck, IconPencil } from "@/components/icons";
 import { Tag } from "@/components/PostBits";
 import { TopBar } from "@/components/TopBar";
-import { Avatar, Button, EmptyState, ErrorNote, Icon, Loading, PressScale, Screen, Sheet, Txt } from "@/components/ui";
+import { Avatar, Button, EmptyState, ErrorNote, Icon, Loading, PressScale, Screen, Txt } from "@/components/ui";
 import { minutesLabel } from "@/lib/reading";
 import {
+  STORY_FORM_COPY,
   STORY_STATUS_LABELS,
   chapterRowMeta,
   chapterTitle,
@@ -41,7 +40,6 @@ export default function StoryContents() {
   const [error, setError] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
   const [followers, setFollowers] = useState(0);
-  const [coverOpen, setCoverOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -179,16 +177,8 @@ export default function StoryContents() {
               />
             ) : null}
             {data.isOwner ? (
-              <>
-                <Button label="Add a chapter" kind="secondary" size="lg" icon={IconPencil} onPress={() => router.push(`/write?story=${id}`)} />
-                <Button
-                  label={story.coverUrl ? "Change cover" : "Add cover"}
-                  kind="secondary"
-                  size="lg"
-                  icon={IconPhoto}
-                  onPress={() => setCoverOpen(true)}
-                />
-              </>
+              // As the website: the author's way in to details, cover and chapters (F.27).
+              <Button label={STORY_FORM_COPY.editStory} kind="secondary" size="lg" icon={IconPencil} onPress={() => router.push(`/story/${id}/edit`)} />
             ) : (
               <FollowStoryButton
                 storyId={id}
@@ -209,7 +199,7 @@ export default function StoryContents() {
           </Txt>
           {chapters.length === 0 ? (
             <Txt variant="meta" style={{ paddingVertical: 16, marginHorizontal: 4 }}>
-              No chapters yet.
+              {data.isOwner ? "No chapters yet. Add the first from Edit story." : "No chapters yet."}
             </Txt>
           ) : (
             chapters.map((ch) => {
@@ -270,77 +260,6 @@ export default function StoryContents() {
           )}
         </View>
       </ScrollView>
-      {data?.isOwner ? (
-        <CoverSheet
-          open={coverOpen}
-          storyId={id}
-          initial={{ url: data.story.coverUrl, alt: data.story.coverAlt ?? "" }}
-          onClose={() => setCoverOpen(false)}
-          onSaved={() => {
-            setCoverOpen(false);
-            load();
-          }}
-        />
-      ) : null}
     </Screen>
-  );
-}
-
-/** Your story's cover and its alt text (PATCH /api/stories/:id), as the website's story form. */
-function CoverSheet({
-  open,
-  storyId,
-  initial,
-  onClose,
-  onSaved,
-}: {
-  open: boolean;
-  storyId: string;
-  initial: CoverValue;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { api } = useSession();
-  const toast = useToast();
-  const [value, setValue] = useState<CoverValue>(initial);
-  const [uploading, setUploading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [wasOpen, setWasOpen] = useState(open);
-  // Start from the saved cover each time the sheet opens.
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setValue(initial);
-      setError(null);
-    }
-  }
-
-  async function save() {
-    setSaving(true);
-    setError(null);
-    try {
-      await storiesApi.update(api, storyId, coverBody(value));
-      toast("Cover saved");
-      onSaved();
-    } catch (e) {
-      setError(friendlyError(e));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Sheet open={open} onClose={onClose} title="Cover">
-      <View style={{ padding: SPACE.screen, gap: 14 }}>
-        <StoryCoverField value={value} onChange={setValue} onBusy={setUploading} />
-        {error ? (
-          <Txt variant="small" tone="danger" accessibilityRole="alert">
-            {error}
-          </Txt>
-        ) : null}
-        <Button label="Save" full loading={saving} disabled={uploading} onPress={save} />
-      </View>
-    </Sheet>
   );
 }

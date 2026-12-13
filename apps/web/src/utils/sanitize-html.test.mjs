@@ -60,3 +60,10 @@ test("every editor theme class is allowed", () => {
     }
   }
 });
+
+test("strikethrough from the editor (and the app) survives (F.27)", () => {
+  assert.equal(
+    sanitizePostHtml('<p><s><span class="line-through" style="white-space: pre-wrap;">gone</span></s> <s>also</s></p>'),
+    '<p><s><span class="line-through">gone</span></s> <s>also</s></p>',
+  );
+});

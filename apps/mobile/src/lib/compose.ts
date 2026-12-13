@@ -2,7 +2,7 @@
  * The Write screen's rules: what can be posted, and the request body for
  * POST /api/posts or POST /api/stories/:id/chapters (api.md). Pure.
  */
-import { htmlToText, textToHtml } from "./html.ts";
+import { htmlToMarkdown, markdownToHtml } from "./rich-text.ts";
 import type { DraftDetail } from "@ostracon/shared/profile-tabs";
 import { anonymousConflict, normaliseContentWarning } from "@ostracon/shared/post-rules";
 import { checkCustomTag } from "@ostracon/shared/blocked-tags";
@@ -143,7 +143,8 @@ export function parseTags(input: string): string[] {
 export function buildRequest(draft: Draft): { path: string; body: Record<string, unknown> } {
   const cw = normaliseContentWarning(draft.contentWarning);
   const common: Record<string, unknown> = {
-    content: textToHtml(draft.text),
+    // The composer's marks (**bold** etc.) as the web editor's HTML (F.27).
+    content: markdownToHtml(draft.text),
     commentsOpen: draft.commentsOpen,
     reactionsOpen: draft.reactionsOpen,
     visibility: draft.visibility,
@@ -201,7 +202,7 @@ export function draftFromServer(d: DraftDetail): Draft {
     ...EMPTY_DRAFT,
     mode,
     title: d.title ?? "",
-    text: htmlToText(d.content),
+    text: htmlToMarkdown(d.content),
     anonymous: mode === "vent" && d.isAnonymous,
     commentsOpen: d.commentsOpen,
     reactionsOpen: d.reactionsOpen ?? true,
@@ -240,7 +241,7 @@ export function draftFromPost(p: EditablePost): Draft {
     ...EMPTY_DRAFT,
     mode,
     title: p.title ?? "",
-    text: htmlToText(p.content),
+    text: htmlToMarkdown(p.content),
     anonymous: mode === "vent" && !!p.is_anonymous,
     commentsOpen: p.comments_open ?? true,
     reactionsOpen: p.reactions_open ?? true,

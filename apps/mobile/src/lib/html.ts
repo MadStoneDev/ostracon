@@ -8,6 +8,8 @@
  * not a DOM.
  */
 
+import { spoilerPattern } from "@ostracon/shared/rich-text";
+
 export type Marks = {
   bold?: boolean;
   italic?: boolean;
@@ -17,7 +19,10 @@ export type Marks = {
   href?: string;
 };
 
-export type Inline = { text: string } & Marks;
+export type Inline = { text: string } & Marks & {
+  /** Part of a `||spoiler||` (F.27): runs with the same number are one spoiler. Set by withSpoilers. */
+  spoiler?: number;
+};
 
 export type Block =
   | { type: "paragraph"; inlines: Inline[] }
@@ -263,6 +268,51 @@ function trimInlines(inlines: Inline[]): Inline[] {
 
 function sameMarks(a: Marks, b: Marks): boolean {
   return !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.underline === !!b.underline && !!a.strike === !!b.strike && !!a.code === !!b.code && a.href === b.href;
+}
+
+/**
+ * `||spoiler||` text in a paragraph's runs, as the web reads it
+ * (packages/shared/src/rich-text.ts): the bars come off and the runs inside
+ * get a spoiler number, so a spoiler can span bold and plain words.
+ */
+export function withSpoilers(runs: Inline[]): Inline[] {
+  const full = runs.map((r) => r.text).join("");
+  if (!full.includes("||")) return runs;
+  const re = spoilerPattern();
+  // Per character: -1 dropped (a bar), 0 plain, n > 0 in spoiler n.
+  const tag = new Array<number>(full.length).fill(0);
+  let n = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(full))) {
+    n += 1;
+    const start = m.index;
+    const end = start + m[0].length;
+    tag[start] = tag[start + 1] = tag[end - 2] = tag[end - 1] = -1;
+    for (let k = start + 2; k < end - 2; k++) tag[k] = n;
+  }
+  if (n === 0) return runs;
+  const out: Inline[] = [];
+  let at = 0;
+  for (const r of runs) {
+    let piece = "";
+    let pieceTag = 0;
+    const flush = () => {
+      if (!piece) return;
+      const { spoiler: _old, ...marks } = r;
+      void _old;
+      out.push(pieceTag > 0 ? { ...marks, text: piece, spoiler: pieceTag } : { ...marks, text: piece });
+      piece = "";
+    };
+    for (let k = 0; k < r.text.length; k++, at++) {
+      const t = tag[at];
+      if (t === -1) continue;
+      if (piece && t !== pieceTag) flush();
+      pieceTag = t;
+      piece += r.text[k];
+    }
+    flush();
+  }
+  return out;
 }
 
 /** Plain text of some blocks (previews, accessibility, search highlights). */

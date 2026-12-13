@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { communityByName, communityPostIds, membership, moderators, type Community, type Membership } from "@/api/communities";
-import { IconChevronLeft, IconFlag, IconPencil } from "@/components/icons";
+import { IconChevronLeft, IconFlag } from "@/components/icons";
 import { JoinButton } from "@/components/JoinButton";
 import { PostList, byPageNumber } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
@@ -20,6 +20,7 @@ import {
   moderatorRoleLabel,
   parseCommunityRules,
   type JoinState,
+  canPostInCommunity,
 } from "@ostracon/shared/community-rules";
 import { useSession } from "@/state/accounts";
 import { useCached } from "@/state/cache";
@@ -56,7 +57,7 @@ function Tag({ label, solid }: { label: string; solid?: boolean }) {
 export default function CommunityPage() {
   const c = useColors();
   const { name } = useLocalSearchParams<{ name: string }>();
-  const { supabase, userId, privateProfile } = useSession();
+  const { supabase, userId, privateProfile, account } = useSession();
   // The community, your membership and its moderators: cached (F.20).
   const showNsfw = !!privateProfile?.show_nsfw;
   const head = useCached<{ community: Community | null; member: Membership; mods: Mods; creator?: Creator }>(
@@ -122,7 +123,8 @@ export default function CommunityPage() {
   const title = community.display_name ?? community.name;
   const isMember = member.status === "member";
   const isMod = isModeratorRole(member.role);
-  const canPost = isMember && (community.post_permission !== "mods" || isMod);
+  // Moderators-only communities: only their moderators see "Post to…" (the server checks too).
+  const canPost = canPostInCommunity({ member: isMember, role: member.role, postPermission: community.post_permission });
   const category = isCommunityCategory(community.category) ? community.category : null;
   const started = monthYear(community.created_at);
   const creator = head.data?.creator ?? null;
@@ -199,10 +201,18 @@ export default function CommunityPage() {
                 backgroundColor: pressed ? c.sand : c.sheet,
               })}
             >
-              <Icon icon={IconPencil} size={20} tone="pencil" />
-              <Txt variant="ui" tone="pencil" numberOfLines={1} style={{ flex: 1 }}>
-                Post to {title}…
-              </Txt>
+              {/* Community.dc.html, as the website: who you're posting as. */}
+              <Avatar uri={account.avatarUrl} name={account.username ?? ""} size={28} />
+              <View style={{ flex: 1 }}>
+                <Txt variant="ui" tone="pencil" numberOfLines={1}>
+                  Post to {title}…
+                </Txt>
+                {account.username ? (
+                  <Txt variant="meta" numberOfLines={1}>
+                    Posting as @{account.username}
+                  </Txt>
+                ) : null}
+              </View>
             </Pressable>
           ) : !isMember ? (
             <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: c.rule, backgroundColor: c.sheet }}>

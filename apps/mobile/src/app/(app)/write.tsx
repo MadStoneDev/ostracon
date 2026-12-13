@@ -6,6 +6,10 @@ import { postsApi } from "@/api/posts";
 import { storiesApi, type StoryListItem } from "@/api/stories";
 import { CrisisPanel } from "@/components/CrisisPanel";
 import { KeyboardScroll } from "@/components/Keyboard";
+import { FormatBar } from "@/components/FormatBar";
+import { applyFormat } from "@/lib/rich-text";
+import { canPostInCommunity } from "@ostracon/shared/community-rules";
+import type { PostFormat } from "@ostracon/shared/rich-text";
 import { IconCalendarTime, IconChevronRight, IconX } from "@/components/icons";
 import { PostingAsChip } from "@/components/PostingAsChip";
 import { MentionSuggestions, useMentions } from "@/components/MentionSuggestions";
@@ -55,7 +59,6 @@ import { viewCache } from "@/state/cache";
 import { WRITE_MODES, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared/story-rules";
 import { wordCount } from "@ostracon/shared/reading";
 import type { DraftDetail } from "@ostracon/shared/profile-tabs";
-import { StoryCoverField, coverBody, type CoverValue } from "@/components/StoryCoverField";
 import { useSession } from "@/state/accounts";
 import { loadPosts, type FeedPost } from "@/api/posts";
 import { quoteCardText } from "@/lib/post-view";
@@ -67,7 +70,7 @@ import { closeScreen } from "@/lib/nav";
 import { htmlToPlainText } from "@ostracon/shared/search";
 import { useSwipeDown } from "@/components/useSwipeDown";
 
-type Community = { id: string; name: string; display_name: string | null };
+type Community = { id: string; name: string; display_name: string | null; post_permission?: string | null };
 
 /**
  * Write: Vent, Thread or Story; anonymous, comments, content warning, NSFW,
@@ -84,7 +87,7 @@ type Community = { id: string; name: string; display_name: string | null };
  */
 export default function Write() {
   const c = useColors();
-  const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string; draft?: string; quote?: string; edit?: string; newStory?: string }>();
+  const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string; draft?: string; quote?: string; edit?: string }>();
   // Editing one of your published posts (the post menu's Edit): PATCH in place.
   const editId = params.edit ?? null;
   const { api, supabase, userId, account } = useSession();
@@ -95,8 +98,15 @@ export default function Write() {
     if (params.edit) return EMPTY_DRAFT;
     const saved = draftStore.get();
     // ?quote= always starts a quote of that post.
-    if (saved && (!params.quote || saved.quoteOf === params.quote)) return { ...EMPTY_DRAFT, ...saved };
-    const mode: WriteMode = params.story || params.newStory ? "story" : params.mode === "thread" ? "thread" : "vent";
+    if (saved && (!params.quote || saved.quoteOf === params.quote)) {
+      const kept = { ...EMPTY_DRAFT, ...saved };
+      // "Post to…" from a community, or a story just made (/story/new):
+      // the words you had stay, going where you asked.
+      if (params.story) return { ...withMode(kept, "story"), storyId: params.story };
+      if (params.community) return { ...(kept.mode === "story" ? withMode(kept, "vent") : kept), communityId: params.community };
+      return kept;
+    }
+    const mode: WriteMode = params.story ? "story" : params.mode === "thread" ? "thread" : "vent";
     return {
       ...EMPTY_DRAFT,
       mode: params.quote ? "vent" : mode,
@@ -109,8 +119,10 @@ export default function Write() {
   const [communities, setCommunities] = useState<Community[]>([]);
   const [stories, setStories] = useState<StoryListItem[]>([]);
   const [threads, setThreads] = useState<string[]>([]);
-  // ?newStory=1 (your profile's "New story"): open on the New story sheet.
-  const [sheet, setSheet] = useState<null | "visibility" | "community" | "story" | "schedule" | "newStory">(params.newStory ? "newStory" : null);
+  const [communitiesLoaded, setCommunitiesLoaded] = useState(false);
+  // The formatting bar shows while the post's text has focus.
+  const [bodyFocused, setBodyFocused] = useState(false);
+  const [sheet, setSheet] = useState<null | "visibility" | "community" | "story" | "schedule">(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [crisis, setCrisis] = useState<string | null>(null);
@@ -211,15 +223,20 @@ export default function Write() {
   }, [supabase, userId, draft.quoteOf]);
 
   useEffect(() => {
+    // Where you can post: communities you're in, less moderators-only ones
+    // you don't moderate (the server refuses those too).
     supabase
       .from("community_members")
-      .select("community_id, communities:community_id(id, name, display_name)")
+      .select("community_id, role, communities:community_id(id, name, display_name, post_permission)")
       .eq("user_id", userId)
       .then(({ data }) => {
-        const list = ((data ?? []) as { communities: unknown }[])
-          .map((r) => (Array.isArray(r.communities) ? r.communities[0] : r.communities) as Community | null)
-          .filter((x): x is Community => !!x);
+        const list = ((data ?? []) as { role: string | null; communities: unknown }[])
+          .map((r) => ({ role: r.role, c: (Array.isArray(r.communities) ? r.communities[0] : r.communities) as Community | null }))
+          .filter((x): x is { role: string | null; c: Community } => !!x.c)
+          .filter((x) => canPostInCommunity({ member: true, role: x.role, postPermission: x.c.post_permission }))
+          .map((x) => x.c);
         setCommunities(list);
+        setCommunitiesLoaded(true);
       });
     storiesApi
       .mine(api)
@@ -240,6 +257,25 @@ export default function Write() {
   }, [api, supabase, userId]);
 
   const community = communities.find((x) => x.id === draft.communityId);
+  // A community you can't post in (moderators-only, or left since): drop it
+  // once the list is in, so the post goes to your profile instead of failing.
+  // An edit keeps the post's community (the server decides).
+  useEffect(() => {
+    if (!communitiesLoaded || editId || !draft.communityId) return;
+    if (!communities.some((x) => x.id === draft.communityId)) {
+      setDraftState((d) => ({ ...d, communityId: null }));
+      setError("You can't post in that community, so this will go on your profile.");
+    }
+  }, [communitiesLoaded, communities, draft.communityId, editId]);
+
+  /** The formatting bar: wrap (or unwrap) the selection in marks (src/lib/rich-text.ts). */
+  function format(f: PostFormat) {
+    const sel = selection ?? { start: draft.text.length, end: draft.text.length };
+    const next = applyFormat(draft.text, sel, f);
+    setDraft({ ...draft, text: next.text });
+    setSelection(next.selection);
+    setForced(next.selection);
+  }
   const story = stories.find((s) => s.id === draft.storyId);
   const visibility = VISIBILITY_OPTIONS.find((v) => v.value === draft.visibility)!;
   // Scheduling is an Ostracon+ perk: hidden for everyone else, and a time
@@ -465,7 +501,10 @@ export default function Write() {
           onPress={submit}
         />
       </View>
-      <KeyboardScroll contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}>
+      <KeyboardScroll
+        contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}
+        footer={bodyFocused ? <FormatBar onFormat={format} /> : null}
+      >
           {/* The story line first, then who you're posting as (Write.dc.html). */}
           {draft.mode === "story" ? (
             <Section title="Story">
@@ -531,7 +570,10 @@ export default function Write() {
             selectionColor={c.coral}
             multiline
             autoFocus={!draft.text}
+            onFocus={() => setBodyFocused(true)}
+            onBlur={() => setBodyFocused(false)}
             accessibilityLabel="Your post"
+            accessibilityHint="Bold, italic, strikethrough and spoilers are in the bar above the keyboard"
             textAlignVertical="top"
             style={{ fontFamily: FONTS.serif, fontSize: 19, lineHeight: 30, color: c.ink, minHeight: 200 }}
           />
@@ -728,18 +770,18 @@ export default function Write() {
             }}
           />
         ))}
-        <Row label="Start a new story" tone="coral" onPress={() => setSheet("newStory")} />
+        <Row
+          label="Start a new story"
+          tone="coral"
+          onPress={() => {
+            // The full story form (as the website's); it comes back here with
+            // the story picked, and the words you've written stay.
+            setSheet(null);
+            draftStore.set({ ...draft, tags: parseTags(tagText) });
+            leave(() => router.replace("/story/new"));
+          }}
+        />
       </Sheet>
-
-      <NewStorySheet
-        open={sheet === "newStory"}
-        onClose={() => setSheet(null)}
-        onCreated={(s) => {
-          setStories((list) => [s, ...list]);
-          setDraft({ ...draft, storyId: s.id });
-          setSheet(null);
-        }}
-      />
 
       <ScheduleSheet
         open={canSchedule && sheet === "schedule"}
@@ -751,74 +793,6 @@ export default function Write() {
         }}
       />
     </Screen>
-  );
-}
-
-function NewStorySheet({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (s: StoryListItem) => void }) {
-  const { api } = useSession();
-  const [title, setTitle] = useState("");
-  const [blurb, setBlurb] = useState("");
-  const [cw, setCw] = useState("");
-  const [nsfw, setNsfw] = useState(false);
-  const [cover, setCover] = useState<CoverValue>({ url: null, alt: "" });
-  const [uploading, setUploading] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function create() {
-    if (!title.trim()) {
-      setError("Give the story a title.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const body: Record<string, unknown> = { title: title.trim(), isNsfw: nsfw };
-      if (blurb.trim()) body.blurb = blurb.trim();
-      if (cw.trim()) body.contentWarning = cw.trim();
-      if (cover.url) Object.assign(body, coverBody(cover));
-      const { id } = await storiesApi.create(api, body);
-      onCreated({
-        id,
-        authorId: "",
-        title: title.trim(),
-        blurb: blurb.trim() || null,
-        coverUrl: cover.url,
-        coverAlt: coverBody(cover).coverAlt,
-        status: "ongoing",
-        isNsfw: nsfw,
-        contentWarning: cw.trim() || null,
-        communityId: null,
-        reads: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        chapterCount: 0,
-      });
-      setTitle("");
-      setBlurb("");
-      setCw("");
-      setCover({ url: null, alt: "" });
-    } catch (e) {
-      setError(friendlyError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Sheet open={open} onClose={onClose} title="New story">
-      <View style={{ padding: SPACE.screen, gap: 14 }}>
-        <Field label="Title" value={title} onChangeText={setTitle} maxLength={200} />
-        <Field label="Blurb (optional)" value={blurb} onChangeText={setBlurb} maxLength={300} multiline style={{ minHeight: 80, textAlignVertical: "top" }} />
-        <Field label="Content warning (optional)" value={cw} onChangeText={setCw} maxLength={60} hint="Applies to every chapter." />
-        <ToggleRow label="Mark NSFW" detail="Applies to every chapter." value={nsfw} onChange={setNsfw} />
-        <StoryCoverField value={cover} onChange={setCover} onBusy={setUploading} />
-        {error ? (
-          <Txt variant="small" tone="danger">
-            {error}
-          </Txt>
-        ) : null}
-        <Button label="Create story" full loading={busy} disabled={uploading} onPress={create} />
-      </View>
-    </Sheet>
   );
 }
 

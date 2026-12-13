@@ -54,6 +54,31 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.27: app parity for writing and reading (2026-12-14)
+
+- [ ] **Run migration 026** (`supabase/migrations/026_saved_posts.sql`) in
+      Supabase Studio's SQL editor, then deploy the web. It's safe to run
+      twice. It only tightens saving: a direct insert must name a post that
+      exists and you can see; signed-out visitors can't touch saves.
+- [ ] **Strikethrough** in the post editor: select text, press the new S
+      button (or type `~~like this~~`): it posts struck through, and the
+      saved HTML keeps it after a reload and an edit. Bold, italic and
+      spoiler buttons work as before; a spoiler still hides until clicked.
+- [ ] **Saved** (Profile › Saved): newest saved first; a post with a
+      content warning shows the warning, not its text; with more than 100
+      saves, "Older saved posts" pages on. Unsave one from its menu: gone on
+      reload.
+- [ ] **Date of birth** (Settings › Display name & profile): an account
+      without one can set it once (an under-21 date is refused with the
+      reason); afterwards it shows the date and "To change it, contact
+      support." A second save with another date is refused.
+- [ ] **Support page**: the questions and answers read as before (they now
+      come from `packages/shared/src/help.ts`); the contact form still sends.
+- [ ] **Decision: links in posts.** The editor has no links, and the
+      sanitiser strips `href`, so neither web nor app offers them. Headings
+      and lists aren't offered either. Say if you want any of these; it's a
+      change to both editors and the sanitiser together.
+
 ### Phase F.26: add people to a group chat; Phase F closed (2026-12-11)
 
 - [ ] **Add people** (accounts A, B in a group; C follows A; D takes
@@ -925,6 +950,44 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.27: writing and reading: formatting, story editor, Saved, Help (2026-12-14)
+
+No new build (no new native modules or app.json changes), so it runs from
+Metro on the F.19+ dev build. Needs migration 026 and the F.27 web deploy
+first.
+
+- [ ] **Formatting**: in Write, tap into the text: a bar with Bold, Italic,
+      Strikethrough and Spoiler sits above the keyboard. Select a word and
+      tap Bold: it's wrapped in `**`; tap again to unwrap. Post: the post
+      (here and on the web) shows it bold. A `||spoiler||` shows as a dark
+      block until tapped. Edit the post: the markers come back as typed.
+      Chapters and threads the same; comments stay plain text.
+- [ ] **New story**: Profile › New story (or Write › Story › Start a new
+      story) opens the full form: cover and its alt text, title, blurb with
+      its count, status, content warning, NSFW, community. Create: Write
+      opens on chapter 1 with the story picked.
+- [ ] **Edit story**: on your story's contents page, Edit story. Change the
+      title and blurb, Save story: the contents page shows them. Move a
+      chapter up and down with the arrows (the web shows the new order);
+      Edit opens it in Write; Delete asks first; Add chapter opens Write;
+      Delete story asks first and returns to your profile.
+- [ ] **Saved**: Profile › Saved (or Saved in the drawer) lists
+      what you've saved, newest first, the same as the website; tap one to
+      open it; unsave it from its menu, come back: gone.
+- [ ] **Post to… a community**: the entry shows your photo and "Posting as
+      @you"; it opens Write with the community picked. In a
+      moderators-only community, a member who isn't a moderator doesn't
+      see the entry, and the community isn't offered in Write's picker.
+- [ ] **Help**: the drawer's Help and Settings › Help and support open the
+      app's own Help screen: crisis lines first (tap one to call or text),
+      the questions open and close, the Privacy Policy and Terms open the
+      website. Send the contact form: the message arrives at
+      support@ostracon.app with Reply-To you.
+- [ ] **Date of birth**: Settings › Profile. An account without one sees
+      day / month / year and can save once (under 21 refused, with the
+      reason); afterwards the date shows with "Contact support", which
+      opens Help with the reason picked.
 
 ### F.26: add people to a group chat (2026-12-11)
 

@@ -103,12 +103,15 @@ export function KeyboardScroll({
   scrollRef,
   onScroll,
   onContentSizeChange,
+  footer,
   ...props
 }: ScrollViewProps & {
   style?: StyleProp<ViewStyle>;
   /** The box around the ScrollView: flex:1 unless given (a sheet's content only shrinks). */
   containerStyle?: StyleProp<ViewStyle>;
   scrollRef?: RefObject<ScrollViewInstance | null>;
+  /** Pinned under the ScrollView, so it sits on top of the keyboard (Write's formatting bar). */
+  footer?: ReactNode;
 }) {
   const outer = useRef<HostInstance>(null);
   const own = useRef<ScrollViewInstance>(null);
@@ -159,6 +162,7 @@ export function KeyboardScroll({
       >
         {children}
       </ScrollView>
+      {footer}
     </View>
   );
 }

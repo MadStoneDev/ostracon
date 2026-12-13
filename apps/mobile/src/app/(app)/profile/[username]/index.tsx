@@ -7,7 +7,8 @@ import { friendlyError } from "@/api/http";
 import { block, follow, mute, unblock, unfollow, unmute } from "@/api/people";
 import { profilePostIds, profileWithRelationship, type PublicProfile, type Relationship } from "@/api/profiles";
 import { storiesApi, type StoryListItem } from "@/api/stories";
-import { IconBan, IconDots, IconFlag, IconPencil, IconPlus, IconVolume, IconVolume3 } from "@/components/icons";
+import { IconBan, IconBookmark, IconDots, IconFlag, IconPencil, IconPlus, IconVolume, IconVolume3 } from "@/components/icons";
+import { SAVED_COPY } from "@ostracon/shared/saved";
 import { startConversation } from "@/api/messages";
 import { NameBadges } from "@/components/Badges";
 import { BioText } from "@/components/BioText";
@@ -15,7 +16,7 @@ import { DraftsList } from "@/components/DraftsList";
 import { PostList, byPageNumber, type IdPage } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
-import { ActionMenu, Avatar, Button, EmptyState, ErrorNote, IconButton, Loading, Screen, TabStrip, Txt } from "@/components/ui";
+import { ActionMenu, Avatar, Button, EmptyState, ErrorNote, Icon, IconButton, Loading, Screen, TabStrip, Txt } from "@/components/ui";
 import { CommunityRow } from "@/components/CommunityRow";
 import { ProfilePhotos } from "@/components/ProfilePhotos";
 import { photosApi } from "@/api/photos";
@@ -291,6 +292,20 @@ export default function Profile() {
             </Pressable>
           </View>
         ) : null}
+        {/* Your own profile: Saved, as on the website (F.27). */}
+        {self ? (
+          <Pressable
+            onPress={() => router.push("/saved")}
+            accessibilityRole="link"
+            hitSlop={8}
+            style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: 32 }}
+          >
+            <Icon icon={IconBookmark} size={16} tone="pencil" />
+            <Txt variant="small" tone="pencil">
+              {SAVED_COPY.link}
+            </Txt>
+          </Pressable>
+        ) : null}
         {/* Profile.dc.html: Follow and Message side by side under the counts. */}
         {!self && rel && !rel.blocked ? (
           <View style={{ flexDirection: "row", gap: 8, paddingTop: 4 }}>
@@ -361,7 +376,7 @@ export default function Profile() {
       {header}
       {self ? (
         <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 12, paddingBottom: 4 }}>
-          <Button label={NEW_STORY_LABEL} icon={IconPlus} kind="secondary" size="sm" onPress={() => router.push("/write?newStory=1")} />
+          <Button label={NEW_STORY_LABEL} icon={IconPlus} kind="secondary" size="sm" onPress={() => router.push("/story/new")} />
         </View>
       ) : null}
       {stories === null ? (

@@ -287,6 +287,28 @@ lapses; moving it to a new future time needs Ostracon+.
 
 Delete your own post. `200`: `{ "deleted": true }`
 
+### Formatting (all clients)
+
+Post, thread and chapter text is the web editor's HTML; the server
+sanitises it (`apps/web/src/utils/sanitize-html.ts`) and drops anything
+else. Since F.27 the formatting both clients offer is the same
+(`packages/shared/src/rich-text.ts`, `POST_FORMATS`):
+
+| Format | HTML stored | App composer types |
+| --- | --- | --- |
+| Bold | `<strong class="font-bold">` | `**bold**` |
+| Italic | `<em class="font-italic">` | `_italic_` (or `*italic*`) |
+| Strikethrough (new in F.27) | `<s>` | `~~struck~~` |
+| Spoiler | the literal text `\|\|hidden\|\|`, turned into a tap-to-reveal at display time | `\|\|hidden\|\|` |
+| Inline code | `<code class="font-mono …">` | `` `code` `` |
+
+Paragraphs are `<p>`; a single line break is `<br>`. There are no links,
+headings or lists: the sanitiser removes `href`, and the web editor has
+none. The app turns its markers into this HTML when posting and back into
+markers when you edit (`apps/mobile/src/lib/rich-text.ts`); a formatting bar
+above the keyboard wraps the selection. Comments and messages are plain
+text.
+
 ### Post rules (all clients)
 
 - **Post types.** `fragments.post_type` is `vent` (a single post), `thread`
@@ -480,7 +502,38 @@ Save a post for later (your Saved list), or take it out. No body. Both are
 idempotent: `200` `{ "saved": true | false }`. `404` for a bad id, `429` when
 writing too fast. The same code as the website's Save / Saved menu item
 (`apps/web/src/lib/server/saves.ts`); rows are your own `saved_fragments`
-(RLS), which you can read to show whether a post is saved.
+(RLS), which you can read to show whether a post is saved. Since migration
+026 a direct insert must name a post that exists and that you can see (the
+same check as the route; anonymous visitors can't touch the table, and
+saves can't be edited, only added and removed). There is no saving a whole
+story: stories have Follow (see Stories); you save its chapters.
+
+### `GET /api/me/saved`
+
+Your Saved list, as the website's Saved page (`/profile/saved`): most
+recently saved first. Session cookie or Bearer; account rules; reading
+rate limit. Keyset-paged like your drafts: `?limit=` 1–40 (default 20),
+`?cursor=` from `nextCursor`. Posts you can no longer see, drafts, deleted
+and not-yet-published posts are left out, so a page can be short.
+
+```json
+{
+  "items": [
+    {
+      "postId": "uuid", "savedAt": "…", "title": "Salt Letters, 3",
+      "excerpt": "The lighthouse…", "minutesToRead": 4,
+      "author": { "username": "sal", "displayName": "Sal" },
+      "isNsfw": false, "contentWarning": null, "storyId": "uuid"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+`excerpt` is the first 180 characters of plain text; when
+`contentWarning` is set, show the warning instead (`savedCardText` in
+`packages/shared/src/saved.ts`). `author` is `null` for anonymous posts.
+Unsave with `DELETE /api/posts/:id/save`.
 
 ### Post card extras
 
@@ -1751,6 +1804,40 @@ no letter or number; `409` already 200 words. Write rate limit.
 Unmute. `{}`; idempotent (someone else's id changes nothing). `404` for an
 id that isn't a UUID. Write rate limit.
 
+## Help
+
+### `POST /api/support`
+
+The app's Help screen contact form (the website's `/support` form, which
+uses Turnstile; here the signed-in session stands in for it). Bearer or
+session cookie. Open to suspended and banned accounts (so they can appeal)
+and before the Terms are accepted.
+
+`{ "name", "username"?, "email", "reason", "message" }`, checked by
+`validateSupportMessage` (`packages/shared/src/support.ts`): `reason` is
+one of `SUPPORT_REASONS`' values. The message is emailed to
+support@ostracon.app with Reply-To the sender and the signed-in account
+named. `200` `{ "sent": true }`; `400` `{ "error", "fieldErrors": { "email": "…" } }`;
+`429` after 3 messages in 10 minutes, per account and per email address;
+`502` if the email couldn't be sent (say so and offer the address).
+
+The Help text itself (the questions and answers, crisis lines first) is
+`packages/shared/src/help.ts` and `crisis-resources.ts`; no route.
+
+## Date of birth
+
+### `GET /api/me/date-of-birth` and `PUT /api/me/date-of-birth`
+
+Bearer or session cookie; allowed before setup is finished. `GET`:
+`{ "dateOfBirth": "1990-01-31" | null }`. `PUT` `{ "dateOfBirth": "YYYY-MM-DD" }`
+sets it **once**, if it's missing (older accounts; the website's Settings
+does the same): `400` for a date that isn't real, is in the future or is
+under 21 (`checkDateOfBirth`, `packages/shared/src/age.ts`); `409` if one
+is already set (the same date again is `200`; changes go through support,
+reason "account"). The database refuses a change too
+(`guard_profile_private`, migration 018). Write rate limit. `200`
+`{ "dateOfBirth": "…" }`.
+
 ## Settings
 
 `profile_private.settings` is a JSON object of preferences, read and written
@@ -1782,7 +1869,8 @@ value:
 
 None of these is read from `settings`: the real values live in their own
 guarded columns and tables (`profile_private.show_nsfw`, changed only in web
-settings; `profile_private.date_of_birth`, set once at setup;
+settings; `profile_private.date_of_birth`, set once at setup or with
+`PUT /api/me/date-of-birth`;
 `profiles.account_status`; `subscriptions` and
 `profile_private.stripe_customer_id`, written by Stripe's webhook). The names
 are reserved so a copy in `settings` can never be taken for the real thing.
@@ -2042,7 +2130,8 @@ the phone, and sells nothing).
 
 Apart from the feeds, stories and search, reads still go straight to
 Supabase with the user's token (row-level security decides what they can
-see). Saves are unchanged: they aren't locked down yet. Settings and read
+see). Saves go through `PUT`/`DELETE /api/posts/:id/save` (direct inserts
+are checked since migration 026). Settings and read
 markers are direct writes by design (see Settings). Follows, blocks and mutes can still be written directly under RLS, but
 should go through `/api/users/:id/…` so the push and rate limits apply;
 message requests and conversation mutes likewise through

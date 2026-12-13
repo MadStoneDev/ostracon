@@ -6,6 +6,7 @@ import {
   IconCheck,
   IconExternalLink,
   IconHeart,
+  IconHelpCircle,
   IconMail,
   IconMoon,
   IconSun,
@@ -199,7 +200,7 @@ export default function Settings() {
         <Section title="About">
           <Row icon={IconExternalLink} label="Terms of service" onPress={() => openWebsite("/terms-of-service")} />
           <Row icon={IconExternalLink} label="Privacy policy" onPress={() => openWebsite("/privacy-policy")} />
-          <Row icon={IconExternalLink} label="Help and support" onPress={() => openWebsite("/support")} />
+          <Row icon={IconHelpCircle} label="Help and support" onPress={() => router.push("/support")} />
           <Row icon={IconMail} label="Contact us" detail={SUPPORT_EMAIL} onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
         </Section>
 
