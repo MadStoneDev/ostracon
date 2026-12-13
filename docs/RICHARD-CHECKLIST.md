@@ -23,6 +23,12 @@ F.24 board questions, editing posts in the app), plus two "found, not
 fixed" notes fixed since (the `posts_moderation` insert policy went in 006;
 the comment box's `handleSubmitComment` is the live one now).
 
+Taken out after the F.26 push (2026-12-14), as done: migrations 023, 024
+and 025 (run before the push), the types regeneration
+(`apps/web/database.types.ts` has 023–025), the push of `main` and the
+moved `v0.6.0` tag (both at `d90dbb9` on GitHub), and the web deploys for
+F.23–F.26 that push started.
+
 ## First: the monorepo (F.15)
 
 The website moved to `apps/web`, the app to `apps/mobile`, the rules and
@@ -31,13 +37,6 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ### Do, in this order
 
-- [ ] **Run migrations 023, 024 and 025 before you push** (Coolify deploys
-      on push, and the F.23–F.26 web needs them; see F.24, F.25 and F.26
-      under Web), and regenerate the types (F.26).
-- [ ] **Push F.23–F.26 and the moved tag**: `git push origin main`, then
-      `git push --force origin v0.6.0`. The `v0.6.0` on GitHub is still on
-      F.17 (`c3629db`); locally it now marks F.26, the end of Phase F. Watch
-      the deploy's log.
 - [ ] **After the deploy**: open the site, sign in, like a comment (F.14),
       and check a mobile-only commit later doesn't start a deploy.
 - [ ] **Local copies**: in any other clone of `ostracon`, pull, delete the
@@ -57,24 +56,6 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ### Phase F.26: add people to a group chat; Phase F closed (2026-12-11)
 
-Order matters: migrations 023 and 024 (F.24, F.25), then 025, then the push
-(which deploys the web).
-
-- [ ] **Run migration 025** in Supabase Studio's SQL editor, after 024:
-      `supabase/migrations/025_add_people_to_groups.sql` (one transaction;
-      safe to run twice). It records who invited each member, makes every
-      invite one the person accepts (even when they follow you), posts
-      "<inviter> added <name>" to the group when they accept, and holds a
-      group to 50 people (members and invites).
-- [ ] **Regenerate `database.types.ts`** into `apps/web/` after 023–025
-      (023: `muted_words`, `profile_private.welcomed_at`; 024:
-      `profile_photos.alt_text`, `photo_key`,
-      `conversation_participants.left_at`; 025:
-      `conversation_participants.invited_by`; new functions). Your
-      2026-12-11 run wrote it at the repo root (from the root
-      `.supatypes.json`); F.26 copied it into `apps/web/`. Run it from
-      `apps/web/` next time (or set the root `.supatypes.json` output to
-      `./apps/web/database.types.ts`) and delete the root copy.
 - [ ] **Add people** (accounts A, B in a group; C follows A; D takes
       messages from everyone; E only from people they follow): the
       conversation menu › Add people opens the New message picker headed
@@ -90,26 +71,18 @@ Order matters: migrations 023 and 024 (F.24, F.25), then 025, then the push
 
 ### Phase F.25: profile photos, leave group, Reacted for everyone (2026-12-11)
 
-Order matters: the migration first, then the web deploy.
-
 - [ ] **Add the v5 design files to the repo.** The prompt said `docs/design`
       was updated to v5, but `ProfilePhotos.dc.html` and the other v5 files
       weren't in the repo. Profile photos were built from the brief
       (option A as described: a strip of tall thumbnails under the bio).
       Drop the files into `docs/design/screens/` and check the strip
       against them.
-- [ ] **Run migration 024** in Supabase Studio's SQL editor:
-      `supabase/migrations/024_profile_photos_leave_group.sql` (one
-      transaction; safe to run twice). It adds alt text to profile photos
-      and sets the limit to 6 for everyone, adds the Reacted switch and the
-      functions that read it, and adds leaving a group (`status: 'left'`).
 - [ ] **Sightengine models**: profile photos use `nudity-2.1`, `gore-2.0`,
       `self-harm`, `violence`, `weapon`, `offensive-2.0` and
       `face-attributes` (the under-18 check). Make sure the plan includes
       `weapon`, `offensive-2.0` and `face-attributes`; if a model isn't on
       the plan the check fails and uploads say "try again" (nothing is
       stored unchecked).
-- [ ] **Deploy the web.**
 - [ ] **Profile photos**: on your profile, "Add photo" at the end of the
       strip: pick a beach photo, add alt text, Add photo. Add a few; the
       count says "3 of 6"; the seventh is refused. Edit photos: move one
@@ -143,14 +116,6 @@ Order matters: the migration first, then the web deploy.
 
 ### Phase F.24: first run, muted words, app gaps, parity pass (2026-12-11)
 
-Order matters: the migration first, then the web deploy (the new web reads
-`welcomed_at`, `muted_words` and the new functions).
-
-- [ ] **Run migration 023** in Supabase Studio's SQL editor:
-      `supabase/migrations/023_first_run_muted_words.sql` (one transaction;
-      safe to run twice). Every account that exists when it runs counts as
-      already welcomed.
-- [ ] **Deploy the web** (version 0.6.0 now, matching the app).
 - [ ] **First run**: sign up with a new email, finish setup: you land on
       "Welcome, <name>." with up to 3 communities (most active; no NSFW ones
       unless you've opted in) and 3 people "Active this week". The button
@@ -174,8 +139,6 @@ Order matters: the migration first, then the web deploy (the new web reads
       off; the updated-Terms and two-step code pages use the new layout.
 
 ### Phase F.23: Hot tab, reposts and quotes, mentions, images (2026-12-11)
-
-Migration 022 is in. Deploy the web (the F.26 push).
 
 - [ ] **Coolify Scheduled Task** (app container) to keep Hot fresh:
 
