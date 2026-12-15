@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { savedCardText, savedCountLabel, savedMeta } from "../src/saved.ts";
+import { SAVED_COPY, savedCardText, savedCountLabel, savedEmptyText, savedMeta } from "../src/saved.ts";
 
 const base = {
   title: null,
@@ -36,4 +36,13 @@ test("meta: name, minutes, when saved", () => {
   assert.equal(savedMeta(base, () => "4 Dec"), "Ada · 3 min · saved 4 Dec");
   assert.equal(savedMeta({ ...base, author: { username: "bo", displayName: null }, minutesToRead: 0 }, () => "4 Dec"), "@bo · saved 4 Dec");
   assert.equal(savedMeta({ ...base, author: null, savedAt: "nope" }, () => "x"), "3 min");
+});
+
+test("empty state: nothing saved, a page of hidden posts, or the end", () => {
+  assert.equal(savedEmptyText({ total: 0, hasMore: false }), SAVED_COPY.empty);
+  // Every post on this page was deleted or hidden, and more follow.
+  assert.equal(savedEmptyText({ total: 0, hasMore: true }), SAVED_COPY.hiddenPage);
+  assert.equal(savedEmptyText({ total: 105, hasMore: true }), SAVED_COPY.hiddenPage);
+  // A later page with nothing left you can see: not "you haven't saved anything".
+  assert.equal(savedEmptyText({ total: 105, hasMore: false }), SAVED_COPY.end);
 });

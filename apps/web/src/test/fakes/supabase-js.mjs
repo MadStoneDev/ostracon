@@ -77,16 +77,16 @@ class Query {
   }
   update(values) { this.op = "update"; this.values = values; return this; }
   delete() { this.op = "delete"; return this; }
-  eq(c, v) { this.filters.push((r) => r[c] === v); return this; }
-  neq(c, v) { this.filters.push((r) => r[c] !== v); return this; }
-  in(c, vs) { this.filters.push((r) => vs.includes(r[c])); return this; }
-  is(c, v) { this.filters.push((r) => (r[c] ?? null) === v); return this; }
-  not(c, op, v) { this.filters.push((r) => (op === "is" ? (r[c] ?? null) !== v : r[c] !== v)); return this; }
-  ilike(c, p) { const re = likeToRegex(p); this.filters.push((r) => typeof r[c] === "string" && re.test(r[c])); return this; }
-  lte(c, v) { this.filters.push((r) => r[c] <= v); return this; }
-  gte(c, v) { this.filters.push((r) => r[c] >= v); return this; }
-  lt(c, v) { this.filters.push((r) => r[c] < v); return this; }
-  gt(c, v) { this.filters.push((r) => r[c] > v); return this; }
+  eq(c, v) { this.filters.push((r) => col(r, c) === v); return this; }
+  neq(c, v) { this.filters.push((r) => col(r, c) !== v); return this; }
+  in(c, vs) { this.filters.push((r) => vs.includes(col(r, c))); return this; }
+  is(c, v) { this.filters.push((r) => (col(r, c) ?? null) === v); return this; }
+  not(c, op, v) { this.filters.push((r) => (op === "is" ? (col(r, c) ?? null) !== v : col(r, c) !== v)); return this; }
+  ilike(c, p) { const re = likeToRegex(p); this.filters.push((r) => typeof col(r, c) === "string" && re.test(col(r, c))); return this; }
+  lte(c, v) { this.filters.push((r) => col(r, c) <= v); return this; }
+  gte(c, v) { this.filters.push((r) => col(r, c) >= v); return this; }
+  lt(c, v) { this.filters.push((r) => col(r, c) < v); return this; }
+  gt(c, v) { this.filters.push((r) => col(r, c) > v); return this; }
   or(expr) { this.filters.push((r) => orMatches(expr, r)); return this; }
   order() { return this; }
   range(a, b) { this.max = b - a + 1; return this; }
@@ -198,6 +198,15 @@ function condMatches(cond, row) {
     default: return true;
   }
 }
+/**
+ * A column, or an embedded one ("fragments.is_draft"): the rows carry their
+ * embeds as PostgREST would return them, so a filter on an embed reads it.
+ */
+function col(row, c) {
+  if (c in row || !c.includes(".")) return row[c];
+  return c.split(".").reduce((v, k) => (v == null ? undefined : v[k]), row);
+}
+
 function orMatches(expr, row) { return splitTop(expr).some((c) => condMatches(c, row)); }
 
 function makeClient({ role, token, cookie }) {

@@ -4,7 +4,7 @@ import { IconBookmark, IconArrowLeft } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { listSaved } from "@/lib/server/saves";
-import { SAVED_COPY, savedCardText, savedCountLabel, savedMeta } from "@ostracon/shared/saved";
+import { SAVED_COPY, savedCardText, savedCountLabel, savedEmptyText, savedMeta } from "@ostracon/shared/saved";
 
 const SAVED_PAGE_SIZE = 100;
 
@@ -23,7 +23,7 @@ export default async function SavedPostsPage({
   const { cursor } = await searchParams;
 
   // The same list as the app's Saved screen (GET /api/me/saved).
-  const { items, nextCursor } = await listSaved(supabase as unknown as SupabaseClient, user.id, {
+  const { items, nextCursor, total } = await listSaved(supabase as unknown as SupabaseClient, user.id, {
     cursor: cursor ?? null,
     limit: SAVED_PAGE_SIZE,
   });
@@ -47,7 +47,7 @@ export default async function SavedPostsPage({
             </div>
             <h1 className="text-2xl md:text-3xl font-bold leading-tight text-ink">{SAVED_COPY.title}</h1>
             <p className="text-ui-xs text-pencil mt-1">
-              {nextCursor || cursor ? `${items.length}+ saved` : savedCountLabel(items.length)}
+              {savedCountLabel(total)}
             </p>
           </div>
         </div>
@@ -57,7 +57,7 @@ export default async function SavedPostsPage({
         <div className="text-center py-16 rounded-card bg-sand">
           <IconBookmark size={32} stroke={1.5} className="mx-auto text-pencil mb-3" aria-hidden="true" />
           <p className="text-ui text-ink">
-            {SAVED_COPY.empty}
+            {savedEmptyText({ total, hasMore: !!nextCursor })}
           </p>
         </div>
       ) : (
@@ -97,7 +97,7 @@ export default async function SavedPostsPage({
             href={`/profile/saved?cursor=${encodeURIComponent(nextCursor)}`}
             className="inline-flex items-center min-h-tap text-ui font-semibold text-coral-ink underline-offset-2 hover:underline"
           >
-            Older saved posts
+            {SAVED_COPY.older}
           </Link>
         </div>
       )}

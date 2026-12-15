@@ -26,7 +26,11 @@ export type SavedItem = {
   storyId: string | null;
 };
 
-export type SavedPage = { items: SavedItem[]; nextCursor: string | null };
+/**
+ * One page of the list. `total` is how many saved posts you can still see,
+ * across every page: show it, not the length of what's loaded.
+ */
+export type SavedPage = { items: SavedItem[]; nextCursor: string | null; total: number };
 
 /** How much of the text the card shows. */
 export const SAVED_EXCERPT_LENGTH = 180;
@@ -38,6 +42,11 @@ export const SAVED_COPY = {
   link: "Saved",
   back: "Back to profile",
   empty: "You haven't saved anything yet. Tap the bookmark icon on any post to keep it here.",
+  /** A page whose saved posts were all deleted or are hidden from you, with more after it. */
+  hiddenPage: "The posts saved here aren't available any more. Your older saved posts are on the next page.",
+  /** Nothing left to show, but you have saved posts (on earlier pages). */
+  end: "That's everything you've saved that's still available.",
+  older: "Older saved posts",
   untitled: "Untitled",
   nsfw: "NSFW",
 } as const;
@@ -45,6 +54,16 @@ export const SAVED_COPY = {
 /** "1 post bookmarked", "12 posts bookmarked". */
 export function savedCountLabel(n: number): string {
   return `${n} ${n === 1 ? "post" : "posts"} bookmarked`;
+}
+
+/**
+ * What to say when a page shows no cards. Deleted and hidden posts are left
+ * out of each page, so an empty page doesn't always mean nothing is saved:
+ * `total` is the count across every page, `hasMore` whether there's a next.
+ */
+export function savedEmptyText({ total, hasMore }: { total: number; hasMore: boolean }): string {
+  if (total <= 0 && !hasMore) return SAVED_COPY.empty;
+  return hasMore ? SAVED_COPY.hiddenPage : SAVED_COPY.end;
 }
 
 /**

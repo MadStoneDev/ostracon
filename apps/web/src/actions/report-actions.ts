@@ -55,11 +55,8 @@ export async function reportCommunity(
   return run((ctx) => reportCommunityAs(ctx, communityId, reason, details ?? null));
 }
 
-export async function reportUser(
-  reportedUserId: string,
-  reason: string,
-  details: string,
-): Promise<ActionResult> {
+/** Report a profile (not exported: the forms use reportFromButton or POST /api/reports). */
+function reportUser(reportedUserId: string, reason: string, details: string): Promise<ActionResult> {
   return run((ctx) => reportUserAccount(ctx, reportedUserId, reason, details));
 }
 

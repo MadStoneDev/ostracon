@@ -10,7 +10,24 @@ import { useSession } from "@/state/accounts";
 import { viewCache } from "@/state/cache";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
-import { SAVED_COPY, savedCardText, savedCountLabel, savedMeta, type SavedItem, type SavedPage } from "@ostracon/shared/saved";
+import {
+  SAVED_COPY,
+  savedCardText,
+  savedCountLabel,
+  savedEmptyText,
+  savedMeta,
+  type SavedItem,
+  type SavedPage,
+} from "@ostracon/shared/saved";
+
+const PAGE = "/api/me/saved?limit=20";
+/** Pages of only hidden or deleted posts to skip before showing what's left. */
+const MAX_EMPTY_PAGES = 4;
+
+/** The server's count of every saved post you can see (null from an older server or cache). */
+function totalOf(page: SavedPage | undefined): number | null {
+  return typeof page?.total === "number" ? page.total : null;
+}
 
 /**
  * Saved (the website's /profile/saved, F.27): the posts and chapters you
@@ -18,7 +35,8 @@ import { SAVED_COPY, savedCardText, savedCountLabel, savedMeta, type SavedItem, 
  * (GET /api/me/saved). Each card shows the title (or the start of the
  * text), a preview, who wrote it, the reading time and when you saved it;
  * a post behind a content warning shows the warning instead. Unsave from the
- * post's menu; the list reads again when you come back.
+ * post's menu; the list reads again when you come back. The count is the
+ * server's total across every page, not what's loaded so far.
  */
 export default function Saved() {
   const c = useColors();
@@ -26,20 +44,36 @@ export default function Saved() {
   const [cached] = useState(() => viewCache.get<SavedPage>(userId, "me-saved")?.data);
   const [items, setItems] = useState<SavedItem[]>(cached?.items ?? []);
   const [cursor, setCursor] = useState<string | null>(cached?.nextCursor ?? null);
+  const [total, setTotal] = useState<number | null>(totalOf(cached));
   const [loading, setLoading] = useState(!cached);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
+
+  // A page can come back empty (its posts were deleted or are hidden from
+  // you) with more after it: go on to the next, a few pages at most.
+  const fetchPage = useCallback(
+    async (from: string | null) => {
+      const url = (c: string | null) => (c ? `${PAGE}&cursor=${encodeURIComponent(c)}` : PAGE);
+      let r = await api.get<SavedPage>(url(from));
+      for (let i = 0; i < MAX_EMPTY_PAGES && r.items.length === 0 && r.nextCursor; i++) {
+        r = await api.get<SavedPage>(url(r.nextCursor));
+      }
+      return r;
+    },
+    [api],
+  );
 
   const load = useCallback(
     async (refresh: boolean) => {
       if (refresh) setRefreshing(true);
       setError(null);
       try {
-        const r = await api.get<SavedPage>("/api/me/saved?limit=20");
+        const r = await fetchPage(null);
         viewCache.set(userId, "me-saved", r);
         setItems(r.items);
         setCursor(r.nextCursor);
+        setTotal(totalOf(r));
       } catch (e) {
         setError(friendlyError(e));
       } finally {
@@ -47,7 +81,7 @@ export default function Saved() {
         setRefreshing(false);
       }
     },
-    [api, userId],
+    [fetchPage, userId],
   );
 
   // Again each time it comes into view (something saved or unsaved meanwhile).
@@ -61,9 +95,10 @@ export default function Saved() {
     if (!cursor || busy.current) return;
     busy.current = true;
     try {
-      const r = await api.get<SavedPage>(`/api/me/saved?limit=20&cursor=${encodeURIComponent(cursor)}`);
+      const r = await fetchPage(cursor);
       setItems((list) => [...list, ...r.items.filter((x) => !list.some((y) => y.postId === x.postId))]);
       setCursor(r.nextCursor);
+      if (totalOf(r) !== null) setTotal(totalOf(r));
     } catch {
       // Try again on the next scroll.
     } finally {
@@ -81,7 +116,7 @@ export default function Saved() {
         <Txt variant="title" accessibilityRole="header">
           {SAVED_COPY.title}
         </Txt>
-        {!loading ? <Txt variant="meta">{cursor ? `${items.length}+ saved` : savedCountLabel(items.length)}</Txt> : null}
+        {!loading ? <Txt variant="meta">{savedCountLabel(total ?? items.length)}</Txt> : null}
       </View>
     </View>
   );
@@ -105,7 +140,7 @@ export default function Saved() {
           ListEmptyComponent={
             error ? undefined : (
               <View style={{ marginHorizontal: SPACE.screen, marginTop: 8, borderRadius: RADII.card, backgroundColor: c.sand, paddingVertical: 32 }}>
-                <EmptyState icon={IconBookmark} title={SAVED_COPY.empty} />
+                <EmptyState icon={IconBookmark} title={savedEmptyText({ total: total ?? 0, hasMore: !!cursor })} />
               </View>
             )
           }

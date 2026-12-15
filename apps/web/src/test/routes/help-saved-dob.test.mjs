@@ -104,6 +104,8 @@ test("saved: signed out is 401; your saves, newest first, without drafts or dele
   assert.deepEqual(first.author, { username: "bob", displayName: "Bob" });
   assert.equal(body.items.find((i) => i.postId === P(2)).contentWarning, "grief");
   assert.equal(body.nextCursor, null);
+  // The draft, the deleted post and Bob's save aren't counted.
+  assert.equal(body.total, 2);
 });
 
 test("saved: pages with a cursor", async () => {
@@ -112,6 +114,20 @@ test("saved: pages with a cursor", async () => {
   const body = await json(await saved.GET(req("GET", "/api/me/saved?limit=2", { as: "bearer:alice" })));
   assert.equal(body.items.length, 2);
   assert.equal(typeof body.nextCursor, "string");
+  assert.equal(body.total, 3);
+});
+
+test("saved: the total counts every saved post you can see, not the page's length", async () => {
+  fake.db.saved_fragments = [];
+  for (let n = 1; n <= 5; n++) save(ALICE, n, {}, past(n));
+  save(ALICE, 6, { deleted_at: past(1) }, past(6));
+  save(ALICE, 7, { published_at: new Date(Date.now() + 3_600_000).toISOString() }, past(7));
+  save(ALICE, 8, { published_at: null }, past(8));
+  const body = await json(await saved.GET(req("GET", "/api/me/saved?limit=3", { as: "bearer:alice" })));
+  assert.equal(body.items.length, 3);
+  assert.equal(typeof body.nextCursor, "string");
+  // Not "3+": the deleted, scheduled and unpublished posts are left out.
+  assert.equal(body.total, 5);
 });
 
 // ---------------------------------------------------------------------------

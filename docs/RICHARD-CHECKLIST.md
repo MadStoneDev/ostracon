@@ -54,6 +54,37 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.29: audit clean-up, CI (2026-12-16)
+
+No migration. Saved's count and empty state, the types path, the CI
+workflow, and the orphan `/post/[id]/report` and `/explore/trending` pages
+deleted.
+
+- [ ] **Push**: `git push origin main` and `git push --force origin v0.6.0`
+      (the local tag moved to the F.29 commit, so GitHub's copy needs the
+      force). The push starts the first CI run
+      (`.github/workflows/ci.yml`, the repo's Actions tab): three jobs,
+      checks, app bundle and database. Check all three go green. If
+      Actions is turned off for the repo, turn it on (Settings › Actions ›
+      General) and push again (or re-run). No secrets needed.
+- [ ] **Branch protection** (optional): to make the checks required before
+      merging, add the three jobs as required status checks on `main`. Only
+      worth it if you start using pull requests; CI runs on pushes to `main`.
+- [ ] **Deploy the web**, then: `/profile/saved` with more than 100 saved
+      posts shows the full count on every page ("105 posts bookmarked", not
+      "5+ saved"); a page whose saved posts were all deleted says so instead
+      of "You haven't saved anything yet". `/explore/trending` and
+      `/post/<id>/report` are 404 now; Report post and Report user in the
+      post menu still work.
+- [ ] **Your root `.supatypes.json`**: its `output` now points at
+      `./apps/web/database.types.ts` (changed here, it isn't committed). In
+      any other clone, use `npm run types` from the root (or `apps/web`), or
+      fix that clone's config the same way.
+- [ ] **Lint debt**: `apps/web/eslint-suppressions.json` records the web's
+      48 lint errors from before CI (24 files: `any`s, unescaped quotes,
+      React hooks rules). New ones fail CI. When you fix some, run
+      `npx eslint . --prune-suppressions` in `apps/web` and commit the file.
+
 ### Phase F.28: communities, moderation, appeals and threads (2026-12-15)
 
 - [ ] **Run migration 027** (`supabase/migrations/027_community_tools_appeals.sql`)
@@ -80,7 +111,6 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 - [ ] **One post report**: the post menu's "Report post" now opens the
       Report post page (the shared reasons: "I'm worried about this person"
       first, the crisis panel after). The old quick reasons are gone.
-      `/explore/trending` still goes to Discover.
 - [ ] **Appeals** (`/appeal`): as a suspended test account, appeal a
       decision with a short reason (refused under 20 characters), then a
       proper one: "Appeal submitted"; a second appeal of it is refused.
@@ -984,6 +1014,13 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.29: Saved's count and empty state (2026-12-16)
+
+No new build. Needs the F.29 web deploy (for `total`). Saved with more
+than 20 saved posts shows the full count straight away ("105 posts
+bookmarked", not "20+ saved"); if your newest saved posts were all deleted,
+the list skips past them instead of saying you've saved nothing.
 
 ### F.28: communities, moderation, appeals and threads (2026-12-15)
 

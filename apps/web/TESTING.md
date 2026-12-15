@@ -126,7 +126,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 - [ ] New account (follows nobody, no communities): opens on Discover
 - [ ] Follow 5 people (or join 1 community), clear `profile_private.feed_tab`, reload: opens on Following
 - [ ] Switch to the other tab, reload `/explore`: it opens on the tab you picked last (also on another device)
-- [ ] `/explore/trending` redirects to `/explore?tab=discover`
+- [ ] `/explore?tab=discover` opens on Discover; `/explore/trending` is gone (404)
 - [ ] Scroll down on each tab — more posts load, no repeats; "You're all caught up" at the end
 - [ ] Pull down on mobile (or trigger pull-to-refresh) — verify the open tab refreshes
 

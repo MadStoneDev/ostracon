@@ -50,5 +50,9 @@ test("communities' tools, appeals and threads open in the app (F.28)", () => {
   assert.deepEqual(destinationFor(`/appeal/report/${id}`), { kind: "app", href: `/appeal/report/${id}` });
   assert.deepEqual(destinationFor(`/appeal/warning/${id}`), { kind: "web", path: `/appeal/warning/${id}` });
   assert.deepEqual(destinationFor("/profile/sal_marin/series/night-shifts"), { kind: "app", href: "/profile/sal_marin/series/night-shifts" });
-  assert.deepEqual(destinationFor("/explore/trending"), { kind: "app", href: "/?tab=discover" });
+});
+
+test("/explore is the home feed; the old /explore/trending isn't special (F.29)", () => {
+  assert.deepEqual(destinationFor("/explore"), { kind: "app", href: "/" });
+  assert.deepEqual(destinationFor("/explore/trending"), { kind: "web", path: "/explore/trending" });
 });

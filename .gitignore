@@ -23,6 +23,8 @@ node_modules/
 *.key
 *.mobileprovision
 .supatypes.json
+# the generated database types live in apps/web/ (npm run types); never at the root
+/database.types.ts
 
 # editors and OS
 .idea/

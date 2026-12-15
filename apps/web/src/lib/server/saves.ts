@@ -68,7 +68,7 @@ type SavedRow = {
  * GET /api/me/saved). Read as you: posts you can no longer see (deleted,
  * hidden by visibility, blocks or NSFW, including an app's APP_NSFW), drafts
  * and posts not yet published are left out, so a page can be short; follow
- * nextCursor until it's null. Server only.
+ * nextCursor until it's null. `total` counts every page. Server only.
  */
 export async function listSaved(
   supabase: SupabaseClient,
@@ -92,7 +92,7 @@ export async function listSaved(
   if (cursor) {
     query = query.or(`created_at.lt."${cursor.at}",and(created_at.eq."${cursor.at}",fragment_id.lt.${cursor.id})`);
   }
-  const { data, error } = await query;
+  const [{ data, error }, total] = await Promise.all([query, countSaved(supabase, userId)]);
   if (error) throw new Error(`saved: ${error.message}`);
   const rows = (data ?? []) as unknown as SavedRow[];
   const page = rows.slice(0, limit);
@@ -119,5 +119,23 @@ export async function listSaved(
   return {
     items,
     nextCursor: rows.length > limit && last ? encodeProfileCursor({ at: last.created_at, id: last.fragment_id }) : null,
+    total,
   };
+}
+
+/**
+ * How many saved posts you can still see, across every page: the same rules
+ * as the list (the inner join drops posts RLS hides from you; drafts,
+ * deleted and not-yet-published posts are filtered out).
+ */
+async function countSaved(supabase: SupabaseClient, userId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from("saved_fragments")
+    .select("fragment_id, fragments!inner(id)", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .not("fragments.is_draft", "is", true)
+    .is("fragments.deleted_at", null)
+    .lte("fragments.published_at", new Date().toISOString());
+  if (error) throw new Error(`saved count: ${error.message}`);
+  return count ?? 0;
 }

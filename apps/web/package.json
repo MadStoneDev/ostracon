@@ -7,8 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"src/**/*.test.mjs\"",
-    "test:db": "bash ../../scripts/test-db.sh"
+    "test:db": "bash ../../scripts/test-db.sh",
+    "types": "supatypes generate --config .supatypes.json --output database.types.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",

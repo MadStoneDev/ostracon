@@ -14,7 +14,8 @@
     "start:mobile": "npm run start --workspace apps/mobile",
     "test": "npm test --workspaces --if-present",
     "test:db": "bash scripts/test-db.sh",
-    "check:mobile": "npm run check --workspace apps/mobile"
+    "check:mobile": "npm run check --workspace apps/mobile",
+    "types": "supatypes generate --config apps/web/.supatypes.json --output apps/web/database.types.ts"
   },
   "devDependencies": {
     "supatypes": "^1.3.0"

@@ -50,8 +50,6 @@ export function destinationFor(webPath: string | null | undefined): Destination 
       return { kind: "app", href: "/connect" };
     case "/appeal":
       return { kind: "app", href: "/appeal" };
-    case "/explore/trending":
-      return { kind: "app", href: "/?tab=discover" };
     case "/messages":
       return { kind: "app", href: "/messages" };
     case "/notifications":

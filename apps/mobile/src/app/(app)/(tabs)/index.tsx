@@ -40,7 +40,7 @@ export default function Feed() {
   const { api, userId } = useSession();
   // The tab to open: the last one picked (cached), else the server's default.
   const saved = useCached<FeedTab>(userId, TAB_KEY, () => postsApi.getTab(api).then((r) => r.tab), { maxAge: 10 * 60_000 });
-  // A link can open a tab (/?tab=discover: the website's old /explore/trending).
+  // A link can open a tab (/?tab=discover, as the website's /explore?tab=discover).
   const { tab: linked } = useLocalSearchParams<{ tab?: string }>();
   const [picked, setPicked] = useState<FeedTab | null>(isFeedTab(linked) ? linked : null);
   const tab: FeedTab | null = picked ?? saved.data ?? (saved.loading ? null : "following");

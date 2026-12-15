@@ -527,9 +527,15 @@ and not-yet-published posts are left out, so a page can be short.
       "isNsfw": false, "contentWarning": null, "storyId": "uuid"
     }
   ],
-  "nextCursor": null
+  "nextCursor": null,
+  "total": 105
 }
 ```
+
+`total` is how many saved posts you can still see across every page (the
+same rules as the list): show it as the count, not the number loaded. A page
+can be empty with a `nextCursor` (all its posts hidden or deleted); say so
+with `savedEmptyText` rather than "nothing saved".
 
 `excerpt` is the first 180 characters of plain text; when
 `contentWarning` is set, show the warning instead (`savedCardText` in

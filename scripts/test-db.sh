@@ -2,17 +2,26 @@
 # Database tests: starts a throwaway Supabase Postgres container, applies the
 # baseline and migrations in order, then runs supabase/tests/*.test.sql.
 # Needs Docker. Usage: npm run test:db
+#
+# DB_CONTAINER=<id or name> uses a fresh container that's already running
+# instead (CI's Postgres service container, .github/workflows/ci.yml; the
+# same image, POSTGRES_PASSWORD=postgres): supabase/ is copied into it, and
+# it's left running.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IMAGE="${SUPABASE_PG_IMAGE:-public.ecr.aws/supabase/postgres:15.8.1.085}"
-NAME="ostracon-dbtest-$$"
 
-cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
-trap cleanup EXIT
-
-docker run -d --name "$NAME" -e POSTGRES_PASSWORD=postgres \
-  -v "$ROOT/supabase:/work:ro" "$IMAGE" >/dev/null
+if [ -n "${DB_CONTAINER:-}" ]; then
+  NAME="$DB_CONTAINER"
+  docker cp "$ROOT/supabase" "$NAME:/work"
+else
+  NAME="ostracon-dbtest-$$"
+  cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
+  trap cleanup EXIT
+  docker run -d --name "$NAME" -e POSTGRES_PASSWORD=postgres \
+    -v "$ROOT/supabase:/work:ro" "$IMAGE" >/dev/null
+fi
 
 echo "Waiting for Postgres..."
 for _ in $(seq 1 90); do

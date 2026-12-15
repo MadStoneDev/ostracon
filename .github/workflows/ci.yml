@@ -1,0 +1,91 @@
+# Checks on every push to main: the same ones AGENTS.md asks for before a
+# commit. No deploy step: this only checks.
+# Three jobs in parallel; npm's download cache is keyed on package-lock.json.
+name: CI
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Tests, types, lint, native modules
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - id: install
+        run: npm ci
+      # After the install, every check runs even if one before it failed,
+      # so one push shows every problem.
+      - name: Unit tests (web, app, shared)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test
+      - name: Web typecheck (next typegen && tsc)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run typecheck --workspace apps/web
+      - name: Web lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint --workspace apps/web
+      - name: App typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run typecheck --workspace apps/mobile
+      - name: App lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint --workspace apps/mobile
+      - name: App native modules (check:native)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run check:native --workspace apps/mobile
+
+  bundle:
+    name: App bundles carry no DM word lists
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Export the iOS and Android bundles
+        working-directory: apps/mobile
+        run: npx expo export --platform ios --platform android
+      - name: check:bundle
+        run: npm run check:bundle --workspace apps/mobile
+
+  database:
+    name: Database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # The image scripts/test-db.sh uses locally.
+      postgres:
+        image: public.ecr.aws/supabase/postgres:15.8.1.085
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v6
+      # Baseline, every migration (each twice: the second run must be a
+      # no-op) and supabase/tests, in the service container. No npm install
+      # needed: the script only uses docker.
+      - name: npm run test:db
+        env:
+          DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: npm run test:db
