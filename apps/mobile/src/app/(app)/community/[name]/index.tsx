@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { communityByName, communityPostIds, membership, moderators, type Community, type Membership } from "@/api/communities";
-import { IconChevronLeft, IconFlag } from "@/components/icons";
+import { IconChevronLeft, IconFlag, IconSettings } from "@/components/icons";
 import { JoinButton } from "@/components/JoinButton";
 import { PostList, byPageNumber } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
@@ -13,7 +13,6 @@ import {
   COMMUNITY_CATEGORY_LABELS,
   COMMUNITY_TEXT,
   isCommunityCategory,
-  isModeratorRole,
   joinState,
   joinTypeLabel,
   memberCountLabel,
@@ -27,6 +26,7 @@ import { useCached } from "@/state/cache";
 import { useColors } from "@/theme/theme";
 import { FONTS, SPACE } from "@/theme/tokens";
 import { personName } from "@ostracon/shared/display-name";
+import { COMMUNITY_MOD_TEXT, canManageCommunity } from "@ostracon/shared/community-admin";
 
 type Mods = Awaited<ReturnType<typeof moderators>>;
 
@@ -52,7 +52,8 @@ function Tag({ label, solid }: { label: string; solid?: boolean }) {
 /**
  * A community (Community.dc.html), as on the website: banner with a back
  * button, avatar over it with Join on the right, then Posts (with "Post
- * to …"), Rules and About (started, moderators, report).
+ * to …"), Rules and About (started, moderators, report, and "Manage
+ * community" for its owner, admins and moderators: ./manage.tsx).
  */
 export default function CommunityPage() {
   const c = useColors();
@@ -122,7 +123,8 @@ export default function CommunityPage() {
   const rules = parseCommunityRules(community.rules);
   const title = community.display_name ?? community.name;
   const isMember = member.status === "member";
-  const isMod = isModeratorRole(member.role);
+  // Owners, admins and moderators run it from the app (F.28), as on the website.
+  const isMod = canManageCommunity({ viewerId: userId, role: member.role, ownerId: community.created_by });
   // Moderators-only communities: only their moderators see "Post to…" (the server checks too).
   const canPost = canPostInCommunity({ member: isMember, role: member.role, postPermission: community.post_permission });
   const category = isCommunityCategory(community.category) ? community.category : null;
@@ -291,7 +293,9 @@ export default function CommunityPage() {
           ))
         )}
       </View>
-      {isMod ? <Button label="Moderate on the website" kind="secondary" onPress={() => openWebsite(`/connect/${community.name}`)} /> : null}
+      {isMod ? (
+        <Button label={COMMUNITY_MOD_TEXT.manage} kind="secondary" icon={IconSettings} onPress={() => router.push(`/community/${community.name}/manage`)} />
+      ) : null}
       <Pressable
         onPress={() => router.push({ pathname: "/report", params: { type: "community", targetId: community.id, label: title } })}
         accessibilityRole="button"

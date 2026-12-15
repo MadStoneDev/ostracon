@@ -1,4 +1,5 @@
 import { router, useFocusEffect } from "expo-router";
+import { APPEAL_TEXT } from "@ostracon/shared/appeals";
 import { useCallback, useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 import { friendlyError } from "@/api/http";
@@ -185,6 +186,7 @@ export default function Settings() {
             onPress={() => router.push("/settings/security")}
           />
           <Row link label={SETTINGS.accounts} value={String(accountCount)} onPress={() => router.push("/settings/accounts")} />
+          <Row link label={APPEAL_TEXT.title} detail="Appeal a moderator's decision" onPress={() => router.push("/appeal")} />
         </Section>
 
         <Section title={SETTINGS.data}>

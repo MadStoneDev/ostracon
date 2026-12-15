@@ -35,6 +35,8 @@ import type { FeedReposter } from "@ostracon/shared/feeds";
 import { Card } from "@/components/ui/card";
 import { CwChip, NsfwChip } from "@/components/ui/chip";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
+import { removeCommunityPostAction } from "@/actions/community-moderation-actions";
+import { COMMUNITY_MOD_TEXT } from "@ostracon/shared/community-admin";
 import { cn } from "@/lib/utils";
 import { useReaderPrefs } from "@/hooks/use-reader-prefs";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
@@ -105,6 +107,8 @@ type PostProps = {
   onRepostedChange?: (reposted: boolean) => void;
   /** Tags the reader muted: the text stays covered until they choose to see it. */
   mutedTags?: string[];
+  /** The viewer moderates this post's community (its URL name): "Remove from community". */
+  moderateCommunity?: string | null;
 };
 
 export default function Post({
@@ -139,6 +143,7 @@ export default function Post({
   repostedBy = null,
   onRepostedChange,
   mutedTags = [],
+  moderateCommunity = null,
 }: PostProps) {
   // Hooks
   const router = useRouter();
@@ -148,6 +153,7 @@ export default function Post({
   const [isCurrentUserPost, setIsCurrentUserPost] = useState(isOwnHint);
   const [blurred, setBlurred] = useState(nsfw && blur);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showModRemove, setShowModRemove] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleted, setIsDeleted] = useState(false);
@@ -475,6 +481,7 @@ export default function Post({
             onToggleSave={currentUser ? handleToggleSave : undefined}
             onDelete={() => setShowDeleteConfirm(true)}
             onWhoReacted={currentUser ? () => setPeopleTab(REACTION_SETS[optimisticState.reactions.set].reactions[0]?.key ?? COMMENTS_TAB) : undefined}
+            onRemoveFromCommunity={moderateCommunity ? () => setShowModRemove(true) : undefined}
           />
         )}
       </header>
@@ -552,6 +559,21 @@ export default function Post({
         <p role="alert" className="text-ui text-destructive">
           {deleteError}
         </p>
+      )}
+      {moderateCommunity && (
+        <ConfirmDialog
+          open={showModRemove}
+          onOpenChange={setShowModRemove}
+          title={COMMUNITY_MOD_TEXT.removePostConfirm.title}
+          description={COMMUNITY_MOD_TEXT.removePostConfirm.body}
+          confirmLabel={COMMUNITY_MOD_TEXT.removePostConfirm.confirm}
+          variant="destructive"
+          onConfirm={async () => {
+            const result = await removeCommunityPostAction(moderateCommunity, postId);
+            toast({ title: result.success ? COMMUNITY_MOD_TEXT.removePostConfirm.done : result.error || "Couldn't remove it" });
+            if (result.success) router.push(`/connect/${moderateCommunity}`);
+          }}
+        />
       )}
       <ConfirmDialog
         open={showDeleteConfirm}

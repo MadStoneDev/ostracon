@@ -18,7 +18,6 @@ test("posts, comments, chats, stories and people open in the app", () => {
 });
 
 test("pages the app doesn't have go to the website", () => {
-  assert.deepEqual(destinationFor("/appeal"), { kind: "web", path: "/appeal" });
   assert.deepEqual(destinationFor("/settings/subscription"), { kind: "web", path: "/settings/subscription" });
   assert.deepEqual(destinationFor("/settings/muted-words"), { kind: "app", href: "/settings/muted-words" });
   assert.deepEqual(destinationFor("/welcome"), { kind: "app", href: "/welcome" });
@@ -31,7 +30,8 @@ test("every notification the web links somewhere has a destination", () => {
   assert.equal(destinationFor(notificationHref({ ...base, type: "reaction", fragment_id: id })).kind, "app");
   assert.equal(destinationFor(notificationHref({ ...base, type: "message", conversation_id: id })).kind, "app");
   assert.equal(destinationFor(notificationHref({ ...base, type: "follow", actor: { username: "sal", avatar_url: null } })).kind, "app");
-  assert.equal(destinationFor(notificationHref({ ...base, type: "appeal_approved" })).kind, "web");
+  assert.equal(destinationFor(notificationHref({ ...base, type: "appeal_approved" })).kind, "app");
+  assert.equal(destinationFor(notificationHref({ ...base, type: "moderation_action" })).kind, "app");
 });
 
 test("Help, Saved and the story editor open in the app (F.27)", () => {
@@ -40,4 +40,15 @@ test("Help, Saved and the story editor open in the app (F.27)", () => {
   assert.deepEqual(destinationFor("/profile/saved"), { kind: "app", href: "/saved" });
   assert.deepEqual(destinationFor("/story/new"), { kind: "app", href: "/story/new" });
   assert.deepEqual(destinationFor(`/story/${id}/edit`), { kind: "app", href: `/story/${id}/edit` });
+});
+
+test("communities' tools, appeals and threads open in the app (F.28)", () => {
+  assert.deepEqual(destinationFor("/connect/night-shift/settings"), { kind: "app", href: "/community/night-shift/manage" });
+  assert.deepEqual(destinationFor("/connect/night-shift/moderation"), { kind: "app", href: "/community/night-shift/reports" });
+  assert.deepEqual(destinationFor("/connect/night-shift/analytics"), { kind: "app", href: "/community/night-shift/analytics" });
+  assert.deepEqual(destinationFor("/appeal"), { kind: "app", href: "/appeal" });
+  assert.deepEqual(destinationFor(`/appeal/report/${id}`), { kind: "app", href: `/appeal/report/${id}` });
+  assert.deepEqual(destinationFor(`/appeal/warning/${id}`), { kind: "web", path: `/appeal/warning/${id}` });
+  assert.deepEqual(destinationFor("/profile/sal_marin/series/night-shifts"), { kind: "app", href: "/profile/sal_marin/series/night-shifts" });
+  assert.deepEqual(destinationFor("/explore/trending"), { kind: "app", href: "/?tab=discover" });
 });

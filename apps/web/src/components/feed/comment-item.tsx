@@ -30,6 +30,9 @@ import CrisisResources from "@/components/crisis/crisis-resources";
 import { deleteComment, editComment } from "@/utils/supabase/comment-actions";
 import { toggleCommentReaction } from "@/actions/comment-reaction-actions";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
+import { toast } from "@/hooks/use-toast";
+import { removeCommunityCommentAction } from "@/actions/community-moderation-actions";
+import { COMMUNITY_MOD_TEXT } from "@ostracon/shared/community-admin";
 
 interface CommentItemProps {
   comment: { id: string };
@@ -53,6 +56,8 @@ interface CommentItemProps {
   onReply?: () => void;
   /** A reply: a smaller avatar. */
   isReply?: boolean;
+  /** The viewer moderates the post's community (its URL name): offer "Remove comment". */
+  moderateCommunity?: string | null;
 }
 
 /**
@@ -75,6 +80,7 @@ export default function CommentItem({
   displayName = null,
   onReply,
   isReply = false,
+  moderateCommunity = null,
 }: CommentItemProps) {
   const router = useRouter();
   const [showCrisis, setShowCrisis] = useState(false);
@@ -83,6 +89,7 @@ export default function CommentItem({
   const [liking, setLiking] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showModRemove, setShowModRemove] = useState(false);
   const [editContent, setEditContent] = useState(content);
   const editMention = useMentionField<HTMLTextAreaElement>(editContent, setEditContent);
   const [displayContent, setDisplayContent] = useState(content);
@@ -188,9 +195,16 @@ export default function CommentItem({
                     </MenuItem>
                   </>
                 ) : (
-                  <MenuItem icon={<IconFlag />} onSelect={() => router.push(`/comment/${comment.id}/report`)}>
-                    Report comment
-                  </MenuItem>
+                  <>
+                    <MenuItem icon={<IconFlag />} onSelect={() => router.push(`/comment/${comment.id}/report`)}>
+                      Report comment
+                    </MenuItem>
+                    {moderateCommunity && (
+                      <MenuItem icon={<IconTrash />} danger onSelect={() => setShowModRemove(true)}>
+                        {COMMUNITY_MOD_TEXT.removeComment}
+                      </MenuItem>
+                    )}
+                  </>
                 )}
               </MenuContent>
             </Menu>
@@ -282,6 +296,21 @@ export default function CommentItem({
         </div>
       </div>
 
+      {moderateCommunity && (
+        <ConfirmDialog
+          open={showModRemove}
+          onOpenChange={setShowModRemove}
+          title={COMMUNITY_MOD_TEXT.removeCommentConfirm.title}
+          description={COMMUNITY_MOD_TEXT.removeCommentConfirm.body}
+          confirmLabel={COMMUNITY_MOD_TEXT.removeCommentConfirm.confirm}
+          variant="destructive"
+          onConfirm={async () => {
+            const result = await removeCommunityCommentAction(moderateCommunity, comment.id);
+            if (result.success) setDeleted(true);
+            toast({ title: result.success ? COMMUNITY_MOD_TEXT.removeCommentConfirm.done : result.error || "Couldn't remove it" });
+          }}
+        />
+      )}
       <ConfirmDialog
         open={showDeleteConfirm}
         onOpenChange={setShowDeleteConfirm}

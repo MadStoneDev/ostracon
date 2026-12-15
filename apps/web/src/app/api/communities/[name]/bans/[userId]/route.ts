@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
-import type { SupabaseClient, User } from "@supabase/supabase-js";
-import { apiCaller, callerUser } from "@/lib/server/api";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { readJsonBody } from "@/lib/server/api";
+import { apiAuth } from "@/lib/server/api-auth";
 import { communityRateLimiter } from "@/utils/rate-limit";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 
 async function resolveCommunityAndRequester(
   supabase: SupabaseClient,
-  user: User,
+  user: { id: string },
   name: string,
 ) {
   const { data: community } = await supabase
@@ -38,9 +39,10 @@ export async function POST(
   { params }: { params: Promise<{ name: string; userId: string }> },
 ) {
   const { name, userId } = await params;
-  const caller = await apiCaller(request);
-  if ("response" in caller) return caller.response;
-  const { supabase, user: requester } = callerUser(caller.ctx);
+  const auth = await apiAuth(request);
+  if ("response" in auth) return auth.response;
+  const { supabase } = auth.user;
+  const requester = { id: auth.user.userId };
   const resolved = await resolveCommunityAndRequester(supabase, requester, name);
   if ("error" in resolved) return resolved.error;
   const { user, community } = resolved;
@@ -50,10 +52,9 @@ export async function POST(
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }
 
-  const body = (await request.json().catch(() => ({}))) as {
-    reason?: string;
-    expires_at?: string | null;
-  };
+  const parsed = await readJsonBody(request);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.body as { reason?: unknown; expires_at?: unknown };
 
   // The Anonymous placeholder isn't a member (report anonymous posts to
   // Ostracon staff, who can see the author).
@@ -76,8 +77,8 @@ export async function POST(
       community_id: community.id,
       user_id: userId,
       banned_by: user.id,
-      reason: body.reason?.trim() || null,
-      expires_at: body.expires_at || null,
+      reason: typeof body.reason === "string" ? body.reason.trim().slice(0, 500) || null : null,
+      expires_at: typeof body.expires_at === "string" && body.expires_at ? body.expires_at : null,
     });
 
   if (banError) {
@@ -104,9 +105,10 @@ export async function DELETE(
   { params }: { params: Promise<{ name: string; userId: string }> },
 ) {
   const { name, userId } = await params;
-  const caller = await apiCaller(request);
-  if ("response" in caller) return caller.response;
-  const { supabase, user: requester } = callerUser(caller.ctx);
+  const auth = await apiAuth(request);
+  if ("response" in auth) return auth.response;
+  const { supabase } = auth.user;
+  const requester = { id: auth.user.userId };
   const resolved = await resolveCommunityAndRequester(supabase, requester, name);
   if ("error" in resolved) return resolved.error;
   const { community } = resolved;

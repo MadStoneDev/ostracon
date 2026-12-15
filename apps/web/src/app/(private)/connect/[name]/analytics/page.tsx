@@ -1,6 +1,6 @@
 import { createClient } from "@/utils/supabase/server";
 import { redirect, notFound } from "next/navigation";
-import { reactionSetFor } from "@ostracon/shared/reactions";
+import { communityAnalytics } from "@/lib/server/community-moderation";
 import {
   IconUsers,
   IconArticle,
@@ -8,12 +8,12 @@ import {
   IconMessage,
   IconTrendingUp,
 } from "@tabler/icons-react";
-import { personName } from "@ostracon/shared/display-name";
 
 export const metadata = {
   title: "Community Analytics | Ostracon",
 };
 
+/** The same numbers as the app's Analytics screen (GET /api/communities/:name/analytics, F.28). */
 export default async function CommunityAnalyticsPage({
   params,
 }: {
@@ -28,104 +28,21 @@ export default async function CommunityAnalyticsPage({
 
   if (!user) redirect("/auth");
 
-  // Get community and verify admin/mod access
-  const { data: community } = await supabase
-    .from("communities")
-    .select("id, name, display_name, member_count, created_at")
-    .eq("name", name)
-    .single();
-
-  if (!community) notFound();
-
-  const { data: membership } = await supabase
-    .from("community_members")
-    .select("role")
-    .eq("community_id", community.id)
-    .eq("user_id", user.id)
-    .single();
-
-  if (!membership || !["admin", "moderator", "owner"].includes(membership.role)) {
+  const result = await communityAnalytics({ userId: user.id, supabase }, name);
+  if (!result.success) {
+    if (result.status === 404) notFound();
     redirect(`/connect/${name}`);
   }
-
-  // Fetch analytics data
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-
-  const [postsRes, reactionsRes, commentsRes, recentMembersRes, topPostersRes] =
-    await Promise.all([
-      // Posts in community
-      supabase
-        .from("fragments")
-        .select("id, published_at", { count: "exact" })
-        .eq("community_id", community.id)
-        .eq("is_draft", false)
-        .not("published_at", "is", null),
-      // Reactions on community posts
-      supabase
-        .from("fragment_reactions")
-        .select("reaction_set, fragments!inner(community_id, post_type, is_nsfw)")
-        .eq("fragments.community_id", community.id),
-      // Comments on community posts
-      supabase
-        .from("fragment_comments")
-        .select("fragment_id, fragments!inner(community_id)", { count: "exact" })
-        .eq("fragments.community_id", community.id),
-      // Recent members (joined in last 30 days)
-      supabase
-        .from("community_members")
-        .select("user_id", { count: "exact" })
-        .eq("community_id", community.id)
-        .gte("joined_at", thirtyDaysAgo),
-      // Top posters
-      supabase
-        .from("fragments")
-        .select("user_id, profiles:user_id(username, display_name, avatar_url)")
-        .eq("community_id", community.id)
-        .eq("is_draft", false)
-        .not("published_at", "is", null)
-        .order("published_at", { ascending: false })
-        .limit(100),
-    ]);
-
-  const totalPosts = postsRes.count || 0;
-  // Only reactions in each post's current set count (migration 010).
-  const totalReactions = (reactionsRes.data || []).filter((r) => {
-    const f = (Array.isArray(r.fragments) ? r.fragments[0] : r.fragments) as
-      | { post_type?: string | null; is_nsfw?: boolean | null }
-      | null;
-    return !!f && r.reaction_set === reactionSetFor({ postType: f.post_type, isNsfw: f.is_nsfw });
-  }).length;
-  const totalComments = commentsRes.count || 0;
-  const newMembers30d = recentMembersRes.count || 0;
-
-  // Calculate top posters
-  const posterCounts: Record<string, { count: number; name: string }> = {};
-  for (const post of topPostersRes.data || []) {
-    const profile = post.profiles as any;
-    if (!posterCounts[post.user_id]) {
-      posterCounts[post.user_id] = {
-        count: 0,
-        name: profile?.username ? personName(profile.display_name, profile.username) : "unknown",
-      };
-    }
-    posterCounts[post.user_id].count++;
-  }
-  const topPosters = Object.entries(posterCounts)
-    .sort(([, a], [, b]) => b.count - a.count)
-    .slice(0, 5);
-
-  // Engagement rate
-  const engagementRate =
-    totalPosts > 0
-      ? (((totalReactions + totalComments) / totalPosts) * 100).toFixed(1)
-      : "0";
+  const { community: c, analytics: a } = result;
+  const community = { display_name: c.displayName };
+  const topPosters = a.topContributors.map((t) => [t.userId, { count: t.posts, name: t.name }] as const);
 
   const stats = [
-    { label: "Members", value: community.member_count || 0, icon: IconUsers, change: `+${newMembers30d} this month` },
-    { label: "Posts", value: totalPosts, icon: IconArticle },
-    { label: "Reactions", value: totalReactions, icon: IconHeart },
-    { label: "Comments", value: totalComments, icon: IconMessage },
-    { label: "Engagement Rate", value: `${engagementRate}%`, icon: IconTrendingUp },
+    { label: "Members", value: a.members, icon: IconUsers, change: `+${a.newMembers30d} this month` },
+    { label: "Posts", value: a.posts, icon: IconArticle },
+    { label: "Reactions", value: a.reactions, icon: IconHeart },
+    { label: "Comments", value: a.comments, icon: IconMessage },
+    { label: "Engagement Rate", value: a.engagementRate, icon: IconTrendingUp },
   ];
 
   return (

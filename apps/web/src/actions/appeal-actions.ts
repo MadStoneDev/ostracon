@@ -2,143 +2,34 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
+import { cookieWriteContext } from "@/lib/server/write-auth";
+import { submitAppeal } from "@/lib/server/appeals";
+import type { AppealType } from "@ostracon/shared/appeals";
 
 type ActionResult = {
   success: boolean;
   error?: string;
 };
 
-export async function submitFlagAppeal(
-  resolutionId: string,
-  reason: string,
-): Promise<ActionResult> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "Not authenticated" };
-  }
-
-  // Rate limit
-  const { success: allowed } = await writeRateLimiter.limit(user.id);
-  if (!allowed) {
-    return { success: false, error: "Too many requests. Please slow down." };
-  }
-
-  if (!reason || reason.trim().length < 20 || reason.trim().length > 1000) {
-    return { success: false, error: "Reason must be between 20 and 1000 characters" };
-  }
-
-  // Verify user owns the flagged fragment
-  const { data: resolution } = await supabase
-    .from("fragment_flag_resolutions")
-    .select("id, fragment_id, fragments!inner(user_id)")
-    .eq("id", resolutionId)
-    .single();
-
-  if (!resolution) {
-    return { success: false, error: "Resolution not found" };
-  }
-
-  const fragment = resolution.fragments as any;
-  if (fragment.user_id !== user.id) {
-    return { success: false, error: "You can only appeal your own content flags" };
-  }
-
-  // Check for duplicate appeal
-  const { data: existingAppeal } = await supabase
-    .from("flag_appeals")
-    .select("id")
-    .eq("resolution_id", resolutionId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (existingAppeal) {
-    return { success: false, error: "You have already submitted an appeal for this resolution" };
-  }
-
-  const { error } = await supabase.from("flag_appeals").insert({
-    resolution_id: resolutionId,
-    user_id: user.id,
-    reason: reason.trim(),
-    status: "pending",
-  });
-
-  if (error) {
-    console.error("Error submitting flag appeal:", error);
-    return { success: false, error: "Failed to submit appeal" };
-  }
-
-  return { success: true };
+/**
+ * Send an appeal (the website's form; the app uses POST /api/appeals/:type/:id).
+ * The checks and the write are in src/lib/server/appeals.ts.
+ */
+async function submit(type: AppealType, resolutionId: string, reason: string): Promise<ActionResult> {
+  const ctx = await cookieWriteContext();
+  if (!ctx) return { success: false, error: "Not authenticated" };
+  const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
+  if (!allowed) return { success: false, error: "Too many requests. Please slow down." };
+  const result = await submitAppeal(ctx, type, resolutionId, reason);
+  return result.success ? { success: true } : { success: false, error: result.error };
 }
 
-export async function submitReportAppeal(
-  resolutionId: string,
-  reason: string,
-): Promise<ActionResult> {
-  const supabase = await createClient();
+export async function submitFlagAppeal(resolutionId: string, reason: string): Promise<ActionResult> {
+  return submit("flag", resolutionId, reason);
+}
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "Not authenticated" };
-  }
-
-  // Rate limit
-  const { success: allowed } = await writeRateLimiter.limit(user.id);
-  if (!allowed) {
-    return { success: false, error: "Too many requests. Please slow down." };
-  }
-
-  if (!reason || reason.trim().length < 20 || reason.trim().length > 1000) {
-    return { success: false, error: "Reason must be between 20 and 1000 characters" };
-  }
-
-  // Verify user is the reported user
-  const { data: resolution } = await supabase
-    .from("user_report_resolutions")
-    .select("id, reported_user_id")
-    .eq("id", resolutionId)
-    .single();
-
-  if (!resolution) {
-    return { success: false, error: "Resolution not found" };
-  }
-
-  if (resolution.reported_user_id !== user.id) {
-    return { success: false, error: "You can only appeal your own report resolutions" };
-  }
-
-  // Check for duplicate appeal
-  const { data: existingAppeal } = await supabase
-    .from("report_appeals")
-    .select("id")
-    .eq("resolution_id", resolutionId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (existingAppeal) {
-    return { success: false, error: "You have already submitted an appeal for this resolution" };
-  }
-
-  const { error } = await supabase.from("report_appeals").insert({
-    resolution_id: resolutionId,
-    user_id: user.id,
-    reason: reason.trim(),
-    status: "pending",
-  });
-
-  if (error) {
-    console.error("Error submitting report appeal:", error);
-    return { success: false, error: "Failed to submit appeal" };
-  }
-
-  return { success: true };
+export async function submitReportAppeal(resolutionId: string, reason: string): Promise<ActionResult> {
+  return submit("report", resolutionId, reason);
 }
 
 export async function reviewAppeal(

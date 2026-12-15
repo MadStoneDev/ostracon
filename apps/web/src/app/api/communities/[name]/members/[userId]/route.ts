@@ -1,5 +1,7 @@
-﻿import { apiCaller, callerUser } from "@/lib/server/api";
+﻿import { readJsonBody } from "@/lib/server/api";
+import { apiAuth } from "@/lib/server/api-auth";
 import { NextResponse } from "next/server";
+import { isCommunityRole } from "@ostracon/shared/community-admin";
 
 export async function PATCH(
   request: Request,
@@ -7,9 +9,10 @@ export async function PATCH(
 ) {
   try {
     const { name, userId } = await params;
-    const caller = await apiCaller(request);
-    if ("response" in caller) return caller.response;
-    const { supabase, user } = callerUser(caller.ctx);
+    const auth = await apiAuth(request);
+    if ("response" in auth) return auth.response;
+    const { supabase } = auth.user;
+    const user = { id: auth.user.userId };
 
     // Fetch community
     const { data: community, error: fetchError } = await supabase
@@ -53,8 +56,13 @@ export async function PATCH(
     }
 
     // Parse request body
-    const body = await request.json();
+    const parsed = await readJsonBody(request);
+    if ("response" in parsed) return parsed.response;
+    const body = parsed.body as Record<string, unknown>;
     const { role } = body;
+    if (!isCommunityRole(role)) {
+      return NextResponse.json({ error: "Role must be member, moderator or admin" }, { status: 400 });
+    }
 
     // Validation: Only creator can make admins
     if (role === "admin" && !isCreator) {
@@ -111,9 +119,10 @@ export async function DELETE(
 ) {
   try {
     const { name, userId } = await params;
-    const caller = await apiCaller(request);
-    if ("response" in caller) return caller.response;
-    const { supabase, user } = callerUser(caller.ctx);
+    const auth = await apiAuth(request);
+    if ("response" in auth) return auth.response;
+    const { supabase } = auth.user;
+    const user = { id: auth.user.userId };
 
     // Fetch community
     const { data: community, error: fetchError } = await supabase

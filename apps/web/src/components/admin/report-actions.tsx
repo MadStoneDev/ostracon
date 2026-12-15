@@ -5,7 +5,6 @@ import { IconCheck, IconPhotoOff, IconTrash } from "@tabler/icons-react";
 import {
   resolveReport,
   deletePostAsAdmin,
-  resolveCommunityReport,
   removeFlaggedImage,
   type ReportKind,
 } from "@/actions/admin-actions";
@@ -17,7 +16,6 @@ interface Props {
   postId?: string;
   /** Image flags: offer "Remove image" (deletes it from R2 and everywhere it's used). */
   canRemoveImage?: boolean;
-  scope?: "site" | "community";
 }
 
 export default function ReportActions({
@@ -25,17 +23,13 @@ export default function ReportActions({
   id,
   postId,
   canRemoveImage,
-  scope = "site",
 }: Props) {
   const [pending, start] = useTransition();
   const [note, setNote] = useState("");
 
   const resolve = () =>
     start(async () => {
-      const res =
-        scope === "community" && (kind === "auto" || kind === "post")
-          ? await resolveCommunityReport(kind, id, note || undefined)
-          : await resolveReport(kind, id, note || undefined);
+      const res = await resolveReport(kind, id, note || undefined);
       if (!res.success) toast({ title: res.error || "Failed", variant: "destructive" });
     });
 

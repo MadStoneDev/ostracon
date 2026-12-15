@@ -1,4 +1,6 @@
 import { router } from "expo-router";
+import { canModerateCommunity, communityAdmin } from "@/api/community-admin";
+import { COMMUNITY_MOD_TEXT } from "@ostracon/shared/community-admin";
 import { useEffect, useState } from "react";
 import { Alert } from "react-native";
 import { friendlyError } from "@/api/http";
@@ -25,7 +27,8 @@ import { DELETE_POST_CONFIRM, blockConfirm, mutedToast, savedToast } from "@ostr
 /**
  * "…" on a post (the web's order and icons): Save / Saved, Who reacted
  * (the people sheet), then Edit and Delete for your own post, or Report
- * post, Report, Mute and Block its author (not for anonymous posts). Repost
+ * post, Report, Mute and Block its author (not for anonymous posts), and
+ * Remove from community for the community's moderators (F.28). Repost
  * and share are buttons on the card.
  */
 export function PostMenu({
@@ -48,6 +51,18 @@ export function PostMenu({
   const toast = useToast();
   const [saved, setSaved] = useState<boolean | null>(null);
   const userId = current?.userId ?? null;
+
+  // You run the post's community: "Remove from community" (F.28). Read when the menu opens.
+  const [moderates, setModerates] = useState(false);
+  const communityId = post.community?.id ?? null;
+  useEffect(() => {
+    if (!open || !supabase || !userId || !communityId || post.isOwn) return;
+    let live = true;
+    canModerateCommunity(supabase, communityId, userId).then((ok) => live && setModerates(ok));
+    return () => {
+      live = false;
+    };
+  }, [open, supabase, userId, communityId, post.isOwn]);
 
   // Whether it's saved: read when the menu opens (your own rows only, RLS).
   useEffect(() => {
@@ -123,6 +138,32 @@ export function PostMenu({
       icon: IconFlag,
       onPress: () => router.push({ pathname: "/report", params: { type: "post", targetId: post.id } }),
     });
+    if (moderates && post.community) {
+      const community = post.community;
+      const text = COMMUNITY_MOD_TEXT.removePostConfirm;
+      items.push({
+        label: COMMUNITY_MOD_TEXT.removeFromCommunity,
+        icon: IconTrash,
+        destructive: true,
+        onPress: () =>
+          Alert.alert(text.title, text.body, [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: text.confirm,
+              style: "destructive",
+              onPress: async () => {
+                try {
+                  await communityAdmin.removePost(api, community.name, post.id);
+                  toast(text.done);
+                  onRemoved?.();
+                } catch (e) {
+                  toast(friendlyError(e));
+                }
+              },
+            },
+          ]),
+      });
+    }
     if (author && canActOnAuthor(author.id, current.userId)) {
       const confirm = blockConfirm(who);
       items.push(

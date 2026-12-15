@@ -25,7 +25,7 @@ import { PushManager } from "@/push/PushManager";
 import { UnreadProvider } from "@/state/unread";
 import { ThemeProvider, useTheme } from "@/theme/theme";
 import type { Gate } from "@/lib/gate";
-import { GATED_SCREENS, gateHref } from "@/lib/root-stack";
+import { GATED_SCREENS, SHARED_SCREENS, gateHref } from "@/lib/root-stack";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 let splashHidden = false;
@@ -104,6 +104,12 @@ function Shell() {
         {GATED_SCREENS.map(({ gate, screen }) => (
           <Stack.Protected key={gate} guard={g === gate} redirectTo={home}>
             <Stack.Screen name={screen} options={gate === "lock" ? { animation: "fade" } : undefined} />
+          </Stack.Protected>
+        ))}
+        {/* Appeals: open at the restricted gate and in the app (src/lib/root-stack.ts). */}
+        {SHARED_SCREENS.map(({ screen, gates }) => (
+          <Stack.Protected key={screen} guard={gates.includes(g)} redirectTo={home}>
+            <Stack.Screen name={screen} />
           </Stack.Protected>
         ))}
         <Stack.Screen name="help" options={{ presentation: "modal" }} />

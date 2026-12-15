@@ -43,6 +43,7 @@ export default function PostScreen({
   comments,
   currentUser,
   viewerIsAnonymousAuthor = false,
+  moderateCommunity = null,
 }: {
   postId: string;
   post: EnhancedFragment;
@@ -52,6 +53,8 @@ export default function PostScreen({
   currentUser: User | null;
   /** The viewer wrote this anonymous post. */
   viewerIsAnonymousAuthor?: boolean;
+  /** The viewer moderates the post's community (its URL name): Remove from community, Remove comment. */
+  moderateCommunity?: string | null;
 }) {
   // Determine if we should blur content based on settings.
   // Supports both shapes: raw UserSettings or { settings: Partial<UserSettings> }.
@@ -87,6 +90,7 @@ export default function PostScreen({
         isOwnHint={viewerIsAnonymousAuthor || (!!currentUser && currentUser.id === post.user_id)}
         initialCommentCount={post.commentCount || comments?.length || 0}
         initialUserCommented={post.userCommented}
+        moderateCommunity={moderateCommunity}
       />
 
       {/* Comments: always listed; when comments are off nobody can add new
@@ -98,6 +102,7 @@ export default function PostScreen({
         currentUser={currentUser}
         commentsOpen={post.comments_open !== false}
         viewerIsAnonymousAuthor={viewerIsAnonymousAuthor}
+        moderateCommunity={moderateCommunity}
       />
     </div>
   );

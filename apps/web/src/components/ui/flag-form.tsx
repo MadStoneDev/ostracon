@@ -4,7 +4,7 @@ import RadioGroup from "@/components/ui/radio-group";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { IconCircleCheck } from "@tabler/icons-react";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { flagComment, flagFragment } from "@/actions/report-actions";
 import { POST_FLAG_REASONS, countWords, minDetailWords } from "@ostracon/shared/reports";
@@ -20,7 +20,6 @@ export default function FlagForm({
 }) {
   // States
   const router = useRouter();
-  const [moreInfoLength, setMoreInfoLength] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [moreInfo, setMoreInfo] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -37,10 +36,7 @@ export default function FlagForm({
     : 15;
   const isWorried = selectedReason?.value === "worried";
 
-  // Effects
-  useEffect(() => {
-    setMoreInfoLength(countWords(moreInfo));
-  }, [moreInfo]);
+  const moreInfoLength = countWords(moreInfo);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +60,7 @@ export default function FlagForm({
         }, 1500);
       }
     } else {
-      setError(result.error || (commentId ? "Failed to report comment" : "Failed to flag post"));
+      setError(result.error || (commentId ? "Failed to report comment" : "Failed to report post"));
     }
 
     setIsSubmitting(false);
@@ -135,7 +131,7 @@ export default function FlagForm({
           isSubmitting
         }
       >
-        {isSubmitting ? "Submitting..." : commentId ? "Report Comment" : "Flag Post"}
+        {isSubmitting ? "Submitting..." : commentId ? "Report comment" : "Report post"}
       </Button>
     </form>
   );

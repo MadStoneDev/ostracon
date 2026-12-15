@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { router } from "expo-router";
 import { Linking, ScrollView, View } from "react-native";
 import { Button, Logo, Screen, Txt } from "@/components/ui";
 import { openWebsite } from "@/lib/open";
@@ -9,7 +10,7 @@ import { useColors } from "@/theme/theme";
 
 /**
  * Suspended, banned or deactivated (System.dc.html), as the web's /error
- * page: who and until when, Appeal this decision, Contact support and Sign
+ * page: who and until when, Appeal this decision (the app's Appeals, F.28), Contact support and Sign
  * out, and the help line. The rule broken and the moderator's note come
  * from GET /api/account/restriction (F.25), as the web shows them.
  */
@@ -65,7 +66,7 @@ export default function Restricted() {
             {more}
           </Txt>
         ) : null}
-        {reason !== "deactivated" ? <Button label={RESTRICTED.appeal} size="lg" full onPress={() => openWebsite("/appeal")} /> : null}
+        {reason !== "deactivated" ? <Button label={RESTRICTED.appeal} size="lg" full onPress={() => router.push("/appeal")} /> : null}
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <Button label={RESTRICTED.support} kind="ghost" size="sm" onPress={() => openWebsite("/support")} />
           <Button label={RESTRICTED.signOut} kind="ghost" size="sm" onPress={() => signOut()} />

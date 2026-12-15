@@ -2,25 +2,44 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  sanitizeCommunityName,
-  getCommunityNameError,
-  isReservedCommunityName,
-} from "@/utils/validation";
 import { COMMUNITY_CATEGORIES, COMMUNITY_CATEGORY_LABELS } from "@ostracon/shared/community-rules";
+import {
+  COMMUNITY_DESCRIPTION_MAX,
+  COMMUNITY_DISPLAY_NAME_MAX,
+  COMMUNITY_NAME_MAX,
+  JOIN_TYPES,
+  JOIN_TYPE_OPTIONS,
+  communityNameProblem,
+  sanitizeCommunityName,
+  type JoinType,
+} from "@ostracon/shared/community-admin";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { CommunityImagesField } from "@/components/communities/community-images-field";
+import { RulesFields } from "@/components/communities/community-rules-editor";
 
 interface CreateCommunityFormProps {
   onSuccess?: () => void;
 }
 
+const selectClass =
+  "w-full h-[46px] px-3.5 rounded-field border border-rule-strong bg-sheet text-ui-lg text-ink transition-colors duration-160 ease-out focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 disabled:opacity-50";
+
+/**
+ * Start a community (F.28): name and URL name, description, category, open
+ * or approval needed, avatar and banner (checked when uploaded) and rules.
+ * POST /api/communities, as the app's form.
+ */
 export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [joinType, setJoinType] = useState<JoinType>("open");
+  const [images, setImages] = useState({ avatarUrl: "", coverUrl: "" });
+  const [rules, setRules] = useState<{ title: string; description: string }[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,28 +47,13 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
   const handleNameChange = (value: string) => {
     const sanitized = sanitizeCommunityName(value);
     setName(sanitized);
-
-    // Real-time validation
-    if (sanitized) {
-      const error = getCommunityNameError(sanitized);
-      if (error) {
-        setNameError(error);
-      } else if (isReservedCommunityName(sanitized)) {
-        setNameError("This community name is reserved");
-      } else {
-        setNameError(null);
-      }
-    } else {
-      setNameError(null);
-    }
+    setNameError(sanitized ? communityNameProblem(sanitized) : null);
   };
 
-  // Auto-generate URL name from display name
+  // The URL name follows the display name until it's edited.
   const handleDisplayNameChange = (value: string) => {
     setDisplayName(value);
-    if (!name) {
-      handleNameChange(value);
-    }
+    if (!name || name === sanitizeCommunityName(displayName)) handleNameChange(value);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -66,22 +70,21 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
           displayName,
           description,
           category: category || null,
+          joinType,
+          rules,
+          avatarUrl: images.avatarUrl || null,
+          coverUrl: images.coverUrl || null,
         }),
       });
 
       const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to create community");
-      }
+      if (!response.ok) throw new Error(data.error || "Failed to create community");
 
       router.push(`/connect/${data.name}`);
       router.refresh();
       onSuccess?.();
     } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Failed to create community",
-      );
+      setError(error instanceof Error ? error.message : "Failed to create community");
     } finally {
       setIsSubmitting(false);
     }
@@ -90,10 +93,19 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       {error && (
-        <div className="p-3 text-ui text-destructive bg-destructive/10 rounded-field border border-destructive/30">
+        <div role="alert" className="p-3 text-ui text-destructive bg-destructive/10 rounded-field border border-destructive/30">
           {error}
         </div>
       )}
+
+      <CommunityImagesField
+        name={displayName || name}
+        avatarUrl={images.avatarUrl}
+        coverUrl={images.coverUrl}
+        onChange={setImages}
+        onBusy={setUploading}
+        disabled={isSubmitting}
+      />
 
       <div>
         <label htmlFor="displayName" className="block text-ui-sm font-medium text-ink mb-1.5">
@@ -106,12 +118,10 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
           onChange={(e) => handleDisplayNameChange(e.target.value)}
           placeholder="Community Name"
           required
-          maxLength={50}
+          maxLength={COMMUNITY_DISPLAY_NAME_MAX}
           disabled={isSubmitting}
         />
-        <p className="text-ui-sm text-pencil mt-1">
-          The display name shown to users
-        </p>
+        <p className="text-ui-sm text-pencil mt-1">The display name shown to users</p>
       </div>
 
       <div>
@@ -119,9 +129,7 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
           URL Name <span className="text-destructive">*</span>
         </label>
         <div className="flex items-center gap-2 mb-1">
-          <span className="text-ui text-pencil whitespace-nowrap">
-            ostracon.app/connect/
-          </span>
+          <span className="text-ui text-pencil whitespace-nowrap">ostracon.app/connect/</span>
           <Input
             type="text"
             id="name"
@@ -133,16 +141,14 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
             required
             pattern="[a-z0-9-]+"
             minLength={3}
-            maxLength={50}
+            maxLength={COMMUNITY_NAME_MAX}
             disabled={isSubmitting}
           />
         </div>
         {nameError ? (
           <p className="text-ui-sm text-destructive mt-1">{nameError}</p>
         ) : (
-          <p className="text-ui-sm text-pencil mt-1">
-            Lowercase letters, numbers, and hyphens only (3-50 characters)
-          </p>
+          <p className="text-ui-sm text-pencil mt-1">Lowercase letters, numbers, and hyphens only (3-50 characters)</p>
         )}
       </div>
 
@@ -157,11 +163,11 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
           placeholder="A community for photography enthusiasts to share tips, photos, and discussions"
           className="resize-none min-h-0"
           rows={3}
-          maxLength={500}
+          maxLength={COMMUNITY_DESCRIPTION_MAX}
           disabled={isSubmitting}
         />
         <p className="text-ui-sm text-pencil mt-1">
-          {description.length}/500 characters
+          {description.length}/{COMMUNITY_DESCRIPTION_MAX} characters
         </p>
       </div>
 
@@ -169,13 +175,7 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
         <label htmlFor="category" className="block text-ui-sm font-medium text-ink mb-1.5">
           Category
         </label>
-        <select
-          id="category"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="w-full h-[46px] px-3.5 rounded-field border border-rule-strong bg-sheet text-ui-lg text-ink transition-colors duration-160 ease-out focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50 disabled:opacity-50"
-          disabled={isSubmitting}
-        >
+        <select id="category" value={category} onChange={(e) => setCategory(e.target.value)} className={selectClass} disabled={isSubmitting}>
           <option value="">None</option>
           {COMMUNITY_CATEGORIES.map((c) => (
             <option key={c} value={c}>
@@ -183,17 +183,33 @@ export function CreateCommunityForm({ onSuccess }: CreateCommunityFormProps) {
             </option>
           ))}
         </select>
-        <p className="text-ui-sm text-pencil mt-1">
-          Where it shows on Connect (Venting, Stories or Small wins).
-        </p>
+        <p className="text-ui-sm text-pencil mt-1">Where it shows on Connect (Venting, Stories or Small wins).</p>
+      </div>
+
+      <div>
+        <label htmlFor="joinType" className="block text-ui-sm font-medium text-ink mb-1.5">
+          Who can join
+        </label>
+        <select id="joinType" value={joinType} onChange={(e) => setJoinType(e.target.value as JoinType)} className={selectClass} disabled={isSubmitting}>
+          {JOIN_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {JOIN_TYPE_OPTIONS[t].label}
+            </option>
+          ))}
+        </select>
+        <p className="text-ui-sm text-pencil mt-1">{JOIN_TYPE_OPTIONS[joinType].hint}</p>
+      </div>
+
+      <div className="grid gap-3">
+        <div>
+          <p className="block text-ui-sm font-medium text-ink">Rules</p>
+          <p className="text-ui-sm text-pencil mt-1">Optional. You can change them later in the community&apos;s settings.</p>
+        </div>
+        <RulesFields rules={rules} onChange={setRules} disabled={isSubmitting} />
       </div>
 
       <div className="flex gap-2 justify-end mt-2">
-        <Button
-          type="submit"
-          variant="accent"
-          disabled={isSubmitting || !!nameError || !name || !displayName}
-        >
+        <Button type="submit" variant="accent" disabled={isSubmitting || uploading || !!nameError || !name || !displayName.trim()}>
           {isSubmitting ? "Creating..." : "Create Community"}
         </Button>
       </div>

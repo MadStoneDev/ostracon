@@ -1,4 +1,5 @@
 import { createClient } from "@/utils/supabase/server";
+import { canManageCommunity } from "@ostracon/shared/community-admin";
 import { notFound, redirect } from "next/navigation";
 import { CommunitySettingsForm } from "@/components/communities/community-settings-form";
 import { CommunityRulesEditor } from "@/components/communities/community-rules-editor";
@@ -65,8 +66,7 @@ export default async function CommunitySettingsPage({
     .eq("user_id", user.id)
     .single();
 
-  const canEdit =
-    membership?.role === "admin" || membership?.role === "moderator";
+  const canEdit = canManageCommunity({ viewerId: user.id, role: membership?.role, ownerId: community.created_by });
 
   if (!canEdit) {
     redirect(`/connect/${name}`);
@@ -122,7 +122,14 @@ export default async function CommunitySettingsPage({
     .select(`user_id, banned_at, banned_by, reason, profiles:user_id (username, display_name, avatar_url)`)
     .eq("community_id", community.id)
     .order("banned_at", { ascending: false });
-  const bannedUsers = (bansRaw || []).map((b: any) => ({
+  type BanRow = {
+    user_id: string;
+    banned_at: string;
+    banned_by: string;
+    reason: string | null;
+    profiles: { username: string; display_name?: string | null; avatar_url: string | null } | null;
+  };
+  const bannedUsers = ((bansRaw || []) as unknown as BanRow[]).map((b) => ({
     user_id: b.user_id,
     banned_at: b.banned_at,
     banned_by: b.banned_by,
@@ -232,7 +239,7 @@ export default async function CommunitySettingsPage({
       <div className="border border-rule bg-sheet rounded-card p-4">
         <h2 className="text-ui-lg font-semibold text-ink mb-4">Banned users</h2>
         <p className="text-ui text-pencil -mt-2 mb-4">
-          Users here can't rejoin or post. Unban to restore access.
+          Users here can&apos;t rejoin or post. Unban to restore access.
         </p>
         <CommunityBannedUsers communityName={name} bannedUsers={bannedUsers} />
       </div>

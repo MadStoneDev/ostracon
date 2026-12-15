@@ -8,11 +8,12 @@ import { Textarea } from "@/components/ui/input";
 import { toast } from "@/hooks/use-toast";
 import { reportFromButton } from "@/actions/report-actions";
 
-type ReportType = "image" | "post" | "profile";
+/** Posts are reported at /post/:id/flag (one report form, as the app's). */
+type ReportType = "image" | "profile";
 
 interface ReportButtonProps {
   type: ReportType;
-  targetId: string; // post ID, user ID, or image URL
+  targetId: string; // user ID or image URL
   currentUser: User;
   className?: string;
   size?: "sm" | "md" | "lg";
@@ -31,15 +32,6 @@ const reportReasons = {
     "Drugs or weapons",
     "Spam",
     "Copyright violation",
-    "Other",
-  ],
-  post: [
-    "Harassment or bullying",
-    "Hate speech",
-    "Violence or threats",
-    "Spam",
-    "Misinformation",
-    "Inappropriate content",
     "Other",
   ],
   profile: [

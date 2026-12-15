@@ -1,90 +1,22 @@
-﻿import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextResponse } from "next/server";
-import {
-  isValidCommunityName,
-  getCommunityNameError,
-  isReservedCommunityName,
-} from "@/utils/validation";
-import { isCommunityCategory } from "@ostracon/shared/community-rules";
+import { communityRateLimiter } from "@/utils/rate-limit";
+import { apiAuth } from "@/lib/server/api-auth";
+import { readJsonBody, respond } from "@/lib/server/api";
+import { createCommunity } from "@/lib/server/communities";
 
+/**
+ * POST /api/communities: start a community (the website's "Start a
+ * community" and the app's, F.28). `name` (the URL name), `displayName`,
+ * and optionally `description`, `category`, `joinType`, `rules`,
+ * `avatarUrl` and `coverUrl` (your own uploads from POST /api/upload).
+ * You become its owner and an admin. See docs/api.md › Communities.
+ */
 export async function POST(request: Request) {
-  try {
-    const caller = await apiCaller(request);
-    if ("response" in caller) return caller.response;
-    const { supabase, user } = callerUser(caller.ctx);
-
-    const body = await request.json();
-    const { name, displayName, description, category } = body;
-
-    // Validate name
-    const nameError = getCommunityNameError(name);
-    if (nameError) {
-      return NextResponse.json({ error: nameError }, { status: 400 });
-    }
-
-    if (isReservedCommunityName(name)) {
-      return NextResponse.json(
-        { error: "This community name is reserved" },
-        { status: 400 },
-      );
-    }
-
-    // Check if name already exists
-    const { data: existing } = await supabase
-      .from("communities")
-      .select("id")
-      .eq("name", name)
-      .single();
-
-    if (existing) {
-      return NextResponse.json(
-        { error: "A community with this name already exists" },
-        { status: 400 },
-      );
-    }
-
-    // Create community
-    const { data: community, error: createError } = await supabase
-      .from("communities")
-      .insert({
-        name,
-        display_name: displayName,
-        description: description || null,
-        category: isCommunityCategory(category) ? category : null,
-        created_by: user.id,
-      })
-      .select()
-      .single();
-
-    if (createError) {
-      console.error("Create community error:", createError);
-      return NextResponse.json(
-        { error: "Failed to create community" },
-        { status: 500 },
-      );
-    }
-
-    // Add creator as admin
-    const { error: memberError } = await supabase
-      .from("community_members")
-      .insert({
-        community_id: community.id,
-        user_id: user.id,
-        role: "admin",
-      });
-
-    if (memberError) {
-      console.error("Add member error:", memberError);
-      // Community was created but membership failed
-      // Don't fail the request, just log it
-    }
-
-    return NextResponse.json(community, { status: 201 });
-  } catch (error) {
-    console.error("Unexpected error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
+  const auth = await apiAuth(request, { rateLimit: communityRateLimiter, rateLimitKey: "create" });
+  if ("response" in auth) return auth.response;
+  const parsed = await readJsonBody(request);
+  if ("response" in parsed) return parsed.response;
+  const result = await createCommunity(auth.user, parsed.body);
+  if (!result.success) return respond(result);
+  return NextResponse.json(result.community, { status: 201 });
 }

@@ -6,7 +6,6 @@ import {
   reportCommunity as reportCommunityAs,
   reportImage,
   reportPost,
-  reportPostQuick,
   reportUserAccount,
 } from "@/lib/server/reports";
 
@@ -79,19 +78,15 @@ export async function reportUnderage(
   );
 }
 
-/** The quick report button (src/components/report-button.tsx). */
+/** The quick report button (src/components/report-button.tsx): images and profiles. */
 export async function reportFromButton(
-  type: "image" | "post" | "profile",
+  type: "image" | "profile",
   targetId: string,
   reason: string,
 ): Promise<ActionResult> {
   if (type === "image") return run((ctx) => reportImage(ctx, targetId, reason));
-  if (type === "profile") {
-    return reason === "Underage user"
-      ? reportUnderage(targetId, "")
-      : reportUser(targetId, reason, "");
-  }
-  // Free-text reasons, stored in posts_moderation as a user report.
-  return run((ctx) => reportPostQuick(ctx, targetId, reason));
+  return reason === "Underage user"
+    ? reportUnderage(targetId, "")
+    : reportUser(targetId, reason, "");
 }
 

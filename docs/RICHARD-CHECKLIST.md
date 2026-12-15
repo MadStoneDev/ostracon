@@ -54,6 +54,40 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.28: communities, moderation, appeals and threads (2026-12-15)
+
+- [ ] **Run migration 027** (`supabase/migrations/027_community_tools_appeals.sql`)
+      in Supabase Studio's SQL editor, then deploy the web. It's safe to
+      run twice. It makes only the server set a community's picture and
+      banner (so they've always passed the image check), only the server
+      write appeals, and allows one appeal per decision of 20 to 1,000
+      characters. Existing rows aren't touched.
+- [ ] **Start a community** (Connect › Start a community): add a banner and
+      a picture (an image the check refuses says so), name, web address,
+      description, topic, open or approval needed, two rules. It opens on
+      the new community with all of it, and you're its owner.
+- [ ] **Settings as a moderator** (not the owner): `/connect/:name/settings`
+      saves name, description, join type, who can post, picture and banner.
+      Before F.28 this failed for moderators.
+- [ ] **Moderation queue** (`/connect/:name/moderation`): report a post and
+      a comment in your community from another account, then Resolve one
+      with a note and Remove the other: it's gone, its report closes, and
+      the author gets "A moderator took action on your content". Before
+      F.28 "Delete post" here didn't work for community moderators.
+- [ ] **Remove from community**: as a community moderator, a post's menu in
+      your community has "Remove from community" and its comments' menus
+      "Remove comment". Neither shows for a community you don't run.
+- [ ] **One post report**: the post menu's "Report post" now opens the
+      Report post page (the shared reasons: "I'm worried about this person"
+      first, the crisis panel after). The old quick reasons are gone.
+      `/explore/trending` still goes to Discover.
+- [ ] **Appeals** (`/appeal`): as a suspended test account, appeal a
+      decision with a short reason (refused under 20 characters), then a
+      proper one: "Appeal submitted"; a second appeal of it is refused.
+- [ ] **Threads**: open a post in a thread: the box above it shows "Part 2 ·
+      5 posts", Previous and Next, and Follow thread; View thread lists
+      the parts in order.
+
 ### Phase F.27: app parity for writing and reading (2026-12-14)
 
 - [ ] **Run migration 026** (`supabase/migrations/026_saved_posts.sql`) in
@@ -950,6 +984,46 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.28: communities, moderation, appeals and threads (2026-12-15)
+
+No new build (no new native modules or app.json changes), so it runs from
+Metro on the F.19+ dev build. Needs migration 027 and the F.28 web deploy
+first.
+
+- [ ] **Start a community**: Connect › Start a community (at the end of the
+      list). Add a banner and a picture (a refused image says why), name
+      (the web address fills in), description, topic, who can join, rules.
+      Start community: it opens, you're the owner, and the website shows
+      the same.
+- [ ] **Manage** (About › Manage community, as owner, admin or moderator;
+      members don't see it): Settings saves every field and the images;
+      Rules adds, reorders and removes rules; Members and requests:
+      approve and decline a request (they're told), make someone a
+      moderator, remove someone, ban with a reason, unban; as owner, Make
+      owner on a moderator (you stay an admin). A moderator can't change
+      an admin's role.
+- [ ] **Reports and Analytics**: Reports lists the community's reported
+      posts and comments; Resolve (with a note) and Remove post / Remove
+      comment work, and the website's queue matches. Analytics shows the
+      same numbers as `/connect/:name/analytics`.
+- [ ] **Remove from community**: in a community you run, someone else's
+      post menu has "Remove from community" and their comments "Remove
+      comment".
+- [ ] **Delete community**: only the owner can (Manage › Delete community,
+      asks first); it goes back to Connect.
+- [ ] **Appeals**: suspend a test account. The restricted screen's "Appeal
+      this decision" opens Appeals in the app (not the website): the
+      decisions, each opening its form; 20 to 1,000 characters; a second
+      appeal is refused. Signed in normally, Settings › Appeals opens the
+      same; a "moderator took action" notification opens it too.
+- [ ] **Threads**: open a post in a thread: the thread box (Part N · M
+      posts, Previous, Next, Follow thread); View thread lists the parts
+      in order. Links to `/profile/:user/series/:slug` open it in the app.
+- [ ] **Decision: Your stats.** The website's `/profile/analytics` (Settings
+      › Your stats) is the one signed-in page the app still doesn't have
+      (apart from Admin, the NSFW switch and Ostracon+). Say if it should
+      be next; it needs a stats route and one screen.
 
 ### F.27: writing and reading: formatting, story editor, Saved, Help (2026-12-14)
 

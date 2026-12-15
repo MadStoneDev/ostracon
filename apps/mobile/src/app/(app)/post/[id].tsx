@@ -8,6 +8,8 @@ import { CommentItem, commentAuthorLabel } from "@/components/CommentItem";
 import { CrisisPanel } from "@/components/CrisisPanel";
 import { PostCard } from "@/components/PostCard";
 import { ReplyBox } from "@/components/ReplyBox";
+import { SeriesNav } from "@/components/SeriesNav";
+import { canModerateCommunity } from "@/api/community-admin";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
 import { Divider, EmptyState, ErrorNote, Loading, Screen, Txt } from "@/components/ui";
@@ -39,6 +41,11 @@ export default function PostScreen() {
   const postQ = useCached<FeedPost | null>(userId, postKey(id), async () => (await loadPosts(supabase, [id], userId))[0] ?? null);
   const commentsQ = useCached<CommentRow[]>(userId, commentsKey(id), () => loadComments(supabase, id, userId));
   const post = postQ.data ?? null;
+  // You run the post's community: Remove on its comments (F.28).
+  const modCommunityId = postQ.data?.community?.id ?? null;
+  const moderates = useCached<boolean>(userId, modCommunityId ? `moderates:${modCommunityId}` : null, () =>
+    canModerateCommunity(supabase, modCommunityId!, userId),
+  );
   const comments = useMemo(() => commentsQ.data ?? [], [commentsQ.data]);
   const setComments = commentsQ.mutate;
   const state: "loading" | "ready" | "missing" | "error" =
@@ -86,6 +93,7 @@ export default function PostScreen() {
   }
 
   const asAnonymousAuthor = post.isAnonymous && post.isOwn;
+  const moderateCommunity = moderates.data && post.community ? post.community.name : null;
   // Until the comments arrive, the count the feed had (no jump to "0").
   const commentTotal = commentsQ.data ? comments.length : post.commentCount;
 
@@ -117,6 +125,9 @@ export default function PostScreen() {
           ListHeaderComponent={
             <View style={{ gap: 12, marginBottom: 12 }}>
               <PostCard post={post} full onRemoved={() => router.back()} onAuthorHidden={() => router.back()} />
+              {post.author && !post.isAnonymous && !post.story ? (
+                <SeriesNav postId={post.id} authorId={post.author.id} authorUsername={post.author.username} />
+              ) : null}
               {crisis ? (
                 <View style={{ paddingHorizontal: SPACE.screen }}>
                   <CrisisPanel context={crisis} onDismiss={() => setCrisis(null)} />
@@ -137,6 +148,7 @@ export default function PostScreen() {
                 onDeleted={() => setComments((cs) => cs?.filter((x) => x.id !== item.comment.id && x.parent_id !== item.comment.id))}
                 onEdited={(content) => setComments((cs) => cs?.map((x) => (x.id === item.comment.id ? { ...x, content, is_edited: true } : x)))}
                 isAuthor={!!post.author && item.comment.user_id === post.author.id && !post.isAnonymous}
+                moderateCommunity={moderateCommunity}
               />
             </View>
           )}

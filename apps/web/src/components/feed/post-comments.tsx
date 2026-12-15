@@ -56,6 +56,7 @@ export default function PostComments({
   currentUser = null,
   commentsOpen = true,
   viewerIsAnonymousAuthor = false,
+  moderateCommunity = null,
 }: {
   postId: string;
   /** The post's author (the placeholder for anonymous posts). */
@@ -66,6 +67,8 @@ export default function PostComments({
   commentsOpen?: boolean;
   /** The viewer wrote this anonymous post: their comments show as "Anonymous · author". */
   viewerIsAnonymousAuthor?: boolean;
+  /** The viewer moderates the post's community (its URL name). */
+  moderateCommunity?: string | null;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -234,6 +237,7 @@ export default function PostComments({
         userHasLiked={comment.user_has_liked || false}
         isEdited={comment.is_edited || false}
         isReply={isReply}
+        moderateCommunity={moderateCommunity}
         // One level: replies are to top-level comments only.
         onReply={!isReply && commentsOpen && currentUser ? () => startReply(comment) : undefined}
       />

@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { friendlyError } from "@/api/http";
@@ -9,7 +9,7 @@ import { PostSkeleton } from "@/components/PostBits";
 import { PostCard } from "@/components/PostCard";
 import { TopBar } from "@/components/TopBar";
 import { Button, EmptyState, ErrorNote, Loading, Screen, TabStrip, Txt } from "@/components/ui";
-import { FEED_EMPTY, FEED_END_NOTE, FEED_TAB_OPTIONS, HOT_TAB_NOTE } from "@ostracon/shared/feeds";
+import { FEED_EMPTY, FEED_END_NOTE, FEED_TAB_OPTIONS, HOT_TAB_NOTE, isFeedTab } from "@ostracon/shared/feeds";
 import { countsAsNewFollowingPost } from "@/lib/post-view";
 import { useSession } from "@/state/accounts";
 import { forgetScroll, prefetch, useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
@@ -40,7 +40,9 @@ export default function Feed() {
   const { api, userId } = useSession();
   // The tab to open: the last one picked (cached), else the server's default.
   const saved = useCached<FeedTab>(userId, TAB_KEY, () => postsApi.getTab(api).then((r) => r.tab), { maxAge: 10 * 60_000 });
-  const [picked, setPicked] = useState<FeedTab | null>(null);
+  // A link can open a tab (/?tab=discover: the website's old /explore/trending).
+  const { tab: linked } = useLocalSearchParams<{ tab?: string }>();
+  const [picked, setPicked] = useState<FeedTab | null>(isFeedTab(linked) ? linked : null);
   const tab: FeedTab | null = picked ?? saved.data ?? (saved.loading ? null : "following");
   const [visited, setVisited] = useState<FeedTab[]>([]);
   if (tab && !visited.includes(tab)) setVisited([...visited, tab]);

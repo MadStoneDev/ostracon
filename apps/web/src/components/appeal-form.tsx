@@ -6,6 +6,7 @@ import { submitFlagAppeal, submitReportAppeal } from "@/actions/appeal-actions";
 import { IconCircleCheck } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
+import { APPEAL_MAX_LENGTH, APPEAL_MIN_LENGTH, APPEAL_TEXT } from "@ostracon/shared/appeals";
 
 export default function AppealForm({
   type,
@@ -60,15 +61,15 @@ export default function AppealForm({
           id="reason"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="Explain why you believe this decision should be reconsidered (20-1000 characters)..."
+          placeholder={APPEAL_TEXT.reasonPlaceholder}
           rows={6}
           className="resize-none"
-          minLength={20}
-          maxLength={1000}
+          minLength={APPEAL_MIN_LENGTH}
+          maxLength={APPEAL_MAX_LENGTH}
           required
         />
         <p className="text-ui-xs text-pencil mt-1">
-          {reason.length}/1000 characters (minimum 20)
+          {APPEAL_TEXT.counter(reason.length)}
         </p>
       </div>
 
@@ -79,7 +80,7 @@ export default function AppealForm({
       <Button
         type="submit"
         variant="accent"
-        disabled={isSubmitting || reason.trim().length < 20}
+        disabled={isSubmitting || reason.trim().length < APPEAL_MIN_LENGTH}
       >
         {isSubmitting ? "Submitting..." : "Submit Appeal"}
       </Button>

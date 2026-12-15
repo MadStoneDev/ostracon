@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IconBookmarks, IconArrowLeft, IconBook2 } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
-import { getSeriesByUser, getStoryFollowState } from "@/actions/series-actions";
+import { getThreadByUser } from "@/actions/series-actions";
 import FollowThreadButton from "@/components/feed/post/follow-thread-button";
-import { readingTimeMinutes, stripHtml } from "@ostracon/shared/reading";
+import { SERIES_TEXT, seriesPartsLabel } from "@ostracon/shared/series";
 
 interface PageProps {
   params: Promise<{ username: string; slug: string }>;
@@ -29,14 +29,11 @@ export default async function SeriesPage({ params }: PageProps) {
 
   if (!profile) notFound();
 
-  const series = await getSeriesByUser(profile.id, slug);
+  // The same thread the app shows (GET /api/users/:id/series/:slug).
+  const series = await getThreadByUser(profile.id, slug);
   if (!series) notFound();
-  const following = await getStoryFollowState(profile.id, slug);
-
-  const totalMinutes = series.posts.reduce(
-    (sum, p) => sum + readingTimeMinutes(p.content),
-    0,
-  );
+  const following = series.following;
+  const totalMinutes = series.totalMinutes;
 
   return (
     <div className="pb-[70px]">
@@ -56,7 +53,7 @@ export default async function SeriesPage({ params }: PageProps) {
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-label uppercase text-pencil">
-              Thread
+              {SERIES_TEXT.kicker}
             </div>
             <h1 className="text-2xl md:text-3xl font-bold leading-tight text-ink">
               {series.title}
@@ -72,7 +69,7 @@ export default async function SeriesPage({ params }: PageProps) {
             )}
             <div className="mt-1 flex items-center gap-3 text-ui-xs text-pencil">
               <span>
-                {series.posts.length} {series.posts.length === 1 ? "part" : "parts"}
+                {seriesPartsLabel(series.parts.length)}
               </span>
               {totalMinutes > 0 && (
                 <>
@@ -90,9 +87,9 @@ export default async function SeriesPage({ params }: PageProps) {
 
       {/* Post list */}
       <ol className="grid gap-2">
-        {series.posts.map((post, i) => {
-          const preview = stripHtml(post.content).slice(0, 180);
-          const mins = readingTimeMinutes(post.content);
+        {series.parts.map((post) => {
+          const preview = post.preview;
+          const mins = post.minutes;
           return (
             <li key={post.id}>
               <Link
@@ -100,7 +97,7 @@ export default async function SeriesPage({ params }: PageProps) {
                 className="group grid grid-cols-[auto_1fr] gap-4 p-4 rounded-card border border-rule bg-sheet text-ink hover:border-rule-strong press-card"
               >
                 <div className="grid place-content-center w-10 h-10 rounded-field bg-sand text-ink group-hover:bg-coral group-hover:text-on-coral text-ui font-bold transition-colors duration-200 ease-out">
-                  {post.series_position ?? i + 1}
+                  {post.position}
                 </div>
                 <div className="min-w-0">
                   <h2 className="font-semibold leading-tight truncate">
@@ -113,18 +110,18 @@ export default async function SeriesPage({ params }: PageProps) {
                   )}
                   <div className="mt-2 flex items-center gap-2 text-ui-xs text-pencil">
                     {mins > 0 && <span>{mins} min</span>}
-                    {post.published_at && (
+                    {post.publishedAt && (
                       <>
                         {mins > 0 && <span>·</span>}
-                        <time dateTime={post.published_at}>
-                          {new Date(post.published_at).toLocaleDateString(
+                        <time dateTime={post.publishedAt}>
+                          {new Date(post.publishedAt).toLocaleDateString(
                             undefined,
                             { month: "short", day: "numeric", year: "numeric" },
                           )}
                         </time>
                       </>
                     )}
-                    {post.is_nsfw && (
+                    {post.isNsfw && (
                       <>
                         <span>·</span>
                         <span className="px-1.5 py-0.5 rounded bg-amber-tint text-amber-ink font-semibold">

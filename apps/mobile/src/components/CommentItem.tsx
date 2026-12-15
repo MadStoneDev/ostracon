@@ -1,4 +1,6 @@
 import { router } from "expo-router";
+import { communityAdmin } from "@/api/community-admin";
+import { COMMUNITY_MOD_TEXT } from "@ostracon/shared/community-admin";
 import { useMemo, useRef, useState } from "react";
 import { Alert, Pressable, TextInput, View } from "react-native";
 import { ApiError, friendlyError } from "@/api/http";
@@ -41,6 +43,7 @@ export function CommentItem({
   onReply,
   onDeleted,
   onEdited,
+  moderateCommunity = null,
 }: {
   comment: CommentRow;
   isReply?: boolean;
@@ -50,6 +53,8 @@ export function CommentItem({
   onDeleted: () => void;
   /** After an edit is saved: the new HTML. */
   onEdited?: (content: string) => void;
+  /** You run the post's community (its URL name): "Remove comment" (F.28). */
+  moderateCommunity?: string | null;
 }) {
   const c = useColors();
   const { api, current } = useAccounts();
@@ -148,6 +153,32 @@ export function CommentItem({
           icon: IconFlag,
           onPress: () => router.push({ pathname: "/report", params: { type: "comment", targetId: comment.id } }),
         },
+        ...(moderateCommunity
+          ? [
+              {
+                label: COMMUNITY_MOD_TEXT.removeComment,
+                icon: IconTrash,
+                destructive: true,
+                onPress: () =>
+                  Alert.alert(COMMUNITY_MOD_TEXT.removeCommentConfirm.title, COMMUNITY_MOD_TEXT.removeCommentConfirm.body, [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: COMMUNITY_MOD_TEXT.removeCommentConfirm.confirm,
+                      style: "destructive",
+                      onPress: async () => {
+                        try {
+                          await communityAdmin.removeComment(api, moderateCommunity, comment.id);
+                          toast(COMMUNITY_MOD_TEXT.removeCommentConfirm.done);
+                          onDeleted();
+                        } catch (e) {
+                          toast(friendlyError(e));
+                        }
+                      },
+                    },
+                  ]),
+              } satisfies MenuItem,
+            ]
+          : []),
       ];
 
   return (

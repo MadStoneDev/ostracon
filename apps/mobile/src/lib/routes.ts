@@ -32,13 +32,26 @@ export function destinationFor(webPath: string | null | undefined): Destination 
   if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})\/(followers|following)$/.exec(clean))) {
     return { kind: "app", href: `/profile/${r[1]}/followers?tab=${r[2]}` };
   }
+  if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})\/series\/([a-z0-9-]{1,100})$/.exec(clean))) {
+    return { kind: "app", href: `/profile/${r[1]}/series/${r[2]}` };
+  }
   if ((r = /^\/connect\/([A-Za-z0-9_-]{1,60})$/.exec(clean))) return { kind: "app", href: `/community/${r[1]}` };
+  // A community's settings, moderation queue and analytics (F.28).
+  if ((r = /^\/connect\/([A-Za-z0-9_-]{1,60})\/(settings|moderation|analytics)$/.exec(clean))) {
+    const screen = { settings: "manage", moderation: "reports", analytics: "analytics" }[r[2] as "settings" | "moderation" | "analytics"];
+    return { kind: "app", href: `/community/${r[1]}/${screen}` };
+  }
+  if ((r = new RegExp(`^/appeal/(flag|report)/(${UUID})$`, "i").exec(clean))) return { kind: "app", href: `/appeal/${r[1]}/${r[2]}` };
   switch (clean) {
     case "/":
     case "/explore":
       return { kind: "app", href: "/" };
     case "/connect":
       return { kind: "app", href: "/connect" };
+    case "/appeal":
+      return { kind: "app", href: "/appeal" };
+    case "/explore/trending":
+      return { kind: "app", href: "/?tab=discover" };
     case "/messages":
       return { kind: "app", href: "/messages" };
     case "/notifications":

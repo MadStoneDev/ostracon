@@ -1,4 +1,5 @@
-﻿import { apiCaller, callerUser } from "@/lib/server/api";
+﻿import { readJsonBody } from "@/lib/server/api";
+import { apiAuth } from "@/lib/server/api-auth";
 import { NextResponse } from "next/server";
 
 export async function POST(
@@ -7,13 +8,16 @@ export async function POST(
 ) {
   try {
     const { name } = await params;
-    const caller = await apiCaller(request);
-    if ("response" in caller) return caller.response;
-    const { supabase, user } = callerUser(caller.ctx);
+    const auth = await apiAuth(request);
+    if ("response" in auth) return auth.response;
+    const { supabase } = auth.user;
+    const user = { id: auth.user.userId };
 
     // Parse request body
-    const body = await request.json();
-    const { newOwnerId } = body;
+    const parsed = await readJsonBody(request);
+    if ("response" in parsed) return parsed.response;
+    const body = parsed.body as Record<string, unknown>;
+    const newOwnerId = typeof body.newOwnerId === "string" ? body.newOwnerId : null;
 
     if (!newOwnerId) {
       return NextResponse.json(

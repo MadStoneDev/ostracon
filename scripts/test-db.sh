@@ -142,4 +142,8 @@ run migrations/026_saved_posts.sql
 echo "== re-running 026 (must be a no-op)"
 run migrations/026_saved_posts.sql
 run tests/026_saved_posts.test.sql
+run migrations/027_community_tools_appeals.sql
+echo "== re-running 027 (must be a no-op)"
+run migrations/027_community_tools_appeals.sql
+run tests/027_community_tools_appeals.test.sql
 echo "All database tests passed."

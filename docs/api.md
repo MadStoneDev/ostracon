@@ -37,10 +37,11 @@ Every signed-in route takes the session cookie or a Bearer token and goes
 through one of two gates, which apply the same rules to both, the rules the
 web's proxy applies to pages. `apiAuth()` (`apps/web/src/lib/server/api-auth.ts`: the
 routes added for the native apps, such as sign-in, profile, people, search,
-conversations, uploads, push, communities' join, account export and
-deletion) applies all of them. `apiCaller()` (`apps/web/src/lib/server/api.ts`: posts,
-comments, messages, reactions, stories, feeds, reports, communities, PIN,
-Stripe) applies two-factor and the Terms, and the write services check the
+conversations, uploads, push, communities' join, starting, editing and
+moderating communities, appeals, threads, account export and deletion)
+applies all of them. `apiCaller()` (`apps/web/src/lib/server/api.ts`: posts,
+comments, messages, reactions, stories, feeds, reports, PIN, Stripe)
+applies two-factor and the Terms, and the write services check the
 account's status themselves. Both share `apps/web/src/lib/server/caller-gate.ts`.
 
 | `code` (with `403`) | When |
@@ -725,6 +726,28 @@ scrolling and when the app goes to the background; 60 a minute at most.
 `404` if the chapter isn't a live chapter of this story you can see.
 `200`: `{ "read": true | false }`
 
+## Threads
+
+A quick thread is a profile's series of posts (`fragments.series_slug`,
+written with `seriesTitle` on `POST /api/posts`). The website's
+`/profile/:username/series/:slug` and the app's thread screen show the
+same (`apps/web/src/lib/server/series.ts`; ordering and labels in
+`packages/shared/src/series.ts`).
+
+### `GET /api/users/:id/series/:slug`
+
+`{ "authorId", "slug", "title", "following": true | false | null,
+"parts": [{ "id", "title", "preview", "minutes", "position",
+"publishedAt", "isNsfw" }], "totalMinutes" }`: the parts you can see, in
+order (scheduled ones left out). `following` is null for your own. `404`
+when there's nothing you can see.
+
+### `PUT /api/users/:id/series/:slug/follow` and `DELETE …/follow`
+
+Follow a thread (a push when the next part is posted) or stop.
+`{ "following": bool }`; `400` your own, `404` no such thread. Write rate
+limit.
+
 ## Comments
 
 ### `POST /api/posts/:id/comments`
@@ -1202,6 +1225,14 @@ per person and community (`409` for a second). Staff see them in the queue.
 `worried` and `self_harm` reports go to the top of the staff queue and alert
 staff straight away; the app should show the reporter the crisis panel.
 
+**One post report (F.28).** The website used to have two: the post menu's
+"Report post" (free-text reasons, straight into `posts_moderation`) and
+`/post/:id/flag` (the shared reasons, `fragment_flags`, with the
+`worried`/`self_harm` priority and crisis panel). They were the same action
+with different rules, so the post menu now opens `/post/:id/flag`
+("Report post"), the one this route and the app use; the quick
+post-report path is gone.
+
 ## Warnings
 
 When staff warn a user, a `user_warnings` row records the rule that was broken
@@ -1213,6 +1244,31 @@ latest one with `acknowledged_at` null until they dismiss it.
 
 Mark one of your warnings as seen. `200`: `{ "acknowledged": true }`;
 `404` if it isn't yours.
+
+## Appeals
+
+A person can appeal a staff decision about their account (a user report's
+resolution, `type` `report`) or one of their posts (a flag's resolution,
+`type` `flag`; the real author of an anonymous post too), once each, with a
+reason of 20 to 1,000 characters (`packages/shared/src/appeals.ts`). These
+routes are open to suspended and banned accounts (that's who needs them);
+the website's `/appeal` pages and form run the same code
+(`apps/web/src/lib/server/appeals.ts`). Since migration 027 only the server
+writes `flag_appeals` and `report_appeals`, and the database holds the
+once-each and length rules too.
+
+### `GET /api/appeals`
+
+`{ "accountStatus": "banned", "decisions": [{ "type", "id", "label",
+"detail", "status": "resolved" | "appealed", "resolvedAt" }] }`, newest
+first. Reading rate limit.
+
+### `GET /api/appeals/:type/:id` and `POST /api/appeals/:type/:id`
+
+`GET`: `{ "type", "id", "context", "decision", "resolvedAt", "appeal": null
+| { "status", "createdAt" } }`; `404` if it isn't yours. `POST { "reason":
+"…" }`: `201 { "appealed": true }`; `400` too short or long, `404` not
+yours, `409` already appealed. Write rate limit.
 
 ## Profiles and communities
 
@@ -1501,14 +1557,40 @@ push and the rate limit apply.
   `400` "You're not a member". Same auth and limit.
 - Moderators for the About tab: `community_members` with `role` `admin` or
   `moderator`; `communities.created_by` is the owner.
-- Running a community (the website's community settings; session cookie or
-  Bearer, account rules; `404` no such community, `403` not allowed):
-  - `PATCH /api/communities/:name` (admins and moderators): any of
-    `display_name`, `description`, `is_nsfw`, `rules`, `join_type` (`open`,
-    `approval_required`), `post_permission` (`members`, `mods`),
-    `category`. `200` with the community.
+- `POST /api/communities` (F.28; `apiAuth()`, 10 a minute): start a
+  community, from the website's "Start a community" or the app's.
+
+  | Field | Type | Notes |
+  | --- | --- | --- |
+  | `name` | string | The URL name: 3 to 50 lowercase letters, numbers and single hyphens, not reserved (`communityNameProblem` in `packages/shared/src/community-admin.ts`). |
+  | `displayName` | string | Up to 50 characters. |
+  | `description` | string? | Up to 500. |
+  | `category` | string? | `venting`, `stories`, `small_wins` or null. |
+  | `joinType` | string? | `open` (default) or `approval_required`. |
+  | `rules` | array? | `[{ "title", "description" }]`, up to 25; rules missing either part are dropped; titles up to 100, descriptions 500. |
+  | `avatarUrl`, `coverUrl` | string? | Your own uploads from `POST /api/upload` (`avatars`, `covers`: checked by the image check before they're stored). Anything else is `400` "…must be an image you uploaded". |
+
+  `201` with the community row. You're its owner (`created_by`) and an
+  admin. `400` a bad field (`error` says which), `409` the name is taken.
+- Running a community (the website's community settings and the app's
+  Manage screens; session cookie or Bearer, account rules; `404` no such
+  community, `403` not allowed). "Moderators" below means the owner and
+  the community's admins and moderators:
+  - `PATCH /api/communities/:name` (moderators; `apiAuth()`): any of
+    `display_name`, `description`, `is_nsfw`, `rules` (as above),
+    `join_type` (`open`, `approval_required`), `post_permission`
+    (`members`, `mods`), `category`, `avatar_url`, `cover_url` (your own
+    upload, the image already set, or null to clear). `200` with the
+    community; `400` a bad value. Written by the server since F.28, so
+    moderators can save too (before, row-level security let only admins
+    and the request failed for moderators); since migration 027 only the
+    server can change a community's images.
   - `DELETE /api/communities/:name` (admins): deletes it and everything in
     it. `200 { "success": true }`.
+  - Since F.28 every route under `/api/communities/:name` goes through
+    `apiAuth()` (so a suspended moderator can't act from the app either)
+    and those with a body need `Content-Type: application/json` (`415`
+    otherwise).
   - `POST /api/communities/:name/requests/:userId` `{ "approve": true |
     false }` (admins and moderators; 10 a minute): answers a join request
     and notifies them. `200 { "status": "approved" | "rejected" }`; `404`
@@ -1527,6 +1609,38 @@ push and the rate limit apply.
   - `POST /api/communities/:name/transfer-ownership` `{ "newOwnerId":
     "uuid" }` (the owner): the new owner must be an admin or moderator; both
     end up admins. `200 { "success": true }`.
+  - `GET /api/communities/:name/reports` (moderators; F.28): the
+    community's moderation queue, newest first: `{ "community": { "id",
+    "name", "displayName" }, "reports": [{ "kind", "id", "postId",
+    "commentId", "title", "reason", "details", "createdAt" }] }`. `kind`
+    `auto` is the text check or a reported comment (`commentId` set),
+    `post` a reported post. Reading rate limit.
+  - `POST /api/communities/:name/reports/:kind/:id/resolve` `{ "note"?:
+    "…" }` (moderators; 10 a minute): closes one. `200 { "resolved": true
+    }`; `404` not this community's; `409` already closed.
+  - `POST /api/communities/:name/posts/:id/remove` and
+    `POST /api/communities/:name/comments/:id/remove` `{ "reason"?: "…" }`
+    (moderators; 10 a minute): take down a post in the community, or a
+    comment on one. Its pending reports in the queue close, the author
+    (the real one, for anonymous posts) gets a "A moderator took action on
+    your content" notification, and it goes in the audit log. `200 {
+    "removed": true, "resolved": n }`; `404` not in this community or
+    already gone. The website's post menu ("Remove from community"),
+    comment menu ("Remove comment") and queue use the same code
+    (`apps/web/src/lib/server/community-moderation.ts`); before F.28 the
+    queue's "Delete post" was staff-only and didn't work for community
+    moderators.
+  - `GET /api/communities/:name/analytics` (moderators): `{ "community",
+    "analytics": { "members", "newMembers30d", "posts", "reactions",
+    "comments", "engagementRate", "topContributors": [{ "userId", "name",
+    "username", "posts" }] } }`, as the website's analytics page.
+  - `PATCH /api/communities/:name/members/:userId` refuses a `role` other
+    than `member`, `moderator` or `admin` (`400`, F.28). Who may do what to
+    a member is `memberActions` in `packages/shared/src/community-admin.ts`
+    (the forms offer only what the routes allow).
+  - Members, join requests and bans are read directly (row-level
+    security: `community_members`, `community_join_requests`,
+    `community_bans`), as the website's settings page does.
 - The composer opens with a community picked from
   `/post/new?community=<id>` (members only; communities set to "mods only"
   need a moderator).

@@ -24,12 +24,14 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import ReportButton from "@/components/report-button";
 import { personName } from "@ostracon/shared/display-name";
 import { POST_OPTIONS_LABEL, blockConfirm, mutedToast } from "@ostracon/shared/post-rules";
+import { COMMUNITY_MOD_TEXT } from "@ostracon/shared/community-admin";
 
 /**
  * A post's "more" menu: save and who reacted (repost and share are
  * buttons on the card, F.23); edit and delete for
- * your own posts; report the post, and report, mute or block its author
- * (not for anonymous posts: report the post instead).
+ * your own posts; report the post (/post/:id/flag: the one post report,
+ * with the shared reasons, as the app's), and report, mute or block its
+ * author (not for anonymous posts: report the post instead).
  */
 export function PostMenu({
   postId,
@@ -43,6 +45,7 @@ export function PostMenu({
   onToggleSave,
   onDelete,
   onWhoReacted,
+  onRemoveFromCommunity,
 }: {
   postId: string;
   authorId: string;
@@ -58,11 +61,12 @@ export function PostMenu({
   onDelete?: () => void;
   /** Opens the people sheet (as a long press on a reaction does). */
   onWhoReacted?: () => void;
+  /** The viewer moderates the post's community: asks to remove it (the card confirms). */
+  onRemoveFromCommunity?: () => void;
 }) {
   const who = personName(displayName, username);
   const blocking = blockConfirm(who);
   const router = useRouter();
-  const [reportPost, setReportPost] = useState(false);
   const [reportUser, setReportUser] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
 
@@ -104,9 +108,14 @@ export function PostMenu({
             currentUser && (
               <>
                 <MenuSeparator />
-                <MenuItem icon={<IconFlag />} onSelect={() => setReportPost(true)}>
+                <MenuItem icon={<IconFlag />} onSelect={() => router.push(`/post/${postId}/flag`)}>
                   Report post
                 </MenuItem>
+                {onRemoveFromCommunity && (
+                  <MenuItem icon={<IconTrash />} danger onSelect={onRemoveFromCommunity}>
+                    {COMMUNITY_MOD_TEXT.removeFromCommunity}
+                  </MenuItem>
+                )}
                 {!anonymous && authorId && (
                   <>
                     <MenuItem icon={<IconUserExclamation />} onSelect={() => setReportUser(true)}>
@@ -136,14 +145,6 @@ export function PostMenu({
 
       {currentUser && !isOwn && (
         <>
-          <ReportButton
-            type="post"
-            targetId={postId}
-            currentUser={currentUser}
-            open={reportPost}
-            onOpenChange={setReportPost}
-            hideTrigger
-          />
           {!anonymous && authorId && (
             <>
               <ReportButton

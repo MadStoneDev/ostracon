@@ -1,4 +1,5 @@
-import { apiCaller, callerUser } from "@/lib/server/api";
+import { readJsonBody } from "@/lib/server/api";
+import { apiAuth } from "@/lib/server/api-auth";
 import { communityRateLimiter } from "@/utils/rate-limit";
 import { NextResponse } from "next/server";
 
@@ -7,9 +8,10 @@ export async function POST(
   { params }: { params: Promise<{ name: string; userId: string }> },
 ) {
   const { name, userId } = await params;
-  const caller = await apiCaller(request);
-  if ("response" in caller) return caller.response;
-  const { supabase, user } = callerUser(caller.ctx);
+  const auth = await apiAuth(request);
+  if ("response" in auth) return auth.response;
+  const { supabase } = auth.user;
+  const user = { id: auth.user.userId };
 
   const { success: rateLimitOk } = await communityRateLimiter.limit(user.id);
   if (!rateLimitOk) {
@@ -39,8 +41,10 @@ export async function POST(
     return NextResponse.json({ error: "Not authorized" }, { status: 403 });
   }
 
-  const body = await request.json();
-  const { approve } = body;
+  const parsed = await readJsonBody(request);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.body as Record<string, unknown>;
+  const approve = body.approve === true;
 
   // The join request must still exist while we add the member and notify:
   // the database only lets a mod add someone who has a request, and only

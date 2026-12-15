@@ -93,3 +93,6 @@ export { default as IconBold } from "@tabler/icons-react-native/IconBold";
 export { default as IconItalic } from "@tabler/icons-react-native/IconItalic";
 export { default as IconStrikethrough } from "@tabler/icons-react-native/IconStrikethrough";
 export { default as IconHelpCircle } from "@tabler/icons-react-native/IconHelpCircle";
+export { default as IconChartBar } from "@tabler/icons-react-native/IconChartBar";
+export { default as IconCrown } from "@tabler/icons-react-native/IconCrown";
+export { default as IconGavel } from "@tabler/icons-react-native/IconGavel";

@@ -3,12 +3,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { FlatList, Pressable, RefreshControl, View } from "react-native";
 import { listCommunities, type Community } from "@/api/communities";
 import { CommunityRow } from "@/components/CommunityRow";
-import { IconCheck, IconChevronDown, IconSearch } from "@/components/icons";
+import { IconCheck, IconChevronDown, IconPlus, IconSearch } from "@/components/icons";
 import { JoinButton } from "@/components/JoinButton";
 import { TopBar } from "@/components/TopBar";
 import { Button, EmptyState, ErrorNote, Icon, Loading, PressScale, Row, Screen, Sheet, TabStrip, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
-import { openWebsite } from "@/lib/open";
 import {
   ALL_TOPICS_LABEL,
   COMMUNITY_CATEGORIES,
@@ -198,8 +197,8 @@ export default function Connect() {
           }
           ListFooterComponent={
             <View style={{ padding: SPACE.screen, alignItems: "center" }}>
-              {/* Starting one is on the website (no create flow in the app). */}
-              <Button label={COMMUNITY_TEXT.startCommunity} kind="ghost" size="sm" onPress={() => void openWebsite("/connect")} />
+              {/* Start one here, as on the website (F.28). */}
+              <Button label={COMMUNITY_TEXT.startCommunity} kind="secondary" size="sm" icon={IconPlus} onPress={() => router.push("/community/new")} />
             </View>
           }
           refreshControl={

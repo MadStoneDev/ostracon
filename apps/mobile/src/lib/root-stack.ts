@@ -23,8 +23,25 @@ export const GATED_SCREENS: readonly { gate: Gate; screen: string }[] = [
   { gate: "app", screen: "(app)" },
 ];
 
+/**
+ * Root screens open at some gates: Appeals (F.28), for suspended and banned
+ * accounts (the restricted screen's "Appeal this decision") and everyone
+ * else (Settings).
+ */
+export const SHARED_SCREENS: readonly { screen: string; gates: readonly Gate[] }[] = [
+  { screen: "appeal", gates: ["restricted", "app"] },
+];
+
 /** Root screens open at every gate: the crisis resources, as a modal. */
 export const UNGATED_SCREENS = ["help"] as const;
+
+/** Root screens guarded out at this gate: the other gates' screens and the shared ones not open here. */
+export function guardedAt(gate: Gate): Set<string> {
+  return new Set([
+    ...GATED_SCREENS.filter((s) => s.gate !== gate).map((s) => s.screen),
+    ...SHARED_SCREENS.filter((s) => !s.gates.includes(gate)).map((s) => s.screen),
+  ]);
+}
 
 /** Where the given gate's screen is: the feed for "app", else /<screen>. */
 export function gateHref(gate: Gate): "/" | `/${string}` {

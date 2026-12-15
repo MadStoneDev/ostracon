@@ -13,7 +13,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { Gate } from "./gate.ts";
-import { GATED_SCREENS, UNGATED_SCREENS, gateHref } from "./root-stack.ts";
+import { GATED_SCREENS, SHARED_SCREENS, UNGATED_SCREENS, gateHref, guardedAt } from "./root-stack.ts";
 
 type RouteNode = { route: string; type: string; children: RouteNode[]; dynamic: unknown };
 
@@ -47,8 +47,6 @@ const layoutSource = readFileSync(path.join(appDir, "_layout.tsx"), "utf8");
 
 const ALL_GATES = GATED_SCREENS.map((s) => s.gate);
 const screenFor = (gate: Gate) => GATED_SCREENS.find((s) => s.gate === gate)!.screen;
-/** Root screens the layout guards out at this gate. */
-const guardedAt = (gate: Gate) => new Set(GATED_SCREENS.filter((s) => s.gate !== gate).map((s) => s.screen));
 /** The root route an href lands on ("/" is the feed, in the (app) group). */
 const rootRouteFor = (href: string) => (href === "/" ? "(app)" : href.slice(1).split("/")[0]);
 
@@ -73,9 +71,15 @@ test("the launch URL is the feed, in the (app) group", () => {
 });
 
 test("every root route is a gate's screen or open at every gate", () => {
-  const known = new Set<string>([...GATED_SCREENS.map((s) => s.screen), ...UNGATED_SCREENS, "_sitemap", "+not-found"]);
+  const known = new Set<string>([
+    ...GATED_SCREENS.map((s) => s.screen),
+    ...SHARED_SCREENS.map((s) => s.screen),
+    ...UNGATED_SCREENS,
+    "_sitemap",
+    "+not-found",
+  ]);
   for (const r of root) assert.ok(known.has(r.route), `src/app/${r.route}: add it to src/lib/root-stack.ts`);
-  for (const s of GATED_SCREENS) assert.ok(root.some((r) => r.route === s.screen), `${s.screen} has a route`);
+  for (const s of [...GATED_SCREENS, ...SHARED_SCREENS]) assert.ok(root.some((r) => r.route === s.screen), `${s.screen} has a route`);
 });
 
 test("the crisis panel is closed at launch: each gate opens on its own screen", () => {
@@ -96,9 +100,21 @@ test("the root layout guards every gate's screen and redirects to the gate", () 
   assert.match(layoutSource, /GATED_SCREENS\.map\(/);
   assert.match(layoutSource, /<Stack\.Protected[^>]*guard=\{g === gate\}[^>]*redirectTo=\{home\}/);
   assert.match(layoutSource, /const home = gateHref\(g\)/);
+  assert.match(layoutSource, /SHARED_SCREENS\.map\(/);
+  assert.match(layoutSource, /<Stack\.Protected[^>]*guard=\{gates\.includes\(g\)\}[^>]*redirectTo=\{home\}/);
   // help is the only screen outside the guards.
   const outside = [...layoutSource.matchAll(/<Stack\.Screen name="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(outside, [...UNGATED_SCREENS]);
+});
+
+test("appeals are open to suspended and banned accounts and to everyone signed in, nowhere else", () => {
+  assert.equal(guardedAt("restricted").has("appeal"), false);
+  assert.equal(guardedAt("app").has("appeal"), false);
+  for (const gate of ["sign-in", "mfa", "lock", "setup", "age-restricted", "accept-terms"] as Gate[]) {
+    assert.ok(guardedAt(gate).has("appeal"), gate);
+  }
+  const appeal = root.find((r) => r.route === "appeal");
+  assert.ok(appeal?.children.some((r) => r.route === "index"), "src/app/appeal/index.tsx");
 });
 
 test("gateHref", () => {

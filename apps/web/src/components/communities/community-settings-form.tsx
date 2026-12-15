@@ -7,6 +7,7 @@ import type { Tables } from "../../../database.types";
 import { IconCheck } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { CommunityImagesField } from "@/components/communities/community-images-field";
 
 type Community = Tables<"communities">;
 
@@ -29,6 +30,11 @@ export function CommunitySettingsForm({
   const [category, setCategory] = useState(
     (community as { category?: string | null }).category || "",
   );
+  const [images, setImages] = useState({
+    avatarUrl: community.avatar_url || "",
+    coverUrl: community.cover_url || "",
+  });
+  const [uploading, setUploading] = useState(false);
   const [postPermission, setPostPermission] = useState(
     (community as { post_permission?: string }).post_permission || "members",
   );
@@ -50,6 +56,8 @@ export function CommunitySettingsForm({
           join_type: joinType,
           post_permission: postPermission,
           category: category || null,
+          avatar_url: images.avatarUrl || null,
+          cover_url: images.coverUrl || null,
         }),
       });
 
@@ -89,6 +97,17 @@ export function CommunitySettingsForm({
 
       <div className="border border-rule bg-sheet rounded-card p-4">
         <h2 className="text-ui-lg font-semibold text-ink mb-4">Basic Information</h2>
+
+        <div className="mb-4">
+          <CommunityImagesField
+            name={displayName || community.name}
+            avatarUrl={images.avatarUrl}
+            coverUrl={images.coverUrl}
+            onChange={setImages}
+            onBusy={setUploading}
+            disabled={isSubmitting}
+          />
+        </div>
 
         <div className="space-y-4">
           <div>
@@ -236,7 +255,7 @@ export function CommunitySettingsForm({
       </div>
 
       <div className="flex justify-end">
-        <Button type="submit" variant="accent" disabled={isSubmitting}>
+        <Button type="submit" variant="accent" disabled={isSubmitting || uploading}>
           {isSubmitting ? "Saving..." : "Save Changes"}
         </Button>
       </div>

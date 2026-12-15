@@ -10,6 +10,7 @@ import { getStoryView } from "@/lib/server/stories";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import CrisisNotice from "@/components/crisis/crisis-notice";
 import { getSeriesContext } from "@/actions/series-actions";
+import { canManageCommunity } from "@ostracon/shared/community-admin";
 import {
   fetchSinglePostWithInteractions,
   fetchUserSettings,
@@ -159,6 +160,9 @@ export default async function PostPage({
     }
   }
 
+  // The viewer runs the post's community: they can remove it and its comments (F.28).
+  const moderateCommunity = await moderatedCommunityName(currentUserId ?? null, post.community_id ?? null);
+
   return (
     <>
       <QuietRefresh token={crypto.randomUUID()} />
@@ -176,9 +180,22 @@ export default async function PostPage({
         comments={comments}
         currentUser={currentUser}
         viewerIsAnonymousAuthor={isOwn && isAnonymousAuthor(post.user_id)}
+        moderateCommunity={moderateCommunity}
       />
     </>
   );
+}
+
+/** The community's URL name when the viewer owns, admins or moderates it. */
+async function moderatedCommunityName(viewerId: string | null, communityId: string | null): Promise<string | null> {
+  if (!viewerId || !communityId) return null;
+  const supabase = await createClient();
+  const [{ data: community }, { data: member }] = await Promise.all([
+    supabase.from("communities").select("name, created_by").eq("id", communityId).maybeSingle(),
+    supabase.from("community_members").select("role").eq("community_id", communityId).eq("user_id", viewerId).maybeSingle(),
+  ]);
+  if (!community) return null;
+  return canManageCommunity({ viewerId, role: member?.role ?? null, ownerId: community.created_by }) ? community.name : null;
 }
 
 function NsfwNotice() {

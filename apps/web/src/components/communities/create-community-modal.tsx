@@ -24,7 +24,7 @@ export function CreateCommunityModal() {
           Start a community
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[525px]">
+      <DialogContent className="sm:max-w-[525px] max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Start a community</DialogTitle>
           <DialogDescription>

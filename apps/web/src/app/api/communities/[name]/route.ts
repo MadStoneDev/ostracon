@@ -1,152 +1,40 @@
-﻿import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextResponse } from "next/server";
-import { isCommunityCategory } from "@ostracon/shared/community-rules";
+import { writeRateLimiter } from "@/utils/rate-limit";
+import { apiAuth } from "@/lib/server/api-auth";
+import { jsonError, readJsonBody, respond } from "@/lib/server/api";
+import { communityAccess, updateCommunity } from "@/lib/server/communities";
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ name: string }> },
-) {
-  try {
-    const { name } = await params;
-    const caller = await apiCaller(request);
-    if ("response" in caller) return caller.response;
-    const { supabase, user } = callerUser(caller.ctx);
+type Params = { params: Promise<{ name: string }> };
 
-    // Fetch community
-    const { data: community, error: fetchError } = await supabase
-      .from("communities")
-      .select("id")
-      .eq("name", name)
-      .single();
-
-    if (fetchError || !community) {
-      return NextResponse.json(
-        { error: "Community not found" },
-        { status: 404 },
-      );
-    }
-
-    // Check if user is admin/moderator
-    const { data: membership } = await supabase
-      .from("community_members")
-      .select("role")
-      .eq("community_id", community.id)
-      .eq("user_id", user.id)
-      .single();
-
-    const canEdit =
-      membership?.role === "admin" || membership?.role === "moderator";
-
-    if (!canEdit) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    // Parse request body
-    const body = await request.json();
-    const { display_name, description, is_nsfw, rules, join_type, post_permission, category } = body;
-
-    // Build update object with only provided fields
-    const updateData: any = {};
-    if (display_name !== undefined) updateData.display_name = display_name;
-    if (description !== undefined) updateData.description = description;
-    if (is_nsfw !== undefined) updateData.is_nsfw = is_nsfw;
-    if (rules !== undefined) updateData.rules = rules;
-    if (join_type !== undefined && ["open", "approval_required"].includes(join_type)) {
-      updateData.join_type = join_type;
-    }
-    if (post_permission !== undefined && ["members", "mods"].includes(post_permission)) {
-      updateData.post_permission = post_permission;
-    }
-    // Connect's filter chips (migration 011); null clears it.
-    if (category === null || isCommunityCategory(category)) {
-      updateData.category = category;
-    }
-
-    // Update community
-    const { data: updatedCommunity, error: updateError } = await supabase
-      .from("communities")
-      .update(updateData)
-      .eq("id", community.id)
-      .select()
-      .single();
-
-    if (updateError) {
-      console.error("Update community error:", updateError);
-      return NextResponse.json(
-        { error: "Failed to update community" },
-        { status: 500 },
-      );
-    }
-
-    return NextResponse.json(updatedCommunity);
-  } catch (error) {
-    console.error("Unexpected error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
+/**
+ * PATCH /api/communities/:name: edit a community's settings, rules and
+ * images (owners, admins and moderators). DELETE: delete it (admins).
+ * See docs/api.md › Communities.
+ */
+export async function PATCH(request: Request, { params }: Params) {
+  const { name } = await params;
+  const auth = await apiAuth(request, { rateLimit: writeRateLimiter, rateLimitKey: "community-edit" });
+  if ("response" in auth) return auth.response;
+  const parsed = await readJsonBody(request);
+  if ("response" in parsed) return parsed.response;
+  const result = await updateCommunity(auth.user, name, parsed.body);
+  if (!result.success) return respond(result);
+  return NextResponse.json(result.community);
 }
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ name: string }> },
-) {
-  try {
-    const { name } = await params;
-    const caller = await apiCaller(request);
-    if ("response" in caller) return caller.response;
-    const { supabase, user } = callerUser(caller.ctx);
+export async function DELETE(request: Request, { params }: Params) {
+  const { name } = await params;
+  const auth = await apiAuth(request, { rateLimit: writeRateLimiter, rateLimitKey: "community-edit" });
+  if ("response" in auth) return auth.response;
+  const access = await communityAccess(auth.user, name);
+  if (!access) return jsonError("Community not found", 404);
+  if (access.role !== "admin") return jsonError("Only admins can delete communities", 403);
 
-    // Fetch community
-    const { data: community, error: fetchError } = await supabase
-      .from("communities")
-      .select("id")
-      .eq("name", name)
-      .single();
-
-    if (fetchError || !community) {
-      return NextResponse.json(
-        { error: "Community not found" },
-        { status: 404 },
-      );
-    }
-
-    // Check if user is admin (only admins can delete)
-    const { data: membership } = await supabase
-      .from("community_members")
-      .select("role")
-      .eq("community_id", community.id)
-      .eq("user_id", user.id)
-      .single();
-
-    if (membership?.role !== "admin") {
-      return NextResponse.json(
-        { error: "Only admins can delete communities" },
-        { status: 403 },
-      );
-    }
-
-    // Delete community (cascade will handle members, posts, etc.)
-    const { error: deleteError } = await supabase
-      .from("communities")
-      .delete()
-      .eq("id", community.id);
-
-    if (deleteError) {
-      console.error("Delete community error:", deleteError);
-      return NextResponse.json(
-        { error: "Failed to delete community" },
-        { status: 500 },
-      );
-    }
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Unexpected error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+  // As the caller: RLS lets a community's admins delete it (cascades to its members and requests).
+  const { error } = await auth.user.supabase.from("communities").delete().eq("id", access.community.id);
+  if (error) {
+    console.error("Delete community error:", error);
+    return jsonError("Failed to delete community", 500);
   }
+  return NextResponse.json({ success: true });
 }
