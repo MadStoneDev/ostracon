@@ -367,22 +367,37 @@ function People() {
   );
 }
 
-/** "new": nobody has reacted (the starters show); "busy": the top four. */
-type SampleId = "new" | "busy";
+/**
+ * "new": nobody has reacted (the starters); "few": fewer than three kinds
+ * (used, then starters); "busy": the top three; "yours": your reaction
+ * outside the top three (a fifth pill only you see); "big": counts of
+ * 1,000 and more (1.2k).
+ */
+type SampleId = "new" | "few" | "busy" | "yours" | "big";
+
+const BUSY_TOP = [
+  { key: "hug", count: 31 },
+  { key: "pensive", count: 12 },
+  { key: "hundred", count: 8 },
+  { key: "red_heart", count: 5 },
+];
 
 const SAMPLES: Record<SampleId, { label: string; summary: ReactionSummary }> = {
-  new: { label: "New post", summary: emptyReactionSummary() },
-  busy: {
-    label: "Busy post",
+  new: { label: "New", summary: emptyReactionSummary() },
+  few: { label: "Few", summary: { total: 3, top: [{ key: "joy", count: 3 }], viewerReaction: null } },
+  busy: { label: "Busy", summary: { total: 58, top: BUSY_TOP, viewerReaction: null } },
+  yours: { label: "Yours", summary: { total: 60, top: BUSY_TOP, viewerReaction: "fire", viewerCount: 2 } },
+  big: {
+    label: "1.2k",
     summary: {
-      total: 58,
+      total: 4210,
       top: [
-        { key: "hug", count: 31 },
-        { key: "pensive", count: 12 },
-        { key: "hundred", count: 8 },
-        { key: "red_heart", count: 5 },
+        { key: "hug", count: 1240 },
+        { key: "red_heart", count: 1032 },
+        { key: "pensive", count: 999 },
+        { key: "cry", count: 940 },
       ],
-      viewerReaction: null,
+      viewerReaction: "cry",
     },
   },
 };
@@ -411,11 +426,20 @@ function Reactions() {
       />
       <ReactionSetDemo key={set} set={set} />
       <div className="flex flex-col gap-1">
+        <span className="text-ui-sm text-pencil">Sensitive (the picker shows Support and Relate only)</span>
+        <SensitiveDemo />
+      </div>
+      <div className="flex flex-col gap-1">
         <span className="text-ui-sm text-pencil">Reactions off (display only)</span>
         <ReactionBar summary={sampleSummary("busy")} allowed={false} onReact={() => {}} />
       </div>
     </div>
   );
+}
+
+function SensitiveDemo() {
+  const [summary, react] = useSampleReactions("few");
+  return <ReactionBar summary={summary} onReact={react} isSensitive authorName="Priya" />;
 }
 
 function ReactionSetDemo({ set }: { set: SampleId }) {

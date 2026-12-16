@@ -377,7 +377,7 @@ export default function ExploreFeed({
                 authorId={post.author?.id || ""}
                 contentWarning={post.contentWarning}
                 onDelete={handleDeletePost}
-                postType={post.postType}
+                isSensitive={post.isSensitive}
                 kicker={kickerFor(post)}
                 isOwnHint={post.isOwn}
                 initialReactions={post.reactions}

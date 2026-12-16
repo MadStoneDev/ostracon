@@ -116,7 +116,7 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
   const storyBy = new Map(((stories.data ?? []) as { id: string; title: string }[]).map((s) => [s.id, s]));
   const authoredSet = new Set(((authored.data ?? []) as { fragment_id: string }[]).map((r) => r.fragment_id));
   const summaryBy = new Map(
-    ((summaries.data ?? []) as { fragment_id: string; total: number | null; top: unknown; viewer_reaction: string | null }[]).map((r) => [r.fragment_id, r]),
+    ((summaries.data ?? []) as { fragment_id: string; total: number | null; top: unknown; viewer_reaction: string | null; viewer_count: number | null }[]).map((r) => [r.fragment_id, r]),
   );
   const { counts: commentCount, commented } = stats;
 

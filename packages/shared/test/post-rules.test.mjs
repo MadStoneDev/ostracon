@@ -74,6 +74,7 @@ test("visibility: public shows nothing; others a short label", () => {
 test("reposts: public, named, allowed", () => {
   assert.equal(canRepost({ visibility: "public", isAnonymous: false, allowReposts: true }), true);
   assert.equal(canRepost({ visibility: "public", isAnonymous: false }), true);
+  assert.equal(canRepost({ visibility: "public", isAnonymous: false, isSensitive: true }), false, "sensitive: no reposts");
   assert.equal(canRepost({ visibility: "followers", isAnonymous: false }), false);
   assert.equal(canRepost({ visibility: "public", isAnonymous: true }), false);
   assert.equal(canRepost({ visibility: "public", allowReposts: false }), false);
@@ -168,7 +169,14 @@ test("sensitive answer: asked only when crisis wording goes live unanswered (F.3
   const base = { isDraft: false, crisisWording: true, isSensitive: undefined };
   assert.equal(needsSensitiveAnswer(base), true, "new post");
   assert.equal(needsSensitiveAnswer({ ...base, isSensitive: true }), false, "answered yes");
-  assert.equal(needsSensitiveAnswer({ ...base, isSensitive: false }), false, "answered no");
+  assert.equal(needsSensitiveAnswer({ ...base, isSensitive: false }), true, "false alone isn't an answer (F.33)");
+  assert.equal(needsSensitiveAnswer({ ...base, isSensitive: false, sensitiveConfirmed: true }), false, "post as is");
+  assert.equal(needsSensitiveAnswer({ ...base, sensitiveConfirmed: true }), false, "post as is, left out");
+  assert.equal(
+    needsSensitiveAnswer({ ...base, isSensitive: false, wasSensitive: true, wasPublished: true, textChanged: true }),
+    true,
+    "turned off while editing the words",
+  );
   assert.equal(needsSensitiveAnswer({ ...base, crisisWording: false }), false, "no crisis wording");
   assert.equal(needsSensitiveAnswer({ ...base, isDraft: true }), false, "a draft");
   assert.equal(needsSensitiveAnswer({ ...base, wasPublished: false }), true, "a draft going live");

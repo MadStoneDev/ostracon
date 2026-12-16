@@ -18,12 +18,6 @@ type ActionResult<T = null> = {
 
 /** Post saves. */
 export type SavePostResult<T = null> = ActionResult<T> & {
-  /**
-   * Never set since F.32: crisis wording asks first (code
-   * "confirm_sensitive") instead of showing the panel after posting. Kept
-   * until the form stops reading it (F.33).
-   */
-  showCrisisResources?: boolean;
   /** Why it was refused, when the form can offer a way on ("quote_unavailable", "confirm_sensitive"). */
   code?: string;
 };
@@ -50,8 +44,10 @@ type PostFormData = {
   quoteOf?: string | null;
   /** Updates only: take the quote off (publish without it). */
   dropQuote?: boolean;
-  /** Sensitive (F.32); left out on crisis wording: refused with "confirm_sensitive". */
+  /** Sensitive (F.32). Crisis wording not marked sensitive: refused with "confirm_sensitive". */
   isSensitive?: boolean;
+  /** The writer chose "Post as is" when asked (F.33). */
+  sensitiveConfirmed?: boolean;
 };
 
 /**

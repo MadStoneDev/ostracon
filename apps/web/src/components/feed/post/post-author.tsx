@@ -8,12 +8,14 @@ import { ANONYMOUS_LABEL } from "@ostracon/shared/anonymous";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/chip";
 import { cn } from "@/lib/utils";
+import { SensitiveMark } from "@/components/feed/post/sensitive-mark";
 
 /**
  * A post's author line: avatar, @handle, then the meta line: time (a link to
  * the post, which is how keyboard users open it from the feed), "· in
  * <community>", a lock and who can see it when it isn't public
- * ("· Followers"), and "· edited" (Feed.dc.html). Anonymous posts
+ * ("· Followers"), "· edited" (Feed.dc.html), and "· Sensitive" with a small
+ * heart (F.33). Anonymous posts
  * show "Anonymous" with a mask and no profile link; their author also sees
  * "Yours · only you see this".
  */
@@ -28,6 +30,7 @@ export function PostAuthor({
   community,
   visibility = "public",
   edited = false,
+  sensitive = false,
   size = "feed",
 }: {
   postId: string;
@@ -43,6 +46,8 @@ export function PostAuthor({
   visibility?: string | null;
   /** Its words changed after it went live. */
   edited?: boolean;
+  /** Marked sensitive by the writer. */
+  sensitive?: boolean;
   size?: "feed" | "page";
 }) {
   const time = timestamp ? formatTimestamp(timestamp) : null;
@@ -104,6 +109,7 @@ export function PostAuthor({
             </span>
           )}
           {edited && " · edited"}
+          {sensitive && <SensitiveMark />}
         </span>
       </div>
     </div>

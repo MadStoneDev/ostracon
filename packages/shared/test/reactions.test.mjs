@@ -14,7 +14,10 @@ import {
   isReactionAllowed,
   isReactionKey,
   normaliseReactionSummary,
-  quickReactions,
+  reactionBarSlots,
+  reactionSlotLabel,
+  sensitivePickerNote,
+  viewerReactionCount,
   rankReactions,
   reactionAfterTap,
   reactionByKey,
@@ -161,25 +164,52 @@ test("summaries from the database or the API", () => {
   assert.deepEqual(normaliseReactionSummary(null), emptyReactionSummary());
 });
 
-test("quick reactions: top first, then starters, then yours, up to four", () => {
-  assert.deepEqual(quickReactions(emptyReactionSummary()), ["hug", "pensive", "red_heart"]);
-  assert.deepEqual(
-    quickReactions({ total: 3, top: [{ key: "joy", count: 3 }], viewerReaction: null }),
-    ["joy", "hug", "pensive", "red_heart"],
-  );
-  assert.deepEqual(
-    quickReactions({ total: 3, top: [{ key: "joy", count: 2 }, { key: "hug", count: 1 }], viewerReaction: null }),
-    ["joy", "hug", "pensive", "red_heart"],
-  );
-  assert.deepEqual(
-    quickReactions({ total: 1, top: [], viewerReaction: "fire" }),
-    ["hug", "pensive", "red_heart", "fire"],
-  );
+const bar = (summary) => reactionBarSlots(summary).map((s) => [s.key, s.count, s.starter, s.mine]);
+
+test("bar: the top three, starters filling in, yours added only for you", () => {
+  // Nobody yet: the three starters, faint, no counts.
+  assert.deepEqual(bar(emptyReactionSummary()), [
+    ["hug", 0, true, false], ["pensive", 0, true, false], ["red_heart", 0, true, false],
+  ]);
+  // Fewer than three kinds: used first with counts, then the starters it hasn't got.
+  assert.deepEqual(bar({ total: 3, top: [{ key: "joy", count: 3 }], viewerReaction: null }), [
+    ["joy", 3, false, false], ["hug", 0, true, false], ["pensive", 0, true, false],
+  ]);
+  assert.deepEqual(bar({ total: 3, top: [{ key: "joy", count: 2 }, { key: "hug", count: 1 }], viewerReaction: "hug" }), [
+    ["joy", 2, false, false], ["hug", 1, false, true], ["pensive", 0, true, false],
+  ]);
   const full = [
     { key: "joy", count: 4 }, { key: "hug", count: 3 }, { key: "fire", count: 2 }, { key: "cry", count: 2 },
   ];
-  assert.deepEqual(quickReactions({ total: 12, top: full, viewerReaction: "eyes" }), ["joy", "hug", "fire", "eyes"]);
-  assert.deepEqual(quickReactions({ total: 11, top: full, viewerReaction: "fire" }), ["joy", "hug", "fire", "cry"]);
+  // Yours in the top three: that pill is yours, still three.
+  assert.deepEqual(bar({ total: 11, top: full, viewerReaction: "fire" }).map((s) => s[0]), ["joy", "hug", "fire"]);
+  assert.equal(reactionBarSlots({ total: 11, top: full, viewerReaction: "fire" })[2].mine, true);
+  // Yours outside: a fourth pill with its count (from top, or viewerCount).
+  assert.deepEqual(bar({ total: 11, top: full, viewerReaction: "cry" }).at(-1), ["cry", 2, false, true]);
+  assert.deepEqual(bar({ total: 14, top: full, viewerReaction: "eyes", viewerCount: 2 }).at(-1), ["eyes", 2, false, true]);
+  assert.equal(viewerReactionCount({ total: 14, top: full, viewerReaction: "eyes" }), 1);
+  assert.equal(viewerReactionCount(emptyReactionSummary()), 0);
+});
+
+test("bar: accessible names from the set's labels; the sensitive note", () => {
+  const [joy, hug, starter] = reactionBarSlots({
+    total: 3, top: [{ key: "joy", count: 2 }, { key: "hug", count: 1 }], viewerReaction: "hug",
+  });
+  assert.equal(reactionSlotLabel(joy), "Tears of joy, 2");
+  assert.equal(reactionSlotLabel(hug), "Hug, 1, your reaction");
+  assert.equal(reactionSlotLabel(starter), "Sad");
+  assert.equal(sensitivePickerNote("Priya"), "Priya marked this post sensitive, so only support reactions are shown.");
+  assert.equal(sensitivePickerNote(null), "This post is marked sensitive, so only support reactions are shown.");
+});
+
+test("summaries: viewerCount only when yours is outside the top", () => {
+  const top = [{ key: "joy", count: 4 }, { key: "hug", count: 3 }, { key: "fire", count: 2 }, { key: "cry", count: 2 }];
+  assert.equal(normaliseReactionSummary({ total: 13, top, viewer_reaction: "eyes", viewer_count: 2 }).viewerCount, 2);
+  assert.equal("viewerCount" in normaliseReactionSummary({ total: 11, top, viewer_reaction: "hug", viewer_count: 3 }), false);
+  // Picking one outside the top: counted, shown as yours.
+  const picked = applyViewerReaction({ total: 11, top, viewerReaction: null }, "eyes");
+  assert.equal(picked.viewerReaction, "eyes");
+  assert.equal(viewerReactionCount(picked), 1);
 });
 
 test("notification text shows the emoji, never the post", () => {

@@ -4,7 +4,15 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, useWindowDimensions
 import { postsApi } from "@/api/posts";
 import { personName } from "@ostracon/shared/display-name";
 import { formatCount } from "@ostracon/shared/format-count";
-import { COMMENTS_TAB, peopleTabs, type PeopleTab, type PostPerson } from "@ostracon/shared/post-people";
+import {
+  COMMENTS_TAB,
+  REACTIONS_TAB,
+  REPOSTS_TAB,
+  placeholderPeopleTabs,
+  type PeopleTab,
+  type PostPerson,
+} from "@ostracon/shared/post-people";
+import { reactionByKey } from "@ostracon/shared/reactions";
 import { useAccounts } from "@/state/accounts";
 import { useColors, useTheme } from "@/theme/theme";
 import { FONTS, SPACE, TOUCH } from "@/theme/tokens";
@@ -13,9 +21,11 @@ import { Avatar, Sheet, Txt } from "./ui";
 type TabState = { people: PostPerson[]; nextCursor: string | null; loading: boolean; error: boolean };
 
 /**
- * Who commented on a post or reacted to it (F.18), opened by a long press on
- * a reaction. Tabs: Comments, then each reaction left on it (most used
- * first, F.32), then Reposts, with counts; tap a tab or swipe between them. Each tab loads
+ * Who reacted (F.33): opened by a long press on the reaction bar (on All),
+ * the post menu, or a repost count (on Reposts). Tabs: All, then each
+ * reaction left on it (emoji and count, most used first), then Comments,
+ * then Reposts; tap a tab or swipe between them. Rows: avatar, name, and
+ * their reaction's emoji at the right. Each tab loads
  * GET /api/posts/:id/people a page at a time. Accounts you blocked or muted
  * aren't listed.
  */
@@ -31,7 +41,7 @@ export function PostPeopleSheet({
 }) {
   const open = initialTab !== null;
   return (
-    <Sheet open={open} onClose={onClose} title="Comments and reactions" scroll={false}>
+    <Sheet open={open} onClose={onClose} title="Who reacted" scroll={false}>
       {open ? <PeoplePager key={initialTab} postId={postId} initialTab={initialTab} onClose={onClose} /> : null}
     </Sheet>
   );
@@ -51,13 +61,12 @@ function PeoplePager({
   const { api } = useAccounts();
   const { width, height } = useWindowDimensions();
   const pager = useRef<ScrollViewInstance>(null);
-  const [tabs, setTabs] = useState<PeopleTab[]>(() => peopleTabs(null, initialTab));
-  const startIndex = Math.max(0, tabs.findIndex((t) => t.key === initialTab));
-  const [index, setIndex] = useState(startIndex);
+  const [tabs, setTabs] = useState<PeopleTab[]>(() => placeholderPeopleTabs(initialTab));
+  // By key, not position: the real tabs arrive with the first page.
+  const [currentKey, setCurrentKey] = useState(initialTab);
+  const index = Math.max(0, tabs.findIndex((t) => t.key === currentKey));
   const [byTab, setByTab] = useState<Record<string, TabState>>({});
   const pageHeight = Math.round(height * 0.55);
-  // contentOffset alone isn't reliable on Android: also jump once laid out.
-  const placed = useRef(false);
 
   const load = useCallback(
     async (key: string, cursor: string | null) => {
@@ -87,14 +96,13 @@ function PeoplePager({
     [api, postId],
   );
 
-  const currentKey = tabs[index]?.key ?? COMMENTS_TAB;
   const current = byTab[currentKey];
   useEffect(() => {
     if (!current) void load(currentKey, null);
   }, [current, currentKey, load]);
 
   const goTo = (i: number) => {
-    setIndex(i);
+    setCurrentKey(tabs[i]?.key ?? REACTIONS_TAB);
     pager.current?.scrollTo({ x: i * width, animated: !reduceMotion });
   };
 
@@ -148,13 +156,13 @@ function PeoplePager({
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        contentOffset={{ x: startIndex * width, y: 0 }}
-        onLayout={() => {
-          if (placed.current) return;
-          placed.current = true;
-          if (startIndex > 0) pager.current?.scrollTo({ x: startIndex * width, animated: false });
+        onMomentumScrollEnd={(e) => {
+          const key = tabs[Math.round(e.nativeEvent.contentOffset.x / width)]?.key;
+          if (key) setCurrentKey(key);
         }}
-        onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
+        // The tabs arrive with the first page (and contentOffset isn't
+        // reliable on Android): keep the open tab's page in view.
+        onContentSizeChange={() => pager.current?.scrollTo({ x: index * width, animated: false })}
         style={{ height: pageHeight }}
       >
         {tabs.map((t) => {
@@ -170,6 +178,7 @@ function PeoplePager({
                 }}
                 renderItem={({ item }) => {
                   const name = personName(item.displayName, item.username);
+                  const reaction = reactionByKey(item.reaction);
                   return (
                     <Pressable
                       onPress={() => {
@@ -177,7 +186,7 @@ function PeoplePager({
                         router.push(`/profile/${item.username}`);
                       }}
                       accessibilityRole="link"
-                      accessibilityLabel={name}
+                      accessibilityLabel={reaction ? `${name}, ${reaction.label}` : name}
                       style={({ pressed }) => ({
                         flexDirection: "row",
                         alignItems: "center",
@@ -191,6 +200,11 @@ function PeoplePager({
                       <Txt variant="uiStrong" numberOfLines={1} style={{ flex: 1 }}>
                         {name}
                       </Txt>
+                      {reaction ? (
+                        <Txt style={{ fontSize: 20, lineHeight: 26 }} maxFontSizeMultiplier={1.3} accessible={false}>
+                          {reaction.emoji}
+                        </Txt>
+                      ) : null}
                     </Pressable>
                   );
                 }}
@@ -210,7 +224,7 @@ function PeoplePager({
                     </Txt>
                   ) : state.people.length === 0 ? (
                     <Txt variant="meta" style={{ textAlign: "center", padding: 24 }}>
-                      {t.key === COMMENTS_TAB ? "No comments yet." : "No one yet."}
+                      {t.key === COMMENTS_TAB ? "No comments yet." : t.key === REPOSTS_TAB ? "No reposts yet." : "No reactions yet."}
                     </Txt>
                   ) : undefined
                 }

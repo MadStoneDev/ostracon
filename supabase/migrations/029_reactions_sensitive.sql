@@ -27,10 +27,15 @@
 --      back.
 --   3. fragment_reaction_summaries(ids): per post, is_sensitive, the total,
 --      the top four reactions ([{key, count}], most used first, ties in
---      picker order) and the caller's reaction. The return type changed,
+--      picker order), the caller's reaction and how many left that one
+--      (viewer_count: the bar shows it when it's outside the top). The return type changed,
 --      so it's dropped and made again.
---   4. The people sheet: a tab for any reaction key; fragment_people_counts()
---      counts comments, reposts and each reaction someone left.
+--   4. The people sheet: a tab for any reaction key, and 'reactions' for
+--      everyone who reacted (F.33's All tab); each row carries the person's
+--      reaction key. fragment_people_counts() counts comments, reposts,
+--      all reactions and each reaction someone left. fragment_people_all()
+--      and fragment_people() gained a column, so they're dropped and made
+--      again.
 --   5. create_notification() and feed_discover(): no sets, every reaction
 --      counts. Otherwise as in 011 and 010.
 --
@@ -419,10 +424,11 @@ GRANT EXECUTE ON FUNCTION public.set_fragment_reaction(uuid, text) TO authentica
 
 -- Per post you can see (up to 200): whether it's sensitive, how many
 -- reactions it has, its top four ([{"key", "count"}], most used first, ties
--- in picker order) and your reaction.
+-- in picker order), your reaction and how many left that one.
 DROP FUNCTION IF EXISTS public.fragment_reaction_summaries(uuid[]);
 CREATE FUNCTION public.fragment_reaction_summaries(p_fragment_ids uuid[])
-RETURNS TABLE (fragment_id uuid, is_sensitive boolean, total integer, top jsonb, viewer_reaction text)
+RETURNS TABLE (fragment_id uuid, is_sensitive boolean, total integer, top jsonb, viewer_reaction text,
+               viewer_count integer)
     LANGUAGE sql
     STABLE
     SET search_path = public
@@ -444,7 +450,14 @@ RETURNS TABLE (fragment_id uuid, is_sensitive boolean, total integer, top jsonb,
          (SELECT r.reaction_key
             FROM fragment_reactions r
            WHERE r.fragment_id = f.id
-             AND r.user_id = auth.uid())
+             AND r.user_id = auth.uid()),
+         (SELECT count(*)::integer
+            FROM fragment_reactions r
+           WHERE r.fragment_id = f.id
+             AND r.reaction_key = (SELECT mine.reaction_key
+                                     FROM fragment_reactions mine
+                                    WHERE mine.fragment_id = f.id
+                                      AND mine.user_id = auth.uid()))
     FROM fragments f
    WHERE f.id = ANY ((p_fragment_ids)[1:200]);
 $$;
@@ -456,9 +469,13 @@ GRANT EXECUTE ON FUNCTION public.fragment_reaction_summaries(uuid[]) TO anon, au
 -- 4. Who reacted: any reaction key is a tab
 -- ----------------------------------------------------------------------------
 
--- As in 022, without sets: the tab is 'comments', 'reposts' or a key.
-CREATE OR REPLACE FUNCTION public.fragment_people_all(p_fragment_id uuid, p_tab text)
-RETURNS TABLE (user_id uuid, at timestamp with time zone)
+-- As in 022, without sets: the tab is 'comments', 'reposts', 'reactions'
+-- (everyone who reacted) or a key. reaction_key is the person's reaction
+-- on the reaction tabs, null on Comments and Reposts.
+DROP FUNCTION IF EXISTS public.fragment_people(uuid, text, timestamp with time zone, uuid, integer);
+DROP FUNCTION IF EXISTS public.fragment_people_all(uuid, text);
+CREATE FUNCTION public.fragment_people_all(p_fragment_id uuid, p_tab text)
+RETURNS TABLE (user_id uuid, at timestamp with time zone, reaction_key text)
     LANGUAGE sql
     STABLE
     SET search_path = public
@@ -468,25 +485,25 @@ RETURNS TABLE (user_id uuid, at timestamp with time zone)
       FROM fragments f
      WHERE f.id = p_fragment_id AND f.is_draft = false
   ), people AS (
-    SELECT c.user_id, max(c.created_at) AS at
+    SELECT c.user_id, max(c.created_at) AS at, NULL::text AS reaction_key
       FROM fragment_comments c, post
      WHERE p_tab = 'comments'
        AND c.fragment_id = post.id
        AND c.deleted_at IS NULL
      GROUP BY c.user_id
     UNION ALL
-    SELECT r.user_id, r.created_at
+    SELECT r.user_id, r.created_at, NULL::text
       FROM reposts r, post
      WHERE p_tab = 'reposts'
        AND r.original_fragment_id = post.id
     UNION ALL
-    SELECT r.user_id, r.created_at
+    SELECT r.user_id, r.created_at, r.reaction_key
       FROM fragment_reactions r, post
-     WHERE public.is_reaction_key(p_tab)
+     WHERE (p_tab = 'reactions' OR public.is_reaction_key(p_tab))
        AND r.fragment_id = post.id
-       AND r.reaction_key = p_tab
+       AND (p_tab = 'reactions' OR r.reaction_key = p_tab)
   )
-  SELECT people.user_id, COALESCE(people.at, '-infinity')
+  SELECT people.user_id, COALESCE(people.at, '-infinity'), people.reaction_key
     FROM people
    WHERE people.user_id <> public.anonymous_user_id()
      AND NOT EXISTS (SELECT 1 FROM blocked_users b
@@ -498,8 +515,8 @@ $$;
 REVOKE ALL ON FUNCTION public.fragment_people_all(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.fragment_people_all(uuid, text) TO authenticated;
 
--- People per tab: {"comments": n, "reposts": n, "<key>": n, ...}, with a
--- key for each reaction someone (counted) left. Null when the caller can't
+-- People per tab: {"comments": n, "reposts": n, "reactions": n, "<key>": n,
+-- ...}, with a key for each reaction someone (counted) left. Null when the caller can't
 -- see the post.
 CREATE OR REPLACE FUNCTION public.fragment_people_counts(p_fragment_id uuid)
 RETURNS jsonb
@@ -509,7 +526,8 @@ RETURNS jsonb
     AS $$
   SELECT jsonb_build_object(
            'comments', (SELECT count(*) FROM public.fragment_people_all(f.id, 'comments')),
-           'reposts', (SELECT count(*) FROM public.fragment_people_all(f.id, 'reposts'))
+           'reposts', (SELECT count(*) FROM public.fragment_people_all(f.id, 'reposts')),
+           'reactions', (SELECT count(*) FROM public.fragment_people_all(f.id, 'reactions'))
          )
          || COALESCE((
            SELECT jsonb_object_agg(k.key, k.n)
@@ -526,6 +544,40 @@ $$;
 
 REVOKE ALL ON FUNCTION public.fragment_people_counts(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.fragment_people_counts(uuid) TO authenticated;
+
+-- As in 019, with each person's reaction key. A page of people behind a tab,
+-- newest first. Pass the last row's (at, user_id) as p_before_at /
+-- p_before_user for the next page.
+CREATE FUNCTION public.fragment_people(
+    p_fragment_id uuid,
+    p_tab text,
+    p_before_at timestamp with time zone DEFAULT NULL,
+    p_before_user uuid DEFAULT NULL,
+    p_limit integer DEFAULT 30
+) RETURNS TABLE (
+    user_id uuid,
+    username text,
+    display_name text,
+    avatar_url text,
+    at timestamp with time zone,
+    reaction_key text
+)
+    LANGUAGE sql
+    STABLE
+    SET search_path = public
+    AS $$
+  SELECT p.id, p.username, p.display_name, p.avatar_url, a.at, a.reaction_key
+    FROM public.fragment_people_all(p_fragment_id, p_tab) a
+    JOIN profiles p ON p.id = a.user_id
+   WHERE p_before_at IS NULL
+      OR (a.at, a.user_id) < (p_before_at,
+                              COALESCE(p_before_user, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+   ORDER BY a.at DESC, a.user_id DESC
+   LIMIT LEAST(GREATEST(COALESCE(p_limit, 30), 1), 51);
+$$;
+
+REVOKE ALL ON FUNCTION public.fragment_people(uuid, text, timestamp with time zone, uuid, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.fragment_people(uuid, text, timestamp with time zone, uuid, integer) TO authenticated;
 
 -- ----------------------------------------------------------------------------
 -- 5. Notifications and Discover, without sets

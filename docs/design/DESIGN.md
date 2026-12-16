@@ -78,21 +78,35 @@ Every post offers the same curated set of 31 emoji, in six groups, in this order
 
 Each has a stable key (stored, never the emoji) and an accessible label ("Hug", "Sad"): `packages/shared/src/reactions.ts` is the source of truth.
 
-How reactions look and work (F.32; the screens follow in F.33):
-- **On the card:** the post's most used reactions (up to four, most used first), each an emoji and its count. A post nobody has reacted to shows the starters, 🫂 😔 ❤️. Until F.33's picker, the row tops up with the starters (and your own reaction) to four. The labels are the accessible names; they never show as visible text on a post.
-- The row never wraps, even at 320px wide. It spans the full width of the post (inside its padding): equal buttons (each grows to fill, 4px apart), each a 44px-tall pill with a faint `rule` border, the emoji and count centred. A picked reaction fills coral with a coral border.
-- **One reaction per person per post.** Picking another replaces it; tapping the same one removes it.
+How reactions look and work (F.32 data, F.33 screens):
+- **The bar:** one row under every post (web and app) that never wraps, even at 320px wide or at the largest text size. It spans the full width of the post (inside its padding): four equal buttons, 4px apart, each a 44px-tall pill with a faint `rule` border, the emoji and count centred. Counts of 1,000 or more show as 1.2k.
+- **Slots 1–3** are the post's top three reactions by count. **Slot 4** is the add button (Tabler *mood-plus*, accessible name "Add a reaction"), which opens the picker.
+- **Fewer than three kinds used:** the used ones first with their counts, then the starters (🫂 😔 ❤️) it hasn't got, as faint dashed pills with no count. A post with none shows all three starters. Tapping a starter reacts with it.
+- **Your reaction:** in the top three, that pill fills `coral-tint` (#FCE3DE) with a coral border. Not in the top three: you (only you) get a fifth pill for it, coral-tint with its count, just before the add button; everyone else still sees four.
+- **One reaction per person per post.** Tap your coral pill to remove it; tap another pill to switch to it. The app gives a light haptic on react. Both clients update at once and roll back if the server refuses.
+- **Long-press the bar** (right-click on the web) to open **Who reacted**; the post menu's "Who reacted" opens it too.
+- The labels are the accessible names ("Hug, 3", "Hug, 3, your reaction"); they never show as visible text on a post.
 - A thin `rule` line separates the post's content from the reactions.
 - Comments are a text line on their own below the reactions ("9 comments", "Comments off"), with no icon.
-- **Long-press a reaction** (right-click on desktop) to open the people sheet: Comments first, then a tab for each reaction people left (its emoji and count, most used first), then Reposts. Swipe between tabs in the app; tap them on the web.
-- **Notifications** name the emoji, never the post's text: "Priya reacted 🫂 to your post".
+- **Notifications** name the emoji, never the post's text: "Priya reacted 🫂 to your post" (the emoji also sits in the row's circle). Grouped by post and reaction, as before.
+
+**The picker** (a bottom sheet in the app; a bottom sheet on a phone-width web page, a centred card from 640px up): the title "React", then the six groups with small `label` headings and 48px cells. Your current reaction is highlighted (coral-tint, coral border); tapping it removes it. On a sensitive post only Support and Relate show, with a note at the top: "<name> marked this post sensitive, so only support reactions are shown." (anonymous author: "This post is marked sensitive, so only support reactions are shown.").
+
+**Who reacted** (a sheet): tabs All, then each emoji used (most used first, emoji and count), then Comments, then Reposts; swipe between them in the app, tap them on the web. People rows: avatar, name, and their emoji at the right (on All and the emoji tabs).
 
 ## Sensitive posts
 The writer can mark any post, thread post or story chapter **sensitive**, when posting or later.
-- Only **Support and Relate** reactions can be left on it; the picker shows just those two groups.
+- Only **Support and Relate** reactions can be left on it; the picker shows just those two groups, with a note saying why.
+- Its meta line says "· Sensitive" with a small Tabler *heart*. There's no repost button on it.
+- **Write and the chapter editor:** a "Sensitive" switch row directly under Content warning (on chapters, which take their story's content warning, where that row would be), on every post type. Off by default. Description: "Support reactions only, kept out of Hot, and no reposts or quotes." The apps send `isSensitive` every time.
 - It **can't be reposted or quoted**, and it never appears in **Hot**.
 - Marked after it went up: reactions from the other groups are removed (with their notifications), reposts are removed, and quotes of it show "This post isn't available". Turning it off later brings none of them back.
-- **Crisis wording asks first.** When a post or chapter with crisis wording is about to go up (posted, published from a draft, edited, or scheduled), the composer asks whether to mark it sensitive before anything is posted; either answer posts it. This replaces the crisis panel after posting (comments and messages still show the panel). Staff are alerted whenever such a post is published, whichever the answer.
+- **Crisis wording asks first.** When a post or chapter with crisis wording, not marked sensitive, is about to go up (posted, published from a draft, edited, or scheduled), the server answers `409 confirm_sensitive` and the composer opens a bottom sheet before anything is posted:
+  - Title: "This sounds like a heavy one". Text: "You don't have to carry it alone. If you're not safe right now, talk to someone tonight."
+  - A "Need help now?" row in the crisis style (soft coral background, `coral-ink` #B4473A text) that opens Help with the crisis lines first (web: the crisis dialog; app: the Help screen, and the sheet comes back after).
+  - A divider, then: "Want to mark it sensitive? People can only send support reactions, it stays out of Hot, and it can't be reposted."
+  - Buttons: "Mark sensitive and post" (coral, primary), "Post as is" (outlined), "Keep writing" (text button: closes the sheet, the text kept).
+  - This replaces the crisis panel after posting, for posts only (comments and messages still show the panel). Staff are alerted whenever such a post is published, whichever the answer.
 
 ## Badges
 - **Supporter (Ostracon+):** the filled Tabler *rosette-discount-check* in the user's profile colour (coral by default). Shown next to their name everywhere.
@@ -141,7 +155,7 @@ the server.
 | Profile: banner, visitor view and your own view (pencil, Drafts, Reacted) | Profile.dc.html | Designed |
 | Profile photos: a strip of up to six under the bio, viewer, add / reorder / delete / alt text (option A) | ProfilePhotos.dc.html | Designed (v5; the board file isn't in `screens/` yet, built from the brief) |
 | Followers and following | Followers.dc.html | Designed |
-| Post and comments (reply box shows who you're replying as; long-press a reaction for the people sheet) | PostDetail.dc.html | Designed |
+| Post and comments (reply box shows who you're replying as; long-press the reaction bar for Who reacted) | PostDetail.dc.html | Designed |
 | Story contents page | StoryContents.dc.html | Designed |
 | Chapter reader (text size, night) | Reader.dc.html | Designed |
 | Desktop: left rail, feed column, side column, account switcher | Desktop.dc.html | Designed |

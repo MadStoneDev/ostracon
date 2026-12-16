@@ -12,13 +12,13 @@ import { authorLine, coversFor, kickerFor, metaParts, quoteCardText, repostChoic
 import { haptics } from "@/lib/haptics";
 import { POST_OPTIONS_LABEL, canRepost, commentsLine, postShareUrl, repostActionLabel, repostedByLine } from "@ostracon/shared/post-rules";
 import { personName } from "@ostracon/shared/display-name";
-import { COMMENTS_TAB, REPOSTS_TAB } from "@ostracon/shared/post-people";
+import { REACTIONS_TAB, REPOSTS_TAB } from "@ostracon/shared/post-people";
 import { formatPostTime } from "@ostracon/shared/format-time";
 import { useColors } from "@/theme/theme";
 import { FONTS, MOTION, RADII } from "@/theme/tokens";
 import { Covered } from "./Covered";
 import { HtmlContent } from "./HtmlContent";
-import { IconDots, IconLock, IconPencil, IconRepeat, IconShare2 } from "./icons";
+import { IconDots, IconHeart, IconLock, IconPencil, IconRepeat, IconShare2 } from "./icons";
 import { AnonymousAvatar, Tag } from "./PostBits";
 import { PostMenu } from "./PostMenu";
 import { PostPeopleSheet } from "./PostPeopleSheet";
@@ -71,6 +71,7 @@ export const PostCard = memo(function PostCard({
   const when = formatPostTime(new Date(post.publishedAt));
   const meta = metaParts(post);
   const quote = quoteCardText(post.quote, viewer);
+  // Never on a sensitive post (canRepost reads isSensitive, F.33).
   const repostable = canRepost(post);
   const reposted = !!post.viewerReposted;
 
@@ -226,6 +227,14 @@ export const PostCard = memo(function PostCard({
               </Txt>
             ) : null}
             {meta.edited ? " · edited" : ""}
+            {post.isSensitive ? (
+              // "· [heart] Sensitive" (F.33): support reactions only, no reposts.
+              <Txt variant="meta" accessibilityLabel="Sensitive: support reactions only">
+                {" · "}
+                <IconHeart size={12} color={c.pencil} strokeWidth={1.5} />
+                {" Sensitive"}
+              </Txt>
+            ) : null}
           </Txt>
         </View>
         <IconButton icon={IconDots} label={POST_OPTIONS_LABEL} tone="pencil" onPress={() => setMenu(true)} />
@@ -241,7 +250,14 @@ export const PostCard = memo(function PostCard({
 
       {/* A thin rule between the content and the reactions. */}
       <View style={{ gap: 2, borderTopWidth: 1, borderTopColor: c.rule, paddingTop: 4 }}>
-        <ReactionBar postId={post.id} summary={post.reactions} open={post.reactionsOpen} onPeople={setPeopleTab} />
+        <ReactionBar
+          postId={post.id}
+          summary={post.reactions}
+          open={post.reactionsOpen}
+          isSensitive={post.isSensitive}
+          authorName={anonymous || !post.author ? null : personName(post.author.displayName, post.author.username)}
+          onPeople={() => setPeopleTab(REACTIONS_TAB)}
+        />
         {/* "9 comments · Reply", or "Comments off" (Feed.dc.html). The post
             screen has its own "N comments" heading, so only the buttons here. */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -301,7 +317,7 @@ export const PostCard = memo(function PostCard({
           onRemoved?.(post.id);
         }}
         onAuthorHidden={onAuthorHidden}
-        onWhoReacted={() => setPeopleTab(post.reactions.top[0]?.key ?? COMMENTS_TAB)}
+        onWhoReacted={() => setPeopleTab(REACTIONS_TAB)}
       />
     </View>
   );

@@ -8,7 +8,7 @@ import {
   emptyReactionSummary,
   isReactionAllowed,
   normaliseReactionSummary,
-  quickReactions,
+  reactionBarSlots,
   reactionAfterTap,
   reactionByKey,
   reactionCount,
@@ -17,7 +17,7 @@ import {
 } from "@ostracon/shared/reactions";
 
 // The shared rules as the app uses them (F.32): one set of 31 emoji, stored
-// by key; the card shows the top ones topped up with the starters.
+// by key; the bar shows the top three, topped up with the starters (F.33).
 
 test("one set of 31 emoji, stored by key", () => {
   assert.equal(REACTIONS.length, 31);
@@ -53,9 +53,12 @@ test("server summaries: total, top four, yours", () => {
   assert.deepEqual(normaliseReactionSummary(null), emptyReactionSummary());
 });
 
-test("the card: starters on a new post, the top ones after", () => {
-  assert.deepEqual(quickReactions(emptyReactionSummary()), ["hug", "pensive", "red_heart"]);
-  assert.deepEqual(quickReactions({ total: 2, top: [{ key: "fire", count: 2 }], viewerReaction: null }), ["fire", "hug", "pensive", "red_heart"]);
+test("the bar: starters on a new post, the top three after, yours added for you", () => {
+  const keys = (s: Parameters<typeof reactionBarSlots>[0]) => reactionBarSlots(s).map((x) => x.key);
+  assert.deepEqual(keys(emptyReactionSummary()), ["hug", "pensive", "red_heart"]);
+  assert.deepEqual(keys({ total: 2, top: [{ key: "fire", count: 2 }], viewerReaction: null }), ["fire", "hug", "pensive"]);
+  const top = [{ key: "joy", count: 4 }, { key: "hug", count: 3 }, { key: "fire", count: 2 }, { key: "cry", count: 2 }];
+  assert.deepEqual(keys({ total: 11, top, viewerReaction: "cry" }), ["joy", "hug", "fire", "cry"]);
 });
 
 test("sensitive posts: Support and Relate only", () => {

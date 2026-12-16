@@ -50,7 +50,7 @@ export default function PostLoading() {
         groupName={cached.community?.name || ""}
         authorId={cached.author?.id || ""}
         contentWarning={cached.contentWarning}
-        postType={cached.postType}
+        isSensitive={cached.isSensitive}
         isOwnHint={cached.isOwn}
         initialReactions={cached.reactions}
         initialCommentCount={cached.commentCount}

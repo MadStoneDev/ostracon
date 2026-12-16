@@ -9,14 +9,14 @@ import { commentCountLabel } from "@ostracon/shared/post-rules";
 import { ReactionBar } from "@/components/ui/reaction-bar";
 import { PostPeopleSheet } from "@/components/feed/post/post-people-sheet";
 import { RepostShare } from "@/components/feed/post/repost-share";
-import { REPOSTS_TAB } from "@ostracon/shared/post-people";
+import { REACTIONS_TAB, REPOSTS_TAB } from "@ostracon/shared/post-people";
 
 /**
- * Under a post: a thin rule, the reaction set (icon and count only, one
- * line), then on its own line the comments as text ("9 comments", a link to
- * them, and Reply) or "Comments off", with the repost and share buttons on
- * the right (Feed.dc.html). A right-click or long press on a reaction opens
- * who reacted, commented and reposted.
+ * Under a post: a thin rule, the reaction bar (F.33: top three, your own,
+ * and the add button; one line), then on its own line the comments as text
+ * ("9 comments", a link to them, and Reply) or "Comments off", with the
+ * repost and share buttons on the right (Feed.dc.html). A right-click or
+ * long press on the bar opens Who reacted on its All tab.
  */
 export function PostActions({
   postId,
@@ -34,6 +34,8 @@ export function PostActions({
   repost,
   peopleTab: peopleTabProp,
   onPeopleTab,
+  isSensitive = false,
+  authorName = null,
 }: {
   postId: string;
   reactions: ReactionSummary;
@@ -62,6 +64,10 @@ export function PostActions({
   /** The people sheet's tab, when the card controls it (the menu's Who reacted). */
   peopleTab?: string | null;
   onPeopleTab?: (tab: string | null) => void;
+  /** Sensitive: the picker offers Support and Relate only. */
+  isSensitive?: boolean;
+  /** The author's name for the picker's sensitive note; null when anonymous. */
+  authorName?: string | null;
 }) {
   const [ownPeopleTab, setOwnPeopleTab] = React.useState<string | null>(null);
   const peopleTab = onPeopleTab ? (peopleTabProp ?? null) : ownPeopleTab;
@@ -77,7 +83,9 @@ export function PostActions({
         allowed={reactionsAllowed}
         busy={busy}
         onReact={onReact}
-        onPeople={signedIn ? setPeopleTab : undefined}
+        onPeople={signedIn ? () => setPeopleTab(REACTIONS_TAB) : undefined}
+        isSensitive={isSensitive}
+        authorName={authorName}
       />
       {variant === "page" && repost && (
         <div className="flex items-center">
@@ -120,12 +128,15 @@ export function PostActions({
         </div>
       )}
       {signedIn && (
-        <PostPeopleSheet
-          postId={postId}
-          open={peopleTab !== null}
-          onOpenChange={(o) => !o && setPeopleTab(null)}
-          initialTab={peopleTab ?? "comments"}
-        />
+        // Portalled, but its clicks bubble through React to the post card.
+        <div className="contents" onClick={(e) => e.stopPropagation()}>
+          <PostPeopleSheet
+            postId={postId}
+            open={peopleTab !== null}
+            onOpenChange={(o) => !o && setPeopleTab(null)}
+            initialTab={peopleTab ?? REACTIONS_TAB}
+          />
+        </div>
       )}
     </div>
   );

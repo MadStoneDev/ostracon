@@ -30,8 +30,10 @@ import {
   ANONYMOUS_VISIBILITIES,
   LINK_ONLY_NOTE,
   MAX_CONTENT_WARNING_LENGTH,
+  CONFIRM_SENSITIVE_CODE,
   QUOTE_GONE_PROMPT,
   QUOTE_UNAVAILABLE_CODE,
+  SENSITIVE_SWITCH,
   anonymousConflict,
   anonymousNeedsAudience,
   chapterAllowReposts,
@@ -54,6 +56,7 @@ import type { QuotedPost } from "@ostracon/shared/feeds";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/components/ui/menu";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
+import { ConfirmSensitiveSheet } from "@/components/feed/post/confirm-sensitive-sheet";
 import {
   canSwitchAccounts,
   postAsLabel,
@@ -161,6 +164,10 @@ export default function PostForm({
   const [ask, setAsk] = useState<null | { kind: "audience" } | { kind: "mode"; mode: WriteMode }>(null);
   // Publishing found the quoted post gone: post without it, or cancel.
   const [quoteGone, setQuoteGone] = useState<null | { asDraft: boolean }>(null);
+  // Sensitive (F.32): Support reactions only, out of Hot, no reposts or quotes.
+  const [sensitive, setSensitive] = useState(!!(post as { is_sensitive?: boolean | null } | undefined)?.is_sensitive);
+  // Crisis wording going live (409 confirm_sensitive): ask before posting (F.33).
+  const [askSensitive, setAskSensitive] = useState<null | { asDraft: boolean; withoutQuote: boolean }>(null);
   const [anonymous, setAnonymous] = useState(!!post?.is_anonymous);
   const [contentWarning, setContentWarning] = useState(post?.content_warning || "");
   // The content warning switch: off sends none (the text is kept while editing).
@@ -262,13 +269,21 @@ export default function PostForm({
   /**
    * Publish (or save the edit), or with `asDraft` keep it as a draft on the
    * server: it shows in your profile's Drafts tab on the web and in the app.
-   * Publishing a draft takes it off that list.
+   * Publishing a draft takes it off that list. `answer` is the writer's
+   * choice in the "heavy one" sheet (409 confirm_sensitive).
    */
-  const submitPost = async (asDraft = false, withoutQuote = false) => {
+  const submitPost = async (
+    asDraft = false,
+    withoutQuote = false,
+    answer: "sensitive" | "as_is" | null = null,
+  ) => {
     if (postContent.trim().length === 0) {
       return;
     }
     const keepQuote = withoutQuote ? null : quoteOf;
+    // Sent every time; "Post as is" also says the writer was asked.
+    const isSensitive = answer === "sensitive" ? true : sensitive;
+    const sensitiveConfirmed = answer === "as_is";
     const droppingQuote = withoutQuote || dropQuote;
 
     const cw = normaliseContentWarning(cwOn ? contentWarning : "");
@@ -327,6 +342,8 @@ export default function PostForm({
           isAnonymous: anonymous && mode === "vent",
           contentWarning: isStory ? null : cw.value,
           allowReposts,
+          isSensitive,
+          sensitiveConfirmed,
           // A draft's quote stays unless it was taken off.
           dropQuote: droppingQuote,
           // The tags as they stand now replace the post's (F.21).
@@ -339,19 +356,16 @@ export default function PostForm({
             setQuoteGone({ asDraft });
             return;
           }
+          if (result.code === CONFIRM_SENSITIVE_CODE) {
+            setAskSensitive({ asDraft, withoutQuote });
+            return;
+          }
           throw new Error(result.error || "Failed to update post");
         }
 
         if (asDraft) {
           router.push(draftsHref);
           router.refresh();
-          return;
-        }
-
-        // Self-harm language: the post is up; show the author crisis
-        // resources on it rather than going elsewhere.
-        if (result.showCrisisResources) {
-          router.push(`/post/${postId}?care=post`);
           return;
         }
 
@@ -391,6 +405,8 @@ export default function PostForm({
           isAnonymous: anonymous && mode === "vent",
           contentWarning: isStory ? null : cw.value,
           allowReposts,
+          isSensitive,
+          sensitiveConfirmed,
           quoteOf: isStory ? null : keepQuote,
         });
 
@@ -399,17 +415,16 @@ export default function PostForm({
             setQuoteGone({ asDraft });
             return;
           }
+          if (result.code === CONFIRM_SENSITIVE_CODE) {
+            setAskSensitive({ asDraft, withoutQuote });
+            return;
+          }
           throw new Error(result.error || "Failed to create post");
         }
 
         if (asDraft) {
           router.push(draftsHref);
           router.refresh();
-          return;
-        }
-
-        if (result.showCrisisResources && result.data?.id) {
-          router.push(`/post/${result.data.id}?care=post`);
           return;
         }
 
@@ -897,7 +912,8 @@ export default function PostForm({
             checked={allowReactions}
             onChange={() => handleDefaultSettings("allowReactions")}
           />
-          {/* A chapter takes its story's content warning and NSFW flag. */}
+          {/* A chapter takes its story's content warning and NSFW flag; Sensitive is its own. */}
+          {mode === "story" && <SensitiveRow checked={sensitive} onChange={() => setSensitive(!sensitive)} />}
           {mode !== "story" && (
             <>
               <OptionRow
@@ -925,6 +941,7 @@ export default function PostForm({
                   </span>
                 </div>
               )}
+              <SensitiveRow checked={sensitive} onChange={() => setSensitive(!sensitive)} />
               <OptionRow
                 id="opt-nsfw"
                 label="NSFW"
@@ -1076,6 +1093,19 @@ export default function PostForm({
         </SheetContent>
       </Sheet>
 
+      {/* Crisis wording going live: mark it sensitive, post as is, or keep writing (F.33). */}
+      <ConfirmSensitiveSheet
+        open={!!askSensitive}
+        busy={isSubmitting}
+        onKeepWriting={() => setAskSensitive(null)}
+        onAnswer={(answer) => {
+          const pending = askSensitive;
+          setAskSensitive(null);
+          if (answer === "sensitive") setSensitive(true);
+          void submitPost(!!pending?.asDraft, !!pending?.withoutQuote, answer);
+        }}
+      />
+
       <ConfirmDialog
         open={showDeleteConfirm}
         onOpenChange={setShowDeleteConfirm}
@@ -1091,6 +1121,19 @@ export default function PostForm({
         onConfirm={deletePost}
       />
     </div>
+  );
+}
+
+/** Sensitive (F.33): directly under Content warning, on every post type and on chapters. */
+function SensitiveRow({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+  return (
+    <OptionRow
+      id="opt-sensitive"
+      label={SENSITIVE_SWITCH.label}
+      hint={SENSITIVE_SWITCH.description}
+      checked={checked}
+      onChange={onChange}
+    />
   );
 }
 

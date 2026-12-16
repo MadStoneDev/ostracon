@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, draftFromPost, canBeAnonymous, draftFromServer, checkDraft, parseTags, repostsPossible, schedulePresets, withAnonymous, withMode, withStory, withoutQuote } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, draftFromPost, canBeAnonymous, draftFromServer, checkDraft, parseTags, repostsPossible, schedulePresets, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -141,6 +141,18 @@ test("allow reposts and quotes go with a new post", () => {
 test("Allow reactions goes in the request, on by default", () => {
   assert.equal(buildRequest({ ...EMPTY_DRAFT, text: "hi" }).body.reactionsOpen, true);
   assert.equal(buildRequest({ ...EMPTY_DRAFT, text: "hi", reactionsOpen: false }).body.reactionsOpen, false);
+});
+
+test("Sensitive goes in every request, chapters and edits too; the 409 answer (F.33)", () => {
+  assert.equal(buildRequest({ ...EMPTY_DRAFT, text: "hi" }).body.isSensitive, false);
+  assert.equal(buildRequest({ ...EMPTY_DRAFT, text: "hi", isSensitive: true }).body.isSensitive, true);
+  const chapter = { ...EMPTY_DRAFT, text: "hi", mode: "story" as const, storyId: "s1", isSensitive: true };
+  assert.equal(buildRequest(chapter).body.isSensitive, true);
+  assert.equal(buildPostEdit({ ...EMPTY_DRAFT, text: "hi", isSensitive: true }, "p1").body.isSensitive, true);
+  const body = buildRequest({ ...EMPTY_DRAFT, text: "hi" }).body;
+  assert.deepEqual(withSensitiveAnswer(body, "mark"), { ...body, isSensitive: true });
+  assert.deepEqual(withSensitiveAnswer(body, "as-is"), { ...body, isSensitive: false, sensitiveConfirmed: true });
+  assert.equal(withSensitiveAnswer(body, null), body);
 });
 
 test("a published post comes back to Write to edit, and saves in place", () => {

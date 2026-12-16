@@ -1,16 +1,15 @@
-import { router, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { ApiError, friendlyError } from "@/api/http";
 import { postsApi } from "@/api/posts";
 import { storiesApi, type StoryListItem } from "@/api/stories";
-import { CrisisPanel } from "@/components/CrisisPanel";
 import { KeyboardScroll } from "@/components/Keyboard";
 import { FormatBar } from "@/components/FormatBar";
 import { applyFormat } from "@/lib/rich-text";
 import { canPostInCommunity } from "@ostracon/shared/community-rules";
 import type { PostFormat } from "@ostracon/shared/rich-text";
-import { IconCalendarTime, IconChevronRight, IconX } from "@/components/icons";
+import { IconCalendarTime, IconChevronRight, IconLifebuoy, IconX } from "@/components/icons";
 import { PostingAsChip } from "@/components/PostingAsChip";
 import { MentionSuggestions, useMentions } from "@/components/MentionSuggestions";
 import { useToast } from "@/components/toast";
@@ -45,9 +44,11 @@ import {
   schedulePresets,
   withAnonymous,
   withMode,
+  withSensitiveAnswer,
   withStory,
   withoutQuote,
   type Draft,
+  type SensitiveAnswer,
   type EditablePost,
   type Visibility,
 } from "@/lib/compose";
@@ -57,11 +58,14 @@ import { haptics } from "@/lib/haptics";
 import { postAsLabel } from "@ostracon/shared/posting-as";
 import {
   ANONYMOUS_AUDIENCE_PROMPT,
+  CONFIRM_SENSITIVE_CODE,
+  CONFIRM_SENSITIVE_PROMPT,
   DELETE_POST_CONFIRM,
   LINK_ONLY_NOTE,
   MAX_CONTENT_WARNING_LENGTH,
   QUOTE_GONE_PROMPT,
   QUOTE_UNAVAILABLE_CODE,
+  SENSITIVE_SWITCH,
   WRITE_OPTION_HINTS,
   anonymousNeedsAudience,
   modeRevealsName,
@@ -152,7 +156,18 @@ export default function Write() {
   const [sheet, setSheet] = useState<null | "visibility" | "community" | "story" | "schedule">(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [crisis, setCrisis] = useState<string | null>(null);
+  // Crisis wording going up unmarked: the server asked (409
+  // confirm_sensitive); nothing was saved until the writer answers (F.33).
+  const [sensitiveAsk, setSensitiveAsk] = useState(false);
+  // "Need help now?" closes the question for Help; it's back on return.
+  const askAgain = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!askAgain.current) return;
+      askAgain.current = false;
+      setSensitiveAsk(true);
+    }, []),
+  );
   // The server draft being carried on with, if any.
   const [serverDraftId, setServerDraftId] = useState<string | null>(null);
   const [loadingDraft, setLoadingDraft] = useState(!!params.draft || !!params.edit);
@@ -185,7 +200,7 @@ export default function Write() {
       supabase
         .from("fragments")
         .select(
-          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, story_id, allow_reposts, quote_of",
+          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, story_id, allow_reposts, quote_of, is_sensitive",
         )
         .eq("id", editId)
         .maybeSingle(),
@@ -327,7 +342,6 @@ export default function Write() {
   const words = wordCount(draft.text);
   const unsaved =
     !exit &&
-    !crisis &&
     !loadingDraft &&
     (hasWords || !!serverDraftId || !!editId) &&
     (draft.text !== initial.text || draft.title !== initial.title || tagText !== initial.tags);
@@ -363,21 +377,21 @@ export default function Write() {
   }
 
   /** Edit: save the post in place, update every cached copy, and go back to it. */
-  async function saveEdit(id: string, withTags: Draft) {
+  async function saveEdit(id: string, withTags: Draft, answer: SensitiveAnswer | null) {
     const { path, body } = buildPostEdit(withTags, id);
-    const res = await api.patch<{ id: string; showCrisisResources?: boolean }>(path, body);
+    await api.patch<{ id: string }>(path, withSensitiveAnswer(body, answer));
     haptics.light();
     const [fresh] = await loadPosts(supabase, [id], userId).catch(() => [] as FeedPost[]);
     if (fresh) {
       viewCache.set(userId, postKey(id), fresh);
       patchPostEverywhere<FeedPost>(viewCache, userId, id, () => fresh);
     }
-    if (res.showCrisisResources) setCrisis(id);
-    else {
-      toast("Saved");
-      leave(() => closeScreen());
-    }
+    toast("Saved");
+    leave(() => closeScreen());
   }
+
+  /** The server asked whether crisis wording should be marked sensitive (F.33). */
+  const asksSensitive = (e: unknown) => e instanceof ApiError && e.status === 409 && e.body.code === CONFIRM_SENSITIVE_CODE;
 
   function deletePost() {
     const id = editId;
@@ -416,7 +430,8 @@ export default function Write() {
     setDraft(withMode(draft, m));
   }
 
-  async function submit(from: Draft = draft) {
+  /** Post, publish, schedule or save an edit; `answer` replies to 409 confirm_sensitive. */
+  async function submit(from: Draft = draft, answer: SensitiveAnswer | null = null) {
     const withTags = { ...from, tags: parseTags(tagText), scheduledFor: scheduled ? from.scheduledFor : null };
     const check = checkDraft(withTags);
     if (!check.ok) {
@@ -427,9 +442,10 @@ export default function Write() {
     setBusy(true);
     if (editId) {
       try {
-        await saveEdit(editId, withTags);
+        await saveEdit(editId, withTags, answer);
       } catch (e) {
-        setError(friendlyError(e));
+        if (asksSensitive(e)) setSensitiveAsk(true);
+        else setError(friendlyError(e));
       } finally {
         setBusy(false);
       }
@@ -440,19 +456,17 @@ export default function Write() {
       const res = serverDraftId
         ? await (() => {
             const { path, body } = buildDraftUpdate(withTags, serverDraftId, false);
-            return api.patch<{ id: string; showCrisisResources?: boolean }>(path, body);
+            return api.patch<{ id: string }>(path, withSensitiveAnswer(body, answer));
           })()
         : await (() => {
             const { path, body } = buildRequest(withTags);
-            return postsApi.create(api, path, body);
+            return postsApi.create(api, path, withSensitiveAnswer(body, answer));
           })();
       haptics.light();
       draftStore.clear();
       if (scheduled) {
         toast(`Scheduled for ${scheduled.toLocaleString()}`);
         leave(() => closeScreen());
-      } else if (res.showCrisisResources) {
-        setCrisis(res.id);
       } else {
         leave(() => router.replace(`/post/${res.id}`));
       }
@@ -460,6 +474,7 @@ export default function Write() {
       // The quoted post went away (or stopped allowing quotes) since this
       // was written: ask, rather than post something else.
       if (e instanceof ApiError && e.body.code === QUOTE_UNAVAILABLE_CODE) setQuoteGone(true);
+      else if (asksSensitive(e)) setSensitiveAsk(true);
       else setError(friendlyError(e));
     } finally {
       setBusy(false);
@@ -515,21 +530,7 @@ export default function Write() {
   }
 
   // Android has no swipe-down for modal screens; iOS closes them natively.
-  const swipe = useSwipeDown(crisis ? closeScreen : close, Platform.OS === "android");
-
-  if (crisis) {
-    return (
-      <Screen edges={["top", "bottom"]}>
-        <View {...swipe.panHandlers} style={{ flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 8, height: 56 }}>
-          <IconButton icon={IconX} label="Close" onPress={() => closeScreen()} />
-        </View>
-        <View style={{ padding: SPACE.screen, gap: 16, flex: 1, justifyContent: "center" }}>
-          <CrisisPanel context="post" />
-          <Button label="See your post" kind="secondary" onPress={() => router.replace(`/post/${crisis}`)} />
-        </View>
-      </Screen>
-    );
-  }
+  const swipe = useSwipeDown(close, Platform.OS === "android");
 
   return (
     <Screen edges={["top", "bottom"]}>
@@ -732,6 +733,13 @@ export default function Write() {
                     />
                   </View>
                 ) : null}
+                {/* Directly under Content warning (F.33). */}
+                <ToggleRow
+                  label={SENSITIVE_SWITCH.label}
+                  detail={SENSITIVE_SWITCH.description}
+                  value={draft.isSensitive}
+                  onChange={(v) => setDraft({ ...draft, isSensitive: v })}
+                />
                 <ToggleRow
                   label="NSFW"
                   detail={WRITE_OPTION_HINTS.nsfw}
@@ -739,7 +747,15 @@ export default function Write() {
                   onChange={(v) => setDraft({ ...draft, isNsfw: v })}
                 />
               </>
-            ) : null}
+            ) : (
+              // A chapter has no warning of its own (its story's), but is sensitive on its own.
+              <ToggleRow
+                label={SENSITIVE_SWITCH.label}
+                detail={SENSITIVE_SWITCH.description}
+                value={draft.isSensitive}
+                onChange={(v) => setDraft({ ...draft, isSensitive: v })}
+              />
+            )}
             <Divider />
             <Row label="Who can see it" detail={visibility.label} right={<Icon icon={IconChevronRight} tone="pencil" />} onPress={() => setSheet("visibility")} />
             {draft.visibility === "ghost" ? (
@@ -867,6 +883,66 @@ export default function Write() {
             }}
           />
           <Button label={revealNamePrompt(account.username).cancel} kind="ghost" full onPress={() => setAsk(null)} />
+        </View>
+      </Sheet>
+
+      {/* Crisis wording going up unmarked (409 confirm_sensitive): nothing is saved yet (F.33). */}
+      <Sheet open={sensitiveAsk} onClose={() => setSensitiveAsk(false)} title={CONFIRM_SENSITIVE_PROMPT.title}>
+        <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 12 }}>
+          <Txt variant="ui">{CONFIRM_SENSITIVE_PROMPT.body}</Txt>
+          <Pressable
+            onPress={() => {
+              // A sheet would stay above Help: close it, and ask again on return.
+              askAgain.current = true;
+              setSensitiveAsk(false);
+              router.push("/help");
+            }}
+            accessibilityRole="button"
+            accessibilityHint="Opens crisis lines"
+            style={({ pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              minHeight: 48,
+              paddingHorizontal: 14,
+              borderRadius: RADII.input,
+              backgroundColor: c.coralTint,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Icon icon={IconLifebuoy} size={20} color={c.coralInk} />
+            <Txt variant="uiStrong" style={{ flex: 1, color: c.coralInk }}>
+              {CONFIRM_SENSITIVE_PROMPT.help}
+            </Txt>
+            <Icon icon={IconChevronRight} size={18} color={c.coralInk} />
+          </Pressable>
+          <Divider />
+          <Txt variant="small" tone="pencil">
+            {CONFIRM_SENSITIVE_PROMPT.question}
+          </Txt>
+          <Button
+            label={CONFIRM_SENSITIVE_PROMPT.confirm}
+            kind="coral"
+            full
+            loading={busy}
+            onPress={() => {
+              setSensitiveAsk(false);
+              const next = { ...draft, isSensitive: true };
+              setDraft(next);
+              void submit(next, "mark");
+            }}
+          />
+          <Button
+            label={CONFIRM_SENSITIVE_PROMPT.postAsIs}
+            kind="secondary"
+            full
+            disabled={busy}
+            onPress={() => {
+              setSensitiveAsk(false);
+              void submit(draft, "as-is");
+            }}
+          />
+          <Button label={CONFIRM_SENSITIVE_PROMPT.cancel} kind="ghost" full onPress={() => setSensitiveAsk(false)} />
         </View>
       </Sheet>
 

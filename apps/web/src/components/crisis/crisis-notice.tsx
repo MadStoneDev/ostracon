@@ -5,8 +5,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import CrisisResources from "@/components/crisis/crisis-resources";
 
 /**
- * After a post or comment with self-harm language, the author is sent to the
- * post with ?care=post or ?care=comment; this shows them the crisis panel.
+ * After a comment with self-harm language, the author is sent to the post
+ * with ?care=comment; this shows them the crisis panel. Posts ask before
+ * they go up instead (F.33, ConfirmSensitiveSheet); ?care=post still works
+ * for old links.
  */
 function Notice() {
   const params = useSearchParams();

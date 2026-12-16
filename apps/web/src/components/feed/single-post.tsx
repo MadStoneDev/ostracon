@@ -28,7 +28,7 @@ import {
   canRepost,
   savedToast,
 } from "@ostracon/shared/post-rules";
-import { COMMENTS_TAB } from "@ostracon/shared/post-people";
+import { REACTIONS_TAB } from "@ostracon/shared/post-people";
 import { toast } from "@/hooks/use-toast";
 import { extrasFromRow, type PostExtras, type PostExtrasRow } from "@ostracon/shared/post-extras";
 import type { FeedReposter } from "@ostracon/shared/feeds";
@@ -48,7 +48,7 @@ import {
   type ReactionSummary,
 } from "@ostracon/shared/reactions";
 import {
-  loadReactionSummaries,
+  loadReactionRows,
   placeholderReactionSummary,
 } from "@/lib/reaction-summaries";
 
@@ -80,8 +80,12 @@ type PostProps = {
   /** Optional content warning: the post stays collapsed until opened. */
   contentWarning?: string | null;
   onDelete?: (postId: string) => void;
-  /** vent / thread / story. Unused since F.32 (one reaction set); F.33 drops it. */
-  postType?: string | null;
+  /**
+   * Marked sensitive (F.32): "· Sensitive" in the meta line, Support and
+   * Relate reactions only, no repost button. Left out: read with the
+   * reactions when the card loads them, else not sensitive.
+   */
+  isSensitive?: boolean;
   /** Above the text: "The Lighthouse Keeper · Ch. 4" (a chapter), a thread's name. */
   kicker?: { label: string; href: string } | null;
   /** The feed already knows the viewer wrote it (anonymous posts too). */
@@ -142,6 +146,7 @@ export default function Post({
   onRepostedChange,
   mutedTags = [],
   moderateCommunity = null,
+  isSensitive: isSensitiveProp,
 }: PostProps) {
   // Hooks
   const router = useRouter();
@@ -167,6 +172,8 @@ export default function Post({
   const [mutedOpen, setMutedOpen] = useState(false);
   // The people sheet (long press a reaction, or the menu's Who reacted).
   const [peopleTab, setPeopleTab] = useState<string | null>(null);
+  const [fetchedSensitive, setFetchedSensitive] = useState(false);
+  const isSensitive = isSensitiveProp ?? fetchedSensitive;
 
   // Initialize state with pre-fetched data
   const [baseState, setBaseState] = useState<PostState>({
@@ -275,7 +282,7 @@ export default function Post({
 
         const [summaries, commentsResult, userCommentedResult] = await Promise.all([
           needReactions
-            ? loadReactionSummaries(supabase as unknown as SupabaseClient, [postId])
+            ? loadReactionRows(supabase as unknown as SupabaseClient, [postId])
             : Promise.resolve(null),
           needComments
             ? supabase
@@ -296,7 +303,10 @@ export default function Post({
         if (cancelled) return;
 
         const stateUpdate: Partial<PostState> = {};
-        if (summaries?.[postId]) stateUpdate.reactions = summaries[postId];
+        if (summaries?.[postId]) {
+          stateUpdate.reactions = summaries[postId].reactions;
+          setFetchedSensitive(summaries[postId].isSensitive);
+        }
         if (commentsResult) {
           stateUpdate.commentCount = commentsResult.error ? 0 : commentsResult.count || 0;
         }
@@ -464,6 +474,7 @@ export default function Post({
           community={groupId && groupName ? { name: groupName } : null}
           visibility={visibility}
           edited={!!extras.editedAt}
+          sensitive={isSensitive}
           size={isExpanded ? "page" : "feed"}
         />
         {!referenceOnly && (
@@ -478,7 +489,7 @@ export default function Post({
             isSaved={isSaved}
             onToggleSave={currentUser ? handleToggleSave : undefined}
             onDelete={() => setShowDeleteConfirm(true)}
-            onWhoReacted={currentUser ? () => setPeopleTab(optimisticState.reactions.top[0]?.key ?? COMMENTS_TAB) : undefined}
+            onWhoReacted={currentUser ? () => setPeopleTab(REACTIONS_TAB) : undefined}
             onRemoveFromCommunity={moderateCommunity ? () => setShowModRemove(true) : undefined}
           />
         )}
@@ -532,13 +543,20 @@ export default function Post({
           onReply={isExpanded ? undefined : () => router.push(`/post/${postId}#reply`)}
           peopleTab={peopleTab}
           onPeopleTab={setPeopleTab}
+          isSensitive={isSensitive}
+          authorName={anonymous ? null : personName(displayName, username)}
           variant={isExpanded ? "page" : "feed"}
           hidden={blurred || cwClosed || mutedClosed}
           signedIn={!!currentUser}
           repost={
             currentUser
               ? {
-                  canRepost: canRepost({ visibility, isAnonymous: anonymous, allowReposts: extras.allowReposts }),
+                  canRepost: canRepost({
+                    visibility,
+                    isAnonymous: anonymous,
+                    allowReposts: extras.allowReposts,
+                    isSensitive,
+                  }),
                   isOwn: isCurrentUserPost,
                   reposted: !!extras.viewerReposted,
                   count: extras.repostCount ?? 0,

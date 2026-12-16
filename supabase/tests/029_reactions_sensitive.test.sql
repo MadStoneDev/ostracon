@@ -72,8 +72,8 @@ SELECT FROM pg_temp.ok(
   'set: Support and Relate are the sensitive groups');
 SELECT FROM pg_temp.ok(
   (SELECT pg_get_function_result('public.fragment_reaction_summaries(uuid[])'::regprocedure))
-    = 'TABLE(fragment_id uuid, is_sensitive boolean, total integer, top jsonb, viewer_reaction text)',
-  'schema: summaries carry is_sensitive, total, top and the viewer''s reaction');
+    = 'TABLE(fragment_id uuid, is_sensitive boolean, total integer, top jsonb, viewer_reaction text, viewer_count integer)',
+  'schema: summaries carry is_sensitive, total, top, the viewer''s reaction and its count');
 
 INSERT INTO auth.users (id, email) VALUES
   (:A, 'ada29@test.local'), (:B, 'ben29@test.local'), (:C, 'cat29@test.local'),
@@ -142,14 +142,15 @@ SELECT pg_temp.as_user(:B);
 SELECT FROM pg_temp.ok(
   (SELECT total FROM fragment_reaction_summaries(ARRAY[:POST]::uuid[])) = 5
   AND (SELECT viewer_reaction FROM fragment_reaction_summaries(ARRAY[:POST]::uuid[])) = 'fire'
+  AND (SELECT viewer_count FROM fragment_reaction_summaries(ARRAY[:POST]::uuid[])) = 2
   AND (SELECT NOT is_sensitive FROM fragment_reaction_summaries(ARRAY[:POST]::uuid[])),
-  'summary: total, your reaction, not sensitive');
+  'summary: total, your reaction and its count, not sensitive');
 SELECT FROM pg_temp.ok(
   (SELECT top FROM fragment_reaction_summaries(ARRAY[:POST]::uuid[]))
     = '[{"key": "fire", "count": 2}, {"key": "hug", "count": 1}, {"key": "joy", "count": 1}, {"key": "eyes", "count": 1}]'::jsonb,
   'summary: top four, most used first, ties in picker order');
 SELECT FROM pg_temp.ok(
-  (SELECT top = '[]'::jsonb AND total = 0 AND viewer_reaction IS NULL AND is_sensitive
+  (SELECT top = '[]'::jsonb AND total = 0 AND viewer_reaction IS NULL AND viewer_count = 0 AND is_sensitive
      FROM fragment_reaction_summaries(ARRAY[:SENS]::uuid[])),
   'summary: a post with no reactions');
 
@@ -158,13 +159,18 @@ SELECT FROM pg_temp.ok(
 -- ---------------------------------------------------------------------------
 SELECT FROM pg_temp.ok(
   fragment_people_counts(:POST)
-    = '{"comments": 0, "reposts": 0, "fire": 2, "hug": 1, "joy": 1, "eyes": 1}'::jsonb,
+    = '{"comments": 0, "reposts": 0, "reactions": 5, "fire": 2, "hug": 1, "joy": 1, "eyes": 1}'::jsonb,
   'people: counts for each reaction left, plus comments and reposts');
 SELECT FROM pg_temp.ok(
   (SELECT array_agg(username ORDER BY username) FROM fragment_people(:POST, 'fire')) = ARRAY['ben29', 'cat29']
   AND NOT EXISTS (SELECT 1 FROM fragment_people(:POST, 'cry'))
   AND NOT EXISTS (SELECT 1 FROM fragment_people(:POST, 'nonsense')),
   'people: one key''s people; an unused or unknown key is empty');
+SELECT FROM pg_temp.ok(
+  (SELECT count(*) FROM fragment_people(:POST, 'reactions')) = 5
+  AND (SELECT bool_and(reaction_key IS NOT NULL) FROM fragment_people(:POST, 'reactions'))
+  AND (SELECT bool_and(reaction_key = 'fire') FROM fragment_people(:POST, 'fire')),
+  'people: the All tab lists everyone who reacted, each with their reaction');
 RESET ROLE;
 
 -- ---------------------------------------------------------------------------

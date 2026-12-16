@@ -49,6 +49,11 @@ export type Draft = {
   quoteOf: string | null;
   /** The writer took a saved draft's quote off (withoutQuote): sent as quoteOf: null. */
   dropQuote?: boolean;
+  /**
+   * "Sensitive" (F.33): support reactions only, kept out of Hot, no reposts
+   * or quotes. Off by default; sent every time, chapters included.
+   */
+  isSensitive: boolean;
 };
 
 export const EMPTY_DRAFT: Draft = {
@@ -68,6 +73,7 @@ export const EMPTY_DRAFT: Draft = {
   scheduledFor: null,
   allowReposts: true,
   quoteOf: null,
+  isSensitive: false,
 };
 
 export type DraftCheck = { ok: true } | { ok: false; error: string; field?: keyof Draft };
@@ -176,6 +182,9 @@ export function buildRequest(draft: Draft): { path: string; body: Record<string,
     commentsOpen: draft.commentsOpen,
     reactionsOpen: draft.reactionsOpen,
     visibility: draft.visibility,
+    // Every time (F.33); crisis wording not marked sensitive gets 409
+    // confirm_sensitive, answered by withSensitiveAnswer.
+    isSensitive: draft.isSensitive,
   };
   if (draft.title.trim()) common.title = draft.title.trim();
   if (draft.tags.length) common.customTags = draft.tags;
@@ -249,6 +258,7 @@ export function draftFromServer(d: DraftDetail): Draft {
     // quietly back on.
     allowReposts: d.allowReposts ?? false,
     quoteOf: mode === "story" ? null : (d.quoteOf ?? null),
+    isSensitive: !!d.isSensitive,
   };
 }
 
@@ -267,6 +277,7 @@ export type EditablePost = {
   story_id: string | null;
   allow_reposts: boolean | null;
   quote_of?: string | null;
+  is_sensitive?: boolean | null;
   tags: string[];
 };
 
@@ -291,6 +302,7 @@ export function draftFromPost(p: EditablePost): Draft {
     scheduledFor: null,
     allowReposts: p.allow_reposts !== false,
     quoteOf: mode === "story" ? null : (p.quote_of ?? null),
+    isSensitive: !!p.is_sensitive,
   };
 }
 
@@ -318,4 +330,17 @@ export function schedulePresets(now: Date = new Date()): { label: string; at: Da
   if (tonight.getTime() - now.getTime() > 60 * 60_000) presets.push({ label: "Tonight, 8 pm", at: tonight });
   presets.push({ label: "Tomorrow, 9 am", at: tomorrow });
   return presets;
+}
+
+/**
+ * The writer's answer to 409 confirm_sensitive (F.33), added to the request
+ * sent again: "Mark sensitive and post" marks it; "Post as is" confirms it
+ * goes up unmarked.
+ */
+export type SensitiveAnswer = "mark" | "as-is";
+
+export function withSensitiveAnswer(body: Record<string, unknown>, answer: SensitiveAnswer | null): Record<string, unknown> {
+  if (answer === "mark") return { ...body, isSensitive: true };
+  if (answer === "as-is") return { ...body, isSensitive: false, sensitiveConfirmed: true };
+  return body;
 }

@@ -6,8 +6,8 @@ import {
 } from "@ostracon/shared/reactions";
 
 /**
- * Reaction summaries for posts (the total, the top four and the viewer's
- * reaction), from fragment_reaction_summaries() (migration 029). Works with
+ * Reaction summaries for posts (the total, the top four, the viewer's
+ * reaction and its count), from fragment_reaction_summaries() (migration 029). Works with
  * any Supabase client acting as the viewer: browser, server or API. Posts
  * the viewer can't see are left out. Never throws.
  */
@@ -43,6 +43,7 @@ export async function loadReactionRows(
       total: number | null;
       top: unknown;
       viewer_reaction: string | null;
+      viewer_count: number | null;
     }[]) {
       out[row.fragment_id] = { reactions: normaliseReactionSummary(row), isSensitive: !!row.is_sensitive };
     }

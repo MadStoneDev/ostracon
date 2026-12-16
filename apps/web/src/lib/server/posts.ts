@@ -35,9 +35,9 @@ import { notifyMentions } from "@/lib/server/mentions";
  * migration 006). Server only.
  *
  * Crisis wording (F.32): a post or chapter going live with self-harm
- * language must say whether it's sensitive (isSensitive true or false);
- * without that it's refused with 409 confirm_sensitive and nothing is
- * saved. Staff are flagged and pushed whenever such a post is published,
+ * language is refused with 409 confirm_sensitive (nothing saved) unless
+ * it's marked sensitive (isSensitive true) or the writer chose to post it
+ * as is (sensitiveConfirmed, F.33). Staff are flagged and pushed whenever such a post is published,
  * whatever the answer.
  */
 
@@ -100,10 +100,14 @@ export type PostInput = {
   /**
    * The writer marked it sensitive (F.32): Support and Relate reactions
    * only, no reposts or quotes, not in Hot. Left out: a new post isn't, an
-   * update keeps the post's. Sent either way, it also answers
-   * confirm_sensitive.
+   * update keeps the post's. True also answers confirm_sensitive.
    */
   isSensitive?: boolean;
+  /**
+   * The writer was asked (409 confirm_sensitive) and chose "Post as is"
+   * (F.33): crisis wording goes up without being marked sensitive.
+   */
+  sensitiveConfirmed?: boolean;
 };
 
 export const MAX_TAGS_PER_POST = 20;
@@ -423,7 +427,14 @@ export async function createPost(
   // way.
   const selfHarm = containsSelfHarm(title, content);
   const isDraft = !!input.isDraft;
-  if (needsSensitiveAnswer({ isDraft, crisisWording: selfHarm, isSensitive: input.isSensitive })) {
+  if (
+    needsSensitiveAnswer({
+      isDraft,
+      crisisWording: selfHarm,
+      isSensitive: input.isSensitive,
+      sensitiveConfirmed: input.sensitiveConfirmed,
+    })
+  ) {
     return askSensitive();
   }
 
@@ -610,6 +621,7 @@ export async function updatePost(
       isDraft,
       crisisWording: selfHarm,
       isSensitive: input.isSensitive,
+      sensitiveConfirmed: input.sensitiveConfirmed,
       wasSensitive,
       wasPublished: !!current && !current.is_draft,
       textChanged: (current?.title ?? "") !== title || (current?.content ?? "") !== content,

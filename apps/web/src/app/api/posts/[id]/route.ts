@@ -66,6 +66,7 @@ export async function PATCH(request: Request, { params }: Params) {
     // Left out: keeps its current setting (updatePost reads it), and
     // crisis wording going live may be refused with 409 confirm_sensitive.
     isSensitive: bool(b.isSensitive),
+    sensitiveConfirmed: bool(b.sensitiveConfirmed),
   };
   // Tags: either list given replaces them all (an empty pair clears them).
   if ("tagIds" in b || "customTags" in b) {

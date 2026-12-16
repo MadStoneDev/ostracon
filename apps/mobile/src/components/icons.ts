@@ -80,6 +80,7 @@ export { default as IconShieldCheck } from "@tabler/icons-react-native/IconShiel
 export { default as IconMask } from "@tabler/icons-react-native/IconMask";
 export { default as IconUserExclamation } from "@tabler/icons-react-native/IconUserExclamation";
 export { default as IconHeartFilled } from "@tabler/icons-react-native/IconHeartFilled";
+export { default as IconMoodPlus } from "@tabler/icons-react-native/IconMoodPlus";
 export { default as IconSunMoon } from "@tabler/icons-react-native/IconSunMoon";
 export { default as IconCircleCheck } from "@tabler/icons-react-native/IconCircleCheck";
 export { default as IconAlertCircle } from "@tabler/icons-react-native/IconAlertCircle";

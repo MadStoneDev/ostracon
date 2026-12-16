@@ -9,11 +9,12 @@ import {
   type PostPeoplePage,
   type PostPerson,
 } from "@ostracon/shared/post-people";
+import { isReactionKey } from "@ostracon/shared/reactions";
 
 /**
  * Who commented on a post or reacted to it (F.18), for the people sheet and
  * GET /api/posts/:id/people: grouped by reaction key, most used first
- * (F.32). Runs as the caller through fragment_people() and
+ * (F.32), with an All tab ("reactions") and each person's reaction (F.33). Runs as the caller through fragment_people() and
  * fragment_people_counts() (migration 029), so the post must be one they
  * can see, and people they blocked or muted are left out. Server only.
  */
@@ -33,7 +34,7 @@ export async function getPostPeople(
   }
   const tab = query.tab || COMMENTS_TAB;
   if (!isPeopleTab(tab)) {
-    return failure("tab must be \"comments\", \"reposts\" or a reaction key", 400);
+    return failure("tab must be \"reactions\", \"comments\", \"reposts\" or a reaction key", 400);
   }
   const cursor = query.cursor ? decodePeopleCursor(query.cursor) : null;
   if (query.cursor && !cursor) return failure("Invalid cursor", 400);
@@ -61,6 +62,7 @@ export async function getPostPeople(
     display_name: string | null;
     avatar_url: string | null;
     at: string;
+    reaction_key?: string | null;
   }[];
   const more = rows.length > limit;
   const shown = more ? rows.slice(0, limit) : rows;
@@ -70,6 +72,7 @@ export async function getPostPeople(
     username: r.username,
     displayName: r.display_name ?? null,
     avatarUrl: r.avatar_url ?? null,
+    reaction: isReactionKey(r.reaction_key) ? r.reaction_key : null,
   }));
 
   return {

@@ -8,16 +8,24 @@ import { Avatar } from "@/components/ui/avatar";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { formatCount } from "@ostracon/shared/format-count";
 import { personName } from "@ostracon/shared/display-name";
-import { COMMENTS_TAB, type PeopleTab, type PostPeoplePage, type PostPerson } from "@ostracon/shared/post-people";
+import {
+  COMMENTS_TAB,
+  placeholderPeopleTabs,
+  type PeopleTab,
+  type PostPeoplePage,
+  type PostPerson,
+} from "@ostracon/shared/post-people";
 import { reactionByKey } from "@ostracon/shared/reactions";
 
 type TabState = { people: PostPerson[]; nextCursor: string | null; loading: boolean; error: boolean };
 
 /**
- * Who commented on a post or reacted to it (F.18): opened by a right-click
- * or long press on a reaction. Tabs: Comments, then each reaction of the
- * post's set with counts (tap to switch). Loads GET /api/posts/:id/people
- * page by page; accounts you blocked or muted aren't listed.
+ * Who reacted (F.33; F.18's people sheet): opened by a right-click or long
+ * press on the reaction bar, or the post menu. Tabs: All, then each emoji
+ * used (most used first, emoji and count), then Comments, then Reposts (tap
+ * to switch). Rows: avatar, name, and their emoji at the right. Loads
+ * GET /api/posts/:id/people page by page; accounts you blocked or muted
+ * aren't listed.
  */
 export function PostPeopleSheet({
   postId,
@@ -28,7 +36,7 @@ export function PostPeopleSheet({
   postId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The tab to open on (a reaction key, or "comments"). */
+  /** The tab to open on ("reactions" for All, a reaction key, "comments", "reposts"). */
   initialTab: string;
 }) {
   const [tab, setTab] = React.useState(initialTab);
@@ -99,19 +107,12 @@ export function PostPeopleSheet({
   // Not answered yet: the first page is loading.
   const current: TabState = stored ?? { people: [], nextCursor: null, loading: true, error: false };
 
-  const tabList: PeopleTab[] = tabs ?? [
-    {
-      key: tab,
-      label: tab === COMMENTS_TAB ? "Comments" : (reactionByKey(tab)?.label ?? ""),
-      emoji: reactionByKey(tab)?.emoji ?? null,
-      count: 0,
-    },
-  ];
+  const tabList: PeopleTab[] = tabs ?? placeholderPeopleTabs(tab);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent title="Comments and reactions" hideTitle className="sm:max-h-[70dvh]">
-        <div role="tablist" aria-label="Comments, reactions and reposts" className="flex gap-1 overflow-x-auto border-b border-rule px-gutter sm:px-6">
+      <SheetContent title="Who reacted" className="sm:max-h-[70dvh]">
+        <div role="tablist" aria-label="Reactions, comments and reposts" className="flex gap-1 overflow-x-auto border-b border-rule px-gutter sm:px-6">
           {tabList.map((t) => {
             const selected = t.key === tab;
             return (
@@ -146,6 +147,7 @@ export function PostPeopleSheet({
             <ul className="flex flex-col">
               {current.people.map((p) => {
                 const name = personName(p.displayName, p.username);
+                const reaction = reactionByKey(p.reaction);
                 return (
                   <li key={p.id} className="border-b border-sand">
                     <Link
@@ -153,7 +155,12 @@ export function PostPeopleSheet({
                       className="flex min-h-14 items-center gap-3 py-2 text-ui-lg font-medium hover:text-coral-ink"
                     >
                       <Avatar src={p.avatarUrl} name={name} size="md" />
-                      <span className="truncate">{name}</span>
+                      <span className="min-w-0 flex-1 truncate">{name}</span>
+                      {reaction && (
+                        <span className="shrink-0 text-[22px] leading-none" role="img" aria-label={reaction.label}>
+                          {reaction.emoji}
+                        </span>
+                      )}
                     </Link>
                   </li>
                 );

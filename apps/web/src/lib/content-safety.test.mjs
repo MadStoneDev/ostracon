@@ -57,9 +57,11 @@ test("crisis wording going live needs a sensitive answer (409 confirm_sensitive)
   // New post, nothing said: asked.
   assert.equal(ask("<p>honestly gonna <strong>kms</strong></p>"), true);
   assert.equal(ask("<p>i wish i was dead</p>"), true);
-  // The resend: true or false is the answer.
+  // The resend: marked sensitive, or "Post as is" (F.33). The apps send
+  // isSensitive every time, so false alone still asks.
   assert.equal(ask("<p>kms</p>", { isSensitive: true }), false);
-  assert.equal(ask("<p>kms</p>", { isSensitive: false }), false);
+  assert.equal(ask("<p>kms</p>", { isSensitive: false }), true);
+  assert.equal(ask("<p>kms</p>", { isSensitive: false, sensitiveConfirmed: true }), false);
   // No crisis wording, or a draft: never asked.
   assert.equal(ask("<p>ran 10 kms this morning</p>"), false);
   assert.equal(ask("<p>kms</p>", { isDraft: true }), false);

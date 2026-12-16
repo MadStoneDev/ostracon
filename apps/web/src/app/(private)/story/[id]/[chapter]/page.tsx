@@ -13,6 +13,7 @@ import {
 } from "@ostracon/shared/story-rules";
 import { readingTimeMinutes } from "@ostracon/shared/reading";
 import ChapterReader from "@/components/story/chapter-reader";
+import { SensitiveMark } from "@/components/feed/post/sensitive-mark";
 import ChapterReactions from "@/components/story/chapter-reactions";
 import { CwChip } from "@/components/ui/chip";
 import { loadReactionSummaries, placeholderReactionSummary } from "@/lib/reaction-summaries";
@@ -62,7 +63,7 @@ export default async function ChapterPage({ params }: PageProps) {
   const [{ data: post }, { count: commentCount }, summaries] = await Promise.all([
     supabase
       .from("fragments")
-      .select("id, title, content, published_at, comments_open, reactions_open, is_nsfw")
+      .select("id, title, content, published_at, comments_open, reactions_open, is_nsfw, is_sensitive")
       .eq("id", current.id)
       .maybeSingle(),
     supabase
@@ -119,6 +120,7 @@ export default async function ChapterPage({ params }: PageProps) {
                 </>
               )}
               {minutes} min read
+              {post.is_sensitive && <SensitiveMark />}
             </p>
             {story.content_warning && <CwChip label={story.content_warning} className="self-start" />}
           </header>
@@ -129,6 +131,8 @@ export default async function ChapterPage({ params }: PageProps) {
           initial={reactions}
           allowed={post.reactions_open !== false}
           signedIn={!!user}
+          isSensitive={!!post.is_sensitive}
+          authorName={view.author ? personName(view.author.display_name, view.author.username) : null}
         />
 
         <div className="flex flex-wrap items-center gap-2">

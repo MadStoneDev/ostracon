@@ -53,13 +53,14 @@ beforeEach(() => {
     display_name: i === 0 ? "First" : null,
     avatar_url: null,
     at: T(59 - i),
+    reaction_key: "hug",
   }));
   fake.rpc.fragment_people_counts = ({ p_fragment_id }) => ({
-    data: p_fragment_id === POST ? { comments: 2, reposts: 1, fire: 3, hug: 31, cry: 3 } : null,
+    data: p_fragment_id === POST ? { comments: 2, reposts: 1, reactions: 37, fire: 3, hug: 31, cry: 3 } : null,
     error: null,
   });
   fake.rpc.fragment_people = ({ p_tab, p_before_at, p_before_user, p_limit }) => {
-    const list = p_tab === "hug" ? huggers : [];
+    const list = p_tab === "hug" || p_tab === "reactions" ? huggers : [];
     const after = p_before_at
       ? list.filter((r) => r.at < p_before_at || (r.at === p_before_at && r.user_id < p_before_user))
       : list;
@@ -130,16 +131,17 @@ test("people: signed out 401; unknown post 404; bad tab or cursor 400", async ()
   assert.equal((await get(POST, "?tab=hug&cursor=junk", { as: "bearer:alice" })).status, 400);
 });
 
-test("people: grouped by reaction key, most used first, between Comments and Reposts", async () => {
+test("people: All, then by reaction key (most used first), then Comments and Reposts", async () => {
   let res = await get(POST, "", { as: "bearer:alice" });
   assert.equal(res.status, 200);
   let body = await json(res);
   assert.equal(body.tab, "comments");
   assert.deepEqual(body.tabs.map((t) => [t.key, t.label, t.emoji, t.count]), [
-    ["comments", "Comments", null, 2],
+    ["reactions", "All", null, 37],
     ["hug", "Hug", "🫂", 31],
     ["cry", "Crying", "😢", 3], // ties: picker order (Relate before Wow)
     ["fire", "Fire", "🔥", 3],
+    ["comments", "Comments", null, 2],
     ["reposts", "Reposts", null, 1],
   ]);
   assert.deepEqual(body.people, []);
@@ -148,13 +150,19 @@ test("people: grouped by reaction key, most used first, between Comments and Rep
   res = await get(POST, "?tab=hug", { as: "bearer:alice" });
   body = await json(res);
   assert.equal(body.people.length, 30);
-  assert.deepEqual(body.people[0], { id: P(1), username: "p1", displayName: "First", avatarUrl: null });
+  assert.deepEqual(body.people[0], { id: P(1), username: "p1", displayName: "First", avatarUrl: null, reaction: "hug" });
   assert.ok(body.nextCursor);
 
   res = await get(POST, `?tab=hug&cursor=${encodeURIComponent(body.nextCursor)}`, { as: "bearer:alice" });
   body = await json(res);
   assert.deepEqual(body.people.map((p) => p.id), [P(31)]);
   assert.equal(body.nextCursor, null);
+
+  // All: everyone who reacted, each with their reaction.
+  res = await get(POST, "?tab=reactions", { as: "bearer:alice" });
+  body = await json(res);
+  assert.equal(body.tab, "reactions");
+  assert.equal(body.people[0].reaction, "hug");
 
   res = await get(POST, "?tab=hug&limit=5", { as: "bearer:bob" });
   assert.equal((await json(res)).people.length, 5);

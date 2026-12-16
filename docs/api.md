@@ -259,7 +259,8 @@ Create a post.
 | `storyId` | uuid | A chapter of your story (Story mode). Same as `POST /api/stories/:id/chapters`; see Stories. |
 | `scheduledFor` | ISO time | Publish later: an Ostracon+ perk (see Ostracon+). A time in the past publishes now. |
 | `allowReposts` | boolean | Default `true` (a new chapter: the previous chapter's setting). Off: nobody can repost it (quotes too). Only matters for public posts with a name. Kept through drafts. |
-| `isSensitive` | boolean | Marks it sensitive (F.32; see Sensitive posts): Support and Relate reactions only, no reposts or quotes, not in Hot. Left out: not sensitive, except that crisis wording is then refused with `409 confirm_sensitive` (below). |
+| `isSensitive` | boolean | Marks it sensitive (F.32; see Sensitive posts): Support and Relate reactions only, no reposts or quotes, not in Hot. Left out or `false`: not sensitive, except that crisis wording is then refused with `409 confirm_sensitive` (below). The apps send it every time (F.33). |
+| `sensitiveConfirmed` | boolean | The writer was asked (`409 confirm_sensitive`) and chose "Post as is" (F.33): crisis wording goes up without being marked sensitive. |
 | `quoteOf` | uuid | A quote post: the post it quotes. The original must be public, not anonymous, live, allow reposts, and not blocked either way, else `409` with `code: "quote_unavailable"` ("The post you're quoting isn't available any more."): the composer offers to post without it. Not for chapters. Its author is notified (`quote`) when the quote goes live. Can't be changed later, only taken off (`PATCH` with `quoteOf: null`). |
 
 `201`:
@@ -274,15 +275,20 @@ edited) and its title or text has self-harm language (the DM safety
 check's list, `packages/shared/src/dm-safety-terms.ts`, which includes
 slang like "kms", "unalive" and "sewerslide"; "kms" straight after a number,
 "10 kms" or "10kms", is a distance and doesn't count), and the request
-doesn't include `isSensitive`, it's refused and nothing is saved:
+isn't marked sensitive (`isSensitive: true`) and doesn't say the writer
+chose to post it as is (`sensitiveConfirmed: true`), it's refused and
+nothing is saved:
 
 ```json
 { "error": "Before this goes up, choose whether to mark it as sensitive.", "code": "confirm_sensitive" }
 ```
 
 with status `409`. Ask the writer (`CONFIRM_SENSITIVE_PROMPT` in
-`packages/shared/src/post-rules.ts`) and send the same request again with
-`isSensitive: true` or `false`: either is their answer and it posts. Drafts
+`packages/shared/src/post-rules.ts`, the "This sounds like a heavy one"
+sheet) and send the same request again with `isSensitive: true` ("Mark
+sensitive and post") or `sensitiveConfirmed: true` ("Post as is"): either
+posts it. `isSensitive: false` alone isn't an answer (F.33: the apps send
+it every time, so the switch being off can't count as one). Drafts
 saved as drafts aren't asked; a post already marked sensitive isn't asked
 again; an edit to a live post that doesn't change its words isn't asked.
 Scheduled posts are asked when they're scheduled, never when the job
@@ -316,8 +322,8 @@ both out to keep them. The apps send the tags as typed, by name, in
 `customTags`.
 
 `isSensitive` left out keeps the post's setting; crisis wording going live
-may be refused with `409 confirm_sensitive` as for `POST` (send
-`isSensitive` with the retry). Turning it on for a published post removes
+may be refused with `409 confirm_sensitive` as for `POST` (retry with
+`isSensitive: true` or `sensitiveConfirmed: true`). Turning it on for a published post removes
 its reactions outside Support and Relate, its reposts, and hides quotes of
 it (see Sensitive posts).
 
@@ -456,8 +462,8 @@ The source of truth is `packages/shared/src/reactions.ts` (`REACTIONS`, each
 with its key, emoji, accessible label and group); the database's
 `reaction_keys()` and `reaction_group()` (migration 029) must match it.
 A post with no reactions shows the starters, 🫂 😔 ❤️ (`STARTER_REACTIONS`).
-Long-pressing a reaction (web: right-click or long press) opens the people
-sheet (`GET /api/posts/:id/people`).
+Long-pressing the reaction bar (web: right-click or long press) opens Who
+reacted (`GET /api/posts/:id/people`, on the All tab).
 
 - **Stored by key**, never as the emoji, in `fragment_reactions.reaction_key`;
   a check constraint (`is_reaction_key()`) refuses anything else.
@@ -487,11 +493,13 @@ The `reactions` object (in these routes and in feed posts):
 ```
 
 `total` counts every reaction on the post; `top` is up to four, most used
-first (ties in picker order); `viewerReaction` is yours, or `null`. For
+first (ties in picker order); `viewerReaction` is yours, or `null`; when
+yours isn't in `top`, `viewerCount` says how many left it (F.33: the bar
+shows it as a pill only you see). For
 other lists of posts, call the database function
 `fragment_reaction_summaries(p_fragment_ids uuid[])` with the user's token (up
 to 200 ids): one row per post you can see with `is_sensitive`, `total`, `top`
-(the same `[{key, count}]`) and `viewer_reaction`
+(the same `[{key, count}]`), `viewer_reaction` and `viewer_count`
 (`normaliseReactionSummary()` turns a row into the object above).
 
 Comment counts for a list of posts: `fragment_comment_stats(p_fragment_ids
@@ -524,7 +532,7 @@ Who commented on the post or reacted to it: the people sheet. Query:
 
 | Param | Default | |
 | --- | --- | --- |
-| `tab` | `comments` | `comments`, `reposts`, or a reaction key (`hug`). |
+| `tab` | `comments` | `reactions` (All: everyone who reacted), `comments`, `reposts`, or a reaction key (`hug`). |
 | `cursor` | | `nextCursor` from the previous page. |
 | `limit` | `30` | 1 to 50. |
 
@@ -534,23 +542,26 @@ Who commented on the post or reacted to it: the people sheet. Query:
 {
   "tab": "hug",
   "tabs": [
-    { "key": "comments", "label": "Comments", "emoji": null, "count": 9 },
+    { "key": "reactions", "label": "All", "emoji": null, "count": 9 },
     { "key": "hug", "label": "Hug", "emoji": "🫂", "count": 5 },
     { "key": "pensive", "label": "Sad", "emoji": "😔", "count": 2 },
     { "key": "fire", "label": "Fire", "emoji": "🔥", "count": 2 },
+    { "key": "comments", "label": "Comments", "emoji": null, "count": 9 },
     { "key": "reposts", "label": "Reposts", "emoji": null, "count": 1 }
   ],
   "people": [
-    { "id": "uuid", "username": "sal", "displayName": "Sal", "avatarUrl": null }
+    { "id": "uuid", "username": "sal", "displayName": "Sal", "avatarUrl": null, "reaction": "hug" }
   ],
   "nextCursor": "2026-12-10T01:02:03.456+00:00_uuid"
 }
 ```
 
-People are grouped by reaction key (F.32): tabs are always Comments first,
-then one per reaction people left on the post, most used first (ties in
-picker order; `label` is the reaction's accessible name, `emoji` what to
-show), then Reposts (F.23). A reaction tab you ask for that nobody (counted)
+People are grouped by reaction key (F.32): tabs are always All first
+(everyone who reacted, F.33), then one per reaction people left on the
+post, most used first (ties in picker order; `label` is the reaction's
+accessible name, `emoji` what to show), then Comments, then Reposts (F.23).
+On All and the reaction tabs each person's `reaction` is their key (show
+its emoji at the right of the row); on Comments and Reposts it's `null`. A reaction tab you ask for that nobody (counted)
 is in still comes back, with `count: 0`. Show them as tabs with counts;
 swipe between them in the app. Reposts lists
 who reposted it, newest first. People are newest first:
@@ -562,8 +573,8 @@ reaction bar's or the comment count. `nextCursor` is `null` on the last
 page. `400` for an unknown tab or a bad cursor, `401` signed out, `404` if
 you can't see the post. Database functions (migration 029, as the caller):
 `fragment_people(post, tab, before_at, before_user, limit)` and
-`fragment_people_counts(post)` (`{"comments": n, "reposts": n, "<key>": n,
-...}` for each reaction left).
+`fragment_people_counts(post)` (`{"comments": n, "reposts": n,
+"reactions": n, "<key>": n, ...}` for each reaction left).
 
 ### `PUT /api/posts/:id/repost` and `DELETE /api/posts/:id/repost`
 

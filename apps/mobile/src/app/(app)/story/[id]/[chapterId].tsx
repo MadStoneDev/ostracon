@@ -11,6 +11,7 @@ import { HtmlContent } from "@/components/HtmlContent";
 import { FollowStoryButton } from "@/components/FollowStoryButton";
 import { IconChevronLeft, IconListDetails, IconMessage, IconMoon, IconSun, IconTextSize } from "@/components/icons";
 import { Tag } from "@/components/PostBits";
+import { PostPeopleSheet } from "@/components/PostPeopleSheet";
 import { ReactionBar } from "@/components/ReactionBar";
 import { Button, Divider, EmptyState, ErrorNote, IconButton, Loading, PressScale, Screen, Txt } from "@/components/ui";
 import { useViewerSettings } from "@/hooks/useViewer";
@@ -20,6 +21,7 @@ import { coversFor } from "@/lib/post-view";
 import { minutesLabel, neighbours, offsetFor, scrollPosition, shouldSendProgress, type ProgressSaver } from "@/lib/reading";
 import { chapterCommentsLabel, chapterEndLabel, chapterTitle } from "@ostracon/shared/story-rules";
 import { personName } from "@ostracon/shared/display-name";
+import { REACTIONS_TAB } from "@ostracon/shared/post-people";
 import {
   READER_TEXT_LABELS,
   READER_TEXT_PX,
@@ -52,6 +54,8 @@ export default function Reader() {
   const [error, setError] = useState<string | null>(null);
   const [size, setSize] = useState<ReaderTextSize>("m");
   const [progress, setProgress] = useState(0);
+  // Who reacted (a long press on the reaction bar).
+  const [people, setPeople] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const saver = useRef<ProgressSaver>({ lastSentAt: 0, lastSent: null });
   const position = useRef(0);
@@ -228,7 +232,14 @@ export default function Reader() {
           <HtmlContent blocks={blocks} size={px} lineHeight={1.65} selectable />
         </Covered>
         <Divider />
-        <ReactionBar postId={chapter.id} summary={chapter.reactions} open={chapter.reactionsOpen} />
+        <ReactionBar
+          postId={chapter.id}
+          summary={chapter.reactions}
+          open={chapter.reactionsOpen}
+          isSensitive={chapter.isSensitive}
+          authorName={author ? personName(author.displayName, author.username) : null}
+          onPeople={() => setPeople(true)}
+        />
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           <Button
             label={chapterCommentsLabel(chapter.commentsOpen, chapter.commentCount)}
@@ -259,6 +270,7 @@ export default function Reader() {
           <NavButton flex={2} kind="ink" label={chapterEndLabel(story.story.status)} onPress={() => router.replace(`/story/${id}`)} />
         )}
       </View>
+      <PostPeopleSheet postId={chapter.id} tab={people ? REACTIONS_TAB : null} onClose={() => setPeople(false)} />
     </Screen>
   );
 }

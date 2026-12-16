@@ -143,6 +143,11 @@ export type ReactionSummary = {
   top: ReactionCount[];
   /** The viewer's reaction, or null. */
   viewerReaction: string | null;
+  /**
+   * How many left the viewer's reaction, when it isn't in `top` (F.33: the
+   * bar's extra pill). Left out otherwise; `top` has the count.
+   */
+  viewerCount?: number;
 };
 
 export function emptyReactionSummary(): ReactionSummary {
@@ -173,7 +178,14 @@ function count(value: unknown): number {
  */
 export function normaliseReactionSummary(
   raw:
-    | { total?: unknown; top?: unknown; viewer_reaction?: unknown; viewerReaction?: unknown }
+    | {
+        total?: unknown;
+        top?: unknown;
+        viewer_reaction?: unknown;
+        viewerReaction?: unknown;
+        viewer_count?: unknown;
+        viewerCount?: unknown;
+      }
     | null
     | undefined,
 ): ReactionSummary {
@@ -190,11 +202,16 @@ export function normaliseReactionSummary(
   const ranked = rankReactions(top);
   const listed = ranked.reduce((sum, t) => sum + t.count, 0);
   const viewer = raw?.viewer_reaction ?? raw?.viewerReaction;
-  return {
+  const viewerReaction = isReactionKey(viewer) ? viewer : null;
+  const summary: ReactionSummary = {
     total: Math.max(count(raw?.total), listed),
     top: ranked,
-    viewerReaction: isReactionKey(viewer) ? viewer : null,
+    viewerReaction,
   };
+  if (viewerReaction && !ranked.some((t) => t.key === viewerReaction)) {
+    summary.viewerCount = Math.max(1, count(raw?.viewer_count ?? raw?.viewerCount));
+  }
+  return summary;
 }
 
 export function totalReactions(summary: ReactionSummary): number {
@@ -226,30 +243,84 @@ export function applyViewerReaction(summary: ReactionSummary, next: string | nul
   }
   if (next) {
     total += 1;
+    // Outside the top four its count is only known if it was the viewer's.
     counts.set(next, (counts.get(next) ?? 0) + 1);
   }
-  return {
-    total,
-    top: rankReactions([...counts].map(([key, n]) => ({ key, count: n }))),
-    viewerReaction: next,
-  };
+  const top = rankReactions([...counts].map(([key, n]) => ({ key, count: n })));
+  const out: ReactionSummary = { total, top, viewerReaction: next };
+  if (next && !top.some((t) => t.key === next)) out.viewerCount = counts.get(next) ?? 1;
+  return out;
 }
 
+/** How many reaction pills come from the post's top (F.33). */
+export const BAR_TOP_COUNT = 3;
+
+/** The add button's accessible name (it opens the picker). */
+export const ADD_REACTION_LABEL = "Add a reaction";
+
+/** One pill on a post's reaction bar. */
+export type ReactionSlot = {
+  key: string;
+  emoji: string;
+  /** The accessible name ("Hug"). */
+  label: string;
+  /** 0 on a starter. */
+  count: number;
+  /** A starter on a post with fewer than three kinds: faint, dashed, no count. */
+  starter: boolean;
+  /** The viewer's reaction: filled coral. */
+  mine: boolean;
+};
+
 /**
- * The reactions to show on a post's card before the picker: its top ones,
- * then the starters it doesn't have yet, then the viewer's own if it isn't
- * among them, up to four. Every starter is in Support or Relate, so they
- * suit sensitive posts too.
+ * The reaction bar's pills, before the add button (F.33): the post's top
+ * three by count; with fewer than three kinds used, the starters it hasn't
+ * got (🫂 😔 ❤️) fill the rest. When the viewer's reaction isn't among
+ * them it comes last as a fourth pill (only the viewer sees it). Every
+ * starter is in Support or Relate, so they suit sensitive posts too.
  */
-export function quickReactions(summary: ReactionSummary): string[] {
-  const keys = summary.top.map((t) => t.key);
-  for (const key of STARTER_REACTIONS) {
-    if (keys.length >= TOP_REACTION_COUNT) break;
-    if (!keys.includes(key)) keys.push(key);
-  }
+export function reactionBarSlots(summary: ReactionSummary): ReactionSlot[] {
   const mine = summary.viewerReaction;
-  if (mine && !keys.includes(mine)) keys[Math.min(keys.length, TOP_REACTION_COUNT - 1)] = mine;
-  return keys.slice(0, TOP_REACTION_COUNT);
+  const slot = (key: string, n: number, starter: boolean): ReactionSlot | null => {
+    const def = reactionByKey(key);
+    return def
+      ? { key, emoji: def.emoji, label: def.label, count: starter ? 0 : n, starter, mine: !starter && key === mine }
+      : null;
+  };
+  const slots: ReactionSlot[] = [];
+  for (const t of summary.top.slice(0, BAR_TOP_COUNT)) {
+    const s = slot(t.key, t.count, false);
+    if (s) slots.push(s);
+  }
+  for (const key of STARTER_REACTIONS) {
+    if (slots.length >= BAR_TOP_COUNT) break;
+    if (!slots.some((s) => s.key === key)) slots.push(slot(key, 0, true)!);
+  }
+  if (mine && !slots.some((s) => s.key === mine)) {
+    const s = slot(mine, viewerReactionCount(summary), false);
+    if (s) slots.push(s);
+  }
+  return slots;
+}
+
+/** How many left the viewer's reaction (at least 1 when they have one). */
+export function viewerReactionCount(summary: ReactionSummary): number {
+  const mine = summary.viewerReaction;
+  if (!mine) return 0;
+  return Math.max(1, reactionCount(summary, mine) || summary.viewerCount || 0);
+}
+
+/** A pill's accessible name: "Hug, 3", "Hug, 3, your reaction", or "Hug" (a starter). */
+export function reactionSlotLabel(slot: ReactionSlot): string {
+  if (slot.starter) return slot.label;
+  return `${slot.label}, ${slot.count}${slot.mine ? ", your reaction" : ""}`;
+}
+
+/** The picker's note on a sensitive post; null author: anonymous. */
+export function sensitivePickerNote(authorName: string | null): string {
+  return authorName
+    ? `${authorName} marked this post sensitive, so only support reactions are shown.`
+    : "This post is marked sensitive, so only support reactions are shown.";
 }
 
 /** A reaction's count in the summary, if it's among the top four (else 0). */

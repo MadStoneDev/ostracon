@@ -107,7 +107,7 @@ export default function PostedFeed({
               contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
               // Pass pre-fetched data to avoid loading delay
               initialReactions={post.reactions}
-              postType={(post as { post_type?: string | null }).post_type ?? null}
+              isSensitive={!!(post as { is_sensitive?: boolean | null }).is_sensitive}
               initialCommentCount={post.commentCount || 0}
               initialUserCommented={post.userCommented || false}
             />

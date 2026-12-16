@@ -7,18 +7,24 @@ import { setFragmentReaction } from "@/actions/fragment-actions";
 import { applyViewerReaction, reactionAfterTap, type ReactionSummary } from "@ostracon/shared/reactions";
 import { ReactionBar } from "@/components/ui/reaction-bar";
 import { PostPeopleSheet } from "@/components/feed/post/post-people-sheet";
+import { REACTIONS_TAB } from "@ostracon/shared/post-people";
 
-/** The Story reactions under a chapter, in the reader. */
+/** The reaction bar under a chapter, in the reader (F.33). */
 export default function ChapterReactions({
   chapterId,
   initial,
   allowed,
   signedIn,
+  isSensitive = false,
+  authorName = null,
 }: {
   chapterId: string;
   initial: ReactionSummary;
   allowed: boolean;
   signedIn: boolean;
+  /** The chapter is marked sensitive: Support and Relate only. */
+  isSensitive?: boolean;
+  authorName?: string | null;
 }) {
   const router = useRouter();
   const [summary, setSummary] = useState(initial);
@@ -52,15 +58,17 @@ export default function ChapterReactions({
       <ReactionBar
         summary={summary}
         onReact={react}
-        onPeople={signedIn ? setPeopleTab : undefined}
+        onPeople={signedIn ? () => setPeopleTab(REACTIONS_TAB) : undefined}
         allowed={allowed}
+        isSensitive={isSensitive}
+        authorName={authorName}
       />
       {signedIn && (
         <PostPeopleSheet
           postId={chapterId}
           open={peopleTab !== null}
           onOpenChange={(o) => !o && setPeopleTab(null)}
-          initialTab={peopleTab ?? "comments"}
+          initialTab={peopleTab ?? REACTIONS_TAB}
         />
       )}
     </div>

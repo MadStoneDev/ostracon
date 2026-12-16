@@ -178,6 +178,7 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
             authorId={post.user_id || ""}
 
             contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
+            isSensitive={!!(post as { is_sensitive?: boolean | null }).is_sensitive}
             onDelete={handleDeletePost}
             initialReactions={post.reactions}
             initialCommentCount={post.commentCount}

@@ -40,7 +40,7 @@ export default function TagPosts({ initialPosts, blur }: { initialPosts: FeedPos
             authorId={post.author?.id || ""}
             contentWarning={post.contentWarning}
             onDelete={(id) => setPosts((list) => list.filter((p) => p.id !== id))}
-            postType={post.postType}
+            isSensitive={post.isSensitive}
             kicker={kickerFor(post)}
             isOwnHint={post.isOwn}
             initialReactions={post.reactions}

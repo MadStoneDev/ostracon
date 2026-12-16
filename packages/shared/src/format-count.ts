@@ -3,7 +3,8 @@ export const formatCount = (count: number): string => {
     return count.toString();
   }
 
-  if (count < 1000000) {
+  // 999,950 and up would round to "1000k": show it as 1M.
+  if (count < 999950) {
     const thousands = count / 1000;
     // Round to 1 decimal place
     const rounded = Math.round(thousands * 10) / 10;

@@ -1,8 +1,9 @@
 // Run with: npm test
 // F.32: crisis wording asks "sensitive?" before a post or chapter goes up
-// (409 confirm_sensitive, nothing saved); the resend with isSensitive true
-// or false is the writer's answer. Staff are flagged and pushed whenever
-// such a post is published, either way.
+// (409 confirm_sensitive, nothing saved); the resend with isSensitive true,
+// or sensitiveConfirmed ("Post as is", F.33), is the writer's answer. The
+// composers send isSensitive every time, so false alone still asks. Staff
+// are flagged and pushed whenever such a post is published, either way.
 import "../register.mjs";
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -51,11 +52,16 @@ test("crisis wording, nothing said: 409 confirm_sensitive and nothing is publish
   assert.equal(staffPushes().length, 0);
 });
 
-test("the resend is the answer: sensitive true or false, flagged and pushed either way", async () => {
+test("false alone isn't an answer (the composers always send it)", async () => {
+  await asksFirst(await create({ content: CRISIS, isSensitive: false }));
+  assert.equal(fake.db.fragments.length, 0);
+});
+
+test("the resend is the answer: sensitive, or post as is; flagged and pushed either way", async () => {
   for (const isSensitive of [true, false]) {
     fake.db.posts_moderation = [];
     fake.pushes.length = 0;
-    const res = await create({ content: CRISIS, isSensitive });
+    const res = await create({ content: CRISIS, isSensitive, sensitiveConfirmed: !isSensitive });
     assert.equal(res.status, 201);
     const body = await json(res);
     assert.equal(body.showCrisisResources, undefined, "no crisis panel after posting any more");
@@ -87,7 +93,8 @@ test("drafts aren't asked; publishing the draft is", async () => {
   await asksFirst(await patch(id, { isDraft: false }));
   assert.equal(row(id).is_draft, true, "still a draft");
 
-  assert.equal((await patch(id, { isDraft: false, isSensitive: false })).status, 200);
+  await asksFirst(await patch(id, { isDraft: false, isSensitive: false }));
+  assert.equal((await patch(id, { isDraft: false, isSensitive: false, sensitiveConfirmed: true })).status, 200);
   await settled();
   assert.equal(row(id).is_draft, false);
   assert.equal(row(id).is_sensitive, false);

@@ -144,27 +144,40 @@ export function revealNamePrompt(username: string | null | undefined): {
 /** The error code when the quoted post can't be quoted any more. */
 /**
  * Sensitive posts (F.32). A post or chapter going live (new, edited, a
- * draft published, or scheduled) whose text has crisis wording, sent
- * without saying whether it's sensitive, is refused with 409 and this code;
- * nothing is saved. The client asks the writer (CONFIRM_SENSITIVE_PROMPT)
- * and sends it again with `isSensitive` true or false: either is their
- * answer.
+ * draft published, or scheduled) whose text has crisis wording, not marked
+ * sensitive and not yet confirmed by the writer, is refused with 409 and
+ * this code; nothing is saved. The client asks the writer
+ * (CONFIRM_SENSITIVE_PROMPT) and sends it again: "Mark sensitive and post"
+ * with `isSensitive: true`, "Post as is" with `sensitiveConfirmed: true`
+ * (F.33: the composers send `isSensitive` every time, so `false` alone
+ * isn't an answer).
  */
 export const CONFIRM_SENSITIVE_CODE = "confirm_sensitive";
 
+/** The composers' bottom sheet (F.33). */
 export const CONFIRM_SENSITIVE_PROMPT = {
   error: "Before this goes up, choose whether to mark it as sensitive.",
-  title: "Mark this as sensitive?",
-  body: "Sensitive posts only get Support and Relate reactions, can't be reposted or quoted, and stay out of Hot.",
-  confirm: "Mark as sensitive",
-  cancel: "Post without marking",
+  title: "This sounds like a heavy one",
+  body: "You don't have to carry it alone. If you're not safe right now, talk to someone tonight.",
+  help: "Need help now?",
+  question:
+    "Want to mark it sensitive? People can only send support reactions, it stays out of Hot, and it can't be reposted.",
+  confirm: "Mark sensitive and post",
+  postAsIs: "Post as is",
+  cancel: "Keep writing",
+} as const;
+
+/** The composers' switch, directly under Content warning (F.33). */
+export const SENSITIVE_SWITCH = {
+  label: "Sensitive",
+  description: "Support reactions only, kept out of Hot, and no reposts or quotes.",
 } as const;
 
 /**
  * Must the writer say whether this is sensitive before it goes up? Only
  * when it's going live (not a draft; scheduling counts), its text has
- * crisis wording, the request didn't say, and they haven't already marked
- * it sensitive. An edit to a post that was already up asks again only when
+ * crisis wording, it isn't (or doesn't stay) marked sensitive, and the
+ * writer hasn't confirmed posting it as is. An edit to a post that was already up asks again only when
  * its words change.
  */
 export function needsSensitiveAnswer(save: {
@@ -172,6 +185,8 @@ export function needsSensitiveAnswer(save: {
   crisisWording: boolean;
   /** As sent: undefined when the request didn't say. */
   isSensitive: boolean | undefined;
+  /** The writer saw the question and chose to post as is (F.33). */
+  sensitiveConfirmed?: boolean;
   /** Edits: the post is already marked sensitive. */
   wasSensitive?: boolean;
   /** Edits: the post was already published or scheduled (not a draft). */
@@ -180,7 +195,9 @@ export function needsSensitiveAnswer(save: {
   textChanged?: boolean;
 }): boolean {
   if (save.isDraft || !save.crisisWording) return false;
-  if (save.isSensitive !== undefined || save.wasSensitive) return false;
+  if (save.isSensitive === true || save.sensitiveConfirmed) return false;
+  // Left out on an edit: it keeps being sensitive.
+  if (save.isSensitive === undefined && save.wasSensitive) return false;
   return !save.wasPublished || !!save.textChanged;
 }
 
@@ -285,8 +302,15 @@ export function canRepost(post: {
   visibility?: string | null;
   isAnonymous?: boolean;
   allowReposts?: boolean;
+  /** Sensitive posts can't be reposted or quoted (F.32); no repost button (F.33). */
+  isSensitive?: boolean;
 }): boolean {
-  return (post.visibility ?? "public") === "public" && !post.isAnonymous && post.allowReposts !== false;
+  return (
+    (post.visibility ?? "public") === "public" &&
+    !post.isAnonymous &&
+    post.allowReposts !== false &&
+    !post.isSensitive
+  );
 }
 
 /** The repost sheet's first choice: "Repost", or "Undo repost" once you have. */

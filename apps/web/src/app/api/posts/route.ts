@@ -35,9 +35,10 @@ export async function POST(request: Request) {
       : [],
     allowReposts: bool(b.allowReposts),
     quoteOf: str(b.quoteOf) ?? null,
-    // Left out: not sensitive, but crisis wording is then refused with 409
-    // confirm_sensitive (send true or false).
+    // Left out: not sensitive. Crisis wording not marked sensitive is
+    // refused with 409 confirm_sensitive until sensitiveConfirmed is true.
     isSensitive: bool(b.isSensitive),
+    sensitiveConfirmed: bool(b.sensitiveConfirmed),
   };
 
   const result = await createPost(caller.ctx, input);

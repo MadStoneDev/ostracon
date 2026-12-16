@@ -52,7 +52,7 @@ const ICONS: Record<NotificationIconName, TablerIcon> = {
   heart: IconHeart,
 };
 
-/** The icon in a row's circle, by type (a reaction's emoji is in its line, F.32). */
+/** The icon in a row's circle, by type; a post reaction shows its emoji instead (F.33). */
 function iconFor(n: NotificationItem): TablerIcon {
   return ICONS[notificationIconName(n.type)];
 }
@@ -159,7 +159,13 @@ export default function Notifications() {
                 <View
                   style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: g.unread ? c.coral : c.sand }}
                 >
-                  <Icon icon={iconFor(g.lead)} size={18} tone={g.unread ? "onCoral" : "pencil"} />
+                  {g.lead.type === "reaction" && reactionByKey(g.lead.reaction_key) ? (
+                    <Txt style={{ fontSize: 18, lineHeight: 22 }} maxFontSizeMultiplier={1.2} accessible={false}>
+                      {reactionByKey(g.lead.reaction_key)!.emoji}
+                    </Txt>
+                  ) : (
+                    <Icon icon={iconFor(g.lead)} size={18} tone={g.unread ? "onCoral" : "pencil"} />
+                  )}
                 </View>
                 <View style={{ flex: 1, gap: 3 }}>
                   <Txt variant="ui">

@@ -54,6 +54,63 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.33: reactions rework, part 2: the screens (2026-12-16)
+
+Ships with F.32: run migration 029 (it changed in F.33: the All tab and
+each person's reaction in Who reacted, and your own reaction's count),
+then push F.32 and F.33 together and deploy. If you ran an earlier 029
+locally, run it again (safe to run twice).
+
+Reaction bar:
+- [ ] A post nobody reacted to: 🫂 😔 ❤️ as faint dashed pills with no
+      count, then the add button. Tap 😔: it fills coral-tint with a
+      coral border and shows 1.
+- [ ] One or two kinds used: those first with counts, then the starters.
+- [ ] Four or more kinds: the top three, then the add button. React with
+      a fourth kind from the picker: a fifth coral pill with its count
+      appears before the add button; another account still sees four.
+- [ ] Tap your coral pill: removed. Tap another pill: it switches.
+- [ ] At 320px wide (devtools) and with the browser's text at its
+      largest, five pills with "1.2k" stay on one line
+      (/admin/design-showcase "1.2k" sample shows the counts).
+
+Picker:
+- [ ] The add button opens "React": six groups with headings, your
+      current one highlighted; tapping it removes it. On a phone-width
+      window it's a bottom sheet, wider it's a centred card.
+- [ ] On a sensitive post only Support and Relate show, with
+      "<name> marked this post sensitive, so only support reactions are
+      shown." An anonymous sensitive post says "This post is marked
+      sensitive, ...".
+
+Who reacted:
+- [ ] Right-click the bar (desktop), long-press it (phone), or the post
+      menu's "Who reacted": opens on All, then each emoji with its count,
+      Comments, Reposts. Rows show the person's emoji at the right.
+- [ ] Clicking in the sheet, or closing it, doesn't open the post behind.
+
+Sensitive and the "heavy one" sheet:
+- [ ] Write: "Sensitive" is directly under Content warning (Post and
+      Thread) and on chapters, off by default; editing a sensitive post
+      shows it on.
+- [ ] A sensitive post shows "· ♡ Sensitive" in its meta line and no
+      repost button.
+- [ ] Post "honestly might just kms" with Sensitive off: the sheet "This
+      sounds like a heavy one" opens and nothing is posted. "Need help
+      now?" opens the crisis lines; close them and the sheet is back.
+- [ ] "Keep writing" closes it with the text kept. "Mark sensitive and
+      post" posts it as sensitive. "Post as is" posts it unmarked. No
+      crisis panel after posting either way.
+- [ ] The same sheet for: editing a live post's words to crisis wording,
+      publishing a draft, scheduling (Ostracon+), and a new chapter.
+- [ ] A comment and a message with "kms" still show the crisis panel.
+- [ ] With Sensitive switched on before posting, crisis wording posts
+      without the sheet.
+
+Notifications:
+- [ ] "<name> reacted 🫂 to your post", with 🫂 in the circle; two people
+      with 🫂 on one post are one row, a 😔 on it is another.
+
 ### Phase F.32: reactions rework, part 1: server and data (2026-12-16)
 
 **Migration 029** (`supabase/migrations/029_reactions_sensitive.sql`): one
@@ -62,29 +119,16 @@ set of 31 emoji reactions stored by key, `fragments.is_sensitive` and
 people sheet. **Its first run deletes every existing post reaction and
 reaction notification** (test data). Run it, then deploy straight away:
 the old site and app can't read the new reaction summaries, and the new
-code needs the migration. The F.32 commit is local: push it when you're
-ready. The screens come in F.33; until then the bars show emoji in the old
-four-button row.
-
-**Known gap until F.33:** neither the website's composer nor the app's
-sends `isSensitive` yet, so posting text with crisis wording (for example
-"kms") stops with "Before this goes up, choose whether to mark it as
-sensitive." and can't go further. Drafts still save.
+code needs the migration. The F.32 and F.33 commits are local: push them
+together (F.33 has the screens; its checks are above).
 
 - [ ] **Migration 029**: run it in Supabase Studio (safe to run twice; the
       second run deletes nothing).
 - [ ] **Deploy**: push, then check the site loads feeds and posts.
-- [ ] **Reactions are emoji**: a post nobody reacted to shows 🫂 😔 ❤️.
-      React 🫂 from a second account: the bar shows 🫂 1; tap 😔 instead:
-      it moves; tap it again: it's gone.
 - [ ] **Notification**: the post's author sees "<name> reacted 🫂 to your
       post", and the push says the same with none of the post's words.
-- [ ] **Who reacted**: with a few reactions, long-press one: tabs are
-      Comments, then each emoji used (most used first), then Reposts.
-- [ ] **Crisis wording asks**: post "honestly might just kms" from the
-      website: it isn't posted, and the error above shows (F.33 turns this
-      into a question). "ran 10 kms today" posts normally.
-- [ ] **Sensitive, by API** (until F.33 adds the switch): with an app
+- [ ] **Distances**: "ran 10 kms today" posts without the sheet.
+- [ ] **Sensitive, by API**: with an app
       token, `POST /api/posts` `{ "content": "<p>kms</p>", "isSensitive":
       true }` posts it; /admin/reports shows the top-priority self-harm
       flag and staff get the push. Then from another account: 😂 on it is
@@ -1151,22 +1195,58 @@ Decide:
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
 
+### F.33: reactions rework, part 2: the screens (2026-12-16)
+
+No new build (no native changes); runs from Metro on the F.19+ dev build.
+Needs migration 029 and the F.32/F.33 web deploy.
+
+Reaction bar:
+- [ ] A post with no reactions: 🫂 😔 ❤️ dashed and faint, then the add
+      button; tapping a starter reacts (light haptic).
+- [ ] One or two kinds: those with counts first, then starters.
+- [ ] Your reaction in the top three fills coral-tint; outside it, a fifth
+      coral pill with its count before the add button (another account
+      sees four).
+- [ ] Tap yours: removed; tap another: switched. In airplane mode the
+      change rolls back with a toast.
+- [ ] On a 320pt-wide device (iPhone SE) at the largest text size
+      (iOS and Android), five pills with "1.2k" stay on one line.
+
+Picker:
+- [ ] The add button opens "React": six groups, 48pt cells, yours
+      highlighted; tapping it removes it.
+- [ ] Sensitive post: Support and Relate only, with the "<name> marked
+      this post sensitive..." note (anonymous: the generic note).
+
+Who reacted:
+- [ ] Long-press the bar (feed, post screen, chapter reader) or the post
+      menu's Who reacted: opens on All; rows show the emoji at the right.
+- [ ] Swipe All / emojis / Comments / Reposts. From a repost count it
+      opens on Reposts and stays there once the tabs load.
+
+Sensitive and the "heavy one" sheet:
+- [ ] Write: "Sensitive" under Content warning (Post, Thread) and on
+      Story chapters; off by default; a draft or edit reloads it.
+- [ ] A sensitive post: "· ♡ Sensitive" in the meta line, no repost
+      button.
+- [ ] "kms" with Sensitive off: "This sounds like a heavy one". "Need help
+      now?" opens Help with the crisis lines first; back from Help, the
+      sheet returns.
+- [ ] "Keep writing" keeps the text; "Mark sensitive and post" and "Post
+      as is" both post (sensitive or not). No crisis panel after.
+- [ ] The same for an edit, publishing a draft, scheduling and a chapter.
+- [ ] Comments and messages with "kms" still show the crisis panel.
+
+Notifications:
+- [ ] "<name> reacted 🫂 to your post" with 🫂 in the circle, grouped by
+      post and emoji as before.
+
 ### F.32: reactions rework, part 1 (2026-12-16)
 
 No new build (no native changes); runs from Metro on the F.19+ dev build.
 Needs migration 029 and the F.32 web deploy first: an app from before F.32
-can't read the new reaction summaries. Screens are F.33's; this only keeps
-the app working with the new data.
-
-- [ ] **Reactions are emoji**: a new post shows 🫂 😔 ❤️; reacting,
-      switching and removing work, with the count moving at once.
-- [ ] **Who reacted**: long-press a reaction: Comments, each emoji used
-      (most used first), Reposts.
-- [ ] **Notifications**: a reaction reads "<name> reacted 🫂 to your
-      post".
-- [ ] **Crisis wording**: posting "kms" from Write stops with "Before this
-      goes up, choose whether to mark it as sensitive." (the known gap
-      until F.33; see Web).
+can't read the new reaction summaries. The screens and their checks are
+F.33's (above).
 
 ### F.31: Post, reports, chapter reposts, scheduled quotes (2026-12-16)
 
