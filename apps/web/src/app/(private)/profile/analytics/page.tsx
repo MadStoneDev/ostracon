@@ -1,5 +1,7 @@
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
+import { hasPerk } from "@/lib/server/entitlements";
+import { PLUS_COMING_SOON } from "@/lib/plus";
 import { reactionSetFor } from "@ostracon/shared/reactions";
 import {
   IconArticle,
@@ -22,6 +24,17 @@ export default async function UserAnalyticsPage() {
   } = await supabase.auth.getUser();
 
   if (!user) redirect("/auth");
+
+  // An Ostracon+ perk (F.31), checked on the server before anything is
+  // read. Until Phase G nothing sells it: a neutral line, no upsell.
+  if (!(await hasPerk(user.id, "stats"))) {
+    return (
+      <div className="flex flex-col gap-2 p-4 pb-[100px]">
+        <h1 className="text-2xl font-bold text-ink">Your stats</h1>
+        <p className="text-pencil">{PLUS_COMING_SOON}</p>
+      </div>
+    );
+  }
 
   // Fetch all user data in parallel
   const [

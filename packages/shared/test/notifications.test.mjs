@@ -12,6 +12,7 @@ import {
   notificationHref,
   notificationMatches,
   notificationTime,
+  systemNotificationText,
 } from "../src/notifications.ts";
 
 let seq = 0;
@@ -76,6 +77,18 @@ test("each kind links to its target", () => {
   assert.equal(notificationHref(n({ type: "reply", comment_id: "c1" })), "/post/p1#comment-c1");
   assert.equal(notificationHref(n()), "/post/p1");
   assert.equal(notificationHref(n({ type: "community_join_approved", fragment_id: null })), "/connect");
+});
+
+test("a scheduled quote post that wasn't published: the site's line, linking to the draft (F.31)", () => {
+  const unpublished = n({ type: "scheduled_unpublished", actor_id: null, fragment_id: "p7" });
+  assert.equal(
+    systemNotificationText(unpublished.type),
+    "Your scheduled post wasn't published because the post it quotes is no longer available",
+  );
+  assert.equal(notificationHref(unpublished), "/post/p7/edit");
+  assert.equal(notificationHref({ ...unpublished, fragment_id: null }), "/notifications");
+  assert.equal(notificationIconName("scheduled_unpublished"), "quote");
+  assert.equal(notificationAction("scheduled_unpublished"), "");
 });
 
 test("short times and excerpts", () => {

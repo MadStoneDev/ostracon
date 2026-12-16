@@ -1,5 +1,11 @@
 import { createAdminClient } from "@/utils/supabase/admin";
-import { entitlementsFor, isActiveSupport, type Entitlements, type SubscriptionRow } from "@/lib/entitlements";
+import {
+  entitlementsFor,
+  isActiveSupport,
+  type Entitlements,
+  type PlusFeature,
+  type SubscriptionRow,
+} from "@/lib/entitlements";
 
 /**
  * Ostracon+ status, read with the service role (subscriptions are private).
@@ -19,4 +25,9 @@ export async function isSupporter(userId: string): Promise<boolean> {
 
 export async function entitlementsOf(userId: string): Promise<Entitlements> {
   return entitlementsFor(await isSupporter(userId));
+}
+
+/** Does this user have this Ostracon+ perk now? (False if the lookup fails.) */
+export async function hasPerk(userId: string, perk: PlusFeature): Promise<boolean> {
+  return (await entitlementsOf(userId)).features.includes(perk);
 }

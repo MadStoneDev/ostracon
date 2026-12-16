@@ -8,3 +8,4 @@ export const pushReaction = record("reaction");
 export const pushNewFollower = record("new_follower");
 export const pushNewChapter = record("chapter");
 export const pushStaffPriorityReport = record("staff_priority");
+export const pushScheduledUnpublished = record("scheduled_unpublished");

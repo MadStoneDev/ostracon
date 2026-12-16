@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { ApiError, friendlyError } from "@/api/http";
 import { postsApi } from "@/api/posts";
@@ -45,6 +45,7 @@ import {
   schedulePresets,
   withAnonymous,
   withMode,
+  withStory,
   withoutQuote,
   type Draft,
   type EditablePost,
@@ -69,7 +70,7 @@ import {
 } from "@ostracon/shared/post-rules";
 import { patchPostEverywhere, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
 import { viewCache } from "@/state/cache";
-import { WRITE_MODES, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared/story-rules";
+import { WRITE_MODES, WRITE_MODE_HINTS, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared/story-rules";
 import { wordCount } from "@ostracon/shared/reading";
 import type { DraftDetail } from "@ostracon/shared/profile-tabs";
 import { useSession } from "@/state/accounts";
@@ -86,11 +87,11 @@ import { useSwipeDown } from "@/components/useSwipeDown";
 type Community = { id: string; name: string; display_name: string | null; post_permission?: string | null };
 
 /**
- * Write: Vent, Thread or Story; anonymous, comments, content warning, NSFW,
+ * Write: Post, Thread or Story; anonymous, comments, content warning, NSFW,
  * who can see it, a community, tags and scheduling. Posting as the current
  * account (the chip at the top), or anonymously.
  *
- * The header (Write.dc.html): X, the Vent / Thread / Story switcher, and the
+ * The header (Write.dc.html): X, the Post / Thread / Story switcher, and the
  * coral send icon, named "Post as @handle" or "Post anonymously". Closing
  * with unsaved words (X, Android's back, a swipe down) asks: Save draft,
  * Discard or Keep writing. A draft is kept on the server (your profile's
@@ -303,6 +304,18 @@ export default function Write() {
     setForced(next.selection);
   }
   const story = stories.find((s) => s.id === draft.storyId);
+  // A new chapter's "Allow reposts" starts at the previous chapter's (F.31),
+  // once per story picked: "Add chapter" from a story, the sheet, or a story
+  // just made. Edits and resumed drafts keep their own.
+  const repostsFromStory = useRef<string | null>(null);
+  useEffect(() => {
+    if (editId || params.draft || draft.mode !== "story" || !story) return;
+    if (repostsFromStory.current === story.id) return;
+    repostsFromStory.current = story.id;
+    setDraft(withStory(draft, story));
+    // Only when the picked story (or the list) changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [story?.id, draft.mode, editId, params.draft]);
   const visibility = VISIBILITY_OPTIONS.find((v) => v.value === draft.visibility)!;
   // Scheduling is an Ostracon+ perk: hidden for everyone else, and a time
   // left in a saved draft is dropped once we know.
@@ -562,6 +575,10 @@ export default function Write() {
         contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}
         footer={bodyFocused ? <FormatBar onFormat={format} /> : null}
       >
+          {/* What the picked mode is for: "Share an update or vent" under Post (F.31). */}
+          <Txt variant="small" tone="pencil" accessibilityLiveRegion="polite" style={{ marginTop: -6 }}>
+            {WRITE_MODE_HINTS[draft.mode]}
+          </Txt>
           {/* The story line first, then who you're posting as (Write.dc.html). */}
           {draft.mode === "story" ? (
             <Section title="Story">
@@ -618,7 +635,7 @@ export default function Write() {
             }}
             placeholder={
               draft.mode === "vent"
-                ? "What do you need to put down?"
+                ? "What's on your mind?"
                 : draft.mode === "thread"
                   ? "Start the thread. Add the next part after posting."
                   : "Begin the chapter…"
@@ -901,6 +918,7 @@ export default function Write() {
             detail={`${s.chapterCount} chapters · ${s.status}`}
             tone={draft.storyId === s.id ? "coral" : "ink"}
             onPress={() => {
+              // The effect above sets "Allow reposts" from the story (F.31).
               setDraft({ ...draft, storyId: s.id });
               setSheet(null);
             }}
@@ -989,7 +1007,7 @@ function ScheduleSheet({
 }
 
 /**
- * The header's Vent / Thread / Story switcher (Write.dc.html): small pills,
+ * The header's Post / Thread / Story switcher (Write.dc.html): small pills,
  * the picked one in ink.
  */
 function ModeSwitch({

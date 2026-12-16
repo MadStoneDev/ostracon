@@ -11,7 +11,6 @@ import {
   IconLock,
   IconLogout,
   IconMoon,
-  IconRosetteDiscountCheck,
   IconSettings,
   IconShieldLock,
   IconUser,
@@ -186,9 +185,6 @@ export function AccountMenuItems({
       {/* The same items as the phone's side drawer (DESIGN.md Layout). */}
       <MenuItem icon={<IconUser />} onSelect={() => actions.go("/profile")}>
         {account ? `Your profile` : "Profile"}
-      </MenuItem>
-      <MenuItem icon={<IconRosetteDiscountCheck />} onSelect={() => actions.go("/settings/subscription")}>
-        Ostracon+
       </MenuItem>
       <MenuItem icon={<IconSettings />} onSelect={() => actions.go("/settings")}>
         Settings

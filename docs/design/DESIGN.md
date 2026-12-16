@@ -68,7 +68,7 @@ Use **Tabler** at stroke 1.5 everywhere. No emoji anywhere in the UI.
 The set follows the post type automatically; authors never pick it.
 | Set | Applies to | Reactions (Tabler icon) |
 | --- | --- | --- |
-| Vent | normal posts | Heard (ear), Hug (heart), Same (users), Strength (shield) |
+| Vent | normal posts (Post in the composer; `post_type` `vent`) | Heard (ear), Hug (heart), Same (users), Strength (shield) |
 | Story | threads and story chapters | Loved it (heart), Gripping (bolt), Beautiful (star), More please (book) |
 | After dark | posts flagged NSFW | Hot (flame), Into it (heart), Wow (eye), Encore (repeat) |
 
@@ -84,7 +84,17 @@ How reactions look and work (updated 10 Dec, F.18):
 - **Supporter (Ostracon+):** the filled Tabler *rosette-discount-check* in the user's profile colour (coral by default). Shown next to their name everywhere.
 - **Verified (staff and confirmed accounts only, never sold):** the filled Tabler *shield-check*, always in ink.
 
-## Ostracon+ (A$2.49/month or A$24.99/year)
+## Ostracon+ (A$2.49/month or A$24.99/year, from Phase G)
+
+**Not on sale before Phase G (F.31).** No page or screen shows a price, a
+plan, a buy button or an upsell; where Ostracon+ would be sold the website
+says only "Ostracon+ is coming." (Settings › Ostracon+ reads "Coming soon"
+unless you're a supporter). The drawer and account menu don't list it. The
+supporter badge, existing subscriptions and support staff grant by hand
+keep working. **Story covers are free for everyone.** **Your stats** is a
+perk: the Settings row shows only to supporters, and the page checks on
+the server.
+
 - Profile colour schemes:
 
   | Scheme | Main | Light |
@@ -95,7 +105,7 @@ How reactions look and work (updated 10 Dec, F.18):
   | Moss | #9AAE7E | #CCD8B8 |
   | Ink | #3A3632 | #6E665E |
 
-- Pinned post, story covers, scheduled posts (split Post button → schedule sheet), story stats, bookmark collections, reading mode and offline stories.
+- Pinned post, scheduled posts (split Post button → schedule sheet), Your stats and story stats, bookmark collections, reading mode and offline stories. (Story covers are free: F.31.)
 
 ## Screens
 | Screen | File | Status |
@@ -108,7 +118,7 @@ How reactions look and work (updated 10 Dec, F.18):
 | New message modal | NewMessage.dc.html | Designed |
 | First run (fill your feed) | Welcome.dc.html | Designed |
 | Muted words | MutedWords.dc.html | Designed |
-| Write (Vent / Thread / Story, send icon, save-draft sheet on close) | Write.dc.html | Designed |
+| Write (Post / Thread / Story, send icon, save-draft sheet on close) | Write.dc.html | Designed |
 | Ostracon+ profile, colours and badges | PlusProfile.dc.html | Designed |
 | Schedule a post | PlusSchedule.dc.html | Designed |
 | Story stats and collections | PlusStories.dc.html | Designed |
@@ -162,7 +172,7 @@ Use an icon where the meaning is clear, with an accessible label: send (not "Pos
 - **Splash (app only):** night charcoal `#171513` in both themes, the logo with "Ostracon" under it, centred. The website shows no splash.
 - **Top bar, every screen, app and mobile web:** the Ostracon logo as a button on the left (opens the side drawer), then the page heading (Feed, Connect, Notifications, Messages…), then search and Notifications (with an unread dot) on the right. Tabs sit directly under it; the bar and tabs stay put while scrolling. No second heading inside the page.
 - **Post page (board decision, v5):** Back in place of the logo, then the page title "Post", in the app and on the web (on desktop, where the top bar steps aside for the left rail, the same Back and title head the column).
-- **Side drawer:** your avatar, display name and @handle; your other signed-in accounts with unread counts (tap to switch); Add another account; a line; Your profile, Ostracon+, Settings, Help, Lock Ostracon (only with a PIN), a Night switch, Admin (staff only); at the bottom Need help now?, Sign out of @handle and the app version.
+- **Side drawer:** your avatar, display name and @handle; your other signed-in accounts with unread counts (tap to switch); Add another account; a line; Your profile, Settings, Help, Lock Ostracon (only with a PIN), a Night switch, Admin (staff only); at the bottom Need help now?, Sign out of @handle and the app version.
 - **Bottom nav:** Home, Connect, the main button, Messages, then your avatar (opens your profile). Notifications live in the top bar.
   - The main button is a 64px coral circle that breaks through the top of the nav, ringed in the nav's colour. It's its own element, not a nav tab. Pressing it scales it slightly in place; it never moves.
   - It changes with context: Write (pencil) everywhere, **New message** (message-plus) while in Messages. Messages has no other new-message button.
@@ -172,15 +182,17 @@ Use an icon where the meaning is clear, with an accessible label: send (not "Pos
 - **First run:** a new account lands on "Welcome": a few communities to join and active people to follow, then "Go to your feed" (or Skip).
 - **Muted words:** Settings › Muted words: add a word or phrase, mute forever / 24 hours / 7 days; hidden from feeds, Hot, search and notifications.
 - **Images:** tap any image for a full-screen viewer; uploads take alt text.
-- **Write screen:** X on the left, the Vent / Thread / Story switcher in the centre of the header, and a coral send icon on the right (accessible name "Post as @handle" or "Post anonymously") with the who-and-audience line under it. There's no "Write" title. Closing with unsaved text asks Save draft / Discard / Keep writing.
+- **Write screen:** X on the left, the Post / Thread / Story switcher in the centre of the header, and a coral send icon on the right (accessible name "Post as @handle" or "Post anonymously") with the who-and-audience line under it. There's no "Write" title. Under the header, one pencil line says what the picked mode is for: "Share an update or vent" under Post (F.31: Post was called Vent; the database value is still `vent`). The Post placeholder is "What's on your mind?". Closing with unsaved text asks Save draft / Discard / Keep writing.
 - **Who can see it (F.30):** Public ("Any signed-in member, in feeds and search"), Followers, Mutuals and Link only ("Not in feeds or search"), the same words on web and in the app (`VISIBILITY_OPTIONS`). Never "Unlisted" or "Everyone". Wherever Link only is chosen, one line under it: "Anyone with the link who is signed in can read it, and links can be forwarded." Marketing and store copy says "Only signed-in members can read posts. Public posts can reach any member." and never "private by default".
-- **Drafts keep their sharing choices (F.30):** a resumed draft keeps its "Allow reposts" setting and its quote (the quoted post shows again under the text, with "Don't quote"). A new chapter sends its own switch; left out, it takes the previous chapter's. Publishing a quote draft whose original has gone asks: "The post you're quoting isn't available any more" with Post without the quote / Cancel.
+- **Drafts keep their sharing choices (F.30):** a resumed draft keeps its "Allow reposts" setting and its quote (the quoted post shows again under the text, with "Don't quote"). A new chapter's "Allow reposts" switch starts at the previous chapter's setting in both composers (on for a first chapter: F.31); left out of the request, the server does the same. A scheduled quote post whose original has gone by the time it's due goes back to drafts instead, with a notification ("Your scheduled post wasn't published because the post it quotes is no longer available"); the push never has the post's text. Publishing a quote draft whose original has gone asks: "The post you're quoting isn't available any more" with Post without the quote / Cancel.
 - **Reply boxes:** the send button is a coral circle.
 - **Keyboard:** fields and the reply box always move above the keyboard, app-wide; nothing is ever covered.
 - **Connect:** two tabs, Joined and Discover. Discover has one "All topics" filter that opens a sheet of categories. There is no "New" topic (board decision, v5).
 - **Usernames (board decision, v5):** the hint and every error under a username field use the shared wording (`packages/shared/src/usernames.ts`: "Letters, numbers and underscores…", "At least 3 characters.", "@name is taken. Try another."), on web and app alike.
 - **Profile:** a banner across the top with the avatar overlapping it. Your own profile shows a pencil button (Edit profile) and an extra tab only you can see, Drafts. The Reacted tab shows to everyone by default; Settings › Privacy › "Show posts I've reacted to" (on by default) turned off leaves it to you alone, and the server enforces it. On the board, tap the avatar to switch between your view and a visitor's.
 - **"Make my profile private" (F.30):** hides your photos and your Reacted tab from people who don't follow you, and nothing else: name, bio, avatar, banner, posts, stories, communities and follow lists still show, and anyone can follow without approval. Settings says exactly that under the switch (`PRIVATE_PROFILE_HINT`; checked from a second account in `supabase/tests/profile_privacy.test.sql`).
+- **Describing Ostracon (F.31):** the landing page, /info and the store listing use the same words (`apps/web/src/lib/about.ts`): "a quiet place to write what's on your mind: how your day went, a rant about nothing, the thing you can't say out loud, or a story told one post at a time." The examples are an everyday post, a vent and a serial story. Never "fragments".
+- **Reports (F.31):** spam and personal-information reports need no written detail (the reporter points at the content; a line under the reason says "We see what you're reporting. No need to repeat it."). Other reasons still ask for 15 words, except the worried and self-harm ones.
 - **Who can message me:** the line under it says "Unless you choose No one, people you follow can message you without a request. With Everyone, other people's messages arrive as requests."
 - **Profile photos (ProfilePhotos.dc.html, option A):** up to six, free for everyone. A strip of tall thumbnails (112 × 150, 12px corners) under the bio that scrolls sideways; tap one for the full-screen viewer, which swipes through them all ("Photo 2 of 5"). On your own profile "Add photo" (a dashed tile) sits at the end of the strip, and "Edit photos" reorders, deletes and adds alt text. Others can report a photo from the viewer. Swimwear, bikinis, lingerie and underwear are fine; nudity, sexual content, gore, self-harm, weapons aimed at people, hate symbols and any photo with a child in it are refused, and the refusal names the rule.
 - **Leaving a group:** "Leave group" in the conversation's menu, after a confirm; the others see a quiet centred line, "<name> left". 1:1 chats keep Delete.

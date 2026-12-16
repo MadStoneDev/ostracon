@@ -93,8 +93,8 @@ export default function FlagForm({
 
       {selectedReason && "hint" in selectedReason && (
         <p className="mt-3 text-ui text-pencil">
-          {selectedReason.hint} If they&apos;re in immediate danger, call 000
-          (or your local emergency number).
+          {selectedReason.hint}
+          {isWorried && " If they're in immediate danger, call 000 (or your local emergency number)."}
         </p>
       )}
 

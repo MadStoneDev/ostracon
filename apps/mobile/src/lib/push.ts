@@ -96,6 +96,7 @@ export const CHANNEL_FOR: Record<string, ChannelId> = {
   reaction: "activity",
   follow: "activity",
   priority_report: "activity",
+  post_status: "activity",
   summary: "activity",
   chapter: "stories",
 };

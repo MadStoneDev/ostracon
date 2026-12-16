@@ -8,8 +8,14 @@ const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
 test("posts and comments pick a flag reason and explain in 15 words", () => {
   assert.ok(reasonsFor("post")?.some((r) => r.value === "worried"));
   assert.equal(reportProblem("post", "", ""), "Pick a reason.");
-  assert.match(reportProblem("post", "spam", words(5)) ?? "", /15 words/);
-  assert.equal(reportProblem("post", "spam", words(15)), null);
+  assert.match(reportProblem("post", "harassment", words(5)) ?? "", /15 words/);
+  assert.equal(reportProblem("post", "harassment", words(15)), null);
+});
+
+test("spam and personal information point at the content: no words needed (F.31)", () => {
+  assert.equal(reportProblem("post", "spam", ""), null);
+  assert.equal(reportProblem("comment", "personal_info", ""), null);
+  assert.equal(reportProblem("post", "personal_info", words(3)), null);
 });
 
 test("worried and self-harm reports need no essay and show the crisis panel", () => {

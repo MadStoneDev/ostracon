@@ -10,9 +10,14 @@ export type PushCategory =
   | "reaction"
   | "follow"
   | "chapter"
-  | "priority_report";
+  | "priority_report"
+  | "post_status";
 
-/** The settings.push_notifications switch each category obeys. */
+/**
+ * The settings.push_notifications switch each category obeys. "post_status"
+ * (a scheduled post that wasn't published, F.31) is about the writer's own
+ * post: no switch turns it off ("account" is never set, so it's always on).
+ */
 export const PUSH_SETTING_FOR: Record<PushCategory, string> = {
   message: "messages",
   message_request: "messages",
@@ -21,6 +26,7 @@ export const PUSH_SETTING_FOR: Record<PushCategory, string> = {
   follow: "follows",
   chapter: "stories",
   priority_report: "priority_reports",
+  post_status: "account",
 };
 
 /** Seconds between pushes to one user; anything sooner waits to be batched. */
@@ -79,6 +85,7 @@ const NOUNS: Record<PushCategory, [string, string]> = {
   follow: ["new follower", "new followers"],
   chapter: ["new chapter", "new chapters"],
   priority_report: ["top-priority report", "top-priority reports"],
+  post_status: ["update about your posts", "updates about your posts"],
 };
 
 const ORDER: PushCategory[] = [
@@ -89,6 +96,7 @@ const ORDER: PushCategory[] = [
   "reaction",
   "follow",
   "chapter",
+  "post_status",
 ];
 
 function landingFor(categories: Set<PushCategory>): string {

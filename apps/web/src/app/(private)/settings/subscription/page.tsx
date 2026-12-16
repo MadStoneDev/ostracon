@@ -38,7 +38,10 @@ export default async function SubscriptionPage() {
 
   return (
     <SettingsPage>
-      <SettingsPageHeader title="Ostracon+" description="Manage your subscription and billing." />
+      <SettingsPageHeader
+        title="Ostracon+"
+        description={currentSubscription ? "Manage your subscription and billing." : undefined}
+      />
 
       <SubscriptionManager
         plans={plans || []}

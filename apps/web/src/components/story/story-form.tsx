@@ -10,6 +10,7 @@ import {
   MAX_STORY_BLURB_LENGTH,
   MAX_STORY_CONTENT_WARNING_LENGTH,
   MAX_STORY_TITLE_LENGTH,
+  STORY_FORM_COPY,
   STORY_STATUSES,
   STORY_STATUS_LABELS,
   normaliseStoryFields,
@@ -270,9 +271,7 @@ export default function StoryForm({
         </label>
       )}
 
-      <p className="text-ui-xs text-pencil">
-        Stories are always posted under your name. To share something anonymously, use Vent.
-      </p>
+      <p className="text-ui-xs text-pencil">{STORY_FORM_COPY.named}</p>
 
       {error && <p className="text-ui text-destructive">{error}</p>}
       {saved && <p className="text-ui text-coral-ink">Saved.</p>}

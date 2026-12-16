@@ -1,6 +1,8 @@
 # Ostracon in the App Store and Google Play
 
-Drafts for Richard to check and paste in. App version 0.6.0, bundle id /
+Drafts for Richard to check and paste in. The description uses the same
+words as the landing page and /info (`apps/web/src/lib/about.ts`;
+`apps/web/src/lib/about.test.mjs` checks they match). App version 0.6.0, bundle id /
 package `app.ostracon`. Character limits are noted; the drafts fit them.
 
 ## Listing text
@@ -10,20 +12,22 @@ package `app.ostracon`. Character limits are noted; the drafts fit them.
 - **Name** (30): `Ostracon`
 - **Subtitle** (30): `Put it down somewhere`
 - **Promotional text** (170):
-  > A quiet place to write what's on your mind: a rant about nothing, the
+  > Write what's on your mind: how your day went, a rant about nothing, the
   > thing you can't say out loud, or a story told one post at a time. 21+.
 - **Description** (4,000):
-  > Ostracon is a quiet place to write what's on your mind, for adults 21 and over.
+  > Ostracon is a quiet place to write what's on your mind: how your day
+  > went, a rant about nothing, the thing you can't say out loud, or a story
+  > told one post at a time. Ostracon is for adults 21 and over.
   >
   > SAY IT, THEN LET IT GO
-  > Write under your username or flip a post to anonymous. Add a content
-  > warning when it's heavy. People can comment, or just leave a Heard, Hug,
-  > Same or Strength.
+  > Share an update or vent. Write under your username or flip a post to
+  > anonymous. Add a content warning when it's heavy. People can comment or
+  > react.
   >
   > TELL IT IN PARTS
-  > String posts into a thread, or start a Story with chapters and a contents
-  > page. Readers follow it, pick up where they left off, and hear when the
-  > next chapter lands.
+  > String posts into a thread, or start a Story with a cover, chapters and a
+  > contents page. Readers follow it, pick up where they left off, and hear
+  > when the next chapter lands.
   >
   > FIND THE ONES WHO GET IT
   > Follow writers, join communities around what you're going through or what
@@ -53,7 +57,7 @@ package `app.ostracon`. Character limits are noted; the drafts fit them.
 ### Google Play
 
 - **App name** (30): `Ostracon`
-- **Short description** (80): `A quiet place to write what's on your mind. Vent, tell stories, find your people`
+- **Short description** (80): `Write what's on your mind: everyday posts, vents and stories. Find your people`
 - **Full description** (4,000): the App Store description above.
 - **Category**: Social. **Tags**: Social networking, Journaling, Writing.
 - **Contact**: `support@ostracon.app`, website `https://ostracon.app`,
@@ -61,8 +65,9 @@ package `app.ostracon`. Character limits are noted; the drafts fit them.
 
 ### Screenshots to take (on a dev build, day and night)
 
-1. Home feed (Following) with a vent and a story chapter, reactions shown.
-2. Write: Vent mode with the "posting as" chip.
+1. Home feed (Following) with an everyday post, a vent and a story chapter,
+   reactions shown.
+2. Write: Post mode ("Share an update or vent") with the "posting as" chip.
 3. A story's contents page, then the reader (Night, Large text).
 4. A conversation with a reaction and a voice message.
 5. Settings with "Need help now?" at the top.
@@ -181,10 +186,14 @@ privacy manifest (`app.json` › `ios.privacyManifests`).
 > <`follow_web`: "only for 21+ accounts that opt in on the website; it
 > can't be turned on in the app and is blurred by default">.
 >
-> Ostracon+ is sold on the website only; the app doesn't offer, mention or
-> link to it.
+> Ostracon+ isn't on sale yet. When it opens it will be sold on the
+> website only; the app doesn't offer, mention or link to it.
 
 ## Selling Ostracon+
+
+Not on sale until Phase G (F.31): the website shows no prices, plans or buy
+buttons, only "Ostracon+ is coming.", and `POST /api/stripe/checkout`
+refuses (`403 not_on_sale`). Story covers are free for everyone.
 
 The app has no purchase screens and no links to buy Ostracon+ (App Store
 3.1.1 / 3.1.3, Play payments policy). Supporter features bought on the web

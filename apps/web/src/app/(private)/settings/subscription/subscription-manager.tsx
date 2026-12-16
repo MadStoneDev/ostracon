@@ -6,6 +6,7 @@ import type { UserSubscription } from "@/utils/subscription";
 import { IconCheck, IconAlertCircle } from "@tabler/icons-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { PLUS_COMING_SOON, PLUS_ON_SALE } from "@/lib/plus";
 
 type Plan = {
   id: string;
@@ -107,7 +108,11 @@ export default function SubscriptionManager({
         </div>
       )}
 
+      {/* Not on sale until Phase G (F.31): no plans, prices or buy buttons. */}
+      {!PLUS_ON_SALE && !currentSubscription && <p className="text-ui text-pencil">{PLUS_COMING_SOON}</p>}
+
       {/* Plan cards */}
+      {PLUS_ON_SALE && (
       <div>
         <h2 className="font-reading text-lg font-semibold text-ink mb-4">
           {currentSubscription ? "Change Plan" : "Choose a Plan"}
@@ -137,6 +142,7 @@ export default function SubscriptionManager({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

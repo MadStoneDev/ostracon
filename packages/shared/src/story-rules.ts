@@ -19,22 +19,33 @@ export const MAX_STORY_TITLE_LENGTH = 200;
 export const MAX_STORY_BLURB_LENGTH = 300;
 export const MAX_STORY_CONTENT_WARNING_LENGTH = 60;
 
-/** The Write screen's modes, and the post type each saves as. */
+/**
+ * The Write screen's modes, and the post type each saves as. The values
+ * are database values (fragments.post_type): a plain post is still "vent"
+ * there; only the labels say Post (F.31).
+ */
 export const WRITE_MODES = ["vent", "thread", "story"] as const;
 export type WriteMode = (typeof WRITE_MODES)[number];
 export type PostType = WriteMode;
 
 export const WRITE_MODE_LABELS: Record<WriteMode, string> = {
-  vent: "Vent",
+  vent: "Post",
   thread: "Thread",
   story: "Story",
+};
+
+/** The line under the switcher: what the picked mode is for. */
+export const WRITE_MODE_HINTS: Record<WriteMode, string> = {
+  vent: "Share an update or vent",
+  thread: "A post continued in parts. Add the next part after posting.",
+  story: "A chapter of one of your stories",
 };
 
 export function isWriteMode(value: unknown): value is WriteMode {
   return typeof value === "string" && (WRITE_MODES as readonly string[]).includes(value);
 }
 
-/** A story chapter, a quick-thread post, or a plain post (a vent). */
+/** A story chapter, a quick-thread post, or a plain post (post_type "vent"). */
 export function postTypeFor(opts: {
   storyId?: string | null;
   seriesTitle?: string | null;
@@ -362,7 +373,7 @@ export const STORY_FORM_COPY = {
   community: "Community",
   noCommunity: "None (your profile only)",
   communityHint: "New chapters are posted there too.",
-  named: "Stories are always posted under your name. To share something anonymously, use Vent.",
+  named: "Stories are always posted under your name. To share something anonymously, use Post.",
   create: "Create and write chapter 1",
   save: "Save story",
   saved: "Saved.",

@@ -54,6 +54,56 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.31: small fixes before v0.8.0 (2026-12-16)
+
+**Migration 028** (`supabase/migrations/028_scheduled_quote_unpublished.sql`):
+adds the `scheduled_unpublished` notification type and the `post_status`
+push category. Run it in Supabase Studio **before** deploying (the cron
+writes both). The F.31 commit is local: push it when you're ready.
+
+- [ ] **Migration 028**: run it in Supabase Studio (safe to run twice).
+- [ ] **Deploy**: the push deploys the site. The app's F.31 changes need
+      it (`lastChapterAllowsReposts`, the new notification).
+- [ ] **Post, not Vent**: Write shows Post / Thread / Story, with "Share
+      an update or vent" under the header on Post (and a line for Thread
+      and Story). The Post placeholder is "What's on your mind?". The
+      story form says "To share something anonymously, use Post."
+- [ ] **Story covers are free**: from an account without Ostracon+, make
+      a story and add a cover: it saves.
+- [ ] **Your stats**: as a non-supporter, Settings has no "Your stats"
+      row, and `/profile/analytics` says only "Ostracon+ is coming." As a
+      supporter (a `subscriptions` row), the row shows and the page opens.
+- [ ] **Nothing for sale**: the landing page has no prices and no
+      Ostracon+ link in the top bar (one line: "Ostracon+ is coming.
+      Posting, messages and safety are always free."). Settings ›
+      Ostracon+ reads "Coming soon" (no price); its page shows no plans or
+      buttons. The account menu and the phone drawer have no Ostracon+
+      item. Supporter badges still show.
+- [ ] **Reports**: report a post as Spam with no details: it's accepted
+      (the line under the reason says "We see what you're reporting. No
+      need to repeat it."). Same for Personal information sharing.
+      Harassment still asks for 15 words.
+- [ ] **Landing and /info**: no "fragments" anywhere; the hero and /info
+      show an everyday post, a vent and a serial story; both use the same
+      description as `docs/mobile/STORE.md`.
+- [ ] **Chapter reposts**: in a story whose last chapter has reposts off,
+      Add chapter (web): the switch starts off. A story with no chapters
+      starts on.
+- [ ] **Scheduled quote**: as a supporter, quote a post and schedule it
+      15 minutes ahead. From the quoted post's account, delete it (or turn
+      off its reposts). After the time (the cron runs every 5 minutes) the
+      quote is in your Drafts, not in any feed, with a notification "Your
+      scheduled post wasn't published because the post it quotes is no
+      longer available" (tap: it opens the draft). The push says the same
+      and has none of the post's words.
+- [ ] **Store listing**: paste the new promotional text, description and
+      Play short description from `docs/mobile/STORE.md` when you next
+      edit the listings; the screenshot list now asks for Post mode and an
+      everyday post.
+- [ ] **Decision: an admin "grant"**: I found no grant button in Admin;
+      support given by hand (a `subscriptions` row) works as before and
+      shows the badge. If you meant a button, that's new work.
+
 ### Phase F.30: privacy and sharing fixes (2026-12-16)
 
 No migration. A new database test (`supabase/tests/profile_privacy.test.sql`,
@@ -1059,6 +1109,24 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.31: Post, reports, chapter reposts, scheduled quotes (2026-12-16)
+
+No new build (no native changes); runs from Metro on the F.19+ dev build.
+Needs migration 028 and the F.31 web deploy first.
+
+- [ ] **Post, not Vent**: Write shows Post / Thread / Story, with "Share
+      an update or vent" under the header on Post.
+- [ ] **Reports**: Spam and Personal information sharing need no details
+      ("Details (optional)"); Harassment still asks for 15 words.
+- [ ] **Chapter reposts**: Add chapter on a story whose last chapter has
+      reposts off: Allow reposts starts off. Picking a story from the
+      sheet does the same; a story with no chapters starts on.
+- [ ] **Scheduled quote**: when a scheduled quote is moved back to drafts
+      (see Web), the notification opens the draft in Write, and the push
+      shows no post text.
+- [ ] **No Ostracon+**: nothing in the app mentions or sells it (as
+      before); supporter badges still show.
 
 ### F.30: privacy and sharing fixes (2026-12-16)
 

@@ -19,6 +19,9 @@ test("entitlements: supporters get every perk, others none", () => {
   assert.deepEqual(entitlementsFor(true), { plus: true, features: [...PLUS_FEATURES] });
   assert.deepEqual(entitlementsFor(false), { plus: false, features: [] });
   assert.ok(PLUS_FEATURES.includes("schedule"));
+  // F.31: Your stats is a perk; story covers are free and never listed.
+  assert.ok(PLUS_FEATURES.includes("stats"));
+  assert.ok(!PLUS_FEATURES.some((f) => /cover/.test(f)));
 });
 
 test("scheduling means a new time in the future", () => {

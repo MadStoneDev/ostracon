@@ -107,8 +107,8 @@ Manual testing checklist for every feature and flow. Work through each section t
 - [ ] Try a title > 300 chars — verify error
 
 ### 2.7 Stories, threads and the Write modes
-- [ ] Write screen shows Vent / Thread / Story. Thread needs a name; Story needs a story (or "New story")
-- [ ] Anonymous is offered only in Vent; NSFW and content warning are hidden in Story (they come from the story)
+- [ ] Write screen shows Post / Thread / Story ("Share an update or vent" under Post). Thread needs a name; Story needs a story (or "New story")
+- [ ] Anonymous is offered only in Post; NSFW and content warning are hidden in Story (they come from the story)
 - [ ] `/story/new`: title, blurb (max 300), cover (Sightengine-checked), status, NSFW, content warning, community
 - [ ] `/story/[id]`: cover or typographic cover, author (never Anonymous), blurb, status, chapters with read ticks, Follow story, total reads, Start/Continue reading
 - [ ] `/story/[id]/[chapter]`: reader with previous/next, "n of N", progress bar; reopening resumes where you stopped
@@ -168,7 +168,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 ## 4. Reactions & Engagement
 
 ### 4.1 Reaction sets
-- [ ] A normal post (Vent) shows Heard (ear), Hug (heart), Same (people), Strength (shield), each with a count
+- [ ] A normal post (Post) shows Heard (ear), Hug (heart), Same (people), Strength (shield), each with a count
 - [ ] A thread or story chapter shows Loved it (heart), Gripping (bolt), Beautiful (star), More please (book)
 - [ ] An NSFW post shows Hot (flame), Into it (heart), Wow (eye), Encore (repeat)
 - [ ] Tap a reaction — it highlights and its count goes up
@@ -176,7 +176,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 - [ ] Tap your current one again — it's removed
 - [ ] Reload: counts and your reaction stay. The group icon on the right shows the total and opens "Reactions" (who reacted with what)
 - [ ] Reactions off: reactions can't be tapped, but your existing one can still be removed
-- [ ] React to a Vent post, then flag it NSFW (edit): the After dark set shows with zero counts; unflag it and the old reactions come back
+- [ ] React to a normal post, then flag it NSFW (edit): the After dark set shows with zero counts; unflag it and the old reactions come back
 - [ ] No emoji anywhere in reactions, notifications or pushes
 - [ ] Comments still have a single like (heart)
 

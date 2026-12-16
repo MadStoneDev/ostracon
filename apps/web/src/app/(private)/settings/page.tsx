@@ -4,7 +4,8 @@ import SettingsHome from "@/components/settings/settings-home";
 import { createClient } from "@/utils/supabase/server";
 import { getUserSubscription } from "@/utils/subscription";
 import { isPinEnabled } from "@/utils/redis/pin-lock";
-import { PLUS_PRICE_LABEL } from "@/lib/plus";
+import { PLUS_ON_SALE, PLUS_PRICE_LABEL } from "@/lib/plus";
+import { hasPerk } from "@/lib/server/entitlements";
 
 export const metadata: Metadata = {
   title: "Settings | Ostracon",
@@ -19,7 +20,7 @@ export default async function Settings() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/auth");
 
-  const [{ data: profile }, blocked, muted, mutedWords, factors, subscription] = await Promise.all([
+  const [{ data: profile }, blocked, muted, mutedWords, factors, subscription, stats] = await Promise.all([
     supabase.from("profiles").select("username, display_name").eq("id", user.id).single(),
     supabase.from("blocked_users").select("blocked_id", { count: "exact", head: true }).eq("blocker_id", user.id),
     supabase.from("muted_users").select("muted_id", { count: "exact", head: true }).eq("muter_id", user.id),
@@ -31,6 +32,7 @@ export default async function Settings() {
       .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
     supabase.auth.mfa.listFactors(),
     getUserSubscription(user.id),
+    hasPerk(user.id, "stats"),
   ]);
 
   const twoFactor = !!factors.data?.totp?.some((f) => f.status === "verified");
@@ -41,7 +43,7 @@ export default async function Settings() {
       displayName={(profile?.display_name as string | null) ?? null}
       counts={{ people: (blocked.count ?? 0) + (muted.count ?? 0), mutedWords: mutedWords.error ? null : (mutedWords.count ?? 0) }}
       security={{ twoFactor, pin: isPinEnabled(user) }}
-      plus={{ active: subscription?.status === "active", priceLabel: PLUS_PRICE_LABEL }}
+      plus={{ active: subscription?.status === "active", stats, priceLabel: PLUS_ON_SALE ? PLUS_PRICE_LABEL : null }}
     />
   );
 }

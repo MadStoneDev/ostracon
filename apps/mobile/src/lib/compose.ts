@@ -8,6 +8,7 @@ import {
   VISIBILITY_OPTIONS as SHARED_VISIBILITY_OPTIONS,
   anonymousConflict,
   anonymousNeedsAudience,
+  chapterAllowReposts,
   normaliseContentWarning,
   type PostVisibility,
 } from "@ostracon/shared/post-rules";
@@ -99,6 +100,15 @@ export function withMode(draft: Draft, mode: WriteMode): Draft {
     // A chapter can't quote a post.
     quoteOf: mode === "story" ? null : draft.quoteOf,
   };
+}
+
+/**
+ * A new chapter for this story: its "Allow reposts" starts at the previous
+ * chapter's setting, on for the first (F.31, as the server does when the
+ * switch is left out). `lastChapterAllowsReposts` comes from GET /api/stories.
+ */
+export function withStory(draft: Draft, story: { id: string; lastChapterAllowsReposts?: boolean | null }): Draft {
+  return { ...draft, storyId: story.id, allowReposts: chapterAllowReposts(undefined, story.lastChapterAllowsReposts) };
 }
 
 /**

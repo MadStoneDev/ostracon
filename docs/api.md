@@ -293,6 +293,19 @@ both out to keep them. The apps send the tags as typed, by name, in
 A post scheduled while supporting keeps its time when edited after support
 lapses; moving it to a new future time needs Ostracon+.
 
+**Scheduled quote posts (F.31).** When the scheduled publishing job runs
+(every 5 minutes; it checks everything due before its next run), a quote
+post scheduled for later is checked again as when it was made. If the
+original was deleted, made private, stopped allowing quotes or is blocked
+either way, the post isn't published: it goes back to your drafts
+(`is_draft` true, `published_at` null, `quoteOf` kept so you can see what it
+was) and you get a notification, `type: "scheduled_unpublished"` with the
+post's `fragment_id` ("Your scheduled post wasn't published because the post
+it quotes is no longer available", linking to `/post/:id/edit`; the app
+opens the draft). The push (`category: "post_status"`, on whatever the push
+settings) says the same and never includes the post's text. Publishing the
+draft again asks as any quote draft does (`409 quote_unavailable`).
+
 ### `DELETE /api/posts/:id`
 
 Delete your own post. `200`: `{ "deleted": true }`
@@ -321,7 +334,9 @@ text.
 
 ### Post rules (all clients)
 
-- **Post types.** `fragments.post_type` is `vent` (a single post), `thread`
+- **Post types.** `fragments.post_type` is `vent` (a single post, labelled
+  **Post** in every client since F.31: the composer's Post / Thread / Story,
+  "Share an update or vent"; the database value stays `vent`), `thread`
   (a quick thread: `series_slug`/`series_title` set) or `story` (a chapter:
   `story_id` and `chapter_position` set). The server sets it from
   `seriesTitle`/`storyId`; the reaction set follows it (see Reactions).
@@ -603,7 +618,7 @@ routes below):
 
 A user's stories you can see, most recently updated first (default: your own).
 
-`200`: `{ "stories": [ Story & { "chapterCount": 3 } ] }` where `Story` is:
+`200`: `{ "stories": [ Story & { "chapterCount": 3, "lastChapterAllowsReposts": true } ] }` where `Story` is:
 
 ```json
 {
@@ -623,8 +638,12 @@ A user's stories you can see, most recently updated first (default: your own).
 }
 ```
 
-`chapterCount` counts the chapters you can read. `reads` is the story's total
-reads: each first read of a chapter by someone other than the author.
+`chapterCount` counts the chapters you can read. `lastChapterAllowsReposts`
+is the last chapter's "Allow reposts" (`null` with no chapters): both
+composers start a new chapter's switch there, on for a first chapter (F.31),
+as `POST /api/stories/:id/chapters` does when `allowReposts` is left out.
+`reads` is the story's total reads: each first read of a chapter by someone
+other than the author.
 
 ### `POST /api/stories`
 
@@ -1226,7 +1245,7 @@ the person, so ignore them. Signed-out (`anon`) sockets get nothing.
 | `type` | string | `post`, `comment`, `user`, `message`, `image`, `community` or `photo` (a profile photo). |
 | `targetId` | string | The post, comment, user, message, community or profile photo id; for `image`, the image URL. |
 | `reason` | string | Posts and comments: one of the flag reasons in `packages/shared/src/reports.ts` (`worried`, `self_harm`, `nsfw`, `violence`, `harassment`, `personal_info`, `impersonation`, `illegal_content`, `spam`). Messages: one of `MESSAGE_REPORT_REASONS` in `packages/shared/src/message-rules.ts`. Profile photos: one of `PROFILE_PHOTO_REPORT_REASONS` in `packages/shared/src/profile-photos.ts` (`minor`, `nudity`, `violence`, `hate`, `impersonation`, `other`). Users, images and communities: free text, up to 300 characters. |
-| `details` | string | Posts and comments: at least 15 words, except `worried` and `self_harm` (optional). Up to 2,000 characters. |
+| `details` | string | Posts and comments: at least 15 words, except `worried`, `self_harm`, `spam` and `personal_info` (optional: a spam or personal-information report points at the content, so the reporter needn't repeat it; F.31). Up to 2,000 characters. |
 
 `201`: `{ "reported": true }`
 
@@ -1833,18 +1852,31 @@ The caller's supporter status and perks. Session cookie or Bearer; account
 rules; 60 a minute.
 
 ```json
-{ "plus": true, "features": ["schedule"] }
+{ "plus": true, "features": ["schedule", "stats"] }
 ```
 
 `plus` is true while a subscription is active (or past due while Stripe
-retries) and its paid period hasn't ended. Perks (`features`): `schedule`,
-scheduling posts and chapters for later. Use it to hide what the account
+retries) and its paid period hasn't ended (a row staff add by hand counts
+the same). Perks
+(`features`): `schedule`, scheduling posts and chapters for later, and
+`stats`, Your stats (the website's `/profile/analytics`, checked on the
+server; others see "Ostracon+ is coming."). Story covers are free for
+everyone and aren't a perk (F.31). Use it to hide what the account
 can't use; the server enforces each perk anyway: `scheduledFor` in the
 future from a non-supporter (web or API) is `403`:
 
 ```json
 { "error": "Scheduling posts is an Ostracon+ perk.", "code": "plus_required" }
 ```
+
+### Not on sale before Phase G
+
+Until Phase G (F.31, `PLUS_ON_SALE` in `apps/web/src/lib/plus.ts`) no
+client shows a price, plan, buy button or upsell; the website says only
+"Ostracon+ is coming." `POST /api/stripe/checkout` is `403`:
+`{ "error": "Ostracon+ is coming.", "code": "not_on_sale" }`. Supporter
+badges, existing subscriptions ("Manage billing") and support granted by
+staff (a `subscriptions` row added by hand) keep working.
 
 ### Supporter badges (anyone)
 

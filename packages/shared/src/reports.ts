@@ -11,11 +11,15 @@ export const POST_FLAG_REASONS = [
   { value: "nsfw", label: "NOT marked as NSFW but should be" },
   { value: "violence", label: "Incites violence or harm" },
   { value: "harassment", label: "Harassment or bullying" },
-  { value: "personal_info", label: "Personal information sharing" },
+  {
+    value: "personal_info",
+    label: "Personal information sharing",
+    hint: "We see what you're reporting. No need to repeat it.",
+  },
   { value: "impersonation", label: "Impersonation or fake account" },
   { value: "self_harm", label: "Self-harm or suicide content" },
   { value: "illegal_content", label: "Illegal activities or substances" },
-  { value: "spam", label: "Spam" },
+  { value: "spam", label: "Spam", hint: "We see what you're reporting. No need to repeat it." },
 ] as const;
 
 export type PostFlagReason = (typeof POST_FLAG_REASONS)[number]["value"];
@@ -27,12 +31,22 @@ export const TOP_PRIORITY_FLAG_REASONS: readonly PostFlagReason[] = [
 ];
 
 /**
+ * Reasons where the report points at the content and needs no detail
+ * (F.31): spam and personal information speak for themselves, and the
+ * reporter shouldn't have to repeat someone's details to report them.
+ */
+export const NO_DETAIL_FLAG_REASONS: readonly PostFlagReason[] = ["spam", "personal_info"];
+
+/**
  * Words of detail required per reason. Someone worried about a person
- * shouldn't have to write an essay first.
+ * shouldn't have to write an essay first; nor should someone reporting
+ * spam or personal information.
  */
 export const DEFAULT_MIN_DETAIL_WORDS = 15;
 export function minDetailWords(reason: string): number {
-  return isTopPriorityFlagReason(reason) ? 0 : DEFAULT_MIN_DETAIL_WORDS;
+  if (isTopPriorityFlagReason(reason)) return 0;
+  if ((NO_DETAIL_FLAG_REASONS as readonly string[]).includes(reason)) return 0;
+  return DEFAULT_MIN_DETAIL_WORDS;
 }
 
 export const MAX_FLAG_DETAILS_LENGTH = 2000;

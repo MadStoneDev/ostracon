@@ -38,10 +38,29 @@ export async function repostableOriginal(
   postId: unknown,
   action: "repost" | "quote",
 ): Promise<{ ok: true; post: Original } | { ok: false; failure: WriteFailure }> {
+  return checkOriginal(ctx.supabase, ctx.userId, postId, action);
+}
+
+/**
+ * Can this writer still quote this post? The same rules, read with the
+ * service role: for the scheduled publishing cron, which has no session
+ * (F.31). Only public posts pass, so reading past row-level security shows
+ * nothing the writer couldn't see.
+ */
+export async function quotableForWriter(writerId: string, postId: unknown): Promise<boolean> {
+  return (await checkOriginal(createAdminClient(), writerId, postId, "quote")).ok;
+}
+
+async function checkOriginal(
+  client: WriteContext["supabase"],
+  userId: string,
+  postId: unknown,
+  action: "repost" | "quote",
+): Promise<{ ok: true; post: Original } | { ok: false; failure: WriteFailure }> {
   if (typeof postId !== "string" || !UUID_RE.test(postId)) {
     return { ok: false, failure: failure("Post not found", 404) };
   }
-  const { data } = await ctx.supabase
+  const { data } = await client
     .from("fragments")
     .select("id, user_id, visibility, allow_reposts, is_draft, deleted_at, published_at")
     .eq("id", postId)
@@ -54,10 +73,10 @@ export async function repostableOriginal(
   if ((post.visibility ?? "public") !== "public" || isAnonymousAuthor(post.user_id) || post.allow_reposts === false) {
     return { ok: false, failure: failure(refused, 403) };
   }
-  if (action === "repost" && post.user_id === ctx.userId) {
+  if (action === "repost" && post.user_id === userId) {
     return { ok: false, failure: failure("You can't repost your own post", 400) };
   }
-  if (post.user_id !== ctx.userId && (await blockedEitherWay(ctx.userId, post.user_id))) {
+  if (post.user_id !== userId && (await blockedEitherWay(userId, post.user_id))) {
     return { ok: false, failure: failure(refused, 403) };
   }
   return { ok: true, post };

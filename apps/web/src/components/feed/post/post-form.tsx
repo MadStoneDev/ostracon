@@ -34,13 +34,14 @@ import {
   QUOTE_UNAVAILABLE_CODE,
   anonymousConflict,
   anonymousNeedsAudience,
+  chapterAllowReposts,
   modeRevealsName,
   normaliseContentWarning,
   postingSummary,
   revealNamePrompt,
   WRITE_OPTION_HINTS,
 } from "@ostracon/shared/post-rules";
-import { WRITE_MODES, WRITE_MODE_LABELS, isWriteMode, type WriteMode } from "@ostracon/shared/story-rules";
+import { WRITE_MODES, WRITE_MODE_HINTS, WRITE_MODE_LABELS, isWriteMode, type WriteMode } from "@ostracon/shared/story-rules";
 import { wordCount } from "@ostracon/shared/reading";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
@@ -112,7 +113,7 @@ export default function PostForm({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // Vent (a post), Thread (a quick thread) or Story (a chapter). A chapter
+  // Post (post_type "vent"), Thread (a quick thread) or Story (a chapter). A chapter
   // being edited stays a chapter; other posts can't become one.
   const editingChapter = isEditing && !!post?.story_id;
   const [mode, setMode] = useState<WriteMode>(() => {
@@ -282,7 +283,7 @@ export default function PostForm({
       return;
     }
     if (mode === "thread" && !seriesTitle.trim()) {
-      setError("Name the thread (or switch to Vent)");
+      setError(`Name the thread (or switch to ${WRITE_MODE_LABELS.vent})`);
       return;
     }
     const conflict = anonymousConflict({
@@ -685,7 +686,7 @@ export default function PostForm({
         data-full-screen
         className="-mx-gutter -mt-2 flex flex-grow flex-col overflow-clip bg-sheet md:-mx-6 lg:mx-0 lg:mt-0 lg:rounded-card-lg lg:border lg:border-rule lg:shadow-raised"
       >
-        {/* Header (Write.dc.html): close, Vent / Thread / Story, and the send
+        {/* Header (Write.dc.html): close, Post / Thread / Story, and the send
             icon. On phones Write is full screen (no TopBar or bottom nav:
             src/lib/shell.ts), so the header sits at the very top. */}
         <header className="sticky top-0 z-20 grid grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 border-b border-sand bg-sheet px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] lg:pt-2.5">
@@ -737,12 +738,9 @@ export default function PostForm({
         </header>
 
         <div className="flex flex-grow flex-col gap-3.5 px-gutter pb-3 pt-5 sm:px-[22px]">
-          <p className="sr-only" aria-live="polite">
-            {mode === "vent"
-              ? "Vent: a single post. You can post it anonymously."
-              : mode === "thread"
-                ? "Thread: a vent continued across posts. Add the next part after posting."
-                : "Story: a chapter of one of your stories."}
+          {/* What the picked mode is for: "Share an update or vent" under Post (F.31). */}
+          <p className="-mt-2 text-ui-sm text-pencil" aria-live="polite">
+            {WRITE_MODE_HINTS[mode]}
           </p>
 
           {mode === "story" && (
@@ -753,6 +751,12 @@ export default function PostForm({
                 onChange={(picked) => {
                   setStory(picked);
                   setStoryId(picked?.id ?? null);
+                  // A new chapter starts at the previous chapter's "Allow
+                  // reposts" (on for the first): F.31. Saved chapters and
+                  // drafts keep their own.
+                  if (!isEditing && picked) {
+                    setAllowReposts(chapterAllowReposts(undefined, picked.lastChapterAllowsReposts));
+                  }
                 }}
               />
             </section>
@@ -777,7 +781,7 @@ export default function PostForm({
               initialContent={postContent}
               placeholder={
                 mode === "vent"
-                  ? "What do you need to put down?"
+                  ? "What's on your mind?"
                   : mode === "thread"
                     ? "Start the thread. Add the next part after posting."
                     : "Begin the chapter…"

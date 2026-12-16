@@ -155,9 +155,19 @@ export function notificationAction(type: string, reactionLabel?: string | null):
   }
 }
 
+/**
+ * A scheduled quote post whose original went away before it went live: the
+ * cron moved it back to drafts (F.31). The same words are the push, which
+ * never carries the post's text.
+ */
+export const SCHEDULED_UNPUBLISHED_TEXT =
+  "Your scheduled post wasn't published because the post it quotes is no longer available";
+
 /** Notifications from the site, not a person: the whole line. */
 export function systemNotificationText(type: string): string | null {
   switch (type) {
+    case "scheduled_unpublished":
+      return SCHEDULED_UNPUBLISHED_TEXT;
     case "appeal_approved":
       return "Your appeal was approved";
     case "appeal_rejected":
@@ -191,6 +201,9 @@ export function notificationHref(n: NotificationItem): string {
     case "community_join_rejected":
     case "community_invite":
       return "/connect";
+    case "scheduled_unpublished":
+      // Back in drafts: open it to edit (the app opens the draft).
+      return n.fragment_id ? `/post/${n.fragment_id}/edit` : "/notifications";
   }
   if (n.fragment_id) {
     return n.comment_id ? `/post/${n.fragment_id}#comment-${n.comment_id}` : `/post/${n.fragment_id}`;
@@ -242,6 +255,7 @@ export function notificationIconName(type: string): NotificationIconName {
     case "repost":
       return "repeat";
     case "quote":
+    case "scheduled_unpublished":
       return "quote";
     case "community_invite":
     case "community_join_approved":

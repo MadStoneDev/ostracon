@@ -56,3 +56,9 @@ test("/explore is the home feed; the old /explore/trending isn't special (F.29)"
   assert.deepEqual(destinationFor("/explore"), { kind: "app", href: "/" });
   assert.deepEqual(destinationFor("/explore/trending"), { kind: "web", path: "/explore/trending" });
 });
+
+test("a scheduled post moved back to drafts opens the draft in Write (F.31)", () => {
+  const base = { id: "n", actor_id: null, comment_id: null, read: false, created_at: null };
+  const href = notificationHref({ ...base, type: "scheduled_unpublished", fragment_id: id });
+  assert.deepEqual(destinationFor(href), { kind: "app", href: `/write?draft=${id}` });
+});

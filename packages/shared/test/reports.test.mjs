@@ -21,10 +21,20 @@ test("'worried about this person' is a reason, listed first, top priority", () =
   assert.equal(isTopPriorityFlagReason(undefined), false);
 });
 
-test("worried and self-harm reports need no written detail; others need 15 words", () => {
+test("worried, self-harm, spam and personal-information reports need no written detail; others need 15 words", () => {
   assert.equal(minDetailWords("worried"), 0);
   assert.equal(minDetailWords("self_harm"), 0);
-  assert.equal(minDetailWords("spam"), 15);
+  // F.31: these point at the content; the reporter needn't repeat it.
+  assert.equal(minDetailWords("spam"), 0);
+  assert.equal(minDetailWords("personal_info"), 0);
+  for (const r of ["nsfw", "violence", "harassment", "impersonation", "illegal_content"]) {
+    assert.equal(minDetailWords(r), 15, r);
+  }
+  // Spam and personal information say so under the reason, and stay normal priority.
+  for (const v of ["spam", "personal_info"]) {
+    assert.match(POST_FLAG_REASONS.find((r) => r.value === v).hint, /no need to repeat it/i);
+    assert.equal(isTopPriorityFlagReason(v), false);
+  }
 });
 
 test("unknown reasons are refused", () => {

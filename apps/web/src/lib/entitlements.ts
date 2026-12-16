@@ -4,8 +4,12 @@
  * route is GET /api/me/entitlements (docs/api.md).
  */
 
-/** Perks an Ostracon+ supporter gets. The server enforces each one. */
-export const PLUS_FEATURES = ["schedule"] as const;
+/**
+ * Perks an Ostracon+ supporter gets. The server enforces each one:
+ * "schedule" (posting later) and "stats" (Your stats, /profile/analytics).
+ * Story covers are free for everyone (F.31) and aren't a perk.
+ */
+export const PLUS_FEATURES = ["schedule", "stats"] as const;
 export type PlusFeature = (typeof PLUS_FEATURES)[number];
 
 export type SubscriptionRow = {

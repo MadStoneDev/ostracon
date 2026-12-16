@@ -1,25 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import {
-  IconBrandApple,
-  IconBrandGooglePlay,
-  IconHeart,
-  IconUsers,
-  IconWorld,
-} from "@tabler/icons-react";
+import { IconBrandApple, IconBrandGooglePlay, IconWorld } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/ui/logo";
 import { buttonVariants } from "@/components/ui/button";
 import { createClient } from "@/utils/supabase/server";
-import { PLUS_PRICES } from "@/lib/plus";
+import { PLUS_COMING_SOON } from "@/lib/plus";
+import { ABOUT_SAFETY, ABOUT_SUMMARY, ABOUT_TAGLINE, ABOUT_WAYS } from "@/lib/about";
+import { ExamplePosts } from "@/components/system/example-posts";
 import { MEMBERS_ONLY_NOTE } from "@ostracon/shared/post-rules";
 
 export const metadata: Metadata = {
   title: "Ostracon · Put it down somewhere",
-  description:
-    "A quiet place to write what's on your mind: a rant about nothing, the thing you can't say out loud, or a story told one post at a time. Only signed-in members can read posts. 21+.",
+  description: `${ABOUT_SUMMARY} Only signed-in members can read posts. 21+.`,
   robots: { index: true, follow: true },
   alternates: { canonical: "/" },
   openGraph: {
@@ -35,11 +30,13 @@ const navLink =
   "tap-extend rounded-pill px-2 py-1 text-ui-lg text-ink underline-offset-4 hover:text-coral-ink hover:underline";
 
 /**
- * The landing page for people who aren't signed in (Landing.dc.html): hero,
- * how it works (Vent, Threads & stories, Your people), who can read what and
- * the safety section (F.30: members only, never "private by default"),
- * Ostracon+ (coming soon until Phase G), the app store placeholders and the
- * footer. The sample cards are illustrations.
+ * The landing page for people who aren't signed in (Landing.dc.html): hero
+ * with an everyday post, a vent and a serial story (illustrations), how it
+ * works (Post, Threads & stories, Your people), who can read what and the
+ * safety section (F.30: members only, never "private by default"), a
+ * neutral Ostracon+ line (no prices until Phase G, F.31), the app store
+ * placeholders and the footer. The words come from src/lib/about.ts, as
+ * /info's and the store listing's do.
  */
 export default async function Landing() {
   const supabase = await createClient();
@@ -71,9 +68,6 @@ export default async function Landing() {
           <a href="#safety" className={cn(navLink, "hidden md:inline")}>
             Safety
           </a>
-          <a href="#plus" className={cn(navLink, "hidden md:inline")}>
-            Ostracon+
-          </a>
           <Link href="/auth" className={navLink}>
             Sign in
           </Link>
@@ -88,11 +82,10 @@ export default async function Landing() {
         <header className="mx-auto grid w-full max-w-[1200px] items-center gap-12 px-gutter pb-16 pt-8 md:px-10 md:pb-24 md:pt-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
           <div className="flex flex-col gap-6">
             <h1 className="font-reading text-[3rem] font-medium leading-[1.02] tracking-[-0.025em] sm:text-[3.75rem] lg:text-hero">
-              Put it down somewhere.
+              {ABOUT_TAGLINE}
             </h1>
             <p className="max-w-[36rem] font-reading text-body-lg text-pencil">
-              Ostracon is a quiet place to write what&apos;s on your mind — a rant about nothing, the thing you
-              can&apos;t say out loud, or a story told one post at a time. People read it. Some of them say: same.
+              {ABOUT_SUMMARY} People read it. Some of them say: same.
             </p>
             <div className="flex flex-wrap gap-3">
               <Link href="/auth" className={buttonVariants({ variant: "accent", size: "lg" })}>
@@ -105,27 +98,8 @@ export default async function Landing() {
             <p className="text-ui text-pencil">21+ only · Web, iPhone and Android</p>
           </div>
 
-          <div aria-hidden="true" className="relative mx-auto flex w-full max-w-[26rem] flex-col gap-4 lg:mx-0">
-            <article className="rounded-card-lg border border-rule bg-sheet p-5 shadow-raised">
-              <span className="text-ui-sm text-pencil">Posted anonymously · 14m</span>
-              <p className="mt-2 font-reading text-body-sm">
-                I said &ldquo;I&apos;m fine&rdquo; eleven times today. I counted. Writing it here so at least one place
-                knows the real number.
-              </p>
-              <div className="mt-4 flex gap-2 text-ui text-ink">
-                <span className="inline-flex h-9 items-center gap-1.5 rounded-pill bg-coral-tint px-3">
-                  <IconHeart size={16} /> Hug 48
-                </span>
-                <span className="inline-flex h-9 items-center gap-1.5 rounded-pill bg-sand px-3">
-                  <IconUsers size={16} /> Same 112
-                </span>
-              </div>
-            </article>
-            <article className="ml-auto w-[88%] rounded-card-lg border border-rule bg-sheet p-5 shadow-raised">
-              <span className="text-label uppercase text-pencil">Story · Chapter 4 of 9</span>
-              <p className="mt-2 font-reading text-title font-medium">The Lighthouse Keeper&apos;s Second Daughter</p>
-              <span className="mt-1 block text-ui-sm text-pencil">214 following</span>
-            </article>
+          <div aria-hidden="true" className="relative mx-auto w-full max-w-[26rem] lg:mx-0">
+            <ExamplePosts />
           </div>
         </header>
 
@@ -136,23 +110,7 @@ export default async function Landing() {
               Two ways to write. One place to be read.
             </h2>
             <div className="mt-10 grid gap-8 md:grid-cols-3 md:gap-10">
-              {[
-                {
-                  label: "Vent",
-                  title: "Say it, then let it go.",
-                  body: "Write under your username or flip a post to anonymous. Add a content warning when it's heavy. People can comment, or just leave a Heard, Hug, Same or Strength.",
-                },
-                {
-                  label: "Threads & stories",
-                  title: "Tell it in parts.",
-                  body: "String posts into a thread, or start a Story with a cover, chapters and a contents page. Readers follow it and hear when the next chapter lands.",
-                },
-                {
-                  label: "Your people",
-                  title: "Find the ones who get it.",
-                  body: "Follow writers, join communities around what you're going through or what you love to write, and message each other. People you follow can message you without a request.",
-                },
-              ].map((item) => (
+              {ABOUT_WAYS.map((item) => (
                 <div key={item.label} className="flex flex-col gap-2 border-t border-rule pt-5">
                   <span className={sectionLabel}>{item.label}</span>
                   <h3 className="font-reading text-h2 font-medium">{item.title}</h3>
@@ -179,12 +137,7 @@ export default async function Landing() {
             </p>
           </div>
           <ul className="flex flex-col divide-y divide-rule rounded-card-lg border border-rule bg-sheet">
-            {[
-              ["Adults only.", "Ostracon is for people 21 and over."],
-              ["You choose who replies.", "Turn comments off on any post; block or mute anyone."],
-              ["Warnings first.", "Content warnings and hidden NSFW keep heavy posts behind a tap."],
-              ["Help is one tap away.", "If a post sounds like you're not safe, we show you who to call."],
-            ].map(([strong, rest]) => (
+            {ABOUT_SAFETY.map(([strong, rest]) => (
               <li key={strong} className="px-5 py-4 text-ui-lg leading-relaxed">
                 <strong className="font-semibold">{strong}</strong> <span className="text-pencil">{rest}</span>
               </li>
@@ -192,34 +145,11 @@ export default async function Landing() {
           </ul>
         </section>
 
-        {/* Ostracon+ */}
-        <section id="plus" aria-labelledby="plus-title" className="border-y border-rule bg-sand/60">
-          <div className="mx-auto grid w-full max-w-[1200px] items-center gap-10 px-gutter py-16 md:px-10 md:py-24 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
-            <div className="flex flex-col gap-4">
-              <span className={sectionLabel}>Ostracon+</span>
-              <h2 id="plus-title" className="font-reading text-[2rem] font-medium leading-tight tracking-[-0.015em] md:text-display">
-                Keep the lights on. Get a few nice things.
-              </h2>
-              <p className="max-w-[36rem] text-ui-lg leading-relaxed text-pencil">
-                A supporter mark, profile colours and pinned posts. Story covers, scheduled posts and story stats.
-                Bookmark collections, reading mode and offline stories. Posting, messages and safety are always
-                free.
-              </p>
-            </div>
-            <div className="flex flex-col gap-2 rounded-card-lg border border-rule bg-sheet p-6 shadow-raised">
-              <span className="self-start rounded-pill bg-coral-tint px-3 py-1 text-ui-sm font-semibold text-ink">
-                Coming soon
-              </span>
-              <p className="mt-2 font-reading text-display font-medium">
-                {PLUS_PRICES.monthly}
-                <span className="font-sans text-ui-lg font-normal text-pencil"> / month</span>
-              </p>
-              <p className="text-ui-lg text-pencil">or {PLUS_PRICES.yearly} a year</p>
-              <p className="mt-3 text-ui text-pencil">
-                Supporting opens soon. Everything you need to write, read and stay safe is free now and always.
-              </p>
-            </div>
-          </div>
+        {/* Ostracon+: not on sale until Phase G, so no prices or perks (F.31). */}
+        <section aria-label="Ostracon+" className="border-y border-rule bg-sand/60">
+          <p className="mx-auto w-full max-w-[1200px] px-gutter py-10 text-ui-lg text-pencil md:px-10">
+            {PLUS_COMING_SOON} Posting, messages and safety are always free.
+          </p>
         </section>
       </main>
 

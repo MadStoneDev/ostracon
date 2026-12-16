@@ -24,8 +24,9 @@ const SWIPE_CLOSE = 72;
  * The side drawer (DESIGN.md Layout, Drawer.dc.html), opened by the logo in
  * the phone TopBar: your avatar, name and @handle; your other signed-in
  * accounts with unread counts (tap to switch); Add another account; a line;
- * Your profile, Ostracon+, Settings, Help, Lock Ostracon (with a PIN), the
- * Night switch, Admin (staff); at the bottom Need help now?, Sign out of
+ * Your profile, Settings, Help, Lock Ostracon (with a PIN), the Night
+ * switch, Admin (staff) (no Ostracon+ until Phase G, F.31); at the bottom
+ * Need help now?, Sign out of
  * @handle and the version. Closes with a tap outside, Escape, the browser's
  * back button (opening it adds a history entry) and a swipe left.
  */
@@ -168,9 +169,6 @@ export function SideDrawer({
 
             <button type="button" className={row} onClick={() => go("/profile")}>
               Your profile
-            </button>
-            <button type="button" className={row} onClick={() => go("/settings/subscription")}>
-              Ostracon+
             </button>
             <button type="button" className={row} onClick={() => go("/settings")}>
               Settings

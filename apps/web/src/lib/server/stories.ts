@@ -54,15 +54,6 @@ export type StoryRow = {
 const STORY_COLUMNS =
   "id, user_id, title, blurb, cover_url, cover_alt, status, is_nsfw, content_warning, community_id, read_count, created_at, updated_at";
 
-/**
- * Story covers. Everyone can add one for now; Phase F limits them to
- * Ostracon+ here (the upload itself is always moderated).
- */
-export async function storyCoversAllowed(userId: string): Promise<boolean> {
-  void userId;
-  return true;
-}
-
 /** The writer's own story with the service role, or null. */
 async function ownStory(userId: string, storyId: string): Promise<StoryRow | null> {
   if (typeof storyId !== "string" || !UUID_RE.test(storyId)) return null;
@@ -86,10 +77,7 @@ async function checkFields(
     if (refused) return refused;
   }
   if (fields.coverUrl && fields.coverUrl !== before?.cover_url) {
-    if (!(await storyCoversAllowed(ctx.userId))) {
-      return failure("Story covers come with Ostracon+", 403);
-    }
-    // Only the writer's own upload through /api/upload (checked by
+    // Covers are free for everyone (F.31): no Ostracon+ check. Only the writer's own upload through /api/upload (checked by
     // Sightengine before it was stored).
     if (!isOwnUpload(fields.coverUrl, r2PublicBases(), STORY_COVER_PREFIX, ctx.userId)) {
       return failure("Upload the cover through the story form", 400);
@@ -555,7 +543,15 @@ export async function getStoryView(
   };
 }
 
-export type StoryListItem = StoryRow & { chapterCount: number };
+export type StoryListItem = StoryRow & {
+  chapterCount: number;
+  /**
+   * The last chapter's "Allow reposts" as the viewer sees it (null: no
+   * chapters yet). The Write screen starts a new chapter's switch here
+   * (chapterAllowReposts, F.31), as the server does when it's left out.
+   */
+  lastChapterAllowsReposts: boolean | null;
+};
 
 /**
  * A user's stories the viewer can see, newest activity first, with the
@@ -576,17 +572,32 @@ export async function listUserStories(
   if (rows.length === 0) return [];
   const { data: chapters } = await supabase
     .from("fragments")
-    .select("id, story_id, chapter_position, is_draft, published_at, deleted_at")
+    .select("id, story_id, chapter_position, is_draft, published_at, deleted_at, allow_reposts")
     .in(
       "story_id",
       rows.map((s) => s.id),
     );
   const counts = new Map<string, number>();
+  // The last chapter (highest position, not deleted; drafts count, as on
+  // the server's previousChapterAllowsReposts in src/lib/server/posts.ts).
+  const last = new Map<string, { position: number; allowReposts: boolean | null }>();
   for (const c of chapters ?? []) {
+    const storyId = c.story_id as string;
+    if (!c.deleted_at && typeof c.chapter_position === "number") {
+      const seen = last.get(storyId);
+      if (!seen || c.chapter_position > seen.position) {
+        const allow = (c as { allow_reposts?: boolean | null }).allow_reposts;
+        last.set(storyId, { position: c.chapter_position, allowReposts: typeof allow === "boolean" ? allow : null });
+      }
+    }
     if (!isChapterLive(c as { id: string; chapter_position: number | null })) continue;
-    counts.set(c.story_id as string, (counts.get(c.story_id as string) ?? 0) + 1);
+    counts.set(storyId, (counts.get(storyId) ?? 0) + 1);
   }
-  return rows.map((s) => ({ ...s, chapterCount: counts.get(s.id) ?? 0 }));
+  return rows.map((s) => ({
+    ...s,
+    chapterCount: counts.get(s.id) ?? 0,
+    lastChapterAllowsReposts: last.get(s.id)?.allowReposts ?? null,
+  }));
 }
 
 /**

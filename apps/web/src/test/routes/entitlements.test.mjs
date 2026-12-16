@@ -35,11 +35,11 @@ test("entitlements: signed out 401; not a supporter: no perks", async () => {
   assert.equal(res.headers.get("cache-control"), "private, no-store");
 });
 
-test("entitlements: a supporter (active or past due, period not over) gets schedule", async () => {
+test("entitlements: a supporter (active or past due, period not over) gets schedule and stats", async () => {
   fake.db.subscriptions = [supporter(ALICE), supporter(BOB, { status: "past_due" })];
   assert.deepEqual(await json(await ent.GET(req("GET", "/api/me/entitlements", { as: "bearer:alice" }))), {
     plus: true,
-    features: ["schedule"],
+    features: ["schedule", "stats"],
   });
   assert.equal((await json(await ent.GET(req("GET", "/api/me/entitlements", { as: "bearer:bob" })))).plus, true);
 });
@@ -91,4 +91,11 @@ test("scheduling: editing a post keeps its time after support lapses, but can't 
   const moved = await patch({ content: "<p>later still</p>", scheduledFor: new Date(Date.now() + 9 * 864e5).toISOString() });
   assert.equal(moved.status, 403);
   assert.equal((await json(moved)).code, "plus_required");
+});
+
+test("Ostracon+ isn't on sale before Phase G: checkout refuses (F.31)", async () => {
+  const checkout = await import("../../app/api/stripe/checkout/route.ts");
+  const res = await checkout.POST(req("POST", "/api/stripe/checkout", { as: "bearer:alice", body: { priceId: "price_x" } }));
+  assert.equal(res.status, 403);
+  assert.deepEqual(await json(res), { error: "Ostracon+ is coming.", code: "not_on_sale" });
 });

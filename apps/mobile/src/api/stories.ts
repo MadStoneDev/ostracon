@@ -19,7 +19,11 @@ export type Story = {
   updatedAt: string;
 };
 
-export type StoryListItem = Story & { chapterCount: number };
+export type StoryListItem = Story & {
+  chapterCount: number;
+  /** The last chapter's "Allow reposts" (null: no chapters yet); a new chapter starts there (F.31). */
+  lastChapterAllowsReposts?: boolean | null;
+};
 
 export type Chapter = {
   id: string;

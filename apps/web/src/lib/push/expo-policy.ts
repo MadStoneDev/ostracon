@@ -23,7 +23,8 @@ export type NativeCategory =
   | "reaction"
   | "follow"
   | "chapter"
-  | "priority_report";
+  | "priority_report"
+  | "post_status";
 
 /** The app's Android channels (apps/mobile/src/lib/push.ts CHANNEL_FOR). */
 export type ExpoChannel = "messages" | "activity" | "stories";
@@ -36,6 +37,7 @@ export const CHANNEL_FOR: Record<NativeCategory, ExpoChannel> = {
   follow: "activity",
   chapter: "stories",
   priority_report: "activity",
+  post_status: "activity",
 };
 
 /**

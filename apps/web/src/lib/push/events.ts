@@ -6,6 +6,8 @@ import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { reactionNotificationText } from "@ostracon/shared/reactions";
 import { personName } from "@ostracon/shared/display-name";
 import { mutedFor } from "@/lib/server/muted-words";
+import { scheduledUnpublishedPush } from "@/lib/scheduled-quotes";
+import { SCHEDULED_UNPUBLISHED_TEXT } from "@ostracon/shared/notifications";
 
 /**
  * The pushes the app sends. Each looks up what it needs with the service role
@@ -28,6 +30,18 @@ async function usernameOf(userId: string): Promise<string> {
     .eq("id", userId)
     .maybeSingle();
   return personName(data?.display_name, data?.username);
+}
+
+/**
+ * A scheduled quote post went back to drafts because the post it quotes is
+ * gone (F.31): tell the writer. No post text, only what happened.
+ */
+export async function pushScheduledUnpublished(writerId: string, postId: string) {
+  try {
+    await queuePushes([scheduledUnpublishedPush(writerId, postId, SCHEDULED_UNPUBLISHED_TEXT)]);
+  } catch (error) {
+    console.error("[push] scheduled unpublished:", error);
+  }
 }
 
 /** A new DM: a message to accepted members, or a request to the recipient. */

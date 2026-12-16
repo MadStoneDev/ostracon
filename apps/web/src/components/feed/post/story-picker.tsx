@@ -8,7 +8,7 @@ import type { StoryListItem } from "@/lib/server/stories";
 
 export type PickedStory = Pick<
   StoryListItem,
-  "id" | "title" | "is_nsfw" | "content_warning" | "community_id" | "chapterCount"
+  "id" | "title" | "is_nsfw" | "content_warning" | "community_id" | "chapterCount" | "lastChapterAllowsReposts"
 >;
 
 /**

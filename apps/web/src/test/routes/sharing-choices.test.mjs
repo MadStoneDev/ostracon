@@ -10,6 +10,7 @@ const posts = await import("../../app/api/posts/route.ts");
 const postById = await import("../../app/api/posts/[id]/route.ts");
 const chapters = await import("../../app/api/stories/[id]/chapters/route.ts");
 const drafts = await import("../../app/api/me/drafts/[id]/route.ts");
+const storiesRoute = await import("../../app/api/stories/route.ts");
 
 const STORY = "5f300000-0000-4000-8000-000000000001";
 const ORIGINAL = "0f300000-0000-4000-8000-000000000001";
@@ -115,6 +116,23 @@ test("a chapter sent without the switch takes the previous chapter's, not on", a
 test("a story's first chapter without the switch starts on", async () => {
   const first = await json(await addChapter({ content: "<p>one</p>" }));
   assert.equal(row(first.id).allow_reposts, true);
+});
+
+test("your story list says where a new chapter's reposts switch starts (F.31)", async () => {
+  const mine = async () =>
+    (await json(await storiesRoute.GET(req("GET", "/api/stories", { as: "bearer:alice" })))).stories.find((s) => s.id === STORY);
+  // No chapters yet: null (the composers start the first chapter on).
+  assert.equal((await mine()).lastChapterAllowsReposts, null);
+  // (The database numbers chapters; the fake doesn't, so number them here.)
+  const one = await json(await addChapter({ content: "<p>one</p>", allowReposts: true }));
+  row(one.id).chapter_position = 1;
+  assert.equal((await mine()).lastChapterAllowsReposts, true);
+  const two = await json(await addChapter({ content: "<p>two</p>", allowReposts: false }));
+  row(two.id).chapter_position = 2;
+  assert.equal((await mine()).lastChapterAllowsReposts, false);
+  // A deleted last chapter doesn't count.
+  row(two.id).deleted_at = PAST;
+  assert.equal((await mine()).lastChapterAllowsReposts, true);
 });
 
 test("publishing a quote draft whose original went away: 409 quote_unavailable, nothing changes", async () => {

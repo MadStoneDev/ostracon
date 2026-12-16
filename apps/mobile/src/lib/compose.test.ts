@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, draftFromPost, canBeAnonymous, draftFromServer, checkDraft, parseTags, repostsPossible, schedulePresets, withAnonymous, withMode, withoutQuote } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, draftFromPost, canBeAnonymous, draftFromServer, checkDraft, parseTags, repostsPossible, schedulePresets, withAnonymous, withMode, withStory, withoutQuote } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -220,4 +220,18 @@ test("editing a quote post keeps its quote", () => {
   assert.equal(editing.quoteOf, "q1");
   assert.equal(editing.allowReposts, false);
   assert.equal(buildPostEdit(editing, "p1").body.quoteOf, undefined);
+});
+
+test("a new chapter's reposts switch starts at the previous chapter's (F.31)", () => {
+  const chapter = withMode({ ...draft, allowReposts: true }, "story");
+  // The story's last chapter was kept from reposts: the new one starts off.
+  const kept = withStory(chapter, { id: "s1", lastChapterAllowsReposts: false });
+  assert.equal(kept.storyId, "s1");
+  assert.equal(kept.allowReposts, false);
+  assert.equal(buildRequest(kept).body.allowReposts, false);
+  // Previous chapter allowed them: on.
+  assert.equal(withStory({ ...chapter, allowReposts: false }, { id: "s2", lastChapterAllowsReposts: true }).allowReposts, true);
+  // The first chapter starts on.
+  assert.equal(withStory({ ...chapter, allowReposts: false }, { id: "s3", lastChapterAllowsReposts: null }).allowReposts, true);
+  assert.equal(withStory({ ...chapter, allowReposts: false }, { id: "s4" }).allowReposts, true);
 });

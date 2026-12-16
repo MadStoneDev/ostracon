@@ -22,6 +22,8 @@ export function destinationFor(webPath: string | null | undefined): Destination 
     const comment = /^comment-(.+)$/.exec(hash)?.[1];
     return { kind: "app", href: comment ? `/post/${r[1]}?comment=${comment}` : `/post/${r[1]}` };
   }
+  // Only a scheduled post moved back to drafts links here (F.31): open the draft.
+  if ((r = new RegExp(`^/post/(${UUID})/edit$`, "i").exec(clean))) return { kind: "app", href: `/write?draft=${r[1]}` };
   if ((r = new RegExp(`^/messages/(${UUID})$`, "i").exec(clean))) return { kind: "app", href: `/messages/${r[1]}` };
   if ((r = new RegExp(`^/(?:story|stories)/(${UUID})(?:/(${UUID}))?$`, "i").exec(clean))) {
     return { kind: "app", href: r[2] ? `/story/${r[1]}/${r[2]}` : `/story/${r[1]}` };

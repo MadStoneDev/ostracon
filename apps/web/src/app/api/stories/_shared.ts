@@ -22,7 +22,7 @@ export function storyJson(s: StoryRow) {
 }
 
 export function storyListJson(s: StoryListItem) {
-  return { ...storyJson(s), chapterCount: s.chapterCount };
+  return { ...storyJson(s), chapterCount: s.chapterCount, lastChapterAllowsReposts: s.lastChapterAllowsReposts };
 }
 
 export function storyViewJson(v: StoryView) {

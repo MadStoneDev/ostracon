@@ -2,11 +2,19 @@ import { apiCaller, callerUser } from "@/lib/server/api";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { getStripe, getOrCreateStripeCustomer } from "@/lib/stripe";
+import { PLUS_COMING_SOON, PLUS_ON_SALE } from "@/lib/plus";
 
+/**
+ * POST /api/stripe/checkout: start an Ostracon+ checkout. Refused with 403
+ * `not_on_sale` until Phase G (src/lib/plus.ts PLUS_ON_SALE, F.31).
+ */
 export async function POST(request: Request) {
   try {
     const caller = await apiCaller(request);
     if ("response" in caller) return caller.response;
+    if (!PLUS_ON_SALE) {
+      return NextResponse.json({ error: PLUS_COMING_SOON, code: "not_on_sale" }, { status: 403 });
+    }
     const { supabase, user } = callerUser(caller.ctx);
 
     const { priceId } = await request.json();

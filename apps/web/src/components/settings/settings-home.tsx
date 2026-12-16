@@ -48,7 +48,11 @@ export default function SettingsHome({
   displayName: string | null;
   counts: { tags?: number; people: number; mutedWords?: number | null };
   security: { twoFactor: boolean; pin: boolean };
-  plus: { active: boolean; priceLabel: string };
+  /**
+   * Ostracon+: `active` (a subscription), `stats` (the Your stats perk),
+   * and `priceLabel` only while it's on sale (null until Phase G, F.31).
+   */
+  plus: { active: boolean; stats: boolean; priceLabel: string | null };
 }) {
   const { settings, loadError, status, update, setNsfw } = useUserSettings();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -197,13 +201,16 @@ export default function SettingsHome({
           value={
             plus.active ? (
               "Active"
-            ) : (
+            ) : plus.priceLabel ? (
               <span className="font-medium text-coral-ink">{plus.priceLabel}</span>
+            ) : (
+              "Coming soon"
             )
           }
           href="/settings/subscription"
         />
-        <SettingsLinkRow label="Your stats" hint="Only you can see these." href="/profile/analytics" />
+        {/* An Ostracon+ perk: only supporters see the row (F.31). */}
+        {plus.stats && <SettingsLinkRow label="Your stats" hint="Only you can see these." href="/profile/analytics" />}
         <SettingsLinkRow label="Signed-in accounts" value={String(accountCount)} href="/settings/accounts" />
       </SettingsSection>
 

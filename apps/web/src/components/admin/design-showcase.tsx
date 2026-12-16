@@ -249,7 +249,7 @@ function Toggles() {
         value={mode}
         onChange={setMode}
         options={[
-          { value: "vent", label: "Vent" },
+          { value: "vent", label: "Post" },
           { value: "thread", label: "Thread" },
           { value: "story", label: "Story" },
         ]}
@@ -521,7 +521,7 @@ function Overlays() {
         </SheetContent>
       </Sheet>
 
-      <Button variant="secondary" onClick={() => toast({ title: "Posted", description: "Your vent is up." })}>
+      <Button variant="secondary" onClick={() => toast({ title: "Posted", description: "Your post is up." })}>
         Toast
       </Button>
       <Button
