@@ -116,7 +116,7 @@ export default function SettingsHome({
           <p className="px-4 py-4 text-ui text-pencil">{loadError ? "Couldn't load your settings." : "Loading…"}</p>
         ) : (
           <>
-            <SettingsControlRow label="Who can message me" htmlFor="allow-messages">
+            <SettingsControlRow label={SETTINGS.whoCanMessage} hint={SETTINGS.whoCanMessageHint} htmlFor="allow-messages">
               <Select
                 value={settings.allow_messages}
                 onValueChange={(v) => update({ allow_messages: v as UserSettings["allow_messages"] })}
@@ -161,7 +161,8 @@ export default function SettingsHome({
             />
             <SettingsSwitchRow
               id="private-profile"
-              label="Make my profile private"
+              label={SETTINGS.privateProfile}
+              hint={SETTINGS.privateProfileHint}
               checked={!!settings.make_profile_private}
               onChange={(on) => update({ make_profile_private: on })}
             />

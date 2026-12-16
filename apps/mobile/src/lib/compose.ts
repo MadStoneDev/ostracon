@@ -4,18 +4,20 @@
  */
 import { htmlToMarkdown, markdownToHtml } from "./rich-text.ts";
 import type { DraftDetail } from "@ostracon/shared/profile-tabs";
-import { anonymousConflict, normaliseContentWarning } from "@ostracon/shared/post-rules";
+import {
+  VISIBILITY_OPTIONS as SHARED_VISIBILITY_OPTIONS,
+  anonymousConflict,
+  anonymousNeedsAudience,
+  normaliseContentWarning,
+  type PostVisibility,
+} from "@ostracon/shared/post-rules";
 import { checkCustomTag } from "@ostracon/shared/blocked-tags";
 import type { WriteMode } from "@ostracon/shared/story-rules";
 
-export type Visibility = "public" | "followers" | "mutuals" | "ghost";
+export type Visibility = PostVisibility;
 
-export const VISIBILITY_OPTIONS: { value: Visibility; label: string; detail: string }[] = [
-  { value: "public", label: "Everyone", detail: "Anyone on Ostracon" },
-  { value: "followers", label: "Followers", detail: "People who follow you" },
-  { value: "mutuals", label: "Mutuals", detail: "People you follow who follow you back" },
-  { value: "ghost", label: "Link only", detail: "Not in feeds; anyone with the link" },
-];
+/** Who can see it: the same list and words as the website (F.30). */
+export const VISIBILITY_OPTIONS = SHARED_VISIBILITY_OPTIONS;
 
 export const MAX_POST_TITLE = 300;
 export const MAX_POST_TEXT = 50_000;
@@ -42,8 +44,10 @@ export type Draft = {
   scheduledFor: string | null;
   /** "Allow reposts" (on by default; only public, named posts can be reposted). */
   allowReposts: boolean;
-  /** A quote post: the post it quotes (new posts only). */
+  /** A quote post: the post it quotes. Kept in a saved draft (and an edit). */
   quoteOf: string | null;
+  /** The writer took a saved draft's quote off (withoutQuote): sent as quoteOf: null. */
+  dropQuote?: boolean;
 };
 
 export const EMPTY_DRAFT: Draft = {
@@ -80,7 +84,11 @@ export function repostsPossible(draft: Pick<Draft, "visibility" | "anonymous" | 
   return draft.visibility === "public" && !(draft.mode === "vent" && draft.anonymous);
 }
 
-/** Switching mode clears what the new mode can't have. */
+/**
+ * Switching mode clears what the new mode can't have. Anonymity is one of
+ * them: the Write screen asks before an anonymous vent becomes a thread or
+ * a chapter (modeRevealsName, packages/shared/src/post-rules.ts).
+ */
 export function withMode(draft: Draft, mode: WriteMode): Draft {
   return {
     ...draft,
@@ -93,12 +101,17 @@ export function withMode(draft: Draft, mode: WriteMode): Draft {
   };
 }
 
-/** Turning anonymous on narrows visibility to one it allows. */
-export function withAnonymous(draft: Draft, anonymous: boolean): Draft {
+/**
+ * Turning anonymous on. From Followers or Mutuals the writer picks Public
+ * or Link only first (`audience`); without one nothing changes, so the
+ * audience is never widened behind their back (F.30).
+ */
+export function withAnonymous(draft: Draft, anonymous: boolean, audience?: "public" | "ghost"): Draft {
   if (!anonymous) return { ...draft, anonymous };
   if (draft.mode !== "vent") return draft;
-  const visibility = draft.visibility === "ghost" ? "ghost" : "public";
-  return { ...draft, anonymous: true, visibility };
+  if (audience) return { ...draft, anonymous: true, visibility: audience };
+  if (anonymousNeedsAudience(draft.visibility)) return draft;
+  return { ...draft, anonymous: true };
 }
 
 export function checkDraft(draft: Draft, now: Date = new Date()): DraftCheck {
@@ -129,6 +142,11 @@ export function checkDraft(draft: Draft, now: Date = new Date()): DraftCheck {
   return { ok: true };
 }
 
+/** "Don't quote" (or "Post without the quote"): off this post, and off the saved draft. */
+export function withoutQuote(draft: Draft): Draft {
+  return { ...draft, quoteOf: null, dropQuote: true };
+}
+
 /** Tags typed as "grief, night shift" → cleaned, unique. */
 export function parseTags(input: string): string[] {
   const out: string[] = [];
@@ -154,8 +172,9 @@ export function buildRequest(draft: Draft): { path: string; body: Record<string,
   if (draft.scheduledFor) common.scheduledFor = draft.scheduledFor;
 
   if (draft.mode === "story" && draft.storyId) {
-    // NSFW, CW, community and anonymity come from the story.
-    return { path: `/api/stories/${draft.storyId}/chapters`, body: common };
+    // NSFW, CW, community and anonymity come from the story; the reposts
+    // switch is the chapter's own (F.30).
+    return { path: `/api/stories/${draft.storyId}/chapters`, body: { ...common, allowReposts: draft.allowReposts } };
   }
   const body: Record<string, unknown> = {
     ...common,
@@ -179,8 +198,10 @@ export function buildRequest(draft: Draft): { path: string; body: Record<string,
 export function buildDraftUpdate(draft: Draft, id: string, isDraft: boolean): { path: string; body: Record<string, unknown> } {
   const { body } = buildRequest({ ...draft, scheduledFor: isDraft ? null : draft.scheduledFor });
   const out: Record<string, unknown> = { ...body, title: draft.title.trim(), isDraft, customTags: draft.tags };
-  // A quote is made when the post is created; a draft can't add one later.
+  // A quote is made when the post is created; a draft keeps it, or takes
+  // it off with quoteOf: null (it can't add or change one later).
   delete out.quoteOf;
+  if (!draft.quoteOf && draft.dropQuote) out.quoteOf = null;
   if (draft.mode !== "story") {
     out.communityId = draft.communityId ?? null;
     out.seriesTitle = draft.mode === "thread" ? draft.threadTitle.trim() : null;
@@ -214,6 +235,10 @@ export function draftFromServer(d: DraftDetail): Draft {
     storyId: mode === "story" ? d.storyId : null,
     tags: d.tags,
     scheduledFor: null,
+    // As saved (F.30). An older server that doesn't say: off, never
+    // quietly back on.
+    allowReposts: d.allowReposts ?? false,
+    quoteOf: mode === "story" ? null : (d.quoteOf ?? null),
   };
 }
 
@@ -231,6 +256,7 @@ export type EditablePost = {
   series_title: string | null;
   story_id: string | null;
   allow_reposts: boolean | null;
+  quote_of?: string | null;
   tags: string[];
 };
 
@@ -254,6 +280,7 @@ export function draftFromPost(p: EditablePost): Draft {
     tags: p.tags,
     scheduledFor: null,
     allowReposts: p.allow_reposts !== false,
+    quoteOf: mode === "story" ? null : (p.quote_of ?? null),
   };
 }
 

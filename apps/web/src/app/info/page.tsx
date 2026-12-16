@@ -1,5 +1,6 @@
 ﻿import React from "react";
 import Link from "next/link";
+import { LINK_ONLY_NOTE, MEMBERS_ONLY_NOTE, VISIBILITY_OPTIONS } from "@ostracon/shared/post-rules";
 
 
 /** A marketing page: indexed (src/lib/marketing.ts). */
@@ -92,7 +93,7 @@ export default function InfoPage() {
             <li className={`mb-2`}>
               Community standards that encourage respectful interaction
             </li>
-            <li className={`mb-2`}>Privacy controls that put you in charge</li>
+            <li className={`mb-2`}>A clear choice of who can read each post</li>
           </ul>
         </section>
 
@@ -129,8 +130,25 @@ export default function InfoPage() {
               Thoughtful engagement over quick reactions
             </li>
             <li className={`mb-2`}>Support for vulnerability and honesty</li>
-            <li className={`mb-2`}>Privacy and control over your content</li>
+            <li className={`mb-2`}>Saying plainly who can read what</li>
           </ul>
+        </section>
+
+        <section className={`mb-8`}>
+          <h2 className={`mb-4 text-xl font-reading font-semibold`}>Who Can Read Your Posts</h2>
+          <p className={`mb-4`}>{MEMBERS_ONLY_NOTE}</p>
+          <ul className={`list-disc ml-6 mb-4`}>
+            {VISIBILITY_OPTIONS.map((o) => (
+              <li key={o.value} className={`mb-2`}>
+                <strong>{o.label}:</strong> {o.detail.toLowerCase()}.
+                {o.value === "ghost" && ` ${LINK_ONLY_NOTE}`}
+              </li>
+            ))}
+          </ul>
+          <p className={`mb-4`}>
+            You can post anonymously when a post is Public or Link only. Only you and our staff can see it&apos;s
+            yours.
+          </p>
         </section>
 
         <section className={`mb-8`}>

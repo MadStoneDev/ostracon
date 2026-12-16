@@ -54,6 +54,51 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.30: privacy and sharing fixes (2026-12-16)
+
+No migration. A new database test (`supabase/tests/profile_privacy.test.sql`,
+in `npm run test:db`) pins down what "Make my profile private" hides.
+The F.30 commit is local: push it with the F.29 push above.
+
+- [ ] **Deploy**: the push deploys the site. The app's F.30 changes need
+      it (draft `allowReposts`/`quoteOf`, the chapters switch,
+      `quote_unavailable`).
+- [ ] **Anonymous from Followers** (web): Write, set Followers, turn on
+      Post anonymously. A sheet asks "Anonymous posts can be Public or
+      Link only" (Public / Link only / Cancel). Cancel: still Followers,
+      still named. Pick Link only: anonymous, Link only, and the line
+      under Send reads "Anonymous · Link only".
+- [ ] **Anonymous to Thread** (web): an anonymous vent, tap Thread. It
+      asks "Threads and stories show your name. Post as @you?". Cancel
+      keeps it anonymous; Switch names it ("@you · Public").
+- [ ] **Reposts off survives a draft and the app**: on the web, save a
+      public named draft with Allow reposts off. Open it in the app
+      (Profile › Drafts): the switch is off. Publish from the app. From a
+      second account, the post offers no Repost or Quote post.
+- [ ] **New chapter keeps it**: add a chapter with reposts off (web, then
+      app). From the second account it can't be reposted or quoted.
+- [ ] **Quote draft**: on the web, quote a post and save the draft. Reopen
+      it: the quoted card shows with "Don't quote". From the quoted
+      post's account, turn off its reposts (edit it). Publish the draft: a
+      sheet says "The post you're quoting isn't available any more";
+      "Post without the quote" publishes it without the card, Cancel
+      leaves the draft as it was.
+- [ ] **Wording**: the landing page says "Members only. Looked after." and
+      "Only signed-in members can read posts. Public posts can reach any
+      member."; /info has "Who Can Read Your Posts"; the audience picker
+      says Link only (never Unlisted) with the forwarding line; Settings
+      has the lines under "Who can message me" and "Make my profile
+      private".
+- [ ] **Store listing**: paste the updated description from
+      `docs/mobile/STORE.md` (message requests, who can read posts) and
+      the photos line in the App Store privacy label, when you next edit
+      the listings.
+- [ ] **Decision: "Make my profile private"**: it hides only your photos
+      and Reacted tab from people who don't follow you; anyone can follow
+      without approval, and then sees them. Settings now says exactly
+      that. If you want it to mean more (approval to follow, hiding
+      posts or follow lists), that's a new feature and a migration.
+
 ### Phase F.29: audit clean-up, CI (2026-12-16)
 
 No migration. Saved's count and empty state, the types path, the CI
@@ -1014,6 +1059,30 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.30: privacy and sharing fixes (2026-12-16)
+
+No new build (no native changes); runs from Metro on the F.19+ dev build.
+Needs the F.30 web deploy first.
+
+- [ ] **Anonymous from Followers**: Write, Who can see it › Followers,
+      turn on Post anonymously. The sheet offers Public / Link only /
+      Cancel; nothing changes until you pick. The line under the send
+      icon reads "Anonymous · Public" (tap it: Who can see it opens).
+- [ ] **Anonymous to Thread or Story**: an anonymous vent, tap Story:
+      "Threads and stories show your name. Post as @you?" Cancel keeps it
+      anonymous; Switch names it.
+- [ ] **Resumed draft**: a draft saved with reposts off (here or on the
+      web) opens with Allow reposts off and publishes that way.
+- [ ] **Chapter**: a new chapter with Allow reposts off publishes off
+      (check from a second account).
+- [ ] **Quote draft**: a saved quote draft opens with the quoted card; X
+      takes it off. Publish one whose original stopped allowing reposts:
+      the sheet offers "Post without the quote" / Cancel.
+- [ ] **Settings**: the lines under "Who can message me" and "Make my
+      profile private" match the website's; Link only in Write shows
+      "Anyone with the link who is signed in can read it, and links can
+      be forwarded."
 
 ### F.29: Saved's count and empty state (2026-12-16)
 

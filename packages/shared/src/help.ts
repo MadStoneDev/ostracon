@@ -48,7 +48,7 @@ export const HELP_FAQS: readonly HelpFaq[] = [
   {
     q: "How do I stop someone contacting me?",
     a: [
-      "Block them from their profile: they can't message you or add you to a group. In Settings you can also choose who may message you: everyone, people you follow, or nobody. Messages from people you don't follow arrive as requests you can accept or decline.",
+      "Block them from their profile: they can't message you or add you to a group. In Settings you can also choose who may message you: everyone, people you follow, or no one. Unless you choose nobody, people you follow can message you without a request. If you choose everyone, messages from people you don't follow arrive as requests you can accept or decline.",
     ],
   },
   {

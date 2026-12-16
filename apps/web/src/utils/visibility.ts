@@ -56,7 +56,7 @@ export function canViewByVisibility(
     case "mutuals":
       return !!viewerId && ctx.mutualIds.has(authorId);
     case "ghost":
-      // Ghost = unlisted: never in feeds, but direct-link viewing is allowed
+      // Ghost = Link only: never in feeds, but direct-link viewing is allowed
       return false;
     default:
       return true;

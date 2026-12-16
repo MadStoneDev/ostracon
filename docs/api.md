@@ -244,18 +244,18 @@ Create a post.
 | `isNsfw` | boolean | Default `false` (set automatically if the text needs it). |
 | `commentsOpen` | boolean | Default `true`. |
 | `reactionsOpen` | boolean | Default `true`. |
-| `visibility` | string | `public` (default), `followers`, `mutuals` or `ghost`. |
+| `visibility` | string | `public` (default), `followers`, `mutuals` or `ghost` (shown as "Link only": not in feeds or search; anyone signed in with the link can read it, and links can be forwarded). The apps use the shared labels in `packages/shared/src/post-rules.ts` (`VISIBILITY_OPTIONS`). |
 | `communityId` | uuid | Post in a community (you must be a member and not banned). |
 | `tagIds` | uuid[] | Existing tags. Up to 20 tags in all (with `customTags`). |
 | `customTags` | string[] | New tags by name: 2–30 characters, letters, numbers, spaces, `-` and `_`. Blocked terms (`packages/shared/src/blocked-tags.ts`) are refused with `400` and a message naming the tag. |
-| `isAnonymous` | boolean | Default `false`. Shown as "Anonymous" to everyone else. Only with `public` or `ghost` visibility, not in a thread or story, else `400`. |
+| `isAnonymous` | boolean | Default `false`. Shown as "Anonymous" to everyone else. Only with `public` or `ghost` visibility, not in a thread or story, whatever else is sent: `400` "Anonymous posts can be Public or Link only, not Followers or Mutuals.", "Threads show your name, so an anonymous post can't be part of one." or "Stories show your name, so a chapter can't be anonymous." (the database refuses them too). Clients ask before a change that would widen the audience or show the name (F.30); the server never changes visibility or anonymity to make a request fit. |
 | `contentWarning` | string | Optional, up to 60 characters (trimmed; empty means none). Readers see the post collapsed behind it. |
 | `seriesTitle` | string | A quick thread's name (the Write screen's Thread mode): posts with the same name form the thread. |
 | `seriesPosition` | number | Part number in the thread. |
 | `storyId` | uuid | A chapter of your story (Story mode). Same as `POST /api/stories/:id/chapters`; see Stories. |
 | `scheduledFor` | ISO time | Publish later: an Ostracon+ perk (see Ostracon+). A time in the past publishes now. |
-| `allowReposts` | boolean | Default `true`. Off: nobody can repost it (quotes too). Only matters for public posts with a name. |
-| `quoteOf` | uuid | A quote post: the post it quotes. The original must be public, not anonymous, live, allow reposts, and not blocked either way (`403` "This post can't be quoted"; `404` if you can't see it). Not for chapters. Its author is notified (`quote`) when the quote goes live. Can't be changed later. |
+| `allowReposts` | boolean | Default `true` (a new chapter: the previous chapter's setting). Off: nobody can repost it (quotes too). Only matters for public posts with a name. Kept through drafts. |
+| `quoteOf` | uuid | A quote post: the post it quotes. The original must be public, not anonymous, live, allow reposts, and not blocked either way, else `409` with `code: "quote_unavailable"` ("The post you're quoting isn't available any more."): the composer offers to post without it. Not for chapters. Its author is notified (`quote`) when the quote goes live. Can't be changed later, only taken off (`PATCH` with `quoteOf: null`). |
 
 `201`:
 
@@ -267,9 +267,18 @@ Create a post.
 
 Edit your own post (anonymous ones included) or chapter. Send only the fields
 to change (same fields as above, except `storyId`: a chapter stays in its
-story, and a post can't become a chapter, and `quoteOf`); the rest keep their values.
+story, and a post can't become a chapter, and `quoteOf`, which can only be
+taken off with `quoteOf: null`); the rest keep their values.
 Removed posts can't be edited. Turning `isAnonymous` off puts your
-name back on the post; turning it on hides it.
+name back on the post; turning it on hides it. The anonymity rules are
+checked against the post as it will be (a field left out counts as its
+current value), so `{ "isAnonymous": true }` on a Followers post is `400`.
+
+**Publishing a quote draft.** `{ "isDraft": false }` on a draft that quotes
+a post checks the original again: if it was deleted, stopped allowing
+quotes or is otherwise no longer quotable, `409` with
+`code: "quote_unavailable"` and nothing changes. Send `quoteOf: null` with
+it to publish without the quote.
 
 **Tags.** Sending `tagIds` or `customTags` (either, or both) replaces the
 post's tags with exactly those: this is how carrying on with a draft changes
@@ -702,10 +711,12 @@ Add a chapter to your story; it goes at the end.
 | `title` | string | The chapter title, up to 300 characters. |
 | `isDraft` | boolean | Default `false`. Drafts are seen only by you. |
 | `scheduledFor` | ISO time | Publish later (`published_at`): an Ostracon+ perk. Followers get the push when it goes live. |
+| `allowReposts` | boolean | Others may repost or quote the chapter. Left out: the previous chapter's setting (on for a first chapter), never quietly back on. |
 | `commentsOpen`, `reactionsOpen`, `visibility`, `tagIds`, `customTags` | | As for posts. |
 
-NSFW, content warning, community and anonymity aren't accepted: they come from
-the story. `201`: `{ "id": "uuid", "showCrisisResources": false }`
+NSFW, content warning and community come from the story. `isAnonymous: true`
+is refused (`400`: stories show your name). `201`:
+`{ "id": "uuid", "showCrisisResources": false }`
 
 Edit or delete a chapter with `PATCH` / `DELETE /api/posts/:chapterId`.
 
@@ -866,7 +877,7 @@ someone you follow, and not again as an original. Reposts of posts by
 people you muted or blocked, or by reposters you muted or blocked, are left
 out, as are posts that are no longer repostable. Anonymous posts by people you follow are **not** included, so
 following someone can't reveal what they posted anonymously; anonymous posts in
-joined communities are. Excludes ghost (unlisted) posts except your own,
+joined communities are. Excludes ghost (Link only) posts except your own,
 drafts, scheduled posts, people you've muted or blocked, and posts with a tag
 on your blocklist. Posts with a tag on your mute list are included with
 `mutedTags` set: show them collapsed ("Show anyway").
@@ -1402,8 +1413,10 @@ most recently changed first.
 
 `GET`: `{ "draft": { …the summary…, "content": "<p>…</p>", "commentsOpen": true,
 "reactionsOpen": true, "isNsfw": false, "isAnonymous": false, "visibility": "public",
-"contentWarning": null, "seriesPosition": null, "tags": ["grief"] } }`, what
-the composer needs to carry on. `404` for someone else's draft or a post
+"contentWarning": null, "seriesPosition": null, "allowReposts": false,
+"quoteOf": null, "tags": ["grief"] } }`, what the composer needs to carry
+on, sharing choices included (F.30): `allowReposts` as saved, and
+`quoteOf`, the post a quote draft quotes (show it again while editing). `404` for someone else's draft or a post
 that's published. `DELETE` throws the draft away (`200 { "deleted": true }`,
 write rate limit); published posts are deleted with `DELETE /api/posts/:id`.
 
@@ -1966,7 +1979,10 @@ under row-level security). There is no route for it.
 
 Ordinary preferences stay writable: `blur_sensitive_content`,
 `expand_content_warnings`, `content_tag_blocklist`, `content_tag_mutelist`,
-`make_profile_private`, `allow_messages`, `email_notifications`,
+`make_profile_private` (hides photos and the Reacted tab from people who
+don't follow you, nothing else: see `supabase/tests/profile_privacy.test.sql`),
+`allow_messages` (unless it's `none`, people you follow skip the request step),
+`email_notifications`,
 `push_notifications`, `email_digest_frequency` and `_version`, and any new
 preference key.
 

@@ -14,17 +14,18 @@ import { Logo } from "@/components/ui/logo";
 import { buttonVariants } from "@/components/ui/button";
 import { createClient } from "@/utils/supabase/server";
 import { PLUS_PRICES } from "@/lib/plus";
+import { MEMBERS_ONLY_NOTE } from "@ostracon/shared/post-rules";
 
 export const metadata: Metadata = {
   title: "Ostracon · Put it down somewhere",
   description:
-    "A quiet place to write what's on your mind: a rant about nothing, the thing you can't say out loud, or a story told one post at a time. Private by default. 21+.",
+    "A quiet place to write what's on your mind: a rant about nothing, the thing you can't say out loud, or a story told one post at a time. Only signed-in members can read posts. 21+.",
   robots: { index: true, follow: true },
   alternates: { canonical: "/" },
   openGraph: {
     title: "Ostracon · Put it down somewhere",
     description:
-      "A quiet place to write what's on your mind. Private by default, looked after, and for adults 21 and over.",
+      "A quiet place to write what's on your mind. Only signed-in members can read posts. Looked after, and for adults 21 and over.",
     type: "website",
   },
 };
@@ -35,10 +36,10 @@ const navLink =
 
 /**
  * The landing page for people who aren't signed in (Landing.dc.html): hero,
- * how it works (Vent, Threads & stories, Your people), the private-by-default
- * safety section, Ostracon+ (coming soon until Phase G), the app store
- * placeholders and the footer. Nothing anyone writes is public: the sample
- * cards are illustrations.
+ * how it works (Vent, Threads & stories, Your people), who can read what and
+ * the safety section (F.30: members only, never "private by default"),
+ * Ostracon+ (coming soon until Phase G), the app store placeholders and the
+ * footer. The sample cards are illustrations.
  */
 export default async function Landing() {
   const supabase = await createClient();
@@ -149,7 +150,7 @@ export default async function Landing() {
                 {
                   label: "Your people",
                   title: "Find the ones who get it.",
-                  body: "Follow writers, join communities around what you're going through or what you love to write, and message people once they accept your request.",
+                  body: "Follow writers, join communities around what you're going through or what you love to write, and message each other. People you follow can message you without a request.",
                 },
               ].map((item) => (
                 <div key={item.label} className="flex flex-col gap-2 border-t border-rule pt-5">
@@ -170,11 +171,11 @@ export default async function Landing() {
         >
           <div className="flex flex-col gap-4">
             <h2 id="safety-title" className="font-reading text-[2rem] font-medium leading-tight tracking-[-0.015em] md:text-display">
-              Private by default. Looked after.
+              Members only. Looked after.
             </h2>
             <p className="max-w-[32rem] text-ui-lg leading-relaxed text-pencil">
-              Nothing on Ostracon is public — every post sits behind an account. And a real person reviews every
-              report.
+              {MEMBERS_ONLY_NOTE} Each post can be Public, Followers, Mutuals or Link only. And a real person
+              reviews every report.
             </p>
           </div>
           <ul className="flex flex-col divide-y divide-rule rounded-card-lg border border-rule bg-sheet">

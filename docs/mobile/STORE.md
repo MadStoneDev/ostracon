@@ -27,7 +27,9 @@ package `app.ostracon`. Character limits are noted; the drafts fit them.
   >
   > FIND THE ONES WHO GET IT
   > Follow writers, join communities around what you're going through or what
-  > you love to write, and message people once they accept your request.
+  > you love to write, and message each other. People you follow can message
+  > you without a request. Choose Everyone in Settings and anyone else's
+  > first message waits as a request you can accept or decline.
   >
   > LOOKED AFTER
   > • Report posts, comments, messages and people; block and mute anyone.
@@ -37,8 +39,10 @@ package `app.ostracon`. Character limits are noted; the drafts fit them.
   >   menu, even on the lock screen.
   > • PIN lock, and up to five accounts on one phone, each with its own PIN.
   >
-  > Ostracon is for adults 21 and over. Your posts can be private, for
-  > followers, or for everyone.
+  > Ostracon is for adults 21 and over. Only signed-in members can read
+  > posts. Public posts can reach any member. Each post can be Public, for
+  > Followers, for Mutuals, or Link only (anyone with the link who is signed
+  > in can read it, and links can be forwarded).
 - **Keywords** (100): `journal,vent,diary,anonymous,writing,stories,serial fiction,community,support,feelings`
 - **Support URL**: `https://ostracon.app/support`
 - **Marketing URL**: `https://ostracon.app`
@@ -129,7 +133,7 @@ ads, no analytics SDK, no crash reporter in the app.
 | Data type | Collected | Why |
 | --- | --- | --- |
 | Contact info › Email address | Yes | Sign-in (one-time codes), account |
-| User content › Photos or videos | Yes (optional) | Photos sent in messages |
+| User content › Photos or videos | Yes (optional) | Photos sent in messages; profile photos, avatar and banner; story covers |
 | User content › Audio data | Yes (optional) | Voice messages |
 | User content › Other user content | Yes | Posts, stories, comments, messages, reactions |
 | Identifiers › User ID | Yes | The account |

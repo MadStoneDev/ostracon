@@ -46,3 +46,15 @@ test("under 21: the heading ends in a full stop; Kids Helpline first", () => {
   assert.equal(AGE_RESTRICTED.title(21), "Ostracon is for adults 21 and over.");
   assert.equal(YOUNG_PEOPLE_HELP_LINES[0].name, "Kids Helpline");
 });
+
+test("settings say exactly what privacy and messaging do (F.30)", async () => {
+  const { SETTINGS, PRIVATE_PROFILE_HINT, WHO_CAN_MESSAGE_HINT } = await import("../src/account-copy.ts");
+  // What supabase/tests/profile_privacy.test.sql found from a second account.
+  assert.equal(SETTINGS.privateProfileHint, PRIVATE_PROFILE_HINT);
+  assert.match(PRIVATE_PROFILE_HINT, /^Hides your photos and your Reacted tab from people who don't follow you\./);
+  assert.match(PRIVATE_PROFILE_HINT, /posts, stories, communities and follows still show/);
+  assert.match(PRIVATE_PROFILE_HINT, /anyone can follow you/);
+  // People you follow skip the request step (migration 003).
+  assert.equal(SETTINGS.whoCanMessageHint, WHO_CAN_MESSAGE_HINT);
+  assert.match(WHO_CAN_MESSAGE_HINT, /^Unless you choose No one, people you follow can message you without a request\./);
+});

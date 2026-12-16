@@ -26,10 +26,18 @@ import StoryPicker, { type PickedStory } from "@/components/feed/post/story-pick
 import SchedulePicker from "@/components/feed/post/schedule-picker";
 import VisibilityPicker, { type Visibility } from "@/components/feed/post/visibility-picker";
 import {
+  ANONYMOUS_AUDIENCE_PROMPT,
   ANONYMOUS_VISIBILITIES,
+  LINK_ONLY_NOTE,
   MAX_CONTENT_WARNING_LENGTH,
+  QUOTE_GONE_PROMPT,
+  QUOTE_UNAVAILABLE_CODE,
   anonymousConflict,
+  anonymousNeedsAudience,
+  modeRevealsName,
   normaliseContentWarning,
+  postingSummary,
+  revealNamePrompt,
   WRITE_OPTION_HINTS,
 } from "@ostracon/shared/post-rules";
 import { WRITE_MODES, WRITE_MODE_LABELS, isWriteMode, type WriteMode } from "@ostracon/shared/story-rules";
@@ -138,9 +146,20 @@ export default function PostForm({
   const [allowReposts, setAllowReposts] = useState(
     (post as { allow_reposts?: boolean } | undefined)?.allow_reposts ?? true,
   );
-  // A quote post (F.23): /post/new?quote=<id>.
-  const quoteOf = isEditing ? null : searchParams.get("quote");
+  // A quote post (F.23): /post/new?quote=<id>, or a draft (or post) that
+  // quotes one, shown again while it's edited (F.30). "Don't quote" takes
+  // it off; on a saved post that's sent as dropQuote.
+  const [quoteOf, setQuoteOf] = useState<string | null>(() =>
+    isEditing ? ((post as { quote_of?: string | null } | undefined)?.quote_of ?? null) : searchParams.get("quote"),
+  );
+  const [dropQuote, setDropQuote] = useState(false);
   const [quoted, setQuoted] = useState<QuotedPost | null>(null);
+  // F.30: a change that would show the post to more people or put your name
+  // on it waits for an answer ("audience": Anonymous from Followers or
+  // Mutuals; a mode: an anonymous vent becoming a thread or chapter).
+  const [ask, setAsk] = useState<null | { kind: "audience" } | { kind: "mode"; mode: WriteMode }>(null);
+  // Publishing found the quoted post gone: post without it, or cancel.
+  const [quoteGone, setQuoteGone] = useState<null | { asDraft: boolean }>(null);
   const [anonymous, setAnonymous] = useState(!!post?.is_anonymous);
   const [contentWarning, setContentWarning] = useState(post?.content_warning || "");
   // The content warning switch: off sends none (the text is kept while editing).
@@ -197,12 +216,15 @@ export default function PostForm({
         break;
       case "anonymous": {
         // Not remembered between posts: anonymous is a choice each time.
+        // From Followers or Mutuals the writer picks Public or Link only
+        // first; nothing changes until they do (F.30).
         const next = !anonymous;
+        if (next && anonymousNeedsAudience(visibility)) {
+          setAsk({ kind: "audience" });
+          break;
+        }
         setAnonymous(next);
         if (next) {
-          if (!(ANONYMOUS_VISIBILITIES as readonly string[]).includes(visibility)) {
-            setVisibility("public");
-          }
           setSeriesTitle("");
           setSeriesPosition(null);
         }
@@ -241,10 +263,12 @@ export default function PostForm({
    * server: it shows in your profile's Drafts tab on the web and in the app.
    * Publishing a draft takes it off that list.
    */
-  const submitPost = async (asDraft = false) => {
+  const submitPost = async (asDraft = false, withoutQuote = false) => {
     if (postContent.trim().length === 0) {
       return;
     }
+    const keepQuote = withoutQuote ? null : quoteOf;
+    const droppingQuote = withoutQuote || dropQuote;
 
     const cw = normaliseContentWarning(cwOn ? contentWarning : "");
     if (!cw.ok) {
@@ -302,12 +326,18 @@ export default function PostForm({
           isAnonymous: anonymous && mode === "vent",
           contentWarning: isStory ? null : cw.value,
           allowReposts,
+          // A draft's quote stays unless it was taken off.
+          dropQuote: droppingQuote,
           // The tags as they stand now replace the post's (F.21).
           tagIds: selectedTags.map((tag) => tag.id),
           customTags,
         });
 
         if (!result.success) {
+          if (result.code === QUOTE_UNAVAILABLE_CODE) {
+            setQuoteGone({ asDraft });
+            return;
+          }
           throw new Error(result.error || "Failed to update post");
         }
 
@@ -360,10 +390,14 @@ export default function PostForm({
           isAnonymous: anonymous && mode === "vent",
           contentWarning: isStory ? null : cw.value,
           allowReposts,
-          quoteOf: isStory ? null : quoteOf,
+          quoteOf: isStory ? null : keepQuote,
         });
 
         if (!result.success) {
+          if (result.code === QUOTE_UNAVAILABLE_CODE) {
+            setQuoteGone({ asDraft });
+            return;
+          }
           throw new Error(result.error || "Failed to create post");
         }
 
@@ -673,9 +707,14 @@ export default function PostForm({
                 value={mode}
                 options={modeOptions}
                 onChange={(m) => {
+                  // An anonymous vent becoming a thread or chapter would
+                  // show your name: ask first (F.30).
+                  if (modeRevealsName(anonymous, mode, m)) {
+                    setAsk({ kind: "mode", mode: m });
+                    return;
+                  }
                   setMode(m);
                   setError(null);
-                  if (m !== "vent" && anonymous) setAnonymous(false);
                 }}
               />
             ) : (
@@ -691,6 +730,10 @@ export default function PostForm({
             aria-label={postLabel}
             title={postLabel}
           />
+          {/* Who it's from and who can see it, beside Send (F.30). */}
+          <p className="col-span-3 -mt-1 text-right text-ui-xs font-medium text-pencil" aria-live="polite">
+            {postingSummary({ username: accountCtx.account?.username, anonymous: postsAnonymously, visibility })}
+          </p>
         </header>
 
         <div className="flex flex-grow flex-col gap-3.5 px-gutter pb-3 pt-5 sm:px-[22px]">
@@ -743,7 +786,21 @@ export default function PostForm({
           </div>
           {quoteOf && mode !== "story" && quoted && (
             <section aria-label="Quoting" className="flex flex-col gap-1.5">
-              <span className="text-ui-xs text-pencil">Quoting</span>
+              <span className="flex items-center justify-between text-ui-xs text-pencil">
+                Quoting
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuoteOf(null);
+                    setQuoted(null);
+                    if (isEditing) setDropQuote(true);
+                  }}
+                  className="press tap-extend inline-flex min-h-9 items-center gap-1 rounded-pill px-2 text-ui-xs font-medium text-ink hover:bg-sand"
+                >
+                  <IconX size={14} aria-hidden="true" />
+                  Don&apos;t quote
+                </button>
+              </span>
               <QuoteCard quote={quoted} />
             </section>
           )}
@@ -763,7 +820,7 @@ export default function PostForm({
             <VisibilityPicker
               value={visibility}
               onChange={setVisibility}
-              only={anonymous ? ANONYMOUS_VISIBILITIES : undefined}
+              only={postsAnonymously ? ANONYMOUS_VISIBILITIES : undefined}
             />
             {mode === "thread" && (
               <SeriesPicker
@@ -779,6 +836,7 @@ export default function PostForm({
             {(canSchedule || scheduledFor) && (
               <SchedulePicker scheduledFor={scheduledFor} onChange={setScheduledFor} />
             )}
+            {visibility === "ghost" && <p className="basis-full text-ui-xs text-pencil">{LINK_ONLY_NOTE}</p>}
           </section>
 
           <TagSelector
@@ -924,6 +982,91 @@ export default function PostForm({
             </Button>
             <Button block variant="ghost" onClick={() => setCloseAsk(false)}>
               {canSaveDraft ? "Keep writing" : "Keep editing"}
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Anonymous from Followers or Mutuals: nothing changes until they pick (F.30). */}
+      <Sheet open={ask?.kind === "audience"} onOpenChange={(open) => !open && setAsk(null)}>
+        <SheetContent title={ANONYMOUS_AUDIENCE_PROMPT.title} description={ANONYMOUS_AUDIENCE_PROMPT.body}>
+          <div className="flex flex-col gap-2 px-gutter pb-4 sm:px-6 sm:pb-6">
+            {(
+              [
+                ["public", ANONYMOUS_AUDIENCE_PROMPT.public],
+                ["ghost", ANONYMOUS_AUDIENCE_PROMPT.linkOnly],
+              ] as const
+            ).map(([value, label], i) => (
+              <Button
+                key={value}
+                block
+                variant={i === 0 ? "primary" : "secondary"}
+                onClick={() => {
+                  setAsk(null);
+                  setVisibility(value);
+                  setAnonymous(true);
+                  setSeriesTitle("");
+                  setSeriesPosition(null);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+            <p className="text-ui-xs text-pencil">{LINK_ONLY_NOTE}</p>
+            <Button block variant="ghost" onClick={() => setAsk(null)}>
+              {ANONYMOUS_AUDIENCE_PROMPT.cancel}
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* An anonymous vent becoming a thread or chapter: the name never comes back silently. */}
+      <Sheet open={ask?.kind === "mode"} onOpenChange={(open) => !open && setAsk(null)}>
+        <SheetContent
+          title={revealNamePrompt(accountCtx.account?.username).title}
+          description={revealNamePrompt(accountCtx.account?.username).body}
+        >
+          <div className="flex flex-col gap-2 px-gutter pb-4 sm:px-6 sm:pb-6">
+            <Button
+              block
+              onClick={() => {
+                if (ask?.kind === "mode") {
+                  setMode(ask.mode);
+                  setAnonymous(false);
+                  setError(null);
+                }
+                setAsk(null);
+              }}
+            >
+              {revealNamePrompt(accountCtx.account?.username).confirm}
+            </Button>
+            <Button block variant="ghost" onClick={() => setAsk(null)}>
+              {revealNamePrompt(accountCtx.account?.username).cancel}
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Publishing found the quoted post gone (F.30). */}
+      <Sheet open={!!quoteGone} onOpenChange={(open) => !open && setQuoteGone(null)}>
+        <SheetContent title={QUOTE_GONE_PROMPT.title} description={QUOTE_GONE_PROMPT.body}>
+          <div className="flex flex-col gap-2 px-gutter pb-4 sm:px-6 sm:pb-6">
+            <Button
+              block
+              loading={isSubmitting}
+              onClick={() => {
+                const asDraft = !!quoteGone?.asDraft;
+                setQuoteGone(null);
+                setQuoteOf(null);
+                setQuoted(null);
+                if (isEditing) setDropQuote(true);
+                void submitPost(asDraft, true);
+              }}
+            >
+              {QUOTE_GONE_PROMPT.confirm}
+            </Button>
+            <Button block variant="ghost" onClick={() => setQuoteGone(null)}>
+              {QUOTE_GONE_PROMPT.cancel}
             </Button>
           </div>
         </SheetContent>

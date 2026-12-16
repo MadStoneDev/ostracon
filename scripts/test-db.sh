@@ -155,4 +155,6 @@ run migrations/027_community_tools_appeals.sql
 echo "== re-running 027 (must be a no-op)"
 run migrations/027_community_tools_appeals.sql
 run tests/027_community_tools_appeals.test.sql
+# What "Make my profile private" hides, from a second account (F.30; no migration).
+run tests/profile_privacy.test.sql
 echo "All database tests passed."

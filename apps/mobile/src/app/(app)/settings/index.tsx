@@ -136,7 +136,13 @@ export default function Settings() {
         </View>
 
         <Section title={SETTINGS.privacy} footer={saveLabel(status)}>
-          <Row link label={SETTINGS.whoCanMessage} value={whoCanMessageLabel(settings.allow_messages)} onPress={() => setWhoOpen(true)} />
+          <Row
+            link
+            label={SETTINGS.whoCanMessage}
+            detail={SETTINGS.whoCanMessageHint}
+            value={whoCanMessageLabel(settings.allow_messages)}
+            onPress={() => setWhoOpen(true)}
+          />
           <Row
             link
             label={SETTINGS.nsfw.label}
@@ -154,7 +160,12 @@ export default function Settings() {
             value={settings.expand_content_warnings}
             onChange={(v) => update({ expand_content_warnings: v })}
           />
-          <ToggleRow label={SETTINGS.privateProfile} value={settings.make_profile_private} onChange={(v) => update({ make_profile_private: v })} />
+          <ToggleRow
+            label={SETTINGS.privateProfile}
+            detail={SETTINGS.privateProfileHint}
+            value={settings.make_profile_private}
+            onChange={(v) => update({ make_profile_private: v })}
+          />
           <ToggleRow
             label={SHOW_REACTED_COPY.label}
             detail={SHOW_REACTED_COPY.hint}

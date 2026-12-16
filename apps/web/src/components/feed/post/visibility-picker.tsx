@@ -10,7 +10,9 @@ import {
   IconCheck,
 } from "@tabler/icons-react";
 
-export type Visibility = "public" | "followers" | "mutuals" | "ghost";
+import { LINK_ONLY_NOTE, VISIBILITY_OPTIONS, type PostVisibility } from "@ostracon/shared/post-rules";
+
+export type Visibility = PostVisibility;
 
 interface Props {
   value: Visibility;
@@ -19,37 +21,20 @@ interface Props {
   only?: readonly Visibility[];
 }
 
-const OPTIONS: Array<{
-  value: Visibility;
-  label: string;
-  hint: string;
-  icon: React.ReactNode;
-}> = [
-  {
-    value: "public",
-    label: "Public",
-    hint: "Anyone can find and read this post.",
-    icon: <IconWorld size={16} stroke={1.5} aria-hidden="true" />,
-  },
-  {
-    value: "followers",
-    label: "Followers",
-    hint: "Only people who follow you.",
-    icon: <IconUsers size={16} stroke={1.5} aria-hidden="true" />,
-  },
-  {
-    value: "mutuals",
-    label: "Mutuals",
-    hint: "Only people you follow back.",
-    icon: <IconHeartHandshake size={16} stroke={1.5} aria-hidden="true" />,
-  },
-  {
-    value: "ghost",
-    label: "Unlisted",
-    hint: "Hidden from all feeds. Share the link manually.",
-    icon: <IconGhost3 size={16} stroke={1.5} aria-hidden="true" />,
-  },
-];
+// The labels and lines are the app's too (packages/shared/src/post-rules.ts, F.30).
+const ICONS: Record<Visibility, React.ReactNode> = {
+  public: <IconWorld size={16} stroke={1.5} aria-hidden="true" />,
+  followers: <IconUsers size={16} stroke={1.5} aria-hidden="true" />,
+  mutuals: <IconHeartHandshake size={16} stroke={1.5} aria-hidden="true" />,
+  ghost: <IconGhost3 size={16} stroke={1.5} aria-hidden="true" />,
+};
+
+const OPTIONS = VISIBILITY_OPTIONS.map((o) => ({
+  value: o.value,
+  label: o.label,
+  hint: o.value === "ghost" ? `${o.detail}. ${LINK_ONLY_NOTE}` : `${o.detail}.`,
+  icon: ICONS[o.value],
+}));
 
 export default function VisibilityPicker({ value, onChange, only }: Props) {
   const [open, setOpen] = useState(false);

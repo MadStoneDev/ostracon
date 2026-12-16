@@ -8,7 +8,14 @@ import { sanitizePostHtml } from "@/utils/sanitize-html";
 import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
 import { pushNewChapter } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
-import { anonymousConflict, normaliseContentWarning } from "@ostracon/shared/post-rules";
+import {
+  QUOTE_GONE_PROMPT,
+  QUOTE_UNAVAILABLE_CODE,
+  anonymousConflict,
+  chapterAllowReposts,
+  normaliseContentWarning,
+  quoteNeedsRecheck,
+} from "@ostracon/shared/post-rules";
 import { postTypeFor, wordCount } from "@ostracon/shared/story-rules";
 import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@ostracon/shared/blocked-tags";
 import { postOwner } from "@/lib/server/post-owner";
@@ -65,13 +72,22 @@ export type PostInput = {
   customTags?: string[];
   /** Updates only: the post's current published_at (kept when re-saving). */
   publishedAt?: string | null;
-  /** "Allow reposts" (on by default): others may repost or quote it. */
+  /**
+   * "Allow reposts": others may repost or quote it. Left out: a post starts
+   * on, a new chapter takes the previous chapter's setting, an update keeps
+   * the post's.
+   */
   allowReposts?: boolean;
   /**
    * Creates only: a quote post of this post (public, non-anonymous, reposts
    * allowed; not across a block). Shown under the text as a quiet card.
    */
   quoteOf?: string | null;
+  /**
+   * Updates only: take the quote off (a draft whose original can't be
+   * quoted any more is published without it).
+   */
+  dropQuote?: boolean;
 };
 
 export const MAX_TAGS_PER_POST = 20;
@@ -83,7 +99,30 @@ export type PostSuccess<T> = {
   showCrisisResources: boolean;
 };
 
-export type PostResult<T> = PostSuccess<T> | WriteFailure;
+export type PostResult<T> = PostSuccess<T> | (WriteFailure & { code?: string });
+
+/**
+ * The quoted post can't be quoted any more (deleted, made private, quotes
+ * turned off, a block): code `quote_unavailable`, so the composer can offer
+ * to post without it.
+ */
+function quoteGone(status = 409): WriteFailure & { code: string } {
+  return { ...failure(QUOTE_GONE_PROMPT.error, status), code: QUOTE_UNAVAILABLE_CODE };
+}
+
+/** The story's last chapter's "Allow reposts", or null for its first chapter. */
+async function previousChapterAllowsReposts(storyId: string): Promise<boolean | null> {
+  const { data } = await createAdminClient()
+    .from("fragments")
+    .select("allow_reposts")
+    .eq("story_id", storyId)
+    .is("deleted_at", null)
+    .order("chapter_position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const value = (data as { allow_reposts?: boolean | null } | null)?.allow_reposts;
+  return typeof value === "boolean" ? value : null;
+}
 
 function resolveSeries(seriesTitle?: string | null, seriesPosition?: number | null) {
   const trimmed = seriesTitle?.trim();
@@ -391,9 +430,14 @@ export async function createPost(
   if (input.quoteOf) {
     if (input.storyId) return failure("A story chapter can't quote a post", 400);
     const quoted = await repostableOriginal(ctx, input.quoteOf, "quote");
-    if (!quoted.ok) return quoted.failure;
+    if (!quoted.ok) return quoteGone();
     quoteOf = quoted.post.id;
   }
+
+  // A chapter sent without the switch keeps the story's last choice.
+  const allowReposts = story
+    ? chapterAllowReposts(input.allowReposts, await previousChapterAllowsReposts(story.id))
+    : (input.allowReposts ?? true);
 
   const textMod = moderateText(`${title} ${content}`);
   // Self-harm language (the DM term list): still publishes, but goes to the
@@ -427,7 +471,7 @@ export async function createPost(
       word_count: wordCount(content),
       // The database puts a new chapter at the end.
       story_id: story?.id ?? null,
-      allow_reposts: input.allowReposts ?? true,
+      allow_reposts: allowReposts,
       quote_of: quoteOf,
       ...series,
     })
@@ -436,7 +480,7 @@ export async function createPost(
 
   if (error || !fragment) {
     // The original stopped being quotable between the check and the insert.
-    if (error?.code === "23514" && quoteOf) return failure("This post can't be quoted", 403);
+    if (error?.code === "23514" && quoteOf) return quoteGone();
     console.error("Error creating fragment:", error);
     return failure("Failed to create post", 500);
   }
@@ -508,13 +552,23 @@ export async function updatePost(
   // community); storyId in the input is ignored on updates.
   const { data: current } = await createAdminClient()
     .from("fragments")
-    .select("story_id, title, content, is_draft, published_at, allow_reposts")
+    .select("story_id, title, content, is_draft, published_at, allow_reposts, quote_of")
     .eq("id", postId)
     .maybeSingle();
   const story = current?.story_id
     ? await storyForChapter(ctx.userId, current.story_id as string)
     : null;
   if (current?.story_id && !story) return failure("Story not found", 404);
+
+  // Publishing a draft that quotes a post: the original must still be one
+  // they can quote (the database only checks when the quote is made).
+  const quoteOf = (current?.quote_of as string | null | undefined) ?? null;
+  if (
+    quoteNeedsRecheck({ quoteOf, wasDraft: !!current?.is_draft, staysDraft: !!input.isDraft, dropQuote: input.dropQuote })
+  ) {
+    const quoted = await repostableOriginal(ctx, quoteOf, "quote");
+    if (!quoted.ok) return quoteGone();
+  }
 
   const prepared = prepare({ ...input, storyId: story?.id ?? null });
   if (!prepared.ok) return prepared.failure;
@@ -571,6 +625,7 @@ export async function updatePost(
       is_anonymous: story ? false : !!input.isAnonymous,
       content_warning: story ? story.content_warning : prepared.contentWarning,
       allow_reposts: input.allowReposts ?? current?.allow_reposts ?? true,
+      ...(input.dropQuote && quoteOf ? { quote_of: null } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", postId);

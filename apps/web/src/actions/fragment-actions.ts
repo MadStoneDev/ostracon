@@ -20,6 +20,8 @@ type ActionResult<T = null> = {
 export type SavePostResult<T = null> = ActionResult<T> & {
   /** Self-harm language: the post is up, show the crisis panel. */
   showCrisisResources?: boolean;
+  /** Why it was refused, when the form can offer a way on ("quote_unavailable"). */
+  code?: string;
 };
 
 type PostFormData = {
@@ -42,6 +44,8 @@ type PostFormData = {
   allowReposts?: boolean;
   /** A quote post: the original (creates only). */
   quoteOf?: string | null;
+  /** Updates only: take the quote off (publish without it). */
+  dropQuote?: boolean;
 };
 
 /**
@@ -57,7 +61,7 @@ export async function createFragment(
   const result = await createPost(ctx, data);
   return result.success
     ? { success: true, data: result.data, showCrisisResources: result.showCrisisResources }
-    : { success: false, error: result.error };
+    : { success: false, error: result.error, code: result.code };
 }
 
 export async function updateFragment(
@@ -70,7 +74,7 @@ export async function updateFragment(
   const result = await updatePost(ctx, fragmentId, data);
   return result.success
     ? { success: true, showCrisisResources: result.showCrisisResources }
-    : { success: false, error: result.error };
+    : { success: false, error: result.error, code: result.code };
 }
 
 export async function deleteFragment(

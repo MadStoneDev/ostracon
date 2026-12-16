@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, draftFromPost, canBeAnonymous, draftFromServer, checkDraft, parseTags, repostsPossible, schedulePresets, withAnonymous, withMode } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, draftFromPost, canBeAnonymous, draftFromServer, checkDraft, parseTags, repostsPossible, schedulePresets, withAnonymous, withMode, withoutQuote } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -24,8 +24,16 @@ test("anonymous is only for vents, public or link-only", () => {
   assert.equal(canBeAnonymous({ mode: "vent", visibility: "public" }), true);
   assert.equal(canBeAnonymous({ mode: "vent", visibility: "followers" }), false);
   assert.equal(canBeAnonymous({ mode: "thread", visibility: "public" }), false);
-  const anon = withAnonymous({ ...draft, visibility: "mutuals" }, true);
+  // From Mutuals nothing changes until the writer picks an audience (F.30).
+  const mutuals = { ...draft, visibility: "mutuals" as const };
+  assert.deepEqual(withAnonymous(mutuals, true), mutuals);
+  const anon = withAnonymous(mutuals, true, "public");
   assert.equal(anon.visibility, "public");
+  assert.equal(anon.anonymous, true);
+  assert.equal(withAnonymous({ ...draft, visibility: "followers" }, true, "ghost").visibility, "ghost");
+  // Already Public or Link only: anonymous straight away, audience kept.
+  assert.equal(withAnonymous({ ...draft, visibility: "ghost" }, true).visibility, "ghost");
+  assert.equal(withAnonymous(draft, true).anonymous, true);
   assert.equal(buildRequest(anon).body.isAnonymous, true);
   assert.equal(checkDraft({ ...draft, anonymous: true, visibility: "followers" }).ok, false);
   assert.equal(withMode(anon, "thread").anonymous, false);
@@ -96,6 +104,7 @@ test("drafts: a saved one comes back into the form", () => {
     id: "p1", title: "Ch 3", excerpt: "", storyId: "s1", storyTitle: "Salt", seriesTitle: null, communityId: "c1",
     createdAt: "", updatedAt: "", content: "<p>One</p><p>Two</p>", commentsOpen: false, reactionsOpen: true,
     isNsfw: false, isAnonymous: true, visibility: "followers" as const, contentWarning: null, seriesPosition: null, tags: ["sea"],
+    allowReposts: true, quoteOf: null,
   };
   const ch = draftFromServer({ ...base, kind: "chapter" });
   assert.equal(ch.mode, "story");
@@ -119,8 +128,10 @@ test("allow reposts and quotes go with a new post", () => {
   assert.equal(body.quoteOf, "q1");
   assert.equal(buildRequest(draft).body.allowReposts, true);
   assert.equal(buildRequest(draft).body.quoteOf, undefined);
-  // Not on a draft update (a quote is made at creation), nor on a chapter.
+  // A draft update keeps its quote (made at creation), or takes it off; never on a chapter.
   assert.equal(buildDraftUpdate({ ...draft, quoteOf: "q1" }, "d1", false).body.quoteOf, undefined);
+  assert.equal("quoteOf" in buildDraftUpdate({ ...draft, quoteOf: null }, "d1", false).body, false);
+  assert.equal(buildDraftUpdate(withoutQuote({ ...draft, quoteOf: "q1" }), "d1", false).body.quoteOf, null);
   assert.equal(withMode({ ...draft, quoteOf: "q1" }, "story").quoteOf, null);
   assert.equal(repostsPossible({ ...draft, visibility: "public" }), true);
   assert.equal(repostsPossible({ ...draft, visibility: "followers" }), false);
@@ -158,4 +169,55 @@ test("formatting is posted as the web editor's HTML, and comes back for editing 
     visibility: "public", content_warning: null, community_id: null, series_title: null, story_id: null, allow_reposts: true, tags: [],
   });
   assert.equal(back.text, "a **bold** and ~~gone~~ ||secret||");
+});
+
+// F.30: sharing choices kept through drafts and chapters
+
+const savedDraft = {
+  id: "p1", title: "", excerpt: "", storyId: null, storyTitle: null, seriesTitle: null, communityId: null,
+  createdAt: "", updatedAt: "", content: "<p>One</p>", commentsOpen: true, reactionsOpen: true,
+  isNsfw: false, isAnonymous: false, visibility: "public" as const, contentWarning: null, seriesPosition: null, tags: [],
+  kind: "post" as const, allowReposts: false, quoteOf: null,
+};
+
+test("a resumed draft keeps reposts off, and sends them off when published", () => {
+  const resumed = draftFromServer(savedDraft);
+  assert.equal(resumed.allowReposts, false);
+  assert.equal(buildDraftUpdate(resumed, "p1", false).body.allowReposts, false);
+  assert.equal(draftFromServer({ ...savedDraft, allowReposts: true }).allowReposts, true);
+  // An older server that doesn't say: off, never quietly back on.
+  const { allowReposts: _gone, ...older } = savedDraft;
+  void _gone;
+  assert.equal(draftFromServer(older as typeof savedDraft).allowReposts, false);
+});
+
+test("a resumed quote draft keeps its quote, and can drop it", () => {
+  const resumed = draftFromServer({ ...savedDraft, quoteOf: "q1" });
+  assert.equal(resumed.quoteOf, "q1");
+  assert.equal(buildDraftUpdate(resumed, "p1", false).body.quoteOf, undefined, "kept as it is");
+  assert.equal(buildDraftUpdate(withoutQuote(resumed), "p1", false).body.quoteOf, null, "taken off");
+  assert.equal(buildRequest(withoutQuote(resumed)).body.quoteOf, undefined, "a new post just has none");
+  assert.equal(draftFromServer({ ...savedDraft, kind: "chapter", storyId: "s1", quoteOf: "q1" }).quoteOf, null);
+});
+
+test("a new chapter sends its reposts switch, new or from a draft", () => {
+  const chapter = { ...draft, mode: "story" as const, storyId: "s1", allowReposts: false };
+  const req = buildRequest(chapter);
+  assert.equal(req.path, "/api/stories/s1/chapters");
+  assert.equal(req.body.allowReposts, false);
+  assert.equal(buildDraftCreate(chapter).body.allowReposts, false);
+  assert.equal(buildDraftUpdate(chapter, "c1", false).body.allowReposts, false);
+  const resumed = draftFromServer({ ...savedDraft, kind: "chapter", storyId: "s1", allowReposts: false });
+  assert.equal(buildDraftUpdate(resumed, "c1", false).body.allowReposts, false);
+});
+
+test("editing a quote post keeps its quote", () => {
+  const editing = draftFromPost({
+    title: null, content: "<p>x</p>", comments_open: true, reactions_open: true, is_nsfw: false, is_anonymous: false,
+    visibility: "public", content_warning: null, community_id: null, series_title: null, story_id: null,
+    allow_reposts: false, quote_of: "q1", tags: [],
+  });
+  assert.equal(editing.quoteOf, "q1");
+  assert.equal(editing.allowReposts, false);
+  assert.equal(buildPostEdit(editing, "p1").body.quoteOf, undefined);
 });

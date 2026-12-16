@@ -20,6 +20,22 @@ export function whoCanMessageLabel(value: AllowMessages): string {
   return WHO_CAN_MESSAGE.find((o) => o.value === value)?.label ?? "People I follow";
 }
 
+/**
+ * Under "Who can message me": unless it's No one, people you follow skip
+ * the request step (the database accepts their chat at once, migration
+ * 003); with "Everyone", anyone else's first message waits as a request.
+ */
+export const WHO_CAN_MESSAGE_HINT =
+  "Unless you choose No one, people you follow can message you without a request. With Everyone, other people's messages arrive as requests.";
+
+/**
+ * Under "Make my profile private": exactly what it hides, checked from a
+ * second account (supabase/tests/profile_privacy.test.sql). Anyone can
+ * follow without approval, and following shows both again.
+ */
+export const PRIVATE_PROFILE_HINT =
+  "Hides your photos and your Reacted tab from people who don't follow you. Your name, bio, posts, stories, communities and follows still show, and anyone can follow you.";
+
 export const SETTINGS = {
   title: "Settings",
   help: { title: "Need help now?", detail: "Lifeline 13 11 14 · Emergency 000" },
@@ -40,6 +56,8 @@ export const SETTINGS = {
   blurNsfw: "Blur NSFW posts until tapped",
   openCws: { label: "Open content warnings automatically", hint: "Posts with a CW start expanded." },
   privateProfile: "Make my profile private",
+  privateProfileHint: PRIVATE_PROFILE_HINT,
+  whoCanMessageHint: WHO_CAN_MESSAGE_HINT,
   tags: "Blocked & muted tags",
   mutedWords: "Muted words",
   people: "Blocked & muted people",

@@ -118,6 +118,10 @@ export type DraftDetail = DraftSummary & {
   visibility: "public" | "followers" | "mutuals" | "ghost";
   contentWarning: string | null;
   seriesPosition: number | null;
+  /** "Allow reposts" as saved (F.30). */
+  allowReposts: boolean;
+  /** A quote draft: the post it quotes, else null (F.30). */
+  quoteOf: string | null;
   tags: string[];
 };
 

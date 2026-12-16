@@ -5,7 +5,9 @@ import { createAdminClient } from "@/utils/supabase/admin";
 
 /**
  * PATCH /api/posts/:id: edit your post (fields left out keep their value;
- * tagIds or customTags replace its tags, with the same rules as posting).
+ * tagIds or customTags replace its tags, with the same rules as posting;
+ * quoteOf: null takes the quote off). Publishing a draft that quotes a post
+ * checks the original can still be quoted (409 quote_unavailable if not).
  * DELETE /api/posts/:id: delete your post. See docs/api.md.
  */
 export const dynamic = "force-dynamic";
@@ -58,6 +60,8 @@ export async function PATCH(request: Request, { params }: Params) {
     publishedAt: post.published_at,
     // Left out: keeps its current setting (updatePost reads it).
     allowReposts: bool(b.allowReposts),
+    // quoteOf: null takes a draft's quote off (it can't be changed to another post).
+    dropQuote: "quoteOf" in b && b.quoteOf === null,
   };
   // Tags: either list given replaces them all (an empty pair clears them).
   if ("tagIds" in b || "customTags" in b) {

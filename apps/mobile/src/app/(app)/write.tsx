@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
-import { friendlyError } from "@/api/http";
+import { ApiError, friendlyError } from "@/api/http";
 import { postsApi } from "@/api/posts";
 import { storiesApi, type StoryListItem } from "@/api/stories";
 import { CrisisPanel } from "@/components/CrisisPanel";
@@ -45,6 +45,7 @@ import {
   schedulePresets,
   withAnonymous,
   withMode,
+  withoutQuote,
   type Draft,
   type EditablePost,
   type Visibility,
@@ -53,7 +54,19 @@ import { useEntitlements } from "@/hooks/useEntitlements";
 import { canUse } from "@/lib/entitlements";
 import { haptics } from "@/lib/haptics";
 import { postAsLabel } from "@ostracon/shared/posting-as";
-import { DELETE_POST_CONFIRM, MAX_CONTENT_WARNING_LENGTH, WRITE_OPTION_HINTS } from "@ostracon/shared/post-rules";
+import {
+  ANONYMOUS_AUDIENCE_PROMPT,
+  DELETE_POST_CONFIRM,
+  LINK_ONLY_NOTE,
+  MAX_CONTENT_WARNING_LENGTH,
+  QUOTE_GONE_PROMPT,
+  QUOTE_UNAVAILABLE_CODE,
+  WRITE_OPTION_HINTS,
+  anonymousNeedsAudience,
+  modeRevealsName,
+  postingSummary,
+  revealNamePrompt,
+} from "@ostracon/shared/post-rules";
 import { patchPostEverywhere, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
 import { viewCache } from "@/state/cache";
 import { WRITE_MODES, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared/story-rules";
@@ -101,7 +114,9 @@ export default function Write() {
     if (saved && (!params.quote || saved.quoteOf === params.quote)) {
       const kept = { ...EMPTY_DRAFT, ...saved };
       // "Post to…" from a community, or a story just made (/story/new):
-      // the words you had stay, going where you asked.
+      // the words you had stay, going where you asked. Anonymous words
+      // wait for the question below before they become a named chapter.
+      if (params.story && modeRevealsName(kept.anonymous, kept.mode, "story")) return kept;
       if (params.story) return { ...withMode(kept, "story"), storyId: params.story };
       if (params.community) return { ...(kept.mode === "story" ? withMode(kept, "vent") : kept), communityId: params.community };
       return kept;
@@ -116,6 +131,17 @@ export default function Write() {
     };
   });
   const [tagText, setTagText] = useState(draft.tags.join(", "));
+  // F.30: a change that would show the post to more people or put your name
+  // on it waits for an answer. "audience": Anonymous from Followers or
+  // Mutuals (Public / Link only / Cancel). A mode: an anonymous vent becoming
+  // a thread or chapter (Switch / Cancel).
+  const [ask, setAsk] = useState<null | { kind: "audience" } | { kind: "mode"; mode: WriteMode; storyId?: string }>(() =>
+    draft.anonymous && draft.mode === "vent" && params.story && !params.edit
+      ? { kind: "mode", mode: "story", storyId: params.story }
+      : null,
+  );
+  // Publishing found the quoted post gone: post without it, or cancel.
+  const [quoteGone, setQuoteGone] = useState(false);
   const [communities, setCommunities] = useState<Community[]>([]);
   const [stories, setStories] = useState<StoryListItem[]>([]);
   const [threads, setThreads] = useState<string[]>([]);
@@ -158,7 +184,7 @@ export default function Write() {
       supabase
         .from("fragments")
         .select(
-          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, story_id, allow_reposts",
+          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, story_id, allow_reposts, quote_of",
         )
         .eq("id", editId)
         .maybeSingle(),
@@ -361,8 +387,24 @@ export default function Write() {
     ]);
   }
 
-  async function submit() {
-    const withTags = { ...draft, tags: parseTags(tagText), scheduledFor: scheduled ? draft.scheduledFor : null };
+  /** Asked first: Anonymous from Followers or Mutuals, or an anonymous vent changing mode. */
+  function setAnonymous(on: boolean) {
+    if (on && anonymousNeedsAudience(draft.visibility)) {
+      setAsk({ kind: "audience" });
+      return;
+    }
+    setDraft(withAnonymous(draft, on));
+  }
+  function setMode(m: WriteMode) {
+    if (modeRevealsName(draft.anonymous, draft.mode, m)) {
+      setAsk({ kind: "mode", mode: m });
+      return;
+    }
+    setDraft(withMode(draft, m));
+  }
+
+  async function submit(from: Draft = draft) {
+    const withTags = { ...from, tags: parseTags(tagText), scheduledFor: scheduled ? from.scheduledFor : null };
     const check = checkDraft(withTags);
     if (!check.ok) {
       setError(check.error);
@@ -402,7 +444,10 @@ export default function Write() {
         leave(() => router.replace(`/post/${res.id}`));
       }
     } catch (e) {
-      setError(friendlyError(e));
+      // The quoted post went away (or stopped allowing quotes) since this
+      // was written: ask, rather than post something else.
+      if (e instanceof ApiError && e.body.code === QUOTE_UNAVAILABLE_CODE) setQuoteGone(true);
+      else setError(friendlyError(e));
     } finally {
       setBusy(false);
     }
@@ -490,7 +535,7 @@ export default function Write() {
             <ModeSwitch
               value={draft.mode}
               modes={editId ? WRITE_MODES.filter((m) => m !== "story") : WRITE_MODES}
-              onChange={(m) => setDraft(withMode(draft, m))}
+              onChange={setMode}
             />
           )}
         </View>
@@ -498,9 +543,21 @@ export default function Write() {
           label={postAsLabel(account.username, anonymous, verb)}
           ready={!!draft.text.trim() && !loadingDraft && !savingDraft}
           busy={busy}
-          onPress={submit}
+          onPress={() => submit()}
         />
       </View>
+      {/* Who it's from and who can see it, beside Send (F.30). Tap to change the audience. */}
+      <Pressable
+        onPress={() => setSheet("visibility")}
+        accessibilityRole="button"
+        accessibilityLabel={`${postingSummary({ username: account.username, anonymous, visibility: draft.visibility })}. Change who can see it`}
+        hitSlop={{ top: 6, bottom: 6 }}
+        style={{ alignSelf: "flex-end", paddingHorizontal: 16, paddingVertical: 6 }}
+      >
+        <Txt variant="meta" style={{ fontFamily: FONTS.sansMedium }}>
+          {postingSummary({ username: account.username, anonymous, visibility: draft.visibility })}
+        </Txt>
+      </Pressable>
       <KeyboardScroll
         contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}
         footer={bodyFocused ? <FormatBar onFormat={format} /> : null}
@@ -587,7 +644,7 @@ export default function Write() {
               setForced(next.selection);
             }}
           />
-          {draft.quoteOf ? <QuoteBox post={quoted} viewer={viewer} onRemove={() => setDraft({ ...draft, quoteOf: null })} /> : null}
+          {draft.quoteOf ? <QuoteBox post={quoted} viewer={viewer} onRemove={() => setDraft(withoutQuote(draft))} /> : null}
           <Txt variant="meta" style={{ alignSelf: "flex-end", fontVariant: ["tabular-nums"] }}>
             {words} {words === 1 ? "word" : "words"}
           </Txt>
@@ -605,7 +662,7 @@ export default function Write() {
                 detail={canBeAnonymous(draft) || draft.anonymous ? WRITE_OPTION_HINTS.anonymous : WRITE_OPTION_HINTS.anonymousUnavailable}
                 value={draft.anonymous}
                 disabled={!canBeAnonymous({ ...draft, visibility: draft.anonymous ? draft.visibility : "public" })}
-                onChange={(v) => setDraft(withAnonymous(draft, v))}
+                onChange={setAnonymous}
               />
             ) : null}
             <ToggleRow
@@ -668,6 +725,11 @@ export default function Write() {
             ) : null}
             <Divider />
             <Row label="Who can see it" detail={visibility.label} right={<Icon icon={IconChevronRight} tone="pencil" />} onPress={() => setSheet("visibility")} />
+            {draft.visibility === "ghost" ? (
+              <Txt variant="meta" style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+                {LINK_ONLY_NOTE}
+              </Txt>
+            ) : null}
             {draft.mode !== "story" && communities.length ? (
               <Row label="Community" detail={community ? community.display_name ?? community.name : "None: your profile"} right={<Icon icon={IconChevronRight} tone="pencil" />} onPress={() => setSheet("community")} />
             ) : null}
@@ -722,7 +784,7 @@ export default function Write() {
             <Row
               key={v.value}
               label={v.label}
-              detail={off ? "Not for anonymous posts" : v.detail}
+              detail={off ? "Not for anonymous posts" : v.value === "ghost" ? `${v.detail}. ${LINK_ONLY_NOTE}` : v.detail}
               tone={draft.visibility === v.value ? "coral" : "ink"}
               onPress={
                 off
@@ -736,6 +798,80 @@ export default function Write() {
             />
           );
         })}
+      </Sheet>
+
+      {/* Anonymous from Followers or Mutuals: nothing changes until they pick (F.30). */}
+      <Sheet open={ask?.kind === "audience"} onClose={() => setAsk(null)} title={ANONYMOUS_AUDIENCE_PROMPT.title}>
+        <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 10 }}>
+          <Txt variant="small" tone="pencil">
+            {ANONYMOUS_AUDIENCE_PROMPT.body}
+          </Txt>
+          <Button
+            label={ANONYMOUS_AUDIENCE_PROMPT.public}
+            full
+            onPress={() => {
+              setAsk(null);
+              setDraft(withAnonymous(draft, true, "public"));
+            }}
+          />
+          <Button
+            label={ANONYMOUS_AUDIENCE_PROMPT.linkOnly}
+            kind="secondary"
+            full
+            onPress={() => {
+              setAsk(null);
+              setDraft(withAnonymous(draft, true, "ghost"));
+            }}
+          />
+          <Txt variant="meta">{LINK_ONLY_NOTE}</Txt>
+          <Button label={ANONYMOUS_AUDIENCE_PROMPT.cancel} kind="ghost" full onPress={() => setAsk(null)} />
+        </View>
+      </Sheet>
+
+      {/* An anonymous vent becoming a thread or chapter: the name never comes back silently. */}
+      <Sheet
+        open={ask?.kind === "mode"}
+        onClose={() => setAsk(null)}
+        title={revealNamePrompt(account.username).title}
+      >
+        <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 10 }}>
+          <Txt variant="small" tone="pencil">
+            {revealNamePrompt(account.username).body}
+          </Txt>
+          <Button
+            label={revealNamePrompt(account.username).confirm}
+            full
+            onPress={() => {
+              if (ask?.kind === "mode") {
+                const next = withMode(draft, ask.mode);
+                setDraft(ask.storyId ? { ...next, storyId: ask.storyId } : next);
+              }
+              setAsk(null);
+            }}
+          />
+          <Button label={revealNamePrompt(account.username).cancel} kind="ghost" full onPress={() => setAsk(null)} />
+        </View>
+      </Sheet>
+
+      {/* Publishing found the quoted post gone. */}
+      <Sheet open={quoteGone} onClose={() => setQuoteGone(false)} title={QUOTE_GONE_PROMPT.title}>
+        <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 10 }}>
+          <Txt variant="small" tone="pencil">
+            {QUOTE_GONE_PROMPT.body}
+          </Txt>
+          <Button
+            label={QUOTE_GONE_PROMPT.confirm}
+            full
+            loading={busy}
+            onPress={() => {
+              setQuoteGone(false);
+              const next = withoutQuote(draft);
+              setDraft(next);
+              void submit(next);
+            }}
+          />
+          <Button label={QUOTE_GONE_PROMPT.cancel} kind="ghost" full onPress={() => setQuoteGone(false)} />
+        </View>
       </Sheet>
 
       <Sheet open={sheet === "community"} onClose={() => setSheet(null)} title="Post in">

@@ -28,10 +28,15 @@ export function normaliseContentWarning(
 /** Visibilities an anonymous post can have (others need the author). */
 export const ANONYMOUS_VISIBILITIES = ["public", "ghost"] as const;
 
+/** Who can see a post (fragments.visibility). "ghost" is Link only. */
+export type PostVisibility = "public" | "followers" | "mutuals" | "ghost";
+
 /**
  * Why these options can't go together, or null. Anonymous posts can't be
- * part of a thread or a story (both are grouped by author) and can't be
- * limited to followers or mutuals (that needs the author).
+ * part of a thread or a story (both show the author's name) and can't be
+ * limited to followers or mutuals (that needs the author). The server
+ * refuses these whatever a client sends, and so does the database
+ * (fragments_anonymous_rules, migrations 007 and 009).
  */
 export function anonymousConflict(opts: {
   isAnonymous: boolean;
@@ -41,16 +46,137 @@ export function anonymousConflict(opts: {
 }): string | null {
   if (!opts.isAnonymous) return null;
   if (opts.storyId) {
-    return "Stories can't be anonymous";
+    return "Stories show your name, so a chapter can't be anonymous.";
   }
   if (opts.seriesTitle && opts.seriesTitle.trim()) {
-    return "Anonymous posts can't be part of a thread";
+    return "Threads show your name, so an anonymous post can't be part of one.";
   }
   const v = opts.visibility ?? "public";
   if (!(ANONYMOUS_VISIBILITIES as readonly string[]).includes(v)) {
-    return "Anonymous posts are visible to everyone (or by link only), not just followers or mutuals";
+    return "Anonymous posts can be Public or Link only, not Followers or Mutuals.";
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Who can see it, and who it's from (F.30): the same words on web and in
+// the app, and a question before a change that shows the post to more
+// people or puts your name on it.
+// ---------------------------------------------------------------------------
+
+/** The audience picker, in order: a label and the line under it. */
+export const VISIBILITY_OPTIONS: readonly { value: PostVisibility; label: string; detail: string }[] = [
+  { value: "public", label: "Public", detail: "Any signed-in member, in feeds and search" },
+  { value: "followers", label: "Followers", detail: "Only people who follow you" },
+  { value: "mutuals", label: "Mutuals", detail: "Only people you follow who follow you back" },
+  { value: "ghost", label: "Link only", detail: "Not in feeds or search" },
+];
+
+/** "Public", "Followers", "Mutuals" or "Link only". */
+export function audienceLabel(visibility: string | null | undefined): string {
+  return VISIBILITY_OPTIONS.find((o) => o.value === visibility)?.label ?? "Public";
+}
+
+/** Shown wherever Link only is chosen. */
+export const LINK_ONLY_NOTE = "Anyone with the link who is signed in can read it, and links can be forwarded.";
+
+/** Who can read posts at all: the landing page, /info, the store listing. */
+export const MEMBERS_ONLY_NOTE = "Only signed-in members can read posts. Public posts can reach any member.";
+
+/**
+ * The line beside the send button: who it's from and who can see it,
+ * "Anonymous · Public" or "@saltandsignal · Followers".
+ */
+export function postingSummary(opts: {
+  username: string | null | undefined;
+  anonymous: boolean;
+  visibility: string | null | undefined;
+}): string {
+  const who = opts.anonymous ? "Anonymous" : opts.username ? `@${opts.username}` : "You";
+  return `${who} · ${audienceLabel(opts.visibility)}`;
+}
+
+/**
+ * Turning Anonymous on while the post is for Followers or Mutuals: the
+ * writer has to pick a wider audience first (or cancel). Nothing changes
+ * until they pick.
+ */
+export function anonymousNeedsAudience(visibility: string | null | undefined): boolean {
+  return !(ANONYMOUS_VISIBILITIES as readonly string[]).includes(visibility ?? "public");
+}
+
+export const ANONYMOUS_AUDIENCE_PROMPT = {
+  title: "Anonymous posts can be Public or Link only",
+  body: "Followers and Mutuals need your name. Pick who can see it, or keep your name on it.",
+  public: "Public",
+  linkOnly: "Link only",
+  cancel: "Cancel",
+} as const;
+
+/**
+ * Switching an anonymous post to Thread or Story puts your name on it:
+ * ask first. (Back to a single post, or anything without anonymity, needs
+ * no question.)
+ */
+export function modeRevealsName(anonymous: boolean, from: string, to: string): boolean {
+  return anonymous && from === "vent" && to !== "vent";
+}
+
+export function revealNamePrompt(username: string | null | undefined): {
+  title: string;
+  body: string;
+  confirm: string;
+  cancel: string;
+} {
+  const who = username ? `@${username}` : "yourself";
+  return {
+    title: `Threads and stories show your name. Post as ${who}?`,
+    body: "It stops being anonymous. Who can see it stays as it is.",
+    confirm: "Switch",
+    cancel: "Cancel",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Quotes kept in drafts (F.30)
+// ---------------------------------------------------------------------------
+
+/** The error code when the quoted post can't be quoted any more. */
+export const QUOTE_UNAVAILABLE_CODE = "quote_unavailable";
+
+/** The server's message, and the question the composer asks with it. */
+export const QUOTE_GONE_PROMPT = {
+  error: "The post you're quoting isn't available any more.",
+  title: "The post you're quoting isn't available any more",
+  body: "It may have been deleted, or its author turned off quotes. You can post without it.",
+  confirm: "Post without the quote",
+  cancel: "Cancel",
+} as const;
+
+/**
+ * Saving a post that quotes another: does the original need checking
+ * again? Yes when a draft is published (or scheduled) with its quote kept:
+ * the original may have gone or stopped allowing quotes since the draft
+ * was saved. Edits to a live post and saves that stay drafts don't.
+ */
+export function quoteNeedsRecheck(opts: {
+  quoteOf: string | null | undefined;
+  wasDraft: boolean;
+  staysDraft: boolean;
+  dropQuote?: boolean;
+}): boolean {
+  return !!opts.quoteOf && !opts.dropQuote && opts.wasDraft && !opts.staysDraft;
+}
+
+/**
+ * A new chapter's "Allow reposts" when the request leaves it out: the
+ * previous chapter's setting, so a story that was kept from reposts stays
+ * that way. The first chapter starts on (as any post does).
+ */
+export function chapterAllowReposts(sent: boolean | undefined, previous: boolean | null | undefined): boolean {
+  if (typeof sent === "boolean") return sent;
+  if (typeof previous === "boolean") return previous;
+  return true;
 }
 
 /** "1 comment", "9 comments" (text only, no icon: F.18). */
@@ -100,7 +226,7 @@ export function visibilityDescription(visibility: string | null | undefined): st
     case "mutuals":
       return "Only mutual followers can see this";
     case "ghost":
-      return "Only people with the link can see this";
+      return "Link only: anyone signed in with the link can see this";
     case "members":
       return "Only members can see this";
     default:
@@ -231,7 +357,7 @@ export const POST_UNAVAILABLE = {
  */
 export const WRITE_OPTION_HINTS = {
   anonymous: "Your name is hidden from everyone. Only you and staff know it's yours.",
-  anonymousUnavailable: "Only for posts everyone (or anyone with the link) can see.",
+  anonymousUnavailable: "Anonymous posts are Public or Link only. You'll pick one.",
   commentsOn: "People can reply",
   commentsOff: "Reactions only",
   repostsOn: "People can repost and quote it",

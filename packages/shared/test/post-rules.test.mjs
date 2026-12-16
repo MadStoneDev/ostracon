@@ -21,10 +21,13 @@ test("anonymous posts: public or ghost, never a thread or story", () => {
   assert.equal(anonymousConflict({ isAnonymous: true, visibility: "public" }), null);
   assert.equal(anonymousConflict({ isAnonymous: true, visibility: "ghost" }), null);
   assert.equal(anonymousConflict({ isAnonymous: true }), null);
-  assert.match(anonymousConflict({ isAnonymous: true, visibility: "followers" }), /followers/);
-  assert.match(anonymousConflict({ isAnonymous: true, visibility: "mutuals" }), /mutuals/);
-  assert.match(anonymousConflict({ isAnonymous: true, seriesTitle: "My thread" }), /thread/);
-  assert.match(anonymousConflict({ isAnonymous: true, storyId: "s" }), /Stories can't be anonymous/);
+  assert.equal(
+    anonymousConflict({ isAnonymous: true, visibility: "followers" }),
+    "Anonymous posts can be Public or Link only, not Followers or Mutuals.",
+  );
+  assert.match(anonymousConflict({ isAnonymous: true, visibility: "mutuals" }), /Public or Link only/);
+  assert.match(anonymousConflict({ isAnonymous: true, seriesTitle: "My thread" }), /Threads show your name/);
+  assert.match(anonymousConflict({ isAnonymous: true, storyId: "s" }), /Stories show your name/);
   assert.equal(anonymousConflict({ isAnonymous: false, storyId: "s" }), null);
   assert.equal(anonymousConflict({ isAnonymous: true, seriesTitle: "  " }), null);
 });
@@ -86,4 +89,74 @@ test("share and edited", () => {
   assert.equal(isEdited({ editedAt: "2026-12-11T00:00:00Z" }), true);
   assert.equal(isEdited({ editedAt: null }), false);
   assert.equal(isEdited({}), false);
+});
+
+test("who can see it: one list and the same words everywhere (F.30)", async () => {
+  const { VISIBILITY_OPTIONS, audienceLabel, LINK_ONLY_NOTE, MEMBERS_ONLY_NOTE, visibilityLabel } = await import("../src/post-rules.ts");
+  assert.deepEqual(VISIBILITY_OPTIONS.map((o) => o.label), ["Public", "Followers", "Mutuals", "Link only"]);
+  assert.equal(audienceLabel("ghost"), "Link only");
+  assert.equal(audienceLabel("mutuals"), "Mutuals");
+  assert.equal(audienceLabel(undefined), "Public");
+  assert.equal(visibilityLabel("ghost"), audienceLabel("ghost"), "the meta line and the picker agree");
+  assert.equal(LINK_ONLY_NOTE, "Anyone with the link who is signed in can read it, and links can be forwarded.");
+  assert.equal(MEMBERS_ONLY_NOTE, "Only signed-in members can read posts. Public posts can reach any member.");
+  for (const o of VISIBILITY_OPTIONS) assert.doesNotMatch(`${o.label} ${o.detail}`, /unlisted|private/i);
+});
+
+test("the line beside Send: who and who can see it", async () => {
+  const { postingSummary } = await import("../src/post-rules.ts");
+  assert.equal(postingSummary({ username: "sal", anonymous: true, visibility: "public" }), "Anonymous · Public");
+  assert.equal(postingSummary({ username: "sal", anonymous: true, visibility: "ghost" }), "Anonymous · Link only");
+  assert.equal(postingSummary({ username: "sal", anonymous: false, visibility: "followers" }), "@sal · Followers");
+  assert.equal(postingSummary({ username: null, anonymous: false, visibility: "mutuals" }), "You · Mutuals");
+});
+
+test("asking before a change that widens the audience or shows the name", async () => {
+  const { anonymousNeedsAudience, modeRevealsName, revealNamePrompt, ANONYMOUS_AUDIENCE_PROMPT } = await import("../src/post-rules.ts");
+  // Anonymous from Followers or Mutuals: pick Public or Link only first.
+  assert.equal(anonymousNeedsAudience("followers"), true);
+  assert.equal(anonymousNeedsAudience("mutuals"), true);
+  // Already Public or Link only: going anonymous narrows nothing, so no question.
+  assert.equal(anonymousNeedsAudience("public"), false);
+  assert.equal(anonymousNeedsAudience("ghost"), false);
+  assert.equal(ANONYMOUS_AUDIENCE_PROMPT.title, "Anonymous posts can be Public or Link only");
+  assert.deepEqual(
+    [ANONYMOUS_AUDIENCE_PROMPT.public, ANONYMOUS_AUDIENCE_PROMPT.linkOnly, ANONYMOUS_AUDIENCE_PROMPT.cancel],
+    ["Public", "Link only", "Cancel"],
+  );
+  // An anonymous post becoming a thread or a chapter would show the name.
+  assert.equal(modeRevealsName(true, "vent", "thread"), true);
+  assert.equal(modeRevealsName(true, "vent", "story"), true);
+  // Nothing to reveal: not anonymous, or staying a single post.
+  assert.equal(modeRevealsName(false, "vent", "thread"), false);
+  assert.equal(modeRevealsName(true, "vent", "vent"), false);
+  assert.equal(modeRevealsName(true, "thread", "vent"), false);
+  const ask = revealNamePrompt("sal");
+  assert.equal(ask.title, "Threads and stories show your name. Post as @sal?");
+  assert.deepEqual([ask.confirm, ask.cancel], ["Switch", "Cancel"]);
+});
+
+test("a new chapter's reposts: as sent, else the previous chapter's, else on", async () => {
+  const { chapterAllowReposts } = await import("../src/post-rules.ts");
+  assert.equal(chapterAllowReposts(false, true), false);
+  assert.equal(chapterAllowReposts(true, false), true);
+  assert.equal(chapterAllowReposts(undefined, false), false, "missing: the previous chapter kept them off");
+  assert.equal(chapterAllowReposts(undefined, true), true);
+  assert.equal(chapterAllowReposts(undefined, null), true, "the first chapter starts on");
+});
+
+test("a quote that went away: one code and one question", async () => {
+  const { QUOTE_UNAVAILABLE_CODE, QUOTE_GONE_PROMPT } = await import("../src/post-rules.ts");
+  assert.equal(QUOTE_UNAVAILABLE_CODE, "quote_unavailable");
+  assert.equal(QUOTE_GONE_PROMPT.confirm, "Post without the quote");
+  assert.equal(QUOTE_GONE_PROMPT.cancel, "Cancel");
+});
+
+test("publishing a quote draft checks the original again", async () => {
+  const { quoteNeedsRecheck } = await import("../src/post-rules.ts");
+  assert.equal(quoteNeedsRecheck({ quoteOf: "q", wasDraft: true, staysDraft: false }), true, "draft published");
+  assert.equal(quoteNeedsRecheck({ quoteOf: "q", wasDraft: true, staysDraft: true }), false, "saved again as a draft");
+  assert.equal(quoteNeedsRecheck({ quoteOf: "q", wasDraft: false, staysDraft: false }), false, "an edit to a live post");
+  assert.equal(quoteNeedsRecheck({ quoteOf: "q", wasDraft: true, staysDraft: false, dropQuote: true }), false, "posting without it");
+  assert.equal(quoteNeedsRecheck({ quoteOf: null, wasDraft: true, staysDraft: false }), false);
 });

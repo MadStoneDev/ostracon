@@ -147,7 +147,7 @@ moderation_history, moderation_audit_log
 | Area | Status | Where |
 |---|---|---|
 | **Posting** | Rich-text posts, comments, DMs (text, GIF, image, voice), avatars, covers, photo carousel | `post-form.tsx`, `message-input.tsx`, `profile-edit-form.tsx` |
-| **Anonymity** | **Pseudonymous.** Users pick a username, and real names aren't collected. Email and DOB are stored privately. There is no anonymous-posting mode; "ghost" visibility only makes a post unlisted. | `profile-setup-form.tsx`, migration 012 |
+| **Anonymity** | **Pseudonymous.** Users pick a username, and real names aren't collected. Email and DOB are stored privately. Single posts can be anonymous (Public or Link only; only the author and staff know). "ghost" visibility is shown as "Link only": not in feeds or search, readable by anyone signed in with the link. | `profile-setup-form.tsx`, migration 012 |
 | **Report** | Flag a post (`/post/[id]/flag`), report a post or user (the post menu's Report post and Report user, profile menu), report a comment (`comment-item.tsx`), report a profile photo, and report a user as underage (`reportUnderage`). **There is no report option on DMs.** | `apps/web/src/actions/report-actions.ts`, `apps/web/src/components/report-button.tsx` |
 | **Block / mute** | Block and mute users; blocks also stop DMs at DB level; mute conversations; filter feeds by tag blocklist/mutelist. Following, Hot, Discover and Search respect these filters. | `block-actions.ts`, `mute-actions.ts`, migration 014, `social-filter.ts` |
 | **DM consent** | Messages from non-followed users land in a Requests tray until accepted | migration 015, `request-item.tsx` |
