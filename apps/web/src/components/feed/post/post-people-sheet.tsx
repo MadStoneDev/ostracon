@@ -6,10 +6,10 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { ReactionIcon } from "@/components/ui/reaction-icon";
 import { formatCount } from "@ostracon/shared/format-count";
 import { personName } from "@ostracon/shared/display-name";
 import { COMMENTS_TAB, type PeopleTab, type PostPeoplePage, type PostPerson } from "@ostracon/shared/post-people";
+import { reactionByKey } from "@ostracon/shared/reactions";
 
 type TabState = { people: PostPerson[]; nextCursor: string | null; loading: boolean; error: boolean };
 
@@ -99,7 +99,14 @@ export function PostPeopleSheet({
   // Not answered yet: the first page is loading.
   const current: TabState = stored ?? { people: [], nextCursor: null, loading: true, error: false };
 
-  const tabList = tabs ?? [{ key: tab, label: tab === COMMENTS_TAB ? "Comments" : "", icon: null, count: 0 }];
+  const tabList: PeopleTab[] = tabs ?? [
+    {
+      key: tab,
+      label: tab === COMMENTS_TAB ? "Comments" : (reactionByKey(tab)?.label ?? ""),
+      emoji: reactionByKey(tab)?.emoji ?? null,
+      count: 0,
+    },
+  ];
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -122,7 +129,7 @@ export function PostPeopleSheet({
                   selected ? "border-coral text-ink" : "border-transparent text-pencil hover:text-ink",
                 )}
               >
-                {t.icon ? <ReactionIcon icon={t.icon} active={selected} size={18} /> : <span>{t.label}</span>}
+                {t.emoji ? <span aria-hidden="true" className="text-[18px] leading-none">{t.emoji}</span> : <span>{t.label}</span>}
                 <span className="tabular-nums" aria-hidden="true">{formatCount(t.count)}</span>
               </button>
             );

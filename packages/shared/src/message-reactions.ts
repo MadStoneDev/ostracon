@@ -1,12 +1,28 @@
 /**
- * Message reactions (Conversation.dc.html): the four Vent reactions, as
- * Tabler icons (DESIGN.md: no emoji anywhere in the UI). Stored in
+ * Message reactions (Conversation.dc.html): four reactions, as Tabler
+ * icons (post reactions are emoji since F.32; messages keep these). Stored in
  * message_reactions.emojis by key ("hug"); rows written before E.4 hold
  * emoji, which are read as the nearest reaction. Import-free for
  * `node --test`; safe in the browser.
  */
 
-import type { ReactionIconName } from "./reactions.ts";
+/**
+ * A Tabler icon, by name: the web draws them in
+ * apps/web/src/components/ui/reaction-icon.tsx, the app in
+ * apps/mobile/src/components/ReactionBar.tsx. Message reactions only (post
+ * reactions are emoji since F.32, reactions.ts).
+ */
+export type ReactionIconName =
+  | "ear"
+  | "heart"
+  | "users"
+  | "shield"
+  | "bolt"
+  | "star"
+  | "book"
+  | "flame"
+  | "eye"
+  | "repeat";
 
 export type MessageReactionKey = "heard" | "hug" | "same" | "strength";
 

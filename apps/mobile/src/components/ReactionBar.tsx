@@ -8,19 +8,23 @@ import { haptics } from "@/lib/haptics";
 import { formatCount } from "@ostracon/shared/format-count";
 import { REACTION_FAILED_NOTE, REACTIONS_OFF_NOTE } from "@ostracon/shared/post-rules";
 import {
-  REACTION_SETS,
   applyViewerReaction,
+  quickReactions,
   reactionAfterTap,
-  type ReactionIconName,
+  reactionByKey,
+  reactionCount,
+  type ReactionDef,
   type ReactionSummary,
 } from "@ostracon/shared/reactions";
+import type { ReactionIconName } from "@ostracon/shared/message-reactions";
 import { useAccounts } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { FONTS, MOTION, RADII, TOUCH } from "@/theme/tokens";
 import { IconBolt, IconBook, IconEar, IconEye, IconFlame, IconHeart, IconRepeat, IconShield, IconStar, IconUsers } from "./icons";
 import { useToast } from "./toast";
-import { Icon, PressScale, Txt, type TablerIcon } from "./ui";
+import { PressScale, Txt, type TablerIcon } from "./ui";
 
+/** Message reactions' icons (post reactions are emoji since F.32). */
 export const REACTION_ICONS: Record<ReactionIconName, TablerIcon> = {
   ear: IconEar,
   heart: IconHeart,
@@ -35,9 +39,10 @@ export const REACTION_ICONS: Record<ReactionIconName, TablerIcon> = {
 };
 
 /**
- * The post's four reactions (its set follows the post; authors never pick),
- * each as its icon and count only (the label is the accessible name), on one
- * line that never wraps and fits a 320pt-wide screen: four equal buttons
+ * The post's reactions (packages/shared/src/reactions.ts): its most used,
+ * topped up with the starters (🫂 😔 ❤️) and your own, up to four, each an
+ * emoji and count only (the label is the accessible name), on one line that
+ * never wraps and fits a 320pt-wide screen (F.33 brings the picker): four equal buttons
  * across the post's full width, 4pt apart, each a 44pt pill with a faint
  * rule border; a picked one fills coral (DESIGN.md Reactions). One reaction per
  * person per post: tap to pick, tap another to replace it, tap yours to
@@ -96,11 +101,15 @@ export function ReactionBar({
     }
   }
 
+  const shown = quickReactions(state)
+    .map((key) => reactionByKey(key))
+    .filter((r): r is ReactionDef => !!r);
+
   return (
     <View style={{ flexDirection: "row", gap: 4, flexWrap: "nowrap" }} accessibilityRole="toolbar" accessibilityLabel="Reactions">
-      {REACTION_SETS[state.set].reactions.map((r) => {
+      {shown.map((r) => {
         const on = state.viewerReaction === r.key;
-        const count = state.counts[r.key] ?? 0;
+        const count = reactionCount(state, r.key);
         return (
           <PressScale
             key={r.key}
@@ -136,7 +145,9 @@ export function ReactionBar({
               opacity: !open && !on ? 0.5 : 1,
             }}
           >
-            <Icon icon={REACTION_ICONS[r.icon]} size={19} tone={on ? "onCoral" : "pencil"} />
+            <Txt style={{ fontSize: 17, lineHeight: 21 }} maxFontSizeMultiplier={1.3} accessible={false}>
+              {r.emoji}
+            </Txt>
             <Txt
               variant="small"
               tone={on ? "onCoral" : "pencil"}

@@ -1,4 +1,3 @@
-import { loadReactionSummaries } from "@/lib/reaction-summaries";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import {
   COMMENTS_TAB,
@@ -13,9 +12,10 @@ import {
 
 /**
  * Who commented on a post or reacted to it (F.18), for the people sheet and
- * GET /api/posts/:id/people. Runs as the caller through fragment_people()
- * and fragment_people_counts() (migration 019), so the post must be one
- * they can see, and people they blocked or muted are left out. Server only.
+ * GET /api/posts/:id/people: grouped by reaction key, most used first
+ * (F.32). Runs as the caller through fragment_people() and
+ * fragment_people_counts() (migration 029), so the post must be one they
+ * can see, and people they blocked or muted are left out. Server only.
  */
 
 const UUID_RE =
@@ -31,12 +31,9 @@ export async function getPostPeople(
   if (typeof fragmentId !== "string" || !UUID_RE.test(fragmentId)) {
     return failure("Post not found", 404);
   }
-  const summary = (await loadReactionSummaries(ctx.supabase, [fragmentId]))[fragmentId];
-  if (!summary) return failure("Post not found", 404);
-
   const tab = query.tab || COMMENTS_TAB;
-  if (!isPeopleTab(tab, summary.set)) {
-    return failure("tab must be \"comments\", \"reposts\" or one of this post's reactions", 400);
+  if (!isPeopleTab(tab)) {
+    return failure("tab must be \"comments\", \"reposts\" or a reaction key", 400);
   }
   const cursor = query.cursor ? decodePeopleCursor(query.cursor) : null;
   if (query.cursor && !cursor) return failure("Invalid cursor", 400);
@@ -78,7 +75,7 @@ export async function getPostPeople(
   return {
     success: true,
     tab,
-    tabs: peopleTabs(summary.set, counts.data as Record<string, unknown>),
+    tabs: peopleTabs(counts.data as Record<string, unknown>, tab),
     people,
     nextCursor: more && last ? encodePeopleCursor({ at: last.at, userId: last.user_id }) : null,
   };

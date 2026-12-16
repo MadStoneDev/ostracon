@@ -4,7 +4,6 @@ import { anonymousAuthors, anonymousCommentAuthors } from "@/lib/server/post-own
 import { managedCommunity, type CommunityCaller } from "@/lib/server/communities";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { personName } from "@ostracon/shared/display-name";
-import { reactionSetFor } from "@ostracon/shared/reactions";
 import {
   communityReportTitle,
   engagementRate,
@@ -290,7 +289,7 @@ export async function communityAnalytics(
       .not("published_at", "is", null),
     supabase
       .from("fragment_reactions")
-      .select("reaction_set, fragments!inner(community_id, post_type, is_nsfw)")
+      .select("fragment_id, fragments!inner(community_id)", { count: "exact", head: true })
       .eq("fragments.community_id", c.id),
     supabase
       .from("fragment_comments")
@@ -311,12 +310,8 @@ export async function communityAnalytics(
       .limit(100),
   ]);
 
-  type ReactionRow = { reaction_set: string | null; fragments: unknown };
-  // Only reactions in each post's current set count (migration 010).
-  const reactions = ((reactionsRes.data ?? []) as ReactionRow[]).filter((r) => {
-    const f = (Array.isArray(r.fragments) ? r.fragments[0] : r.fragments) as { post_type?: string | null; is_nsfw?: boolean | null } | null;
-    return !!f && r.reaction_set === reactionSetFor({ postType: f.post_type, isNsfw: f.is_nsfw });
-  }).length;
+  // Every reaction counts (one set since migration 029).
+  const reactions = reactionsRes.count ?? 0;
 
   type PosterRow = { user_id: string; profiles: unknown };
   const posters = ((postersRes.data ?? []) as PosterRow[])

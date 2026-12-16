@@ -15,7 +15,6 @@ import {
   quoteCardText,
   repostChoices,
   withReposted,
-  postReactionSet,
   viewerSettingsFrom,
 } from "./post-view.ts";
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
@@ -66,12 +65,6 @@ test("no follow, block, message or report-user for the Anonymous placeholder or 
   assert.equal(canActOnAuthor("me", "me"), false);
   assert.equal(canActOnAuthor(null, "me"), false);
   assert.equal(canActOnAuthor("them", "me"), true);
-});
-
-test("the reaction set follows the post", () => {
-  assert.equal(postReactionSet({ postType: "vent", isNsfw: false }), "vent");
-  assert.equal(postReactionSet({ postType: "thread" }), "story");
-  assert.equal(postReactionSet({ postType: "story", isNsfw: true }), "after_dark");
 });
 
 test("author lines and kickers", () => {

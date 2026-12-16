@@ -27,11 +27,6 @@
       "count": 7
     }
   },
-  "src/app/info/page.tsx": {
-    "react/no-unescaped-entities": {
-      "count": 5
-    }
-  },
   "src/app/support/contact/page.tsx": {
     "react/no-unescaped-entities": {
       "count": 2

@@ -38,7 +38,7 @@ test("repeated reactions to one post group: 'Nora and 11 others'", () => {
   assert.equal(groups[0].ids.length, 12);
   assert.equal(groups[0].unread, true);
   assert.equal(actorsLine(groups[0].actors.map((a) => a.name)), "Nora and 11 others");
-  assert.equal(`${actorsLine(["Nora"])} ${notificationAction("reaction", "Heard")}`, "Nora reacted Heard to your post");
+  assert.equal(`${actorsLine(["Nora"])} ${notificationAction("reaction", "🫂")}`, "Nora reacted 🫂 to your post");
 });
 
 test("different reactions, posts and kinds stay apart; order is newest first", () => {

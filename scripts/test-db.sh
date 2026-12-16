@@ -159,6 +159,10 @@ run migrations/028_scheduled_quote_unpublished.sql
 echo "== re-running 028 (must be a no-op)"
 run migrations/028_scheduled_quote_unpublished.sql
 run tests/028_scheduled_quote_unpublished.test.sql
+run migrations/029_reactions_sensitive.sql
+echo "== re-running 029 (must be a no-op)"
+run migrations/029_reactions_sensitive.sql
+run tests/029_reactions_sensitive.test.sql
 # What "Make my profile private" hides, from a second account (F.30; no migration).
 run tests/profile_privacy.test.sql
 echo "All database tests passed."

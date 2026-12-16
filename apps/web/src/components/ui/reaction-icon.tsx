@@ -19,7 +19,7 @@ import {
   IconUsers,
   type Icon,
 } from "@tabler/icons-react";
-import type { ReactionIconName } from "@ostracon/shared/reactions";
+import type { ReactionIconName } from "@ostracon/shared/message-reactions";
 
 /** Tabler icons for the reaction sets (packages/shared/src/reactions.ts). No emoji. */
 const ICONS: Record<ReactionIconName, { outline: Icon; filled: Icon | null }> = {

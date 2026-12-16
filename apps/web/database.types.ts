@@ -1047,7 +1047,6 @@ export type Database = {
           type: string | null
           created_at: string | null
           reaction_key: string
-          reaction_set: string | null
         }
         Insert: {
           id?: string
@@ -1056,7 +1055,6 @@ export type Database = {
           type?: string | null
           created_at?: string | null
           reaction_key: string
-          reaction_set?: string | null
         }
         Update: {
           id?: string
@@ -1065,7 +1063,6 @@ export type Database = {
           type?: string | null
           created_at?: string | null
           reaction_key?: string
-          reaction_set?: string | null
         }
         Relationships: [
           {
@@ -1119,6 +1116,8 @@ export type Database = {
           edited_at: string | null
           allow_reposts: boolean
           quote_of: string | null
+          is_sensitive: boolean
+          quote_hidden: boolean
         }
         Insert: {
           id?: string
@@ -1147,6 +1146,8 @@ export type Database = {
           edited_at?: string | null
           allow_reposts?: boolean
           quote_of?: string | null
+          is_sensitive?: boolean
+          quote_hidden?: boolean
         }
         Update: {
           id?: string
@@ -1175,6 +1176,8 @@ export type Database = {
           edited_at?: string | null
           allow_reposts?: boolean
           quote_of?: string | null
+          is_sensitive?: boolean
+          quote_hidden?: boolean
         }
         Relationships: [
           {
@@ -3404,12 +3407,21 @@ export type Database = {
         }
         Returns: boolean
       }
-      reaction_set_for: {
+      reaction_keys: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      reaction_group: {
         Args: {
-          p_post_type: string
-          p_is_nsfw: boolean
+          p_key: string
         }
-        Returns: string
+        Returns: string | null
+      }
+      reaction_fits_sensitive: {
+        Args: {
+          p_key: string
+        }
+        Returns: boolean
       }
       record_account_device: {
         Args: {

@@ -8,8 +8,10 @@ actions and these JSON routes run the same code (`apps/web/src/lib/server/*`), s
 write gets:
 
 - HTML sanitising (posts and comments: only the editor's tags and classes),
-- the self-harm check (the post, comment or message still goes through; the
-  response says `showCrisisResources: true` and staff are alerted),
+- the self-harm check (a comment or message still goes through, the
+  response says `showCrisisResources: true` and staff are alerted; a post or
+  chapter going live asks first whether it's sensitive, `409
+  confirm_sensitive`, see Posts),
 - text moderation (harmful text is queued for staff as a keyword flag),
 - the DM safety tiers (threats and slurs are not sent),
 - rate limits (20 writes a minute; 30 messages a minute), and
@@ -149,7 +151,7 @@ Success is a JSON object (below). Errors are:
 | 401 | No valid session or token |
 | 403 | Not allowed: not your post, comments closed, account suspended or banned, blocked, not in the conversation, two-factor or Terms needed (`code`), an Ostracon+ perk (`plus_required`) |
 | 404 | Post, comment, message, conversation or user not found (or not visible to you) |
-| 409 | Conflict: already reported, username taken, profile already set up, communities still owned |
+| 409 | Conflict: already reported, username taken, profile already set up, communities still owned, a quoted post gone (`quote_unavailable`), crisis wording needs a sensitive answer (`confirm_sensitive`) |
 | 415 | Body isn't `application/json` |
 | 422 | Message not sent by the DM safety check (`blocked` says why), or an image refused by the image check |
 | 429 | Too many requests: slow down (`Retry-After` says how long) |
@@ -157,9 +159,11 @@ Success is a JSON object (below). Errors are:
 | 502 | An outside service (email, storage) failed: try again |
 | 503 | Rate limiting (Valkey) or the image check is unavailable: try again shortly |
 
-`showCrisisResources: true` on a success means the text had self-harm
-language: it was published, and the app should show the crisis panel
-(13 11 14, 000, findahelpline.com) to the author.
+`showCrisisResources: true` on a comment or message means the text had
+self-harm language: it was published, and the app should show the crisis
+panel (13 11 14, 000, findahelpline.com) to the author. Posts and chapters
+don't send it any more (F.32): they ask first (`409 confirm_sensitive`, see
+Posts).
 
 ## Sign-in
 
@@ -255,13 +259,36 @@ Create a post.
 | `storyId` | uuid | A chapter of your story (Story mode). Same as `POST /api/stories/:id/chapters`; see Stories. |
 | `scheduledFor` | ISO time | Publish later: an Ostracon+ perk (see Ostracon+). A time in the past publishes now. |
 | `allowReposts` | boolean | Default `true` (a new chapter: the previous chapter's setting). Off: nobody can repost it (quotes too). Only matters for public posts with a name. Kept through drafts. |
+| `isSensitive` | boolean | Marks it sensitive (F.32; see Sensitive posts): Support and Relate reactions only, no reposts or quotes, not in Hot. Left out: not sensitive, except that crisis wording is then refused with `409 confirm_sensitive` (below). |
 | `quoteOf` | uuid | A quote post: the post it quotes. The original must be public, not anonymous, live, allow reposts, and not blocked either way, else `409` with `code: "quote_unavailable"` ("The post you're quoting isn't available any more."): the composer offers to post without it. Not for chapters. Its author is notified (`quote`) when the quote goes live. Can't be changed later, only taken off (`PATCH` with `quoteOf: null`). |
 
 `201`:
 
 ```json
-{ "id": "uuid", "showCrisisResources": false }
+{ "id": "uuid" }
 ```
+
+**Crisis wording asks first (F.32).** When a post or chapter is about to go
+live (posted now, scheduled, published from a draft, or a live post's words
+edited) and its title or text has self-harm language (the DM safety
+check's list, `packages/shared/src/dm-safety-terms.ts`, which includes
+slang like "kms", "unalive" and "sewerslide"; "kms" straight after a number,
+"10 kms" or "10kms", is a distance and doesn't count), and the request
+doesn't include `isSensitive`, it's refused and nothing is saved:
+
+```json
+{ "error": "Before this goes up, choose whether to mark it as sensitive.", "code": "confirm_sensitive" }
+```
+
+with status `409`. Ask the writer (`CONFIRM_SENSITIVE_PROMPT` in
+`packages/shared/src/post-rules.ts`) and send the same request again with
+`isSensitive: true` or `false`: either is their answer and it posts. Drafts
+saved as drafts aren't asked; a post already marked sensitive isn't asked
+again; an edit to a live post that doesn't change its words isn't asked.
+Scheduled posts are asked when they're scheduled, never when the job
+publishes them. Whatever the answer, staff get a top-priority flag and a
+push when the post is published, as before. This replaces the crisis panel
+after posting; comments and messages are unchanged.
 
 ### `PATCH /api/posts/:id`
 
@@ -288,7 +315,13 @@ matched by name in any case. Send both as `[]` to remove every tag; leave
 both out to keep them. The apps send the tags as typed, by name, in
 `customTags`.
 
-`200`: `{ "id": "uuid", "showCrisisResources": false }`
+`isSensitive` left out keeps the post's setting; crisis wording going live
+may be refused with `409 confirm_sensitive` as for `POST` (send
+`isSensitive` with the retry). Turning it on for a published post removes
+its reactions outside Support and Relate, its reposts, and hides quotes of
+it (see Sensitive posts).
+
+`200`: `{ "id": "uuid" }`
 
 A post scheduled while supporting keeps its time when edited after support
 lapses; moving it to a new future time needs Ostracon+.
@@ -339,7 +372,8 @@ text.
   "Share an update or vent"; the database value stays `vent`), `thread`
   (a quick thread: `series_slug`/`series_title` set) or `story` (a chapter:
   `story_id` and `chapter_position` set). The server sets it from
-  `seriesTitle`/`storyId`; the reaction set follows it (see Reactions).
+  `seriesTitle`/`storyId`. Every type takes the same reactions (see
+  Reactions).
 - **Anonymous.** A published anonymous post's `fragments.user_id` is the
   Anonymous placeholder, `00000000-0000-4000-a000-00000000a404` (a profile with
   username "Anonymous"). The real author is in `fragment_authors`, which only
@@ -382,6 +416,21 @@ text.
 - **Share.** A post's address is `https://ostracon.app/post/<id>`
   (`postShareUrl()`): the native share sheet in the app; Web Share, or copy
   the link, on the web.
+- **Sensitive** (F.32). `fragments.is_sensitive` (`isSensitive` in feed
+  posts, `is_sensitive` in `PostSummary`) is set by the writer on any post,
+  thread post or chapter, when posting or editing. On a sensitive post:
+  - only Support and Relate reactions are accepted (others: `400` "That
+    reaction isn't available on this post"); show only those two groups in
+    the picker (`reactionGroupsFor()`);
+  - reposts and quotes are refused (`403`, as for a post that doesn't allow
+    reposts); hide the repost and quote actions;
+  - it's left out of Hot.
+  Marked sensitive after it was published, the database removes its
+  reactions outside Support and Relate (and those reaction notifications),
+  removes its reposts (and repost notifications), and hides every quote of
+  it (`fragments.quote_hidden` on the quote post: its card says "This post
+  isn't available"). Turning it off again brings none of these back.
+  Migration 029 (`fragment_became_sensitive()`).
 - **NSFW.** `fragments.is_nsfw` is set by the author or by the keyword check.
   Row-level security hides NSFW posts from anyone whose
   `profile_private.show_nsfw` is false (the default); authors and staff always
@@ -391,36 +440,34 @@ text.
 
 ## Reactions
 
-Every post shows one fixed set of four reactions, chosen from the post; authors
-never pick. Show them with these Tabler icons (no emoji anywhere):
+One curated set of 31 emoji reactions (F.32), the same on every post, in six
+groups (picker order):
 
-| Set (`reactions.set`) | When | Reactions: key, label, Tabler icon |
-| --- | --- | --- |
-| `after_dark` | Any NSFW post (`is_nsfw`), whatever its type | `after_dark.hot` Hot (`flame`), `after_dark.into_it` Into it (`heart`), `after_dark.wow` Wow (`eye`), `after_dark.encore` Encore (`repeat`) |
-| `story` | `post_type` `thread` or `story` | `story.loved_it` Loved it (`heart`), `story.gripping` Gripping (`bolt`), `story.beautiful` Beautiful (`star`), `story.more_please` More please (`book`) |
-| `vent` | Everything else (`post_type` `vent`) | `vent.heard` Heard (`ear`), `vent.hug` Hug (`heart`), `vent.same` Same (`users`), `vent.strength` Strength (`shield`) |
+| Group | Reactions (key) |
+| --- | --- |
+| Support | 🫂 `hug`, ❤️ `red_heart`, 🤍 `white_heart`, 🙏 `pray`, 💪 `muscle`, 🌱 `seedling` |
+| Relate | 😔 `pensive`, 🥲 `smiling_tear`, 😢 `cry`, 😮‍💨 `exhale`, 🫠 `melting`, 💯 `hundred` |
+| Agree | 👍 `thumbs_up`, 🙌 `raised_hands`, 👏 `clap`, ✅ `check` |
+| Funny | 😂 `joy`, 😅 `sweat_smile`, 🤣 `rofl`, 🙃 `upside_down`, 😆 `laughing`, 😹 `joy_cat` |
+| Wow | 😮 `open_mouth`, 🤯 `mind_blown`, 👀 `eyes`, 🔥 `fire`, ✨ `sparkles` |
+| Fed up with them | 😤 `triumph`, 😠 `angry`, 🙄 `eye_roll`, 😒 `unamused` |
 
-Show them in that order, each as its icon and count only (no labels; the
-label is the accessible name), on one line that fits a 320px-wide screen,
-under a thin rule-coloured line below the post's content. The comment count
-goes on its own line below, as text only ("9 comments", "Comments off").
+The source of truth is `packages/shared/src/reactions.ts` (`REACTIONS`, each
+with its key, emoji, accessible label and group); the database's
+`reaction_keys()` and `reaction_group()` (migration 029) must match it.
+A post with no reactions shows the starters, 🫂 😔 ❤️ (`STARTER_REACTIONS`).
 Long-pressing a reaction (web: right-click or long press) opens the people
-sheet (`GET /api/posts/:id/people`). The source of truth is
-`packages/shared/src/reactions.ts` (and `reaction_set_for()` / `is_reaction_key()` in
-migration 010).
+sheet (`GET /api/posts/:id/people`).
 
-- **One reaction per person per post.** Tapping another reaction replaces
-  yours; tapping your current one removes it (send `DELETE`). The database
-  keeps one row per person and post (unique on `fragment_id, user_id`,
-  migration 019; before it, each person's most recent reaction was kept).
-- **Stored by key** in `fragment_reactions.reaction_key` (`reaction_set` is
-  derived from it). If a post's set changes (it gets flagged NSFW), its old
-  reactions stay in the database but aren't shown or counted; only the
-  current set is. If it changes back, they show again. Reacting in the new
-  set replaces your old-set reaction.
-- The database enforces all this (a trigger refuses a reaction outside the
-  post's current set, on a post you can't see, on a draft, or with reactions
-  off), but write through these routes.
+- **Stored by key**, never as the emoji, in `fragment_reactions.reaction_key`;
+  a check constraint (`is_reaction_key()`) refuses anything else.
+- **One reaction per person per post.** Picking another replaces yours;
+  tapping your current one removes it (send `DELETE`). The database keeps
+  one row per person and post (unique on `fragment_id, user_id`).
+- **Sensitive posts** take Support and Relate only (see Post rules).
+- The database enforces all this (a trigger refuses an unknown key, a
+  reaction outside Support and Relate on a sensitive post, a post you can't
+  see, a draft, or reactions off), but write through these routes.
 - **Comments** keep a single like (`comment_reactions`): see
   `PUT /api/comments/:id/reactions` under Comments.
 
@@ -428,17 +475,24 @@ The `reactions` object (in these routes and in feed posts):
 
 ```json
 {
-  "set": "vent",
-  "counts": { "vent.heard": 2, "vent.hug": 5, "vent.same": 0, "vent.strength": 1 },
-  "viewerReaction": "vent.hug"
+  "total": 12,
+  "top": [
+    { "key": "hug", "count": 5 },
+    { "key": "pensive", "count": 3 },
+    { "key": "fire", "count": 2 },
+    { "key": "joy", "count": 1 }
+  ],
+  "viewerReaction": "hug"
 }
 ```
 
-`counts` has every key of the set; `viewerReaction` is yours in the current
-set, or `null`. For other lists of posts, call the database function
+`total` counts every reaction on the post; `top` is up to four, most used
+first (ties in picker order); `viewerReaction` is yours, or `null`. For
+other lists of posts, call the database function
 `fragment_reaction_summaries(p_fragment_ids uuid[])` with the user's token (up
-to 200 ids): one row per post you can see with `reaction_set`, `counts` (only
-keys with reactions) and `viewer_reaction`.
+to 200 ids): one row per post you can see with `is_sensitive`, `total`, `top`
+(the same `[{key, count}]`) and `viewer_reaction`
+(`normaliseReactionSummary()` turns a row into the object above).
 
 Comment counts for a list of posts: `fragment_comment_stats(p_fragment_ids
 uuid[])` (migration 021, up to 200 ids), one row per post you can see that
@@ -453,11 +507,12 @@ them.
 
 ### `PUT /api/posts/:id/reaction`
 
-Body: `{ "reaction": "vent.hug" }`. Sets your reaction, switching from any
-other in the set; sending the one you already have changes nothing.
+Body: `{ "reaction": "hug" }`. Sets your reaction, switching from any
+other; sending the one you already have changes nothing.
 `200`: `{ "reactions": { ... } }` (the post's reactions afterwards).
-`400` for a key that isn't in the post's current set, `403` with reactions
-off, `404` if you can't see the post, `429` when rate limited.
+`400` for an unknown key, or one outside Support and Relate on a sensitive
+post; `403` with reactions off, `404` if you can't see the post, `429` when
+rate limited.
 
 ### `DELETE /api/posts/:id/reaction`
 
@@ -469,7 +524,7 @@ Who commented on the post or reacted to it: the people sheet. Query:
 
 | Param | Default | |
 | --- | --- | --- |
-| `tab` | `comments` | `comments`, `reposts`, or a reaction key of the post's current set (`vent.hug`). |
+| `tab` | `comments` | `comments`, `reposts`, or a reaction key (`hug`). |
 | `cursor` | | `nextCursor` from the previous page. |
 | `limit` | `30` | 1 to 50. |
 
@@ -477,13 +532,13 @@ Who commented on the post or reacted to it: the people sheet. Query:
 
 ```json
 {
-  "tab": "vent.hug",
+  "tab": "hug",
   "tabs": [
-    { "key": "comments", "label": "Comments", "icon": null, "count": 9 },
-    { "key": "vent.heard", "label": "Heard", "icon": "ear", "count": 2 },
-    { "key": "vent.hug", "label": "Hug", "icon": "heart", "count": 5 },
-    { "key": "vent.same", "label": "Same", "icon": "users", "count": 0 },
-    { "key": "vent.strength", "label": "Strength", "icon": "shield", "count": 1 }
+    { "key": "comments", "label": "Comments", "emoji": null, "count": 9 },
+    { "key": "hug", "label": "Hug", "emoji": "🫂", "count": 5 },
+    { "key": "pensive", "label": "Sad", "emoji": "😔", "count": 2 },
+    { "key": "fire", "label": "Fire", "emoji": "🔥", "count": 2 },
+    { "key": "reposts", "label": "Reposts", "emoji": null, "count": 1 }
   ],
   "people": [
     { "id": "uuid", "username": "sal", "displayName": "Sal", "avatarUrl": null }
@@ -492,19 +547,23 @@ Who commented on the post or reacted to it: the people sheet. Query:
 }
 ```
 
-Tabs are always Comments first, then the set's reactions in order, then
-Reposts (`{ "key": "reposts", "label": "Reposts", "icon": null }`, F.23;
-show them as tabs with counts; swipe between them in the app). Reposts lists
+People are grouped by reaction key (F.32): tabs are always Comments first,
+then one per reaction people left on the post, most used first (ties in
+picker order; `label` is the reaction's accessible name, `emoji` what to
+show), then Reposts (F.23). A reaction tab you ask for that nobody (counted)
+is in still comes back, with `count: 0`. Show them as tabs with counts;
+swipe between them in the app. Reposts lists
 who reposted it, newest first. People are newest first:
 for Comments, each commenter once, by their latest comment; for a reaction,
 by when they reacted. Show each by one name (`displayName`, else
 `@username`). Anonymous comments and accounts you blocked or muted are left
 out of the lists and the counts, so tab counts can be lower than the
 reaction bar's or the comment count. `nextCursor` is `null` on the last
-page. `400` for a tab not in the post's set or a bad cursor, `401` signed
-out, `404` if you can't see the post. Database functions (migration 019, as
-the caller): `fragment_people(post, tab, before_at, before_user, limit)` and
-`fragment_people_counts(post)`.
+page. `400` for an unknown tab or a bad cursor, `401` signed out, `404` if
+you can't see the post. Database functions (migration 029, as the caller):
+`fragment_people(post, tab, before_at, before_user, limit)` and
+`fragment_people_counts(post)` (`{"comments": n, "reposts": n, "<key>": n,
+...}` for each reaction left).
 
 ### `PUT /api/posts/:id/repost` and `DELETE /api/posts/:id/repost`
 
@@ -580,13 +639,15 @@ excerpt, content warning and NSFW). `extrasFromRow()` in
 
 Reacting, or switching to another reaction, notifies the post's author
 (the real author for anonymous posts; never yourself). The `notifications` row
-has `type: "reaction"` and `reaction_key`; show it as
-**"sal reacted Hug to your post"** using the reaction's label, with its icon.
+has `type: "reaction"` and `reaction_key`; show it with the reaction's
+emoji: **"Priya reacted 🫂 to your post"** (`reactionNotificationText()`,
+`notificationAction()`), never the post's text.
 Switching replaces that person's earlier notification on the post (the old
 row is deleted and a new one inserted), so each person appears once per post.
-The push says the same ("sal reacted Hug to your post"), at most once per
-person and post, and obeys `settings.push_notifications.reactions`. Older
-`type: "like"` rows have no `reaction_key`: show "reacted to your post".
+The push says the same ("Priya reacted 🫂 to your post", no post text), at
+most once per person and post, and obeys
+`settings.push_notifications.reactions`. A row without a known
+`reaction_key`: show "reacted to your post".
 
 ## Stories
 
@@ -731,11 +792,11 @@ Add a chapter to your story; it goes at the end.
 | `isDraft` | boolean | Default `false`. Drafts are seen only by you. |
 | `scheduledFor` | ISO time | Publish later (`published_at`): an Ostracon+ perk. Followers get the push when it goes live. |
 | `allowReposts` | boolean | Others may repost or quote the chapter. Left out: the previous chapter's setting (on for a first chapter), never quietly back on. |
+| `isSensitive` | boolean | The chapter's own (F.32), as for posts; crisis wording without it is refused with `409 confirm_sensitive`. |
 | `commentsOpen`, `reactionsOpen`, `visibility`, `tagIds`, `customTags` | | As for posts. |
 
 NSFW, content warning and community come from the story. `isAnonymous: true`
-is refused (`400`: stories show your name). `201`:
-`{ "id": "uuid", "showCrisisResources": false }`
+is refused (`400`: stories show your name). `201`: `{ "id": "uuid" }`
 
 Edit or delete a chapter with `PATCH` / `DELETE /api/posts/:chapterId`.
 
@@ -917,9 +978,11 @@ the last 48 hours, ranked by reactions and comments in the last 24 hours
 Show "Most reacted to and talked about in the last 24 hours" (`HOT_TAB_NOTE`)
 above the list.
 
-Left out until cleared: posts flagged by the safety filters or reported and
-pending or escalated in review (`posts_moderation`, `fragment_flags`), and
-posts hidden by moderators. Per reader, as for Discover: people you've
+Never included: sensitive posts (F.32, `is_sensitive`; one marked sensitive
+after the ranking was made is dropped when shown). Left out until cleared:
+posts flagged by the safety filters or reported and pending or escalated in
+review (`posts_moderation`, `fragment_flags`), and posts hidden by
+moderators. Per reader, as for Discover: people you've
 muted or blocked (either way), tags on your blocklist or mute list, and NSFW
 posts unless you've opted in. Content-warning posts keep their cover.
 
@@ -958,12 +1021,13 @@ can still change between pages, so drop a post you've already shown.
       "isOwn": false,
       "community": { "id": "uuid", "name": "community-name" },
       "isNsfw": false,
+      "isSensitive": false,
       "contentWarning": "string or null",
       "commentsOpen": true,
       "reactionsOpen": true,
       "reactions": {
-        "set": "vent",
-        "counts": { "vent.heard": 1, "vent.hug": 2, "vent.same": 0, "vent.strength": 0 },
+        "total": 3,
+        "top": [{ "key": "hug", "count": 2 }, { "key": "pensive", "count": 1 }],
         "viewerReaction": null
       },
       "commentCount": 1,
@@ -1194,8 +1258,9 @@ Delete (hide) a message you sent. `200`: `{ "deleted": true }`
 
 ### Message reactions (all clients)
 
-Four reactions, the Vent set's icons: `heard` (ear), `hug` (heart), `same`
-(users), `strength` (shield). No emoji. They're stored by key in
+Four reactions, as Tabler icons: `heard` (ear), `hug` (heart), `same`
+(users), `strength` (shield). Not the post reactions' emoji (F.32 changed
+posts only). They're stored by key in
 `message_reactions.emojis` (one row per person and message); older rows hold
 emoji, which read as the nearest reaction (see
 `packages/shared/src/message-reactions.ts`). Only accepted members of the
@@ -1433,9 +1498,10 @@ most recently changed first.
 `GET`: `{ "draft": { …the summary…, "content": "<p>…</p>", "commentsOpen": true,
 "reactionsOpen": true, "isNsfw": false, "isAnonymous": false, "visibility": "public",
 "contentWarning": null, "seriesPosition": null, "allowReposts": false,
-"quoteOf": null, "tags": ["grief"] } }`, what the composer needs to carry
-on, sharing choices included (F.30): `allowReposts` as saved, and
-`quoteOf`, the post a quote draft quotes (show it again while editing). `404` for someone else's draft or a post
+"quoteOf": null, "isSensitive": false, "tags": ["grief"] } }`, what the
+composer needs to carry on, sharing choices included (F.30): `allowReposts`
+as saved, `quoteOf`, the post a quote draft quotes (show it again while
+editing), and `isSensitive` (F.32: send it back when publishing). `404` for someone else's draft or a post
 that's published. `DELETE` throws the draft away (`200 { "deleted": true }`,
 write rate limit); published posts are deleted with `DELETE /api/posts/:id`.
 
@@ -1452,7 +1518,7 @@ counts as reacting again), from `my_reacted_posts()` (migration 020). Only
 posts you can still see; never drafts or deleted posts.
 
 ```json
-{ "items": [{ "postId": "uuid", "reaction": "vent.hug", "reactedAt": "2026-12-10T01:02:03.123456+00:00" }], "nextCursor": "…" }
+{ "items": [{ "postId": "uuid", "reaction": "hug", "reactedAt": "2026-12-10T01:02:03.123456+00:00" }], "nextCursor": "…" }
 ```
 
 Load the posts themselves as you would any list of ids.

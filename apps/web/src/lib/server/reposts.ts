@@ -6,7 +6,8 @@ import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/
 
 /**
  * Reposts and quote posts (F.23, migration 022). Only public, non-anonymous,
- * live posts whose author allows reposts can be reposted or quoted; you
+ * live posts whose author allows reposts, and that aren't marked sensitive
+ * (F.32, migration 029), can be reposted or quoted; you
  * can't repost your own post (you can quote it), and nobody can repost
  * across a block. The database checks the same (check_repost, check_quote
  * triggers). The author is notified of reposts and quotes. Shared by the
@@ -24,6 +25,7 @@ type Original = {
   user_id: string;
   visibility: string | null;
   allow_reposts: boolean | null;
+  is_sensitive: boolean | null;
   is_draft: boolean | null;
   deleted_at: string | null;
   published_at: string | null;
@@ -62,7 +64,7 @@ async function checkOriginal(
   }
   const { data } = await client
     .from("fragments")
-    .select("id, user_id, visibility, allow_reposts, is_draft, deleted_at, published_at")
+    .select("id, user_id, visibility, allow_reposts, is_sensitive, is_draft, deleted_at, published_at")
     .eq("id", postId)
     .maybeSingle();
   const post = data as Original | null;
@@ -70,7 +72,12 @@ async function checkOriginal(
     return { ok: false, failure: failure("Post not found", 404) };
   }
   const refused = action === "repost" ? NOT_REPOSTABLE : "This post can't be quoted";
-  if ((post.visibility ?? "public") !== "public" || isAnonymousAuthor(post.user_id) || post.allow_reposts === false) {
+  if (
+    (post.visibility ?? "public") !== "public" ||
+    isAnonymousAuthor(post.user_id) ||
+    post.allow_reposts === false ||
+    post.is_sensitive === true
+  ) {
     return { ok: false, failure: failure(refused, 403) };
   }
   if (action === "repost" && post.user_id === userId) {

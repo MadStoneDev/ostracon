@@ -104,7 +104,7 @@ test("drafts: a saved one comes back into the form", () => {
     id: "p1", title: "Ch 3", excerpt: "", storyId: "s1", storyTitle: "Salt", seriesTitle: null, communityId: "c1",
     createdAt: "", updatedAt: "", content: "<p>One</p><p>Two</p>", commentsOpen: false, reactionsOpen: true,
     isNsfw: false, isAnonymous: true, visibility: "followers" as const, contentWarning: null, seriesPosition: null, tags: ["sea"],
-    allowReposts: true, quoteOf: null,
+    allowReposts: true, quoteOf: null, isSensitive: false,
   };
   const ch = draftFromServer({ ...base, kind: "chapter" });
   assert.equal(ch.mode, "story");
@@ -177,7 +177,7 @@ const savedDraft = {
   id: "p1", title: "", excerpt: "", storyId: null, storyTitle: null, seriesTitle: null, communityId: null,
   createdAt: "", updatedAt: "", content: "<p>One</p>", commentsOpen: true, reactionsOpen: true,
   isNsfw: false, isAnonymous: false, visibility: "public" as const, contentWarning: null, seriesPosition: null, tags: [],
-  kind: "post" as const, allowReposts: false, quoteOf: null,
+  kind: "post" as const, allowReposts: false, quoteOf: null, isSensitive: false,
 };
 
 test("a resumed draft keeps reposts off, and sends them off when published", () => {

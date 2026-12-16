@@ -17,24 +17,18 @@ type Fragment = Database["public"]["Tables"]["fragments"]["Row"];
 
 // Enhanced type to include interaction data
 type EnhancedFragment = Fragment & {
-  /** Reactions in the post's current set, and the viewer's. */
+  /** The total, the top four and the viewer's reaction. */
   reactions: ReactionSummary;
   commentCount: number;
   userCommented: boolean;
 };
 
-/** The post's reactions, or an empty summary for its set. */
+/** The post's reactions, or an empty summary. */
 function reactionsFor(
   reactionMap: Record<string, ReactionSummary>,
-  post: { id: string; is_nsfw?: boolean | null },
+  post: { id: string },
 ): ReactionSummary {
-  return (
-    reactionMap[post.id] ??
-    placeholderReactionSummary({
-      postType: (post as { post_type?: string | null }).post_type,
-      isNsfw: post.is_nsfw,
-    })
-  );
+  return reactionMap[post.id] ?? placeholderReactionSummary();
 }
 
 export async function fetchCurrentUser() {

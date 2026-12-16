@@ -21,7 +21,6 @@ import { createClient } from "@/utils/supabase/client";
 import { markAllNotificationsRead, markNotificationsRead } from "@/actions/notification-actions";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { UNDER_TOP_BAR } from "@/components/ui/tabs";
-import { ReactionIcon } from "@/components/ui/reaction-icon";
 import { reactionByKey } from "@ostracon/shared/reactions";
 import {
   NOTIFICATIONS_EMPTY_BODY,
@@ -149,7 +148,13 @@ function iconFor(n: NotificationItem, unread: boolean) {
   const size = 18;
   if (n.type === "reaction") {
     const r = reactionByKey(n.reaction_key);
-    if (r) return <ReactionIcon icon={r.icon} active={unread} size={size} />;
+    if (r) {
+      return (
+        <span aria-hidden="true" className={unread ? "text-[18px] leading-none" : "text-[18px] leading-none opacity-80"}>
+          {r.emoji}
+        </span>
+      );
+    }
   }
   const Glyph = ICONS[notificationIconName(n.type)];
   return <Glyph size={size} aria-hidden="true" />;
@@ -171,7 +176,7 @@ function NotificationRow({ group, onOpen }: { group: NotificationGroup; onOpen: 
   const n = group.lead;
   const system = systemNotificationText(n.type);
   const who = actorsLine(group.actors.map((a) => a.name));
-  const what = notificationAction(n.type, reactionByKey(n.reaction_key)?.label);
+  const what = notificationAction(n.type, reactionByKey(n.reaction_key)?.emoji);
   const detail =
     n.commentExcerpt && ["comment", "reply", "mention"].includes(n.type)
       ? `“${n.commentExcerpt}”`

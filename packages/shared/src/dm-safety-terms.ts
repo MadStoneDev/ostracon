@@ -21,6 +21,8 @@
  *   - Words in a phrase may be run together or spaced: "kill yourself" also
  *     matches "killyourself".
  *   - Slurs also match a plural ending ("s" or "es").
+ *   - notAfterNumber: those self-harm terms don't count straight after a
+ *     number ("10 kms" and "10kms" are distances, "kms" alone isn't).
  *   - Threats are built from four lists: every intent + action + target
  *     combination ("im going to" + "stab" + "you"), plus the fixed phrases.
  *
@@ -114,7 +116,22 @@ export const DM_SAFETY_TERMS = {
     "dont want to be alive",
     "dont want to be here anymore",
     "end it all",
+    "kms",
+    "unalive",
+    "unaliving",
+    "unalive myself",
+    "wish i was dead",
+    "wish i were dead",
+    "dont want to wake up",
+    "cant go on",
+    "sewerslide",
   ],
+
+  /**
+   * Self-harm terms that don't count straight after a number, spaced or not
+   * ("10 kms", "10kms" are distances).
+   */
+  notAfterNumber: ["kms"],
 } as const;
 
 /** What the sender sees when a message is blocked. */

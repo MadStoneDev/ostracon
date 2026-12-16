@@ -1,107 +1,190 @@
 // Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
+  REACTIONS,
+  REACTION_GROUPS,
   REACTION_KEYS,
-  REACTION_SETS,
+  SENSITIVE_REACTION_GROUPS,
+  STARTER_REACTIONS,
   applyViewerReaction,
   emptyReactionSummary,
+  isReactionAllowed,
+  isReactionKey,
   normaliseReactionSummary,
+  quickReactions,
+  rankReactions,
   reactionAfterTap,
   reactionByKey,
+  reactionCount,
+  reactionGroupsFor,
   reactionNotificationText,
-  reactionSetFor,
   totalReactions,
 } from "../src/reactions.ts";
 
-test("three fixed sets of four, keyed set.slug", () => {
-  assert.deepEqual(Object.keys(REACTION_SETS), ["vent", "story", "after_dark"]);
-  for (const s of Object.values(REACTION_SETS)) {
-    assert.equal(s.reactions.length, 4);
-    for (const r of s.reactions) assert.ok(r.key.startsWith(`${s.id}.`), r.key);
-  }
+test("one curated set of 31 in six groups", () => {
   assert.deepEqual(
-    REACTION_SETS.vent.reactions.map((r) => [r.label, r.icon]),
-    [["Heard", "ear"], ["Hug", "heart"], ["Same", "users"], ["Strength", "shield"]],
+    REACTION_GROUPS.map((g) => [g.id, g.name, g.reactions.map((r) => r.emoji).join(" ")]),
+    [
+      ["support", "Support", "🫂 ❤️ 🤍 🙏 💪 🌱"],
+      ["relate", "Relate", "😔 🥲 😢 😮‍💨 🫠 💯"],
+      ["agree", "Agree", "👍 🙌 👏 ✅"],
+      ["funny", "Funny", "😂 😅 🤣 🙃 😆 😹"],
+      ["wow", "Wow", "😮 🤯 👀 🔥 ✨"],
+      ["fed_up", "Fed up with them", "😤 😠 🙄 😒"],
+    ],
   );
-  assert.deepEqual(
-    REACTION_SETS.story.reactions.map((r) => [r.label, r.icon]),
-    [["Loved it", "heart"], ["Gripping", "bolt"], ["Beautiful", "star"], ["More please", "book"]],
-  );
-  assert.deepEqual(
-    REACTION_SETS.after_dark.reactions.map((r) => [r.label, r.icon]),
-    [["Hot", "flame"], ["Into it", "heart"], ["Wow", "eye"], ["Encore", "repeat"]],
-  );
-  assert.equal(REACTION_KEYS.length, 12);
-  assert.equal(new Set(REACTION_KEYS).size, 12);
-});
-
-test("must match the keys migration 010 allows", () => {
-  assert.deepEqual([...REACTION_KEYS], [
-    "vent.heard", "vent.hug", "vent.same", "vent.strength",
-    "story.loved_it", "story.gripping", "story.beautiful", "story.more_please",
-    "after_dark.hot", "after_dark.into_it", "after_dark.wow", "after_dark.encore",
-  ]);
-});
-
-test("no emoji in labels", () => {
-  for (const key of REACTION_KEYS) {
-    assert.match(reactionByKey(key).label, /^[A-Za-z ]+$/);
+  assert.equal(REACTIONS.length, 31);
+  assert.equal(new Set(REACTION_KEYS).size, 31);
+  assert.equal(new Set(REACTIONS.map((r) => r.emoji)).size, 31);
+  for (const r of REACTIONS) {
+    // Stable keys are plain names, never emoji; every reaction has a label.
+    assert.match(r.key, /^[a-z][a-z_]*$/, r.key);
+    assert.ok(r.label.length > 0, r.key);
+    assert.equal(reactionByKey(r.key), r);
   }
 });
 
-test("the set follows the post: NSFW wins, then thread/story, else vent", () => {
-  assert.equal(reactionSetFor({ postType: "vent", isNsfw: false }), "vent");
-  assert.equal(reactionSetFor({ postType: "thread", isNsfw: false }), "story");
-  assert.equal(reactionSetFor({ postType: "story", isNsfw: false }), "story");
-  assert.equal(reactionSetFor({ postType: "vent", isNsfw: true }), "after_dark");
-  assert.equal(reactionSetFor({ postType: "story", isNsfw: true }), "after_dark");
-  assert.equal(reactionSetFor({}), "vent");
-  assert.equal(reactionSetFor({ postType: null, isNsfw: null }), "vent");
+test("must match the keys migration 029 allows, in the same order and groups", () => {
+  const sql = readFileSync(new URL("../../../supabase/migrations/029_reactions_sensitive.sql", import.meta.url), "utf8");
+  const quoted = (body) => [...body.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+  const keys = sql.match(/FUNCTION public\.reaction_keys\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]/);
+  assert.ok(keys, "reaction_keys() in 029");
+  assert.deepEqual(quoted(keys[1]), [...REACTION_KEYS]);
+  for (const g of REACTION_GROUPS) {
+    const m = sql.match(new RegExp(`WHEN p_key = ANY \\(ARRAY\\[([^\\]]*)\\]\\) THEN '${g.id}'`));
+    assert.ok(m, `group ${g.id} in reaction_group()`);
+    assert.deepEqual(quoted(m[1]), g.reactions.map((r) => r.key), g.id);
+  }
 });
 
-test("tap: same removes, another switches", () => {
-  assert.equal(reactionAfterTap(null, "vent.hug"), "vent.hug");
-  assert.equal(reactionAfterTap("vent.hug", "vent.hug"), null);
-  assert.equal(reactionAfterTap("vent.hug", "vent.same"), "vent.same");
+test("keys are checked", () => {
+  assert.equal(isReactionKey("hug"), true);
+  assert.equal(isReactionKey("vent.hug"), false);
+  assert.equal(isReactionKey("🫂"), false);
+  assert.equal(isReactionKey(""), false);
+  assert.equal(isReactionKey(null), false);
+  assert.equal(reactionByKey("nope"), null);
 });
 
-test("optimistic counts move with the viewer's reaction", () => {
-  let s = emptyReactionSummary("vent");
-  s = { ...s, counts: { ...s.counts, "vent.hug": 2 } };
-  const a = applyViewerReaction(s, "vent.same");
-  assert.equal(a.counts["vent.same"], 1);
-  assert.equal(a.counts["vent.hug"], 2);
-  assert.equal(a.viewerReaction, "vent.same");
-  const b = applyViewerReaction(a, "vent.hug");
-  assert.equal(b.counts["vent.same"], 0);
-  assert.equal(b.counts["vent.hug"], 3);
+test("starters: 🫂 😔 ❤️, all fine on sensitive posts", () => {
+  assert.deepEqual(STARTER_REACTIONS.map((k) => reactionByKey(k).emoji), ["🫂", "😔", "❤️"]);
+  for (const k of STARTER_REACTIONS) assert.equal(isReactionAllowed(k, { isSensitive: true }), true);
+});
+
+test("sensitive posts take Support and Relate only", () => {
+  assert.deepEqual([...SENSITIVE_REACTION_GROUPS], ["support", "relate"]);
+  assert.deepEqual(reactionGroupsFor({ isSensitive: true }).map((g) => g.id), ["support", "relate"]);
+  assert.equal(reactionGroupsFor({ isSensitive: false }).length, 6);
+  assert.equal(isReactionAllowed("hug", { isSensitive: true }), true);
+  assert.equal(isReactionAllowed("hundred", { isSensitive: true }), true);
+  assert.equal(isReactionAllowed("joy", { isSensitive: true }), false);
+  assert.equal(isReactionAllowed("angry", { isSensitive: true }), false);
+  assert.equal(isReactionAllowed("joy", { isSensitive: false }), true);
+  assert.equal(isReactionAllowed("joy", {}), true);
+  assert.equal(isReactionAllowed("nope", {}), false);
+});
+
+test("tap: same removes, another switches (one per person)", () => {
+  assert.equal(reactionAfterTap(null, "hug"), "hug");
+  assert.equal(reactionAfterTap("hug", "hug"), null);
+  assert.equal(reactionAfterTap("hug", "joy"), "joy");
+});
+
+test("ranking: most used first, ties in picker order, four at most", () => {
+  assert.deepEqual(
+    rankReactions([
+      { key: "joy", count: 2 },
+      { key: "fire", count: 5 },
+      { key: "hug", count: 2 },
+      { key: "cry", count: 0 },
+      { key: "clap", count: 1 },
+      { key: "eyes", count: 1 },
+    ]),
+    [
+      { key: "fire", count: 5 },
+      { key: "hug", count: 2 },
+      { key: "joy", count: 2 },
+      { key: "clap", count: 1 },
+    ],
+  );
+});
+
+test("optimistic summary moves with the viewer's reaction", () => {
+  let s = { total: 3, top: [{ key: "hug", count: 2 }, { key: "joy", count: 1 }], viewerReaction: null };
+  const a = applyViewerReaction(s, "cry");
+  assert.equal(a.total, 4);
+  assert.equal(a.viewerReaction, "cry");
+  assert.equal(reactionCount(a, "cry"), 1);
+  const b = applyViewerReaction(a, "hug");
+  assert.equal(b.total, 4);
+  assert.equal(reactionCount(b, "hug"), 3);
+  assert.equal(reactionCount(b, "cry"), 0);
+  assert.deepEqual(b.top.map((t) => t.key), ["hug", "joy"]);
   const c = applyViewerReaction(b, null);
-  assert.equal(c.counts["vent.hug"], 2);
+  assert.equal(totalReactions(c), 3);
+  assert.equal(reactionCount(c, "hug"), 2);
   assert.equal(c.viewerReaction, null);
-  assert.equal(totalReactions(c), 2);
-  // A key from another set is ignored.
-  assert.equal(applyViewerReaction(c, "after_dark.hot"), c);
+  // Unknown keys and no-ops leave it alone.
+  assert.equal(applyViewerReaction(c, "vent.hug"), c);
+  assert.equal(applyViewerReaction(c, null), c);
+  // A reaction outside the top four only moves the total.
+  s = {
+    total: 10,
+    top: [{ key: "hug", count: 3 }, { key: "joy", count: 3 }, { key: "fire", count: 2 }, { key: "cry", count: 1 }],
+    viewerReaction: "eyes",
+  };
+  const d = applyViewerReaction(s, null);
+  assert.equal(d.total, 9);
+  assert.deepEqual(d.top, s.top);
 });
 
-test("summaries from the database keep only the current set", () => {
+test("summaries from the database or the API", () => {
   const s = normaliseReactionSummary({
-    reaction_set: "after_dark",
-    counts: { "after_dark.hot": 3, "vent.hug": 9, "after_dark.wow": "2", junk: 1 },
-    viewer_reaction: "vent.hug",
+    total: 12,
+    top: [
+      { key: "joy", count: 2 },
+      { key: "hug", count: "5" },
+      { key: "vent.hug", count: 9 },
+      { key: "fire", count: 0 },
+      null,
+    ],
+    viewer_reaction: "hug",
   });
-  assert.equal(s.set, "after_dark");
-  assert.deepEqual(s.counts, {
-    "after_dark.hot": 3, "after_dark.into_it": 0, "after_dark.wow": 2, "after_dark.encore": 0,
-  });
-  assert.equal(s.viewerReaction, null);
-  assert.equal(normaliseReactionSummary(null, "story").set, "story");
-  assert.equal(normaliseReactionSummary({ reaction_set: "nope" }).set, "vent");
+  assert.deepEqual(s, { total: 12, top: [{ key: "hug", count: 5 }, { key: "joy", count: 2 }], viewerReaction: "hug" });
+  assert.equal(normaliseReactionSummary({ viewerReaction: "joy" }).viewerReaction, "joy");
+  assert.equal(normaliseReactionSummary({ viewer_reaction: "vent.hug" }).viewerReaction, null);
+  // The total is never below what the top four add up to.
+  assert.equal(normaliseReactionSummary({ total: 1, top: [{ key: "hug", count: 3 }] }).total, 3);
+  assert.deepEqual(normaliseReactionSummary(null), emptyReactionSummary());
 });
 
-test("notification text uses the label", () => {
-  assert.equal(reactionNotificationText("sal", "vent.hug"), "sal reacted Hug to your post");
-  assert.equal(reactionNotificationText("sal", "story.more_please"), "sal reacted More please to your post");
+test("quick reactions: top first, then starters, then yours, up to four", () => {
+  assert.deepEqual(quickReactions(emptyReactionSummary()), ["hug", "pensive", "red_heart"]);
+  assert.deepEqual(
+    quickReactions({ total: 3, top: [{ key: "joy", count: 3 }], viewerReaction: null }),
+    ["joy", "hug", "pensive", "red_heart"],
+  );
+  assert.deepEqual(
+    quickReactions({ total: 3, top: [{ key: "joy", count: 2 }, { key: "hug", count: 1 }], viewerReaction: null }),
+    ["joy", "hug", "pensive", "red_heart"],
+  );
+  assert.deepEqual(
+    quickReactions({ total: 1, top: [], viewerReaction: "fire" }),
+    ["hug", "pensive", "red_heart", "fire"],
+  );
+  const full = [
+    { key: "joy", count: 4 }, { key: "hug", count: 3 }, { key: "fire", count: 2 }, { key: "cry", count: 2 },
+  ];
+  assert.deepEqual(quickReactions({ total: 12, top: full, viewerReaction: "eyes" }), ["joy", "hug", "fire", "eyes"]);
+  assert.deepEqual(quickReactions({ total: 11, top: full, viewerReaction: "fire" }), ["joy", "hug", "fire", "cry"]);
+});
+
+test("notification text shows the emoji, never the post", () => {
+  assert.equal(reactionNotificationText("Priya", "hug"), "Priya reacted 🫂 to your post");
+  assert.equal(reactionNotificationText("sal", "fire"), "sal reacted 🔥 to your post");
+  assert.equal(reactionNotificationText("sal", "vent.hug"), "sal reacted to your post");
   assert.equal(reactionNotificationText("sal", null), "sal reacted to your post");
 });

@@ -16,12 +16,9 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import {
-  REACTION_SETS,
-  REACTION_SET_IDS,
   applyViewerReaction,
   emptyReactionSummary,
   reactionAfterTap,
-  type ReactionSetId,
   type ReactionSummary,
 } from "@ostracon/shared/reactions";
 import { PROFILE_COLOUR_IDS, PROFILE_COLOURS } from "@ostracon/shared/profile-colours";
@@ -370,19 +367,31 @@ function People() {
   );
 }
 
-const SAMPLE_COUNTS: Record<ReactionSetId, number[]> = {
-  vent: [12, 31, 8, 5],
-  story: [64, 22, 17, 40],
-  after_dark: [27, 19, 9, 6],
+/** "new": nobody has reacted (the starters show); "busy": the top four. */
+type SampleId = "new" | "busy";
+
+const SAMPLES: Record<SampleId, { label: string; summary: ReactionSummary }> = {
+  new: { label: "New post", summary: emptyReactionSummary() },
+  busy: {
+    label: "Busy post",
+    summary: {
+      total: 58,
+      top: [
+        { key: "hug", count: 31 },
+        { key: "pensive", count: 12 },
+        { key: "hundred", count: 8 },
+        { key: "red_heart", count: 5 },
+      ],
+      viewerReaction: null,
+    },
+  },
 };
 
-function sampleSummary(set: ReactionSetId): ReactionSummary {
-  const s = emptyReactionSummary(set);
-  REACTION_SETS[set].reactions.forEach((r, i) => (s.counts[r.key] = SAMPLE_COUNTS[set][i]));
-  return s;
+function sampleSummary(set: SampleId): ReactionSummary {
+  return SAMPLES[set].summary;
 }
 
-function useSampleReactions(set: ReactionSetId) {
+function useSampleReactions(set: SampleId) {
   const [summary, setSummary] = useState(() => sampleSummary(set));
   const react = (key: string) =>
     setSummary((s) => applyViewerReaction(s, reactionAfterTap(s.viewerReaction, key)));
@@ -390,26 +399,26 @@ function useSampleReactions(set: ReactionSetId) {
 }
 
 function Reactions() {
-  const [set, setSet] = useState<ReactionSetId>("vent");
+  const [set, setSet] = useState<SampleId>("busy");
   return (
     <div className="flex flex-col gap-4">
       <SegmentedControl
-        ariaLabel="Reaction set"
+        ariaLabel="Sample post"
         size="sm"
         value={set}
         onChange={setSet}
-        options={REACTION_SET_IDS.map((id) => ({ value: id, label: REACTION_SETS[id].name }))}
+        options={(Object.keys(SAMPLES) as SampleId[]).map((id) => ({ value: id, label: SAMPLES[id].label }))}
       />
       <ReactionSetDemo key={set} set={set} />
       <div className="flex flex-col gap-1">
         <span className="text-ui-sm text-pencil">Reactions off (display only)</span>
-        <ReactionBar summary={sampleSummary("vent")} allowed={false} onReact={() => {}} />
+        <ReactionBar summary={sampleSummary("busy")} allowed={false} onReact={() => {}} />
       </div>
     </div>
   );
 }
 
-function ReactionSetDemo({ set }: { set: ReactionSetId }) {
+function ReactionSetDemo({ set }: { set: SampleId }) {
   const [summary, react] = useSampleReactions(set);
   return (
     <>
@@ -419,7 +428,7 @@ function ReactionSetDemo({ set }: { set: ReactionSetId }) {
 }
 
 function Cards() {
-  const [summary, react] = useSampleReactions("vent");
+  const [summary, react] = useSampleReactions("busy");
   const [revealed, setRevealed] = useState(false);
   return (
     <div className="flex flex-col gap-stack">

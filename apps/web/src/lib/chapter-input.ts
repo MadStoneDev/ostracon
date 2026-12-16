@@ -24,5 +24,7 @@ export function chapterInput(storyId: string, b: Record<string, unknown>): PostI
     isAnonymous: bool(b.isAnonymous) ?? false,
     tagIds: strings(b.tagIds),
     customTags: strings(b.customTags),
+    // Its own, not the story's (F.32); answers confirm_sensitive.
+    isSensitive: bool(b.isSensitive),
   };
 }

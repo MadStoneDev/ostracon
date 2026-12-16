@@ -52,9 +52,10 @@ test("repost: not your own post", async () => {
   assert.equal(fake.db.reposts.length, 0);
 });
 
-test("repost: refused when reposts are off, not public, or anonymous", async () => {
+test("repost: refused when reposts are off, not public, anonymous or sensitive", async () => {
   for (const change of [
     { allow_reposts: false },
+    { is_sensitive: true },
     { visibility: "followers" },
     { user_id: "00000000-0000-4000-a000-00000000a404" },
   ]) {

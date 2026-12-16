@@ -2,7 +2,6 @@ import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import { hasPerk } from "@/lib/server/entitlements";
 import { PLUS_COMING_SOON } from "@/lib/plus";
-import { reactionSetFor } from "@ostracon/shared/reactions";
 import {
   IconArticle,
   IconHeart,
@@ -54,7 +53,7 @@ export default async function UserAnalyticsPage() {
     // Reactions received on user's posts
     supabase
       .from("fragment_reactions")
-      .select("id, reaction_set, created_at, fragments!inner(user_id, post_type, is_nsfw)")
+      .select("id, created_at, fragments!inner(user_id)")
       .eq("fragments.user_id", user.id),
     // Comments received on user's posts
     supabase
@@ -69,7 +68,7 @@ export default async function UserAnalyticsPage() {
     // Reactions with timestamps for best-time analysis (last 90 days)
     supabase
       .from("fragment_reactions")
-      .select("created_at, reaction_set, fragments!inner(user_id, published_at, post_type, is_nsfw)")
+      .select("created_at, fragments!inner(user_id, published_at)")
       .eq("fragments.user_id", user.id)
       .gte(
         "created_at",
@@ -78,14 +77,8 @@ export default async function UserAnalyticsPage() {
   ]);
 
   const totalPosts = postsRes.count || 0;
-  // Only reactions in each post's current set count (migration 010).
-  const inCurrentSet = (r: { reaction_set: string | null; fragments: unknown }) => {
-    const f = (Array.isArray(r.fragments) ? r.fragments[0] : r.fragments) as
-      | { post_type?: string | null; is_nsfw?: boolean | null }
-      | null;
-    return !!f && r.reaction_set === reactionSetFor({ postType: f.post_type, isNsfw: f.is_nsfw });
-  };
-  const currentReactions = (reactionsRes.data || []).filter(inCurrentSet);
+  // Every reaction counts (one set since migration 029).
+  const currentReactions = reactionsRes.data || [];
   const totalReactions = currentReactions.length;
   const totalComments = commentsRes.data?.length || 0;
   const followers = followersRes.count || 0;
@@ -98,7 +91,7 @@ export default async function UserAnalyticsPage() {
   const hourCounts = new Array(24).fill(0);
   const dayCounts = new Array(7).fill(0);
 
-  for (const reaction of (recentReactionsRes.data || []).filter(inCurrentSet)) {
+  for (const reaction of recentReactionsRes.data || []) {
     const fragment = reaction.fragments as any;
     if (fragment?.published_at) {
       const pubDate = new Date(fragment.published_at);

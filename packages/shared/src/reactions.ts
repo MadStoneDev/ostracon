@@ -1,163 +1,204 @@
 /**
- * Post reactions (Phase D.4, migration 010) and the comment like.
- * Shared by the web and the app (packages/shared). Import-free for
- * `node --test`; the Tabler icons for each `icon` name live in
- * apps/web/src/components/ui/reaction-icon.tsx (the app draws them from
- * apps/mobile/src/components/).
+ * Post reactions (F.32, migration 029) and the comment like. Shared by the
+ * web and the app (packages/shared). Import-free for `node --test`.
  *
- * Every post shows one fixed set of four reactions, chosen from the post
- * (authors never pick):
- *   - after_dark: any post flagged NSFW
- *   - story:      quick threads and story chapters (post_type thread / story)
- *   - vent:       everything else (post_type vent)
- * A reaction is stored by its key (fragment_reactions.reaction_key, e.g.
- * "vent.hug"). One reaction per user per post and set: if a post's set
- * changes (it gets flagged NSFW), the old rows stay but only the current
- * set is shown and counted. The SQL side (reaction_set_for(),
- * set_fragment_reaction(), fragment_reaction_summaries()) must match this.
+ * One curated set of 31 emoji reactions in six groups, the same on every
+ * post. A reaction is stored by its stable key (fragment_reactions
+ * .reaction_key, e.g. "hug"), never as the emoji. One reaction per person
+ * per post: picking another replaces it, picking the same one removes it.
+ *
+ * Sensitive posts (fragments.is_sensitive) take only Support and Relate.
+ *
+ * The SQL side (reaction_keys(), reaction_group(), check_fragment_reaction(),
+ * set_fragment_reaction(), fragment_reaction_summaries(), migration 029)
+ * must match this list, key for key and in this order.
  */
 
-export type ReactionSetId = "vent" | "story" | "after_dark";
-
-/** A Tabler icon, by name; see reaction-icon.tsx. */
-export type ReactionIconName =
-  | "ear"
-  | "heart"
-  | "users"
-  | "shield"
-  | "bolt"
-  | "star"
-  | "book"
-  | "flame"
-  | "eye"
-  | "repeat";
+export type ReactionGroupId = "support" | "relate" | "agree" | "funny" | "wow" | "fed_up";
 
 export type ReactionDef = {
+  /** Stable, stored in the database. */
   key: string;
-  set: ReactionSetId;
+  emoji: string;
+  /** The accessible name (screen readers, tooltips). */
   label: string;
-  icon: ReactionIconName;
+  group: ReactionGroupId;
 };
 
-export type ReactionSetDef = {
-  id: ReactionSetId;
+export type ReactionGroupDef = {
+  id: ReactionGroupId;
   name: string;
   reactions: readonly ReactionDef[];
 };
 
-function set(
-  id: ReactionSetId,
+function group(
+  id: ReactionGroupId,
   name: string,
-  items: [slug: string, label: string, icon: ReactionIconName][],
-): ReactionSetDef {
-  return {
-    id,
-    name,
-    reactions: items.map(([slug, label, icon]) => ({ key: `${id}.${slug}`, set: id, label, icon })),
-  };
+  items: [key: string, emoji: string, label: string][],
+): ReactionGroupDef {
+  return { id, name, reactions: items.map(([key, emoji, label]) => ({ key, emoji, label, group: id })) };
 }
 
-export const REACTION_SETS: Record<ReactionSetId, ReactionSetDef> = {
-  vent: set("vent", "Vent", [
-    ["heard", "Heard", "ear"],
-    ["hug", "Hug", "heart"],
-    ["same", "Same", "users"],
-    ["strength", "Strength", "shield"],
+/** The groups, in picker order. */
+export const REACTION_GROUPS: readonly ReactionGroupDef[] = [
+  group("support", "Support", [
+    ["hug", "🫂", "Hug"],
+    ["red_heart", "❤️", "Love"],
+    ["white_heart", "🤍", "Care"],
+    ["pray", "🙏", "Praying hands"],
+    ["muscle", "💪", "Strength"],
+    ["seedling", "🌱", "Growth"],
   ]),
-  story: set("story", "Story", [
-    ["loved_it", "Loved it", "heart"],
-    ["gripping", "Gripping", "bolt"],
-    ["beautiful", "Beautiful", "star"],
-    ["more_please", "More please", "book"],
+  group("relate", "Relate", [
+    ["pensive", "😔", "Sad"],
+    ["smiling_tear", "🥲", "Smiling through tears"],
+    ["cry", "😢", "Crying"],
+    ["exhale", "😮‍💨", "Exhale"],
+    ["melting", "🫠", "Melting"],
+    ["hundred", "💯", "Hundred"],
   ]),
-  after_dark: set("after_dark", "After dark", [
-    ["hot", "Hot", "flame"],
-    ["into_it", "Into it", "heart"],
-    ["wow", "Wow", "eye"],
-    ["encore", "Encore", "repeat"],
+  group("agree", "Agree", [
+    ["thumbs_up", "👍", "Thumbs up"],
+    ["raised_hands", "🙌", "Raised hands"],
+    ["clap", "👏", "Clapping"],
+    ["check", "✅", "Agreed"],
   ]),
-};
+  group("funny", "Funny", [
+    ["joy", "😂", "Tears of joy"],
+    ["sweat_smile", "😅", "Nervous laugh"],
+    ["rofl", "🤣", "Rolling on the floor laughing"],
+    ["upside_down", "🙃", "Upside-down face"],
+    ["laughing", "😆", "Laughing"],
+    ["joy_cat", "😹", "Cat with tears of joy"],
+  ]),
+  group("wow", "Wow", [
+    ["open_mouth", "😮", "Surprised"],
+    ["mind_blown", "🤯", "Mind blown"],
+    ["eyes", "👀", "Eyes"],
+    ["fire", "🔥", "Fire"],
+    ["sparkles", "✨", "Sparkles"],
+  ]),
+  group("fed_up", "Fed up with them", [
+    ["triumph", "😤", "Huffing"],
+    ["angry", "😠", "Angry"],
+    ["eye_roll", "🙄", "Eye roll"],
+    ["unamused", "😒", "Unamused"],
+  ]),
+];
 
-export const REACTION_SET_IDS = Object.keys(REACTION_SETS) as ReactionSetId[];
+/** Every reaction, in picker order. */
+export const REACTIONS: readonly ReactionDef[] = REACTION_GROUPS.flatMap((g) => g.reactions);
 
-const BY_KEY = new Map<string, ReactionDef>(
-  REACTION_SET_IDS.flatMap((id) => REACTION_SETS[id].reactions.map((r) => [r.key, r] as const)),
-);
+const BY_KEY = new Map<string, ReactionDef>(REACTIONS.map((r) => [r.key, r] as const));
 
-/** Every valid reaction key, in display order. */
-export const REACTION_KEYS: readonly string[] = [...BY_KEY.keys()];
+/** Every valid reaction key, in picker order (the database's reaction_keys()). */
+export const REACTION_KEYS: readonly string[] = REACTIONS.map((r) => r.key);
 
-/** The set a post shows: NSFW wins, then threads and chapters, else vent. */
-export function reactionSetFor(post: {
-  postType?: string | null;
-  isNsfw?: boolean | null;
-}): ReactionSetId {
-  if (post.isNsfw) return "after_dark";
-  if (post.postType === "thread" || post.postType === "story") return "story";
-  return "vent";
-}
+/** Shown on a post nobody has reacted to yet: 🫂 😔 ❤️. */
+export const STARTER_REACTIONS: readonly string[] = ["hug", "pensive", "red_heart"];
 
-export function isReactionSetId(value: unknown): value is ReactionSetId {
-  return typeof value === "string" && Object.prototype.hasOwnProperty.call(REACTION_SETS, value);
+/** The only groups a sensitive post takes. */
+export const SENSITIVE_REACTION_GROUPS: readonly ReactionGroupId[] = ["support", "relate"];
+
+/** How many of a post's reactions its payload lists (most used first). */
+export const TOP_REACTION_COUNT = 4;
+
+export function isReactionKey(value: unknown): value is string {
+  return typeof value === "string" && BY_KEY.has(value);
 }
 
 export function reactionByKey(key: string | null | undefined): ReactionDef | null {
   return (key && BY_KEY.get(key)) || null;
 }
 
-export function isReactionInSet(key: string, setId: ReactionSetId): boolean {
-  return reactionByKey(key)?.set === setId;
+/** Can this reaction be left on this post? Sensitive posts: Support and Relate only. */
+export function isReactionAllowed(key: string, post: { isSensitive?: boolean | null }): boolean {
+  const reaction = reactionByKey(key);
+  if (!reaction) return false;
+  return !post.isSensitive || SENSITIVE_REACTION_GROUPS.includes(reaction.group);
 }
 
-/** "sal reacted Hug to your post" (notifications and pushes). */
+/** The groups a post's picker offers. */
+export function reactionGroupsFor(post: { isSensitive?: boolean | null }): readonly ReactionGroupDef[] {
+  return post.isSensitive
+    ? REACTION_GROUPS.filter((g) => SENSITIVE_REACTION_GROUPS.includes(g.id))
+    : REACTION_GROUPS;
+}
+
+/** "Priya reacted 🫂 to your post" (notifications and pushes; never the post's text). */
 export function reactionNotificationText(actorName: string, key: string | null | undefined): string {
   const reaction = reactionByKey(key);
   return reaction
-    ? `${actorName} reacted ${reaction.label} to your post`
+    ? `${actorName} reacted ${reaction.emoji} to your post`
     : `${actorName} reacted to your post`;
 }
 
-/** A post's reactions as the viewer sees them: the current set only. */
+export type ReactionCount = { key: string; count: number };
+
+/** A post's reactions as the viewer sees them (every post payload carries one). */
 export type ReactionSummary = {
-  set: ReactionSetId;
-  /** Count per reaction key in the set (every key present, 0 if none). */
-  counts: Record<string, number>;
-  /** The viewer's reaction in the current set, or null. */
+  /** Everyone's reactions on the post. */
+  total: number;
+  /** Up to four, most used first (ties in picker order). */
+  top: ReactionCount[];
+  /** The viewer's reaction, or null. */
   viewerReaction: string | null;
 };
 
-export function emptyReactionSummary(setId: ReactionSetId): ReactionSummary {
-  const counts: Record<string, number> = {};
-  for (const r of REACTION_SETS[setId].reactions) counts[r.key] = 0;
-  return { set: setId, counts, viewerReaction: null };
+export function emptyReactionSummary(): ReactionSummary {
+  return { total: 0, top: [], viewerReaction: null };
+}
+
+function pickerIndex(key: string): number {
+  const i = REACTION_KEYS.indexOf(key);
+  return i < 0 ? REACTION_KEYS.length : i;
+}
+
+/** Most used first; ties in picker order. Keeps up to TOP_REACTION_COUNT. */
+export function rankReactions(counts: Iterable<ReactionCount>): ReactionCount[] {
+  return [...counts]
+    .filter((c) => c.count > 0)
+    .sort((a, b) => b.count - a.count || pickerIndex(a.key) - pickerIndex(b.key))
+    .slice(0, TOP_REACTION_COUNT);
+}
+
+function count(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
 /**
- * A summary from a fragment_reaction_summaries() row (or anything shaped
- * like it). Keys outside the set are dropped; a bad set falls back.
+ * A summary from a fragment_reaction_summaries() row (snake case) or an API
+ * payload (camel case). Unknown keys are dropped; nothing ever throws.
  */
 export function normaliseReactionSummary(
-  raw: { reaction_set?: unknown; counts?: unknown; viewer_reaction?: unknown } | null | undefined,
-  fallbackSet: ReactionSetId = "vent",
+  raw:
+    | { total?: unknown; top?: unknown; viewer_reaction?: unknown; viewerReaction?: unknown }
+    | null
+    | undefined,
 ): ReactionSummary {
-  const rawSet = raw?.reaction_set;
-  const setId = isReactionSetId(rawSet) ? rawSet : fallbackSet;
-  const summary = emptyReactionSummary(setId);
-  const counts = raw?.counts;
-  if (counts && typeof counts === "object" && !Array.isArray(counts)) {
-    for (const [key, value] of Object.entries(counts as Record<string, unknown>)) {
-      const n = Number(value);
-      if (key in summary.counts && Number.isFinite(n) && n > 0) summary.counts[key] = Math.floor(n);
+  const top: ReactionCount[] = [];
+  if (Array.isArray(raw?.top)) {
+    for (const item of raw.top as unknown[]) {
+      if (!item || typeof item !== "object") continue;
+      const { key, count: n } = item as { key?: unknown; count?: unknown };
+      if (isReactionKey(key) && count(n) > 0 && !top.some((t) => t.key === key)) {
+        top.push({ key, count: count(n) });
+      }
     }
   }
-  const viewer = raw?.viewer_reaction;
-  summary.viewerReaction =
-    typeof viewer === "string" && isReactionInSet(viewer, setId) ? viewer : null;
-  return summary;
+  const ranked = rankReactions(top);
+  const listed = ranked.reduce((sum, t) => sum + t.count, 0);
+  const viewer = raw?.viewer_reaction ?? raw?.viewerReaction;
+  return {
+    total: Math.max(count(raw?.total), listed),
+    top: ranked,
+    viewerReaction: isReactionKey(viewer) ? viewer : null,
+  };
 }
 
 export function totalReactions(summary: ReactionSummary): number {
-  return Object.values(summary.counts).reduce((a, b) => a + b, 0);
+  return summary.total;
 }
 
 /**
@@ -168,15 +209,52 @@ export function reactionAfterTap(current: string | null, tapped: string): string
   return current === tapped ? null : tapped;
 }
 
-/** The summary after the viewer's reaction becomes `next` (optimistic UI). */
+/**
+ * The summary after the viewer's reaction becomes `next` (optimistic UI).
+ * Only the top four are known, so a reaction outside them that's taken
+ * away only lowers the total.
+ */
 export function applyViewerReaction(summary: ReactionSummary, next: string | null): ReactionSummary {
-  if (next !== null && !isReactionInSet(next, summary.set)) return summary;
-  const counts = { ...summary.counts };
+  if (next !== null && !isReactionKey(next)) return summary;
   const prev = summary.viewerReaction;
   if (prev === next) return summary;
-  if (prev && prev in counts) counts[prev] = Math.max(0, counts[prev] - 1);
-  if (next) counts[next] = (counts[next] ?? 0) + 1;
-  return { ...summary, counts, viewerReaction: next };
+  const counts = new Map(summary.top.map((t) => [t.key, t.count]));
+  let total = summary.total;
+  if (prev) {
+    total = Math.max(0, total - 1);
+    if (counts.has(prev)) counts.set(prev, Math.max(0, (counts.get(prev) ?? 0) - 1));
+  }
+  if (next) {
+    total += 1;
+    counts.set(next, (counts.get(next) ?? 0) + 1);
+  }
+  return {
+    total,
+    top: rankReactions([...counts].map(([key, n]) => ({ key, count: n }))),
+    viewerReaction: next,
+  };
+}
+
+/**
+ * The reactions to show on a post's card before the picker: its top ones,
+ * then the starters it doesn't have yet, then the viewer's own if it isn't
+ * among them, up to four. Every starter is in Support or Relate, so they
+ * suit sensitive posts too.
+ */
+export function quickReactions(summary: ReactionSummary): string[] {
+  const keys = summary.top.map((t) => t.key);
+  for (const key of STARTER_REACTIONS) {
+    if (keys.length >= TOP_REACTION_COUNT) break;
+    if (!keys.includes(key)) keys.push(key);
+  }
+  const mine = summary.viewerReaction;
+  if (mine && !keys.includes(mine)) keys[Math.min(keys.length, TOP_REACTION_COUNT - 1)] = mine;
+  return keys.slice(0, TOP_REACTION_COUNT);
+}
+
+/** A reaction's count in the summary, if it's among the top four (else 0). */
+export function reactionCount(summary: ReactionSummary, key: string): number {
+  return summary.top.find((t) => t.key === key)?.count ?? 0;
 }
 
 /**

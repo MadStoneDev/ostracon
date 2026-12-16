@@ -54,6 +54,47 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.32: reactions rework, part 1: server and data (2026-12-16)
+
+**Migration 029** (`supabase/migrations/029_reactions_sensitive.sql`): one
+set of 31 emoji reactions stored by key, `fragments.is_sensitive` and
+`quote_hidden`, and new shapes for `fragment_reaction_summaries()` and the
+people sheet. **Its first run deletes every existing post reaction and
+reaction notification** (test data). Run it, then deploy straight away:
+the old site and app can't read the new reaction summaries, and the new
+code needs the migration. The F.32 commit is local: push it when you're
+ready. The screens come in F.33; until then the bars show emoji in the old
+four-button row.
+
+**Known gap until F.33:** neither the website's composer nor the app's
+sends `isSensitive` yet, so posting text with crisis wording (for example
+"kms") stops with "Before this goes up, choose whether to mark it as
+sensitive." and can't go further. Drafts still save.
+
+- [ ] **Migration 029**: run it in Supabase Studio (safe to run twice; the
+      second run deletes nothing).
+- [ ] **Deploy**: push, then check the site loads feeds and posts.
+- [ ] **Reactions are emoji**: a post nobody reacted to shows 🫂 😔 ❤️.
+      React 🫂 from a second account: the bar shows 🫂 1; tap 😔 instead:
+      it moves; tap it again: it's gone.
+- [ ] **Notification**: the post's author sees "<name> reacted 🫂 to your
+      post", and the push says the same with none of the post's words.
+- [ ] **Who reacted**: with a few reactions, long-press one: tabs are
+      Comments, then each emoji used (most used first), then Reposts.
+- [ ] **Crisis wording asks**: post "honestly might just kms" from the
+      website: it isn't posted, and the error above shows (F.33 turns this
+      into a question). "ran 10 kms today" posts normally.
+- [ ] **Sensitive, by API** (until F.33 adds the switch): with an app
+      token, `POST /api/posts` `{ "content": "<p>kms</p>", "isSensitive":
+      true }` posts it; /admin/reports shows the top-priority self-harm
+      flag and staff get the push. Then from another account: 😂 on it is
+      refused, 🫂 works, Repost is refused, and it never shows in Hot.
+- [ ] **Marked later**: on a normal post with 😂 and 🫂 reactions, a
+      repost and a quote, `PATCH /api/posts/:id` `{ "isSensitive": true }`:
+      the 😂 (and its notification) and the repost are gone, 🫂 stays, and
+      the quote's card says the post isn't available. `{ "isSensitive":
+      false }` brings none of them back.
+
 ### Phase F.31: small fixes before v0.8.0 (2026-12-16)
 
 **Migration 028** (`supabase/migrations/028_scheduled_quote_unpublished.sql`):
@@ -1109,6 +1150,23 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.32: reactions rework, part 1 (2026-12-16)
+
+No new build (no native changes); runs from Metro on the F.19+ dev build.
+Needs migration 029 and the F.32 web deploy first: an app from before F.32
+can't read the new reaction summaries. Screens are F.33's; this only keeps
+the app working with the new data.
+
+- [ ] **Reactions are emoji**: a new post shows 🫂 😔 ❤️; reacting,
+      switching and removing work, with the count moving at once.
+- [ ] **Who reacted**: long-press a reaction: Comments, each emoji used
+      (most used first), Reposts.
+- [ ] **Notifications**: a reaction reads "<name> reacted 🫂 to your
+      post".
+- [ ] **Crisis wording**: posting "kms" from Write stops with "Before this
+      goes up, choose whether to mark it as sensitive." (the known gap
+      until F.33; see Web).
 
 ### F.31: Post, reports, chapter reposts, scheduled quotes (2026-12-16)
 

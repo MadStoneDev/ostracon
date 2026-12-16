@@ -13,7 +13,6 @@ import {
   IconUserPlus,
   IconUsers,
 } from "@/components/icons";
-import { REACTION_ICONS } from "@/components/ReactionBar";
 import { TopBar } from "@/components/TopBar";
 import { Chip, ChipRow, EmptyState, Icon, Loading, Screen, Txt, type TablerIcon } from "@/components/ui";
 import { openPath } from "@/lib/open";
@@ -53,12 +52,8 @@ const ICONS: Record<NotificationIconName, TablerIcon> = {
   heart: IconHeart,
 };
 
-/** The icon in a row's circle: the reaction's own for a reaction, else by type (as the web). */
+/** The icon in a row's circle, by type (a reaction's emoji is in its line, F.32). */
 function iconFor(n: NotificationItem): TablerIcon {
-  if (n.type === "reaction") {
-    const r = reactionByKey(n.reaction_key);
-    if (r) return REACTION_ICONS[r.icon];
-  }
   return ICONS[notificationIconName(n.type)];
 }
 
@@ -102,7 +97,7 @@ export default function Notifications() {
     const system = systemNotificationText(g.lead.type);
     if (system) return { who: null, what: system };
     const who = actorsLine(g.actors.map((a) => a.name));
-    return { who, what: notificationAction(g.lead.type, reactionByKey(g.lead.reaction_key)?.label) };
+    return { who, what: notificationAction(g.lead.type, reactionByKey(g.lead.reaction_key)?.emoji) };
   }
 
   return (

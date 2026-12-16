@@ -9,10 +9,13 @@ import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
 import { pushNewChapter } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import {
+  CONFIRM_SENSITIVE_CODE,
+  CONFIRM_SENSITIVE_PROMPT,
   QUOTE_GONE_PROMPT,
   QUOTE_UNAVAILABLE_CODE,
   anonymousConflict,
   chapterAllowReposts,
+  needsSensitiveAnswer,
   normaliseContentWarning,
   quoteNeedsRecheck,
 } from "@ostracon/shared/post-rules";
@@ -30,6 +33,12 @@ import { notifyMentions } from "@/lib/server/mentions";
  * checked for self-harm language and harmful text, and rate limited, then
  * written with the service role (users can't write posts directly since
  * migration 006). Server only.
+ *
+ * Crisis wording (F.32): a post or chapter going live with self-harm
+ * language must say whether it's sensitive (isSensitive true or false);
+ * without that it's refused with 409 confirm_sensitive and nothing is
+ * saved. Staff are flagged and pushed whenever such a post is published,
+ * whatever the answer.
  */
 
 export const MAX_POST_LENGTH = 50000;
@@ -88,6 +97,13 @@ export type PostInput = {
    * quoted any more is published without it).
    */
   dropQuote?: boolean;
+  /**
+   * The writer marked it sensitive (F.32): Support and Relate reactions
+   * only, no reposts or quotes, not in Hot. Left out: a new post isn't, an
+   * update keeps the post's. Sent either way, it also answers
+   * confirm_sensitive.
+   */
+  isSensitive?: boolean;
 };
 
 export const MAX_TAGS_PER_POST = 20;
@@ -95,8 +111,6 @@ export const MAX_TAGS_PER_POST = 20;
 export type PostSuccess<T> = {
   success: true;
   data: T;
-  /** Self-harm language: the post is up, show the author crisis resources. */
-  showCrisisResources: boolean;
 };
 
 export type PostResult<T> = PostSuccess<T> | (WriteFailure & { code?: string });
@@ -108,6 +122,11 @@ export type PostResult<T> = PostSuccess<T> | (WriteFailure & { code?: string });
  */
 function quoteGone(status = 409): WriteFailure & { code: string } {
   return { ...failure(QUOTE_GONE_PROMPT.error, status), code: QUOTE_UNAVAILABLE_CODE };
+}
+
+/** Crisis wording going live: ask the writer whether it's sensitive first. */
+function askSensitive(): WriteFailure & { code: string } {
+  return { ...failure(CONFIRM_SENSITIVE_PROMPT.error, 409), code: CONFIRM_SENSITIVE_CODE };
 }
 
 /** The story's last chapter's "Allow reposts", or null for its first chapter. */
@@ -398,6 +417,16 @@ export async function createPost(
   if (!prepared.ok) return prepared.failure;
   const { content, title } = prepared;
 
+  // Self-harm language (the DM term list): the writer says whether it's
+  // sensitive before it goes up (before anything is written, new tags
+  // included); once published it goes to the top of the admin queue either
+  // way.
+  const selfHarm = containsSelfHarm(title, content);
+  const isDraft = !!input.isDraft;
+  if (needsSensitiveAnswer({ isDraft, crisisWording: selfHarm, isSensitive: input.isSensitive })) {
+    return askSensitive();
+  }
+
   const tags = await resolveTags(input);
   if (!tags.ok) return tags.failure;
 
@@ -440,10 +469,6 @@ export async function createPost(
     : (input.allowReposts ?? true);
 
   const textMod = moderateText(`${title} ${content}`);
-  // Self-harm language (the DM term list): still publishes, but goes to the
-  // top of the admin queue and the author sees crisis resources.
-  const selfHarm = containsSelfHarm(title, content);
-  const isDraft = !!input.isDraft;
   const isNsfw = story ? story.is_nsfw || textMod.nsfw : !!input.isNsfw || textMod.nsfw;
   const publishedAt = resolvePublishedAt(isDraft, input.scheduledFor);
   const series = story
@@ -473,6 +498,7 @@ export async function createPost(
       story_id: story?.id ?? null,
       allow_reposts: allowReposts,
       quote_of: quoteOf,
+      is_sensitive: !!input.isSensitive,
       ...series,
     })
     .select("id")
@@ -515,7 +541,7 @@ export async function createPost(
 
   revalidatePath("/explore");
   if (story) revalidatePath(`/story/${story.id}`);
-  return { success: true, data: { id: fragment.id }, showCrisisResources: selfHarm };
+  return { success: true, data: { id: fragment.id } };
 }
 
 export async function updatePost(
@@ -552,7 +578,7 @@ export async function updatePost(
   // community); storyId in the input is ignored on updates.
   const { data: current } = await createAdminClient()
     .from("fragments")
-    .select("story_id, title, content, is_draft, published_at, allow_reposts, quote_of")
+    .select("story_id, title, content, is_draft, published_at, allow_reposts, quote_of, is_sensitive")
     .eq("id", postId)
     .maybeSingle();
   const story = current?.story_id
@@ -574,6 +600,24 @@ export async function updatePost(
   if (!prepared.ok) return prepared.failure;
   const { content, title } = prepared;
 
+  // Crisis wording going live: the writer says whether it's sensitive
+  // first (see createPost). Before anything is written.
+  const selfHarm = containsSelfHarm(title, content);
+  const isDraft = !!input.isDraft;
+  const wasSensitive = !!current?.is_sensitive;
+  if (
+    needsSensitiveAnswer({
+      isDraft,
+      crisisWording: selfHarm,
+      isSensitive: input.isSensitive,
+      wasSensitive,
+      wasPublished: !!current && !current.is_draft,
+      textChanged: (current?.title ?? "") !== title || (current?.content ?? "") !== content,
+    })
+  ) {
+    return askSensitive();
+  }
+
   // New tags (same rules as posting), checked before anything is written.
   const replacesTags = input.tagIds !== undefined || input.customTags !== undefined;
   const tags = replacesTags ? await resolveTags(input) : null;
@@ -593,8 +637,6 @@ export async function updatePost(
   }
 
   const textMod = moderateText(`${title} ${content}`);
-  const selfHarm = containsSelfHarm(title, content);
-  const isDraft = !!input.isDraft;
   const isNsfw = story ? story.is_nsfw || textMod.nsfw : !!input.isNsfw || textMod.nsfw;
   const publishedAt = resolvePublishedAt(
     isDraft,
@@ -625,6 +667,9 @@ export async function updatePost(
       is_anonymous: story ? false : !!input.isAnonymous,
       content_warning: story ? story.content_warning : prepared.contentWarning,
       allow_reposts: input.allowReposts ?? current?.allow_reposts ?? true,
+      // Turned on after publishing, the database removes reactions outside
+      // Support and Relate, reposts, and hides quotes (migration 029).
+      is_sensitive: input.isSensitive ?? wasSensitive,
       ...(input.dropQuote && quoteOf ? { quote_of: null } : {}),
       updated_at: new Date().toISOString(),
     })
@@ -675,7 +720,7 @@ export async function updatePost(
 
   revalidatePath(`/post/${postId}`);
   if (story) revalidatePath(`/story/${story.id}`);
-  return { success: true, data: { id: postId }, showCrisisResources: selfHarm };
+  return { success: true, data: { id: postId } };
 }
 
 /** Owners delete their own posts (RLS still allows this directly). */

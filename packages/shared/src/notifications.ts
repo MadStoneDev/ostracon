@@ -123,17 +123,17 @@ export function actorsLine(names: readonly string[]): string {
 }
 
 /**
- * What happened, after the actor: "reacted Heard to your post". Pass the
- * reaction's label (reactionByKey(key)?.label, reactions.ts).
+ * What happened, after the actor: "reacted 🫂 to your post". Pass the
+ * reaction's emoji (reactionByKey(key)?.emoji, reactions.ts; F.32).
  */
-export function notificationAction(type: string, reactionLabel?: string | null): string {
+export function notificationAction(type: string, reaction?: string | null): string {
   switch (type) {
     case "comment":
       return "commented on your post";
     case "reply":
       return "replied to your comment";
     case "reaction":
-      return reactionLabel ? `reacted ${reactionLabel} to your post` : "reacted to your post";
+      return reaction ? `reacted ${reaction} to your post` : "reacted to your post";
     case "like":
       return "reacted to your post";
     case "comment_reaction":

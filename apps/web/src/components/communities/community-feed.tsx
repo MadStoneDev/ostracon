@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Post from "@/components/feed/single-post";
 import { createClient } from "@/utils/supabase/client";
-import { emptyReactionSummary, reactionSetFor } from "@ostracon/shared/reactions";
+import { emptyReactionSummary } from "@ostracon/shared/reactions";
 import { COMMUNITY_TEXT } from "@ostracon/shared/community-rules";
 import { loadReactionSummaries } from "@/lib/reaction-summaries";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -74,14 +74,7 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
 
       return rawPosts.map((post) => ({
         ...post,
-        reactions:
-          reactionMap[post.id] ??
-          emptyReactionSummary(
-            reactionSetFor({
-              postType: (post as { post_type?: string | null }).post_type,
-              isNsfw: post.is_nsfw,
-            }),
-          ),
+        reactions: reactionMap[post.id] ?? emptyReactionSummary(),
         commentCount: commentCountMap[post.id] || 0,
         userCommented: userCommentedMap[post.id] || false,
       }));

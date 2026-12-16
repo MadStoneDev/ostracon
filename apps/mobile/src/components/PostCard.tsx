@@ -13,7 +13,6 @@ import { haptics } from "@/lib/haptics";
 import { POST_OPTIONS_LABEL, canRepost, commentsLine, postShareUrl, repostActionLabel, repostedByLine } from "@ostracon/shared/post-rules";
 import { personName } from "@ostracon/shared/display-name";
 import { COMMENTS_TAB, REPOSTS_TAB } from "@ostracon/shared/post-people";
-import { REACTION_SETS } from "@ostracon/shared/reactions";
 import { formatPostTime } from "@ostracon/shared/format-time";
 import { useColors } from "@/theme/theme";
 import { FONTS, MOTION, RADII } from "@/theme/tokens";
@@ -291,7 +290,7 @@ export const PostCard = memo(function PostCard({
         </View>
       </View>
       <ActionMenu open={repostSheet} onClose={() => setRepostSheet(false)} items={repostItems} />
-      <PostPeopleSheet postId={post.id} set={post.reactions.set} tab={peopleTab} onClose={() => setPeopleTab(null)} />
+      <PostPeopleSheet postId={post.id} tab={peopleTab} onClose={() => setPeopleTab(null)} />
       <PostMenu
         post={post}
         open={menu}
@@ -302,7 +301,7 @@ export const PostCard = memo(function PostCard({
           onRemoved?.(post.id);
         }}
         onAuthorHidden={onAuthorHidden}
-        onWhoReacted={() => setPeopleTab(REACTION_SETS[post.reactions.set].reactions[0]?.key ?? COMMENTS_TAB)}
+        onWhoReacted={() => setPeopleTab(post.reactions.top[0]?.key ?? COMMENTS_TAB)}
       />
     </View>
   );

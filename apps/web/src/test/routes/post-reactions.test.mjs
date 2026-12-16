@@ -13,11 +13,15 @@ const P = (n) => `e0180000-0000-4000-8000-0000000000${String(n).padStart(2, "0")
 
 /** One row per person and post, as the database keeps it (migration 019). */
 let rows;
+/** Whether POST is marked sensitive (F.32). */
+let sensitive;
 
 beforeEach(() => {
   seed();
   rows = [];
+  sensitive = false;
   fake.db.fragments = [{ id: POST, user_id: ALICE, is_draft: false, deleted_at: null }];
+  // As migration 029: the total, the top four (most used first) and yours.
   fake.rpc.fragment_reaction_summaries = ({ p_fragment_ids }, uid) => ({
     data: p_fragment_ids
       .filter((id) => id === POST)
@@ -26,8 +30,12 @@ beforeEach(() => {
         for (const r of rows) counts[r.key] = (counts[r.key] ?? 0) + 1;
         return {
           fragment_id: id,
-          reaction_set: "vent",
-          counts,
+          is_sensitive: sensitive,
+          total: rows.length,
+          top: Object.entries(counts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 4)
+            .map(([key, count]) => ({ key, count })),
           viewer_reaction: rows.find((r) => r.user === uid)?.key ?? null,
         };
       }),
@@ -47,11 +55,11 @@ beforeEach(() => {
     at: T(59 - i),
   }));
   fake.rpc.fragment_people_counts = ({ p_fragment_id }) => ({
-    data: p_fragment_id === POST ? { comments: 2, "vent.heard": 0, "vent.hug": 31, "vent.same": 0, "vent.strength": 0 } : null,
+    data: p_fragment_id === POST ? { comments: 2, reposts: 1, fire: 3, hug: 31, cry: 3 } : null,
     error: null,
   });
   fake.rpc.fragment_people = ({ p_tab, p_before_at, p_before_user, p_limit }) => {
-    const list = p_tab === "vent.hug" ? huggers : [];
+    const list = p_tab === "hug" ? huggers : [];
     const after = p_before_at
       ? list.filter((r) => r.at < p_before_at || (r.at === p_before_at && r.user_id < p_before_user))
       : list;
@@ -64,60 +72,96 @@ const del = (opts) => reaction.DELETE(req("DELETE", `/api/posts/${POST}/reaction
 const get = (id, qs, opts) => people.GET(req("GET", `/api/posts/${id}/people${qs}`, opts), params({ id }));
 
 test("reaction: one per person; another replaces it, DELETE removes it", async () => {
-  let res = await put({ reaction: "vent.heard" }, { as: "bearer:bob" });
+  let res = await put({ reaction: "joy" }, { as: "bearer:bob" });
   assert.equal(res.status, 200);
-  res = await put({ reaction: "vent.hug" }, { as: "bearer:bob" });
+  res = await put({ reaction: "hug" }, { as: "bearer:bob" });
   const body = await json(res);
-  assert.equal(body.reactions.viewerReaction, "vent.hug");
-  assert.equal(body.reactions.counts["vent.heard"], 0);
-  assert.equal(body.reactions.counts["vent.hug"], 1);
+  assert.deepEqual(body.reactions, { total: 1, top: [{ key: "hug", count: 1 }], viewerReaction: "hug" });
   res = await del({ as: "bearer:bob" });
-  assert.equal((await json(res)).reactions.viewerReaction, null);
+  assert.deepEqual((await json(res)).reactions, { total: 0, top: [], viewerReaction: null });
   assert.deepEqual(rows, []);
 });
 
-test("reaction: a reaction from another set is refused before the database", async () => {
-  const res = await put({ reaction: "after_dark.hot" }, { as: "bearer:bob" });
-  assert.equal(res.status, 400);
+test("reaction: the payload has the total, the top four by count and yours", async () => {
+  rows = [
+    { user: "u1", key: "fire" }, { user: "u2", key: "fire" }, { user: "u3", key: "fire" },
+    { user: "u4", key: "hug" }, { user: "u5", key: "hug" },
+    { user: "u6", key: "joy" }, { user: "u7", key: "cry" }, { user: "u8", key: "eyes" },
+  ];
+  const body = await json(await put({ reaction: "hug" }, { as: "bearer:bob" }));
+  assert.equal(body.reactions.total, 9);
+  assert.equal(body.reactions.viewerReaction, "hug");
+  assert.equal(body.reactions.top.length, 4);
+  // Most used first; ties in picker order (Support before Wow).
+  assert.deepEqual(body.reactions.top.slice(0, 2), [{ key: "hug", count: 3 }, { key: "fire", count: 3 }]);
+});
+
+test("reaction: unknown keys (old sets, raw emoji) are refused before the database", async () => {
+  for (const reaction of ["vent.hug", "after_dark.hot", "🫂", "nope"]) {
+    assert.equal((await put({ reaction }, { as: "bearer:bob" })).status, 400, reaction);
+  }
   assert.equal(fake.rpcCalls.filter((c) => c.name === "set_fragment_reaction").length, 0);
-  assert.equal((await put({ reaction: "nope" }, { as: "bearer:bob" })).status, 400);
+});
+
+test("reaction: a sensitive post takes Support and Relate only", async () => {
+  sensitive = true;
+  for (const reaction of ["joy", "angry", "fire", "thumbs_up"]) {
+    const res = await put({ reaction }, { as: "bearer:bob" });
+    assert.equal(res.status, 400, reaction);
+    assert.equal((await json(res)).error, "That reaction isn't available on this post");
+  }
+  assert.equal(fake.rpcCalls.filter((c) => c.name === "set_fragment_reaction").length, 0);
+  assert.equal((await put({ reaction: "hug" }, { as: "bearer:bob" })).status, 200);
+  assert.equal((await put({ reaction: "smiling_tear" }, { as: "bearer:bob" })).status, 200);
+  assert.deepEqual(rows, [{ user: BOB, key: "smiling_tear" }]);
+});
+
+test("reaction: the database refusing a key (22023) is a 400", async () => {
+  fake.rpc.set_fragment_reaction = () => ({ data: null, error: { code: "22023", message: "no" } });
+  const res = await put({ reaction: "hug" }, { as: "bearer:bob" });
+  assert.equal(res.status, 400);
 });
 
 test("people: signed out 401; unknown post 404; bad tab or cursor 400", async () => {
   assert.equal((await get(POST, "", {})).status, 401);
   assert.equal((await get("nope", "", { as: "bearer:alice" })).status, 404);
   assert.equal((await get("f0180000-0000-4000-8000-0000000000ff", "", { as: "bearer:alice" })).status, 404);
-  assert.equal((await get(POST, "?tab=after_dark.hot", { as: "bearer:alice" })).status, 400);
-  assert.equal((await get(POST, "?tab=vent.hug&cursor=junk", { as: "bearer:alice" })).status, 400);
+  assert.equal((await get(POST, "?tab=vent.hug", { as: "bearer:alice" })).status, 400);
+  assert.equal((await get(POST, "?tab=hug&cursor=junk", { as: "bearer:alice" })).status, 400);
 });
 
-test("people: tabs (Comments first, Reposts last) with counts, then pages of people", async () => {
+test("people: grouped by reaction key, most used first, between Comments and Reposts", async () => {
   let res = await get(POST, "", { as: "bearer:alice" });
   assert.equal(res.status, 200);
   let body = await json(res);
   assert.equal(body.tab, "comments");
-  assert.deepEqual(body.tabs.map((t) => [t.key, t.label, t.count]), [
-    ["comments", "Comments", 2],
-    ["vent.heard", "Heard", 0],
-    ["vent.hug", "Hug", 31],
-    ["vent.same", "Same", 0],
-    ["vent.strength", "Strength", 0],
-    ["reposts", "Reposts", 0],
+  assert.deepEqual(body.tabs.map((t) => [t.key, t.label, t.emoji, t.count]), [
+    ["comments", "Comments", null, 2],
+    ["hug", "Hug", "🫂", 31],
+    ["cry", "Crying", "😢", 3], // ties: picker order (Relate before Wow)
+    ["fire", "Fire", "🔥", 3],
+    ["reposts", "Reposts", null, 1],
   ]);
   assert.deepEqual(body.people, []);
   assert.equal(body.nextCursor, null);
 
-  res = await get(POST, "?tab=vent.hug", { as: "bearer:alice" });
+  res = await get(POST, "?tab=hug", { as: "bearer:alice" });
   body = await json(res);
   assert.equal(body.people.length, 30);
   assert.deepEqual(body.people[0], { id: P(1), username: "p1", displayName: "First", avatarUrl: null });
   assert.ok(body.nextCursor);
 
-  res = await get(POST, `?tab=vent.hug&cursor=${encodeURIComponent(body.nextCursor)}`, { as: "bearer:alice" });
+  res = await get(POST, `?tab=hug&cursor=${encodeURIComponent(body.nextCursor)}`, { as: "bearer:alice" });
   body = await json(res);
   assert.deepEqual(body.people.map((p) => p.id), [P(31)]);
   assert.equal(body.nextCursor, null);
 
-  res = await get(POST, "?tab=vent.hug&limit=5", { as: "bearer:bob" });
+  res = await get(POST, "?tab=hug&limit=5", { as: "bearer:bob" });
   assert.equal((await json(res)).people.length, 5);
+
+  // A reaction nobody (counted) left: its tab is there, empty.
+  res = await get(POST, "?tab=joy", { as: "bearer:alice" });
+  body = await json(res);
+  assert.deepEqual(body.people, []);
+  assert.deepEqual(body.tabs.find((t) => t.key === "joy"), { key: "joy", label: "Tears of joy", emoji: "😂", count: 0 });
 });

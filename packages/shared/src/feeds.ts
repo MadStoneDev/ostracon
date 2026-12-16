@@ -231,7 +231,12 @@ export type FeedPost = {
   contentWarning: string | null;
   commentsOpen: boolean;
   reactionsOpen: boolean;
-  /** Reactions in the post's current set (see reactions.ts). */
+  /**
+   * The writer marked it sensitive: Support and Relate reactions only, no
+   * reposts or quotes, never in Hot (reactions.ts, F.32).
+   */
+  isSensitive: boolean;
+  /** Total, top four and the viewer's reaction (see reactions.ts). */
   reactions: ReactionSummary;
   commentCount: number;
   viewerCommented: boolean;

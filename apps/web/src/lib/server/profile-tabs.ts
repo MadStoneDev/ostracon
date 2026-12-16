@@ -110,7 +110,7 @@ export async function getDraft(supabase: SupabaseClient, userId: string, id: str
   const { data } = await supabase
     .from("fragments")
     .select(
-      `${DRAFT_COLUMNS}, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, series_position, allow_reposts, quote_of, user_id, is_draft, deleted_at`,
+      `${DRAFT_COLUMNS}, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, series_position, allow_reposts, quote_of, is_sensitive, user_id, is_draft, deleted_at`,
     )
     .eq("id", id)
     .maybeSingle();
@@ -125,6 +125,7 @@ export async function getDraft(supabase: SupabaseClient, userId: string, id: str
         series_position: number | null;
         allow_reposts: boolean | null;
         quote_of: string | null;
+        is_sensitive: boolean | null;
         user_id: string;
         is_draft: boolean | null;
         deleted_at: string | null;
@@ -155,6 +156,7 @@ export async function getDraft(supabase: SupabaseClient, userId: string, id: str
     // The sharing choices it was saved with (F.30): never back to the default.
     allowReposts: row.allow_reposts !== false,
     quoteOf: row.quote_of ?? null,
+    isSensitive: !!row.is_sensitive,
     tags: tagNames,
   };
 }

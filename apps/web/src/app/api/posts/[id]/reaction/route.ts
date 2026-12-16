@@ -2,8 +2,8 @@ import { apiCaller, jsonError, readJsonBody, respond } from "@/lib/server/api";
 import { getPostReactions, setPostReaction } from "@/lib/server/reactions";
 
 /**
- * GET /api/posts/:id/reaction: the post's reaction set, counts and yours.
- * PUT /api/posts/:id/reaction: { "reaction": "vent.hug" } sets (or switches
+ * GET /api/posts/:id/reaction: the post's total, top four and yours.
+ * PUT /api/posts/:id/reaction: { "reaction": "hug" } sets (or switches
  * to) that reaction. DELETE removes yours. See docs/api.md.
  */
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export async function PUT(request: Request, { params }: Params) {
   if ("response" in parsed) return parsed.response;
   const reaction = parsed.body.reaction;
   if (typeof reaction !== "string" || !reaction) {
-    return jsonError("reaction is required (e.g. \"vent.hug\")", 400);
+    return jsonError("reaction is required (e.g. \"hug\")", 400);
   }
   return respond(await setPostReaction(caller.ctx, id, reaction));
 }

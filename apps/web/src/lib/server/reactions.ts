@@ -2,14 +2,15 @@ import { after } from "next/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { pushReaction } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
-import { loadReactionSummaries } from "@/lib/reaction-summaries";
-import { isReactionInSet, reactionByKey, type ReactionSummary } from "@ostracon/shared/reactions";
+import { loadReactionRows, loadReactionSummaries } from "@/lib/reaction-summaries";
+import { isReactionAllowed, isReactionKey, type ReactionSummary } from "@ostracon/shared/reactions";
 
 /**
  * Post reactions (migration 010), for the server action and the JSON API
  * (/api/posts/:id/reaction). The write runs as the user through
- * set_fragment_reaction(), so row-level security and the reaction-set
- * trigger decide what's allowed. Server only.
+ * set_fragment_reaction(), so row-level security and the reaction trigger
+ * decide what's allowed: a known key (migration 029), and on a sensitive
+ * post only Support and Relate. Server only.
  */
 
 const UUID_RE =
@@ -43,7 +44,7 @@ export async function setPostReaction(
   if (typeof fragmentId !== "string" || !UUID_RE.test(fragmentId)) {
     return failure("Post not found", 404);
   }
-  if (reaction !== null && !reactionByKey(reaction)) {
+  if (reaction !== null && !isReactionKey(reaction)) {
     return failure("Unknown reaction", 400);
   }
 
@@ -53,9 +54,10 @@ export async function setPostReaction(
   if (blocked) return blocked;
 
   // Before: to notify only when the reaction actually changes.
-  const before = (await loadReactionSummaries(ctx.supabase, [fragmentId]))[fragmentId];
-  if (!before) return failure("Post not found", 404);
-  if (reaction !== null && !isReactionInSet(reaction, before.set)) {
+  const row = (await loadReactionRows(ctx.supabase, [fragmentId]))[fragmentId];
+  if (!row) return failure("Post not found", 404);
+  const before = row.reactions;
+  if (reaction !== null && !isReactionAllowed(reaction, row)) {
     return failure("That reaction isn't available on this post", 400);
   }
 

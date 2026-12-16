@@ -22,6 +22,6 @@ export async function POST(request: Request, { params }: Params) {
 
   const result = await createPost(caller.ctx, chapterInput(id, parsed.body));
   return result.success
-    ? respond({ success: true, id: result.data.id, showCrisisResources: result.showCrisisResources }, 201)
+    ? respond({ success: true, id: result.data.id }, 201)
     : respond(result);
 }

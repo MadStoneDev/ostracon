@@ -13,6 +13,11 @@ export type DmSafetyTerms = {
     targets: readonly string[];
   };
   selfHarm: readonly string[];
+  /**
+   * Self-harm terms that don't count straight after a number, spaced or
+   * not: "10 kms" and "10kms" are distances.
+   */
+  notAfterNumber?: readonly string[];
 };
 
 export type DmBlockCategory = "threat" | "slur";
@@ -98,6 +103,15 @@ export function createDmClassifier(terms: DmSafetyTerms) {
     ? wholeWords(alternation(terms.selfHarm))
     : null;
 
+  // Taken out before the self-harm check (digits become letters once
+  // normalised, so this runs on the text as written).
+  const units = (terms.notAfterNumber ?? [])
+    .map((t) => Array.from(t.toLowerCase().replace(/[^a-z]/g, "")).map((ch) => `${escapeRegex(ch)}+`).join(""))
+    .filter(Boolean);
+  const afterNumber = units.length
+    ? new RegExp(`(\\d)\\s*(?:${units.join("|")})(?![\\p{L}\\p{N}])`, "giu")
+    : null;
+
   return function classifyDirectMessage(
     text: string | null | undefined,
   ): DmVerdict {
@@ -111,6 +125,7 @@ export function createDmClassifier(terms: DmSafetyTerms) {
         ? "slur"
         : null;
 
-    return { blocked, selfHarm: !!selfHarm?.test(clean) };
+    const harmText = afterNumber ? normalizeForMatching(text.replace(afterNumber, "$1 ")) : clean;
+    return { blocked, selfHarm: !!selfHarm?.test(harmText) };
   };
 }

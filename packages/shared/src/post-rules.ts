@@ -142,6 +142,48 @@ export function revealNamePrompt(username: string | null | undefined): {
 // ---------------------------------------------------------------------------
 
 /** The error code when the quoted post can't be quoted any more. */
+/**
+ * Sensitive posts (F.32). A post or chapter going live (new, edited, a
+ * draft published, or scheduled) whose text has crisis wording, sent
+ * without saying whether it's sensitive, is refused with 409 and this code;
+ * nothing is saved. The client asks the writer (CONFIRM_SENSITIVE_PROMPT)
+ * and sends it again with `isSensitive` true or false: either is their
+ * answer.
+ */
+export const CONFIRM_SENSITIVE_CODE = "confirm_sensitive";
+
+export const CONFIRM_SENSITIVE_PROMPT = {
+  error: "Before this goes up, choose whether to mark it as sensitive.",
+  title: "Mark this as sensitive?",
+  body: "Sensitive posts only get Support and Relate reactions, can't be reposted or quoted, and stay out of Hot.",
+  confirm: "Mark as sensitive",
+  cancel: "Post without marking",
+} as const;
+
+/**
+ * Must the writer say whether this is sensitive before it goes up? Only
+ * when it's going live (not a draft; scheduling counts), its text has
+ * crisis wording, the request didn't say, and they haven't already marked
+ * it sensitive. An edit to a post that was already up asks again only when
+ * its words change.
+ */
+export function needsSensitiveAnswer(save: {
+  isDraft: boolean;
+  crisisWording: boolean;
+  /** As sent: undefined when the request didn't say. */
+  isSensitive: boolean | undefined;
+  /** Edits: the post is already marked sensitive. */
+  wasSensitive?: boolean;
+  /** Edits: the post was already published or scheduled (not a draft). */
+  wasPublished?: boolean;
+  /** Edits: the title or text changed. */
+  textChanged?: boolean;
+}): boolean {
+  if (save.isDraft || !save.crisisWording) return false;
+  if (save.isSensitive !== undefined || save.wasSensitive) return false;
+  return !save.wasPublished || !!save.textChanged;
+}
+
 export const QUOTE_UNAVAILABLE_CODE = "quote_unavailable";
 
 /** The server's message, and the question the composer asks with it. */

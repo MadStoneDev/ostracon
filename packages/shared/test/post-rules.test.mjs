@@ -160,3 +160,19 @@ test("publishing a quote draft checks the original again", async () => {
   assert.equal(quoteNeedsRecheck({ quoteOf: "q", wasDraft: true, staysDraft: false, dropQuote: true }), false, "posting without it");
   assert.equal(quoteNeedsRecheck({ quoteOf: null, wasDraft: true, staysDraft: false }), false);
 });
+
+test("sensitive answer: asked only when crisis wording goes live unanswered (F.32)", async () => {
+  const { needsSensitiveAnswer, CONFIRM_SENSITIVE_CODE, CONFIRM_SENSITIVE_PROMPT } = await import("../src/post-rules.ts");
+  assert.equal(CONFIRM_SENSITIVE_CODE, "confirm_sensitive");
+  assert.ok(CONFIRM_SENSITIVE_PROMPT.error.length > 0);
+  const base = { isDraft: false, crisisWording: true, isSensitive: undefined };
+  assert.equal(needsSensitiveAnswer(base), true, "new post");
+  assert.equal(needsSensitiveAnswer({ ...base, isSensitive: true }), false, "answered yes");
+  assert.equal(needsSensitiveAnswer({ ...base, isSensitive: false }), false, "answered no");
+  assert.equal(needsSensitiveAnswer({ ...base, crisisWording: false }), false, "no crisis wording");
+  assert.equal(needsSensitiveAnswer({ ...base, isDraft: true }), false, "a draft");
+  assert.equal(needsSensitiveAnswer({ ...base, wasPublished: false }), true, "a draft going live");
+  assert.equal(needsSensitiveAnswer({ ...base, wasPublished: true }), false, "live, words unchanged");
+  assert.equal(needsSensitiveAnswer({ ...base, wasPublished: true, textChanged: true }), true, "live, edited");
+  assert.equal(needsSensitiveAnswer({ ...base, wasSensitive: true, textChanged: true }), false, "already sensitive");
+});

@@ -62,23 +62,37 @@ The source of truth for the redesign. The live canvas is "Ostracon — Redesign"
 6. Haptics arrive with the native apps: light impact on reactions and posting, selection feedback on toggles.
 
 ## Icons
-Use **Tabler** at stroke 1.5 everywhere. No emoji anywhere in the UI.
+Use **Tabler** at stroke 1.5 for icons. Post reactions are the one place emoji appear (F.32, below); message reactions stay Tabler icons.
 
-## Reactions: three sets of four
-The set follows the post type automatically; authors never pick it.
-| Set | Applies to | Reactions (Tabler icon) |
-| --- | --- | --- |
-| Vent | normal posts (Post in the composer; `post_type` `vent`) | Heard (ear), Hug (heart), Same (users), Strength (shield) |
-| Story | threads and story chapters | Loved it (heart), Gripping (bolt), Beautiful (star), More please (book) |
-| After dark | posts flagged NSFW | Hot (flame), Into it (heart), Wow (eye), Encore (repeat) |
+## Reactions: one set of 31
+Every post offers the same curated set of 31 emoji, in six groups, in this order (the picker's order):
 
-How reactions look and work (updated 10 Dec, F.18):
-- **Icon and count only.** The names above are the accessible labels and the tab names in the people sheet; they never show as visible text on a post. People decide what the icons mean.
-- The row never wraps, even at 320px wide. It spans the full width of the post (inside its padding): four buttons of equal width (each grows to fill, 4px apart), each a 44px-tall pill with a faint `rule` border, the icon and count centred. A picked reaction fills coral with a coral border.
+| Group | Reactions |
+| --- | --- |
+| Support | 🫂 ❤️ 🤍 🙏 💪 🌱 |
+| Relate | 😔 🥲 😢 😮‍💨 🫠 💯 |
+| Agree | 👍 🙌 👏 ✅ |
+| Funny | 😂 😅 🤣 🙃 😆 😹 |
+| Wow | 😮 🤯 👀 🔥 ✨ |
+| Fed up with them | 😤 😠 🙄 😒 |
+
+Each has a stable key (stored, never the emoji) and an accessible label ("Hug", "Sad"): `packages/shared/src/reactions.ts` is the source of truth.
+
+How reactions look and work (F.32; the screens follow in F.33):
+- **On the card:** the post's most used reactions (up to four, most used first), each an emoji and its count. A post nobody has reacted to shows the starters, 🫂 😔 ❤️. Until F.33's picker, the row tops up with the starters (and your own reaction) to four. The labels are the accessible names; they never show as visible text on a post.
+- The row never wraps, even at 320px wide. It spans the full width of the post (inside its padding): equal buttons (each grows to fill, 4px apart), each a 44px-tall pill with a faint `rule` border, the emoji and count centred. A picked reaction fills coral with a coral border.
 - **One reaction per person per post.** Picking another replaces it; tapping the same one removes it.
 - A thin `rule` line separates the post's content from the reactions.
 - Comments are a text line on their own below the reactions ("9 comments", "Comments off"), with no icon.
-- **Long-press a reaction** (right-click on desktop) to open the people sheet: tabs for Comments first, then each reaction in the post's set, with counts. Swipe between tabs in the app; tap them on the web.
+- **Long-press a reaction** (right-click on desktop) to open the people sheet: Comments first, then a tab for each reaction people left (its emoji and count, most used first), then Reposts. Swipe between tabs in the app; tap them on the web.
+- **Notifications** name the emoji, never the post's text: "Priya reacted 🫂 to your post".
+
+## Sensitive posts
+The writer can mark any post, thread post or story chapter **sensitive**, when posting or later.
+- Only **Support and Relate** reactions can be left on it; the picker shows just those two groups.
+- It **can't be reposted or quoted**, and it never appears in **Hot**.
+- Marked after it went up: reactions from the other groups are removed (with their notifications), reposts are removed, and quotes of it show "This post isn't available". Turning it off later brings none of them back.
+- **Crisis wording asks first.** When a post or chapter with crisis wording is about to go up (posted, published from a draft, edited, or scheduled), the composer asks whether to mark it sensitive before anything is posted; either answer posts it. This replaces the crisis panel after posting (comments and messages still show the panel). Staff are alerted whenever such a post is published, whichever the answer.
 
 ## Badges
 - **Supporter (Ostracon+):** the filled Tabler *rosette-discount-check* in the user's profile colour (coral by default). Shown next to their name everywhere.

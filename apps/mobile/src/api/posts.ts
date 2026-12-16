@@ -4,7 +4,6 @@ import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import type { PostPeoplePage } from "@ostracon/shared/post-people";
 import { extrasFromRow, withExtras, type PostExtras, type PostExtrasRow } from "@ostracon/shared/post-extras";
 import { LIKE_REACTION_TYPE_ID, emptyReactionSummary, normaliseReactionSummary, type ReactionSummary } from "@ostracon/shared/reactions";
-import { postReactionSet } from "@/lib/post-view";
 import { readCommentLike, type CommentLike } from "@/lib/comment-likes";
 import type { Api } from "./http";
 
@@ -64,7 +63,7 @@ export async function loadExtras(supabase: SupabaseClient, ids: string[]): Promi
 }
 
 const POST_COLUMNS =
-  "id, user_id, title, content, published_at, created_at, visibility, is_nsfw, content_warning, comments_open, reactions_open, post_type, story_id, chapter_position, series_title, community_id, is_draft, deleted_at, is_anonymous";
+  "id, user_id, title, content, published_at, created_at, visibility, is_nsfw, is_sensitive, content_warning, comments_open, reactions_open, post_type, story_id, chapter_position, series_title, community_id, is_draft, deleted_at, is_anonymous";
 
 type PostRow = {
   id: string;
@@ -75,6 +74,7 @@ type PostRow = {
   created_at: string;
   visibility: string | null;
   is_nsfw: boolean | null;
+  is_sensitive: boolean | null;
   content_warning: string | null;
   comments_open: boolean | null;
   reactions_open: boolean | null;
@@ -116,7 +116,7 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
   const storyBy = new Map(((stories.data ?? []) as { id: string; title: string }[]).map((s) => [s.id, s]));
   const authoredSet = new Set(((authored.data ?? []) as { fragment_id: string }[]).map((r) => r.fragment_id));
   const summaryBy = new Map(
-    ((summaries.data ?? []) as { fragment_id: string; reaction_set: string; counts: unknown; viewer_reaction: string | null }[]).map((r) => [r.fragment_id, r]),
+    ((summaries.data ?? []) as { fragment_id: string; total: number | null; top: unknown; viewer_reaction: string | null }[]).map((r) => [r.fragment_id, r]),
   );
   const { counts: commentCount, commented } = stats;
 
@@ -125,7 +125,6 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
       const anonymous = p.user_id === ANONYMOUS_USER_ID;
       const author = p.user_id ? profileBy.get(p.user_id) : undefined;
       const postType = p.post_type ?? "vent";
-      const set = postReactionSet({ postType, isNsfw: !!p.is_nsfw });
       const summary = summaryBy.get(p.id);
       return [
         p.id,
@@ -147,7 +146,8 @@ export async function loadPosts(supabase: SupabaseClient, ids: string[], viewerI
           contentWarning: p.content_warning,
           commentsOpen: p.comments_open !== false,
           reactionsOpen: p.reactions_open !== false,
-          reactions: summary ? normaliseReactionSummary(summary, set) : emptyReactionSummary(set),
+          isSensitive: !!p.is_sensitive,
+          reactions: summary ? normaliseReactionSummary(summary) : emptyReactionSummary(),
           commentCount: commentCount.get(p.id) ?? 0,
           viewerCommented: commented.has(p.id),
           mutedTags: [],

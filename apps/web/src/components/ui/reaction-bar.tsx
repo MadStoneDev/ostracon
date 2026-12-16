@@ -4,16 +4,22 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 import { formatCount } from "@ostracon/shared/format-count";
-import { REACTION_SETS, type ReactionSummary } from "@ostracon/shared/reactions";
-import { ReactionIcon } from "@/components/ui/reaction-icon";
+import {
+  quickReactions,
+  reactionByKey,
+  reactionCount,
+  type ReactionDef,
+  type ReactionSummary,
+} from "@ostracon/shared/reactions";
 
 /** How long a press must last to open the people sheet instead of reacting. */
 const LONG_PRESS_MS = 450;
 
 /**
- * A post's reactions: the set that fits the post (Vent, Story or After dark,
- * packages/shared/src/reactions.ts), four Tabler icons with a count each and
- * no labels (the label is the accessible name). One line that never wraps,
+ * A post's reactions (packages/shared/src/reactions.ts): its most used ones,
+ * topped up with the starters (🫂 😔 ❤️) and your own, up to four, each an
+ * emoji with a count and no label (the label is the accessible name). F.32
+ * keeps this bar's shape; F.33 brings the picker for the full set. One line that never wraps,
  * fitting a 320px-wide screen: four equal buttons that grow to fill the
  * post's width (inside its padding), 4px apart, each a 44px pill with a
  * faint rule border (DESIGN.md Reactions). The viewer's pick fills with coral, settles
@@ -42,7 +48,9 @@ export function ReactionBar({
   busy?: boolean;
   className?: string;
 }) {
-  const set = REACTION_SETS[summary.set];
+  const shown = quickReactions(summary)
+    .map((key) => reactionByKey(key))
+    .filter((r): r is ReactionDef => !!r);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   // Set when a long press opened the sheet, so the click that follows is ignored.
   const longPressed = React.useRef(false);
@@ -56,13 +64,13 @@ export function ReactionBar({
   return (
     <div
       role="group"
-      aria-label={`${set.name} reactions`}
+      aria-label="Reactions"
       aria-busy={busy || undefined}
       className={cn("flex w-full flex-nowrap items-center gap-1", className)}
     >
-      {set.reactions.map((r) => {
+      {shown.map((r) => {
         const mine = summary.viewerReaction === r.key;
-        const count = summary.counts[r.key] ?? 0;
+        const count = reactionCount(summary, r.key);
         const canTap = !!onReact && !busy && (allowed || mine);
         return (
           <button
@@ -117,7 +125,9 @@ export function ReactionBar({
               busy && "opacity-70",
             )}
           >
-            <ReactionIcon icon={r.icon} active={mine} size={20} />
+            <span aria-hidden="true" className="text-[18px] leading-none">
+              {r.emoji}
+            </span>
             <Count value={count} />
           </button>
         );

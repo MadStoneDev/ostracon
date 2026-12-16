@@ -4,7 +4,6 @@
  * Pure, for `node --test`.
  */
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
-import { reactionSetFor, type ReactionSetId } from "@ostracon/shared/reactions";
 import { personName } from "@ostracon/shared/display-name";
 import { QUOTE_UNAVAILABLE, isEdited, postCoverLabel, visibilityDescription, visibilityLabel, type PostCover } from "@ostracon/shared/post-rules";
 import type { QuotedPost } from "@ostracon/shared/feeds";
@@ -71,11 +70,6 @@ export function isMine(post: { userId: string | null }, viewerId: string, author
 /** Who you may report, follow, block or message from a post: never the placeholder. */
 export function canActOnAuthor(authorId: string | null | undefined, viewerId: string): boolean {
   return !!authorId && authorId !== viewerId && !isAnonymousPost(authorId);
-}
-
-/** The reaction set a post shows (NSFW wins, then thread/story, else vent). */
-export function postReactionSet(post: { postType?: string | null; isNsfw?: boolean | null }): ReactionSetId {
-  return reactionSetFor(post);
 }
 
 /** The author's one name (display name, else "@handle"), or "Anonymous". */

@@ -45,3 +45,29 @@ test("title and body aren't joined into a false phrase", () => {
   // "...end it" + "all the way" would read "end it all" if concatenated.
   assert.equal(check("How to end it", "<p>all the way home</p>"), false);
 });
+
+// F.32: crisis wording in a post going live asks "sensitive?" first (409
+// confirm_sensitive), the way src/lib/server/posts.ts decides it.
+test("crisis wording going live needs a sensitive answer (409 confirm_sensitive)", async () => {
+  const { needsSensitiveAnswer, CONFIRM_SENSITIVE_CODE } = await import("@ostracon/shared/post-rules");
+  assert.equal(CONFIRM_SENSITIVE_CODE, "confirm_sensitive");
+  const ask = (html, save = {}) =>
+    needsSensitiveAnswer({ isDraft: false, crisisWording: check("", html), isSensitive: undefined, ...save });
+
+  // New post, nothing said: asked.
+  assert.equal(ask("<p>honestly gonna <strong>kms</strong></p>"), true);
+  assert.equal(ask("<p>i wish i was dead</p>"), true);
+  // The resend: true or false is the answer.
+  assert.equal(ask("<p>kms</p>", { isSensitive: true }), false);
+  assert.equal(ask("<p>kms</p>", { isSensitive: false }), false);
+  // No crisis wording, or a draft: never asked.
+  assert.equal(ask("<p>ran 10 kms this morning</p>"), false);
+  assert.equal(ask("<p>kms</p>", { isDraft: true }), false);
+  // A draft going live is asked; scheduling counts as going live.
+  assert.equal(ask("<p>kms</p>", { wasPublished: false }), true);
+  // Already published: asked again only when the words change.
+  assert.equal(ask("<p>kms</p>", { wasPublished: true, textChanged: false }), false);
+  assert.equal(ask("<p>kms</p>", { wasPublished: true, textChanged: true }), true);
+  // Already marked sensitive: nothing to ask.
+  assert.equal(ask("<p>kms</p>", { wasSensitive: true, wasPublished: false }), false);
+});

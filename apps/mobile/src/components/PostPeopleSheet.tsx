@@ -5,30 +5,26 @@ import { postsApi } from "@/api/posts";
 import { personName } from "@ostracon/shared/display-name";
 import { formatCount } from "@ostracon/shared/format-count";
 import { COMMENTS_TAB, peopleTabs, type PeopleTab, type PostPerson } from "@ostracon/shared/post-people";
-import type { ReactionSetId } from "@ostracon/shared/reactions";
 import { useAccounts } from "@/state/accounts";
 import { useColors, useTheme } from "@/theme/theme";
 import { FONTS, SPACE, TOUCH } from "@/theme/tokens";
-import { REACTION_ICONS } from "./ReactionBar";
-import { Avatar, Icon, Sheet, Txt } from "./ui";
+import { Avatar, Sheet, Txt } from "./ui";
 
 type TabState = { people: PostPerson[]; nextCursor: string | null; loading: boolean; error: boolean };
 
 /**
  * Who commented on a post or reacted to it (F.18), opened by a long press on
- * a reaction. Tabs: Comments, then each reaction of the post's set, with
- * counts; tap a tab or swipe between them. Each tab loads
+ * a reaction. Tabs: Comments, then each reaction left on it (most used
+ * first, F.32), then Reposts, with counts; tap a tab or swipe between them. Each tab loads
  * GET /api/posts/:id/people a page at a time. Accounts you blocked or muted
  * aren't listed.
  */
 export function PostPeopleSheet({
   postId,
-  set,
   tab: initialTab,
   onClose,
 }: {
   postId: string;
-  set: ReactionSetId;
   /** The tab to open on; null: closed. */
   tab: string | null;
   onClose: () => void;
@@ -36,19 +32,17 @@ export function PostPeopleSheet({
   const open = initialTab !== null;
   return (
     <Sheet open={open} onClose={onClose} title="Comments and reactions" scroll={false}>
-      {open ? <PeoplePager key={initialTab} postId={postId} set={set} initialTab={initialTab} onClose={onClose} /> : null}
+      {open ? <PeoplePager key={initialTab} postId={postId} initialTab={initialTab} onClose={onClose} /> : null}
     </Sheet>
   );
 }
 
 function PeoplePager({
   postId,
-  set,
   initialTab,
   onClose,
 }: {
   postId: string;
-  set: ReactionSetId;
   initialTab: string;
   onClose: () => void;
 }) {
@@ -57,7 +51,7 @@ function PeoplePager({
   const { api } = useAccounts();
   const { width, height } = useWindowDimensions();
   const pager = useRef<ScrollViewInstance>(null);
-  const [tabs, setTabs] = useState<PeopleTab[]>(() => peopleTabs(set, null));
+  const [tabs, setTabs] = useState<PeopleTab[]>(() => peopleTabs(null, initialTab));
   const startIndex = Math.max(0, tabs.findIndex((t) => t.key === initialTab));
   const [index, setIndex] = useState(startIndex);
   const [byTab, setByTab] = useState<Record<string, TabState>>({});
@@ -132,8 +126,10 @@ function PeoplePager({
                 borderBottomColor: selected ? c.coral : "transparent",
               }}
             >
-              {t.icon ? (
-                <Icon icon={REACTION_ICONS[t.icon]} size={18} tone={selected ? "ink" : "pencil"} />
+              {t.emoji ? (
+                <Txt style={{ fontSize: 17, lineHeight: 21 }} maxFontSizeMultiplier={1.3} accessible={false}>
+                  {t.emoji}
+                </Txt>
               ) : (
                 <Txt variant="small" tone={selected ? "ink" : "pencil"} style={{ fontFamily: FONTS.sansMedium }}>
                   {t.label}

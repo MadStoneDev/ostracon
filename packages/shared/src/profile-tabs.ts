@@ -120,6 +120,8 @@ export type DraftDetail = DraftSummary & {
   seriesPosition: number | null;
   /** "Allow reposts" as saved (F.30). */
   allowReposts: boolean;
+  /** Marked sensitive (F.32): send it back as isSensitive when publishing. */
+  isSensitive: boolean;
   /** A quote draft: the post it quotes, else null (F.30). */
   quoteOf: string | null;
   tags: string[];

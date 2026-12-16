@@ -43,7 +43,6 @@ import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { personName } from "@ostracon/shared/display-name";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import {
-  REACTION_SETS,
   applyViewerReaction,
   reactionAfterTap,
   type ReactionSummary,
@@ -81,7 +80,7 @@ type PostProps = {
   /** Optional content warning: the post stays collapsed until opened. */
   contentWarning?: string | null;
   onDelete?: (postId: string) => void;
-  /** vent / thread / story: picks the reaction set until reactions load. */
+  /** vent / thread / story. Unused since F.32 (one reaction set); F.33 drops it. */
   postType?: string | null;
   /** Above the text: "The Lighthouse Keeper · Ch. 4" (a chapter), a thread's name. */
   kicker?: { label: string; href: string } | null;
@@ -131,7 +130,6 @@ export default function Post({
   authorId = "",
   contentWarning = null,
   onDelete,
-  postType = null,
   kicker = null,
   isOwnHint = false,
   initialReactions,
@@ -172,7 +170,7 @@ export default function Post({
 
   // Initialize state with pre-fetched data
   const [baseState, setBaseState] = useState<PostState>({
-    reactions: initialReactions ?? placeholderReactionSummary({ postType, isNsfw: nsfw }),
+    reactions: initialReactions ?? placeholderReactionSummary(),
     hasCommented: initialUserCommented ?? false,
     commentCount: initialCommentCount ?? 0,
   });
@@ -480,7 +478,7 @@ export default function Post({
             isSaved={isSaved}
             onToggleSave={currentUser ? handleToggleSave : undefined}
             onDelete={() => setShowDeleteConfirm(true)}
-            onWhoReacted={currentUser ? () => setPeopleTab(REACTION_SETS[optimisticState.reactions.set].reactions[0]?.key ?? COMMENTS_TAB) : undefined}
+            onWhoReacted={currentUser ? () => setPeopleTab(optimisticState.reactions.top[0]?.key ?? COMMENTS_TAB) : undefined}
             onRemoveFromCommunity={moderateCommunity ? () => setShowModRemove(true) : undefined}
           />
         )}

@@ -16,11 +16,15 @@ type ActionResult<T = null> = {
   data?: T;
 };
 
-/** Post saves: also says whether to show the author crisis resources. */
+/** Post saves. */
 export type SavePostResult<T = null> = ActionResult<T> & {
-  /** Self-harm language: the post is up, show the crisis panel. */
+  /**
+   * Never set since F.32: crisis wording asks first (code
+   * "confirm_sensitive") instead of showing the panel after posting. Kept
+   * until the form stops reading it (F.33).
+   */
   showCrisisResources?: boolean;
-  /** Why it was refused, when the form can offer a way on ("quote_unavailable"). */
+  /** Why it was refused, when the form can offer a way on ("quote_unavailable", "confirm_sensitive"). */
   code?: string;
 };
 
@@ -46,6 +50,8 @@ type PostFormData = {
   quoteOf?: string | null;
   /** Updates only: take the quote off (publish without it). */
   dropQuote?: boolean;
+  /** Sensitive (F.32); left out on crisis wording: refused with "confirm_sensitive". */
+  isSensitive?: boolean;
 };
 
 /**
@@ -60,7 +66,7 @@ export async function createFragment(
   if (!ctx) return { success: false, error: "Not authenticated" };
   const result = await createPost(ctx, data);
   return result.success
-    ? { success: true, data: result.data, showCrisisResources: result.showCrisisResources }
+    ? { success: true, data: result.data }
     : { success: false, error: result.error, code: result.code };
 }
 
@@ -73,7 +79,7 @@ export async function updateFragment(
   if (!ctx) return { success: false, error: "Not authenticated" };
   const result = await updatePost(ctx, fragmentId, data);
   return result.success
-    ? { success: true, showCrisisResources: result.showCrisisResources }
+    ? { success: true }
     : { success: false, error: result.error, code: result.code };
 }
 

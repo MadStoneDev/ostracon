@@ -1,13 +1,14 @@
 /**
- * Who commented on a post or reacted to it (F.18): the people sheet behind a
- * long press on a reaction (web: right-click or long press), and its route
- * GET /api/posts/:id/people (docs/api.md). Tabs: Comments first, then each
- * reaction of the post's current set, then Reposts, with counts. The database
- * (fragment_people(), fragment_people_counts(), migration 019) leaves out
+ * Who commented on a post or reacted to it (F.18; grouped by reaction since
+ * F.32): the people sheet behind a long press on a reaction (web:
+ * right-click or long press), and its route GET /api/posts/:id/people
+ * (docs/api.md). Tabs: Comments first, then one per reaction the post has,
+ * most used first, then Reposts, with counts. The database
+ * (fragment_people(), fragment_people_counts(), migration 029) leaves out
  * the anonymous placeholder and anyone the viewer blocked or muted, in the
  * lists and the counts alike. Import-free for `node --test`.
  */
-import { REACTION_SETS, isReactionInSet, type ReactionIconName, type ReactionSetId } from "./reactions.ts";
+import { REACTION_KEYS, isReactionKey, reactionByKey } from "./reactions.ts";
 
 export const COMMENTS_TAB = "comments";
 /** Who reposted it (F.23). */
@@ -17,11 +18,12 @@ export const PEOPLE_PAGE_SIZE = 30;
 export const MAX_PEOPLE_PAGE_SIZE = 50;
 
 export type PeopleTab = {
-  /** "comments", "reposts", or a reaction key ("vent.hug"). */
+  /** "comments", "reposts", or a reaction key ("hug"). */
   key: string;
+  /** "Comments", "Reposts", or the reaction's accessible name ("Hug"). */
   label: string;
-  /** The reaction's icon; null for Comments and Reposts. */
-  icon: ReactionIconName | null;
+  /** The reaction's emoji; null for Comments and Reposts. */
+  emoji: string | null;
   count: number;
 };
 
@@ -41,25 +43,42 @@ export type PostPeoplePage = {
   nextCursor: string | null;
 };
 
-/** Comments, then the set's reactions in display order, then Reposts, with counts. */
+function tabCount(counts: Record<string, unknown> | null | undefined, key: string): number {
+  const n = Number(counts?.[key]);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/**
+ * Comments, then each reaction someone left (count above 0), most used
+ * first (ties in picker order), then Reposts. A reaction tab the caller
+ * asked for (`current`) stays even at 0, so a page always has its tab.
+ */
 export function peopleTabs(
-  setId: ReactionSetId,
   counts: Record<string, unknown> | null | undefined,
+  current?: string | null,
 ): PeopleTab[] {
-  const count = (key: string) => {
-    const n = Number(counts?.[key]);
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-  };
+  const reactions = REACTION_KEYS.map((key, order) => ({ key, order, count: tabCount(counts, key) }))
+    .filter((r) => r.count > 0 || r.key === current)
+    .sort((a, b) => b.count - a.count || a.order - b.order)
+    .map((r): PeopleTab => {
+      const def = reactionByKey(r.key)!;
+      return { key: r.key, label: def.label, emoji: def.emoji, count: r.count };
+    });
   return [
-    { key: COMMENTS_TAB, label: "Comments", icon: null, count: count(COMMENTS_TAB) },
-    ...REACTION_SETS[setId].reactions.map((r) => ({ key: r.key, label: r.label, icon: r.icon, count: count(r.key) })),
-    { key: REPOSTS_TAB, label: "Reposts", icon: null, count: count(REPOSTS_TAB) },
+    { key: COMMENTS_TAB, label: "Comments", emoji: null, count: tabCount(counts, COMMENTS_TAB) },
+    ...reactions,
+    { key: REPOSTS_TAB, label: "Reposts", emoji: null, count: tabCount(counts, REPOSTS_TAB) },
   ];
 }
 
-/** "comments", "reposts" or a reaction of the post's current set. */
-export function isPeopleTab(tab: unknown, setId: ReactionSetId): tab is string {
-  return typeof tab === "string" && (tab === COMMENTS_TAB || tab === REPOSTS_TAB || isReactionInSet(tab, setId));
+/** "comments", "reposts" or any reaction key. */
+export function isPeopleTab(tab: unknown): tab is string {
+  return typeof tab === "string" && (tab === COMMENTS_TAB || tab === REPOSTS_TAB || isReactionKey(tab));
+}
+
+/** The first reaction tab (most used), else Comments: where "who reacted" opens. */
+export function firstReactionTab(tabs: readonly PeopleTab[]): string {
+  return tabs.find((t) => t.emoji !== null)?.key ?? COMMENTS_TAB;
 }
 
 /** The page size from ?limit= (default 30, 1 to 50). */

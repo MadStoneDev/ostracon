@@ -3,42 +3,42 @@ import SingleUser from "@/components/feed/single-user";
 import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
 import { IconArrowLeft } from "@tabler/icons-react";
-import { REACTION_SETS, reactionByKey, reactionSetFor } from "@ostracon/shared/reactions";
-import { ReactionIcon } from "@/components/ui/reaction-icon";
+import { REACTION_KEYS, reactionByKey } from "@ostracon/shared/reactions";
 
 // Define interface for the params
 interface PageParams {
   id: string;
 }
 
-/** Who reacted, and with what: only the post's current reaction set. */
+/** Who reacted, and with what. */
 async function getReactions(postId: string) {
   const supabase = await createClient();
 
-  const { data: post } = await supabase
-    .from("fragments")
-    .select("post_type, is_nsfw")
-    .eq("id", postId)
-    .maybeSingle();
+  const { data: post } = await supabase.from("fragments").select("id").eq("id", postId).maybeSingle();
   if (!post) return null;
-  const set = reactionSetFor({ postType: post.post_type, isNsfw: post.is_nsfw });
 
   const { data, error } = await supabase
     .from("fragment_reactions")
     .select("user_id, reaction_key")
     .eq("fragment_id", postId)
-    .eq("reaction_set", set)
     .order("created_at", { ascending: false });
 
   if (error) {
     console.error("Error fetching reactions:", error);
-    return { set, reactions: [] };
+    return { reactions: [] };
   }
 
-  return {
-    set,
-    reactions: (data || []) as { user_id: string; reaction_key: string }[],
-  };
+  return { reactions: (data || []) as { user_id: string; reaction_key: string }[] };
+}
+
+/** Each reaction used, most used first (ties in picker order). */
+function usedReactions(reactions: { reaction_key: string }[]) {
+  const counts = new Map<string, number>();
+  for (const r of reactions) counts.set(r.reaction_key, (counts.get(r.reaction_key) ?? 0) + 1);
+  return [...counts]
+    .filter(([key]) => reactionByKey(key))
+    .sort((a, b) => b[1] - a[1] || REACTION_KEYS.indexOf(a[0]) - REACTION_KEYS.indexOf(b[0]))
+    .map(([key, n]) => ({ def: reactionByKey(key)!, n }));
 }
 
 export default async function Page({
@@ -62,14 +62,11 @@ export default async function Page({
         </Link>
         {result && reactions.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-3 text-ui">
-            {REACTION_SETS[result.set].reactions.map((r) => {
-              const n = reactions.filter((x) => x.reaction_key === r.key).length;
-              return (
-                <span key={r.key} className="flex items-center gap-1 text-pencil">
-                  <ReactionIcon icon={r.icon} size={16} /> {r.label} {n}
-                </span>
-              );
-            })}
+            {usedReactions(reactions).map(({ def, n }) => (
+              <span key={def.key} className="flex items-center gap-1 text-pencil" aria-label={`${def.label}, ${n}`}>
+                <span aria-hidden="true">{def.emoji}</span> {n}
+              </span>
+            ))}
           </div>
         )}
       </section>
@@ -90,7 +87,7 @@ export default async function Page({
                 </div>
                 {def && (
                   <span className="shrink-0 flex items-center gap-1 text-ui text-coral-ink">
-                    <ReactionIcon icon={def.icon} active size={18} /> {def.label}
+                    <span aria-hidden="true">{def.emoji}</span> {def.label}
                   </span>
                 )}
               </div>

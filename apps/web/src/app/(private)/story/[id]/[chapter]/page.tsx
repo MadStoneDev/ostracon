@@ -84,7 +84,7 @@ export default async function ChapterPage({ params }: PageProps) {
   const story = view.story;
 
   const reactions =
-    summaries[current.id] ?? placeholderReactionSummary({ postType: "story", isNsfw: !!post.is_nsfw });
+    summaries[current.id] ?? placeholderReactionSummary();
   const navClass =
     "press flex h-12 min-w-0 items-center justify-center rounded-pill px-4 text-ui font-medium";
 

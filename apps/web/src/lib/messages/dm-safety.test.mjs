@@ -81,6 +81,39 @@ test("self-harm language is delivered with the self-harm flag", () => {
   }
 });
 
+test("self-harm slang and phrasing (F.32)", () => {
+  for (const text of [
+    "kms",
+    "honestly gonna kms",
+    "KMS.",
+    "kmsss",
+    "i want to unalive myself",
+    "thinking about unaliving",
+    "might just unalive",
+    "I wish I was dead",
+    "wish i were dead tbh",
+    "I don't want to wake up tomorrow",
+    "I can't go on like this",
+    "sewerslide",
+    "ran 10 kms then wanted to kms",
+  ]) {
+    assert.deepEqual(verdict(text), { blocked: null, selfHarm: true }, text);
+  }
+});
+
+test("kms straight after a number is a distance", () => {
+  for (const text of [
+    "ran 10 kms today",
+    "it's 10kms away",
+    "about 2.5 kms",
+    "3 KMS north",
+    "walked 5km, then 3 kms more",
+    "skms and akms aren't words",
+  ]) {
+    assert.deepEqual(verdict(text), { blocked: null, selfHarm: false }, text);
+  }
+});
+
 test("a blocked message can carry the self-harm flag too", () => {
   assert.deepEqual(verdict("I'll kill you and then kill myself"), {
     blocked: "threat",

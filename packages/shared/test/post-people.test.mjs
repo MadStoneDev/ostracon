@@ -5,39 +5,39 @@ import assert from "node:assert/strict";
 import {
   COMMENTS_TAB,
   decodePeopleCursor,
+  firstReactionTab,
   encodePeopleCursor,
   isPeopleTab,
   peoplePageSize,
   peopleTabs,
 } from "../src/post-people.ts";
 
-test("tabs: Comments first, then the set's reactions with counts", () => {
-  const tabs = peopleTabs("vent", { comments: 9, "vent.hug": "3", "story.gripping": 4, "vent.same": -1 });
+test("tabs: Comments, then reactions most used first, then Reposts", () => {
+  const tabs = peopleTabs({ comments: 9, hug: "3", fire: 5, joy: 3, angry: -1, "vent.hug": 4, reposts: 2 });
   assert.deepEqual(
-    tabs.map((t) => [t.key, t.label, t.count]),
+    tabs.map((t) => [t.key, t.label, t.emoji, t.count]),
     [
-      ["comments", "Comments", 9],
-      ["vent.heard", "Heard", 0],
-      ["vent.hug", "Hug", 3],
-      ["vent.same", "Same", 0],
-      ["vent.strength", "Strength", 0],
-      ["reposts", "Reposts", 0],
+      ["comments", "Comments", null, 9],
+      ["fire", "Fire", "🔥", 5],
+      ["hug", "Hug", "🫂", 3], // ties: picker order (Support before Funny)
+      ["joy", "Tears of joy", "😂", 3],
+      ["reposts", "Reposts", null, 2],
     ],
   );
-  assert.equal(tabs[0].icon, null);
-  assert.equal(tabs[2].icon, "heart");
-  assert.equal(tabs[5].icon, null);
-  assert.equal(peopleTabs("story", null).length, 6);
-  assert.equal(peopleTabs("vent", { reposts: 2 }).at(-1).count, 2);
+  assert.deepEqual(peopleTabs(null).map((t) => t.key), ["comments", "reposts"]);
+  // The tab asked for stays, even with nobody left in it.
+  assert.deepEqual(peopleTabs({}, "cry").map((t) => [t.key, t.count]), [["comments", 0], ["cry", 0], ["reposts", 0]]);
+  assert.equal(firstReactionTab(tabs), "fire");
+  assert.equal(firstReactionTab(peopleTabs(null)), COMMENTS_TAB);
 });
 
-test("tab: comments, reposts or a reaction in the post's set", () => {
-  assert.equal(isPeopleTab(COMMENTS_TAB, "vent"), true);
-  assert.equal(isPeopleTab("reposts", "story"), true);
-  assert.equal(isPeopleTab("vent.hug", "vent"), true);
-  assert.equal(isPeopleTab("vent.hug", "after_dark"), false);
-  assert.equal(isPeopleTab("nope", "vent"), false);
-  assert.equal(isPeopleTab(undefined, "vent"), false);
+test("tab: comments, reposts or any reaction key", () => {
+  assert.equal(isPeopleTab(COMMENTS_TAB), true);
+  assert.equal(isPeopleTab("reposts"), true);
+  assert.equal(isPeopleTab("hug"), true);
+  assert.equal(isPeopleTab("vent.hug"), false);
+  assert.equal(isPeopleTab("nope"), false);
+  assert.equal(isPeopleTab(undefined), false);
 });
 
 test("page size: default 30, clamped to 1..50", () => {

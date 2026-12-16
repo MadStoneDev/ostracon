@@ -62,7 +62,7 @@ INSERT INTO fragments (id, user_id, content, published_at, visibility) VALUES
 INSERT INTO public.stories (id, user_id, title, blurb) VALUES (:ST, :A, 'Salt Letters', 'A story.');
 INSERT INTO fragments (id, user_id, content, published_at, story_id, post_type, chapter_position) VALUES
   (:CH1, :A, '<p>chapter one</p>', now() - interval '2 hours', :ST, 'story', 1);
-INSERT INTO fragment_reactions (fragment_id, user_id, reaction_key) VALUES (:DPOST, :A, 'vent.hug');
+INSERT INTO fragment_reactions (fragment_id, user_id, reaction_key) VALUES (:DPOST, :A, 'hug');
 RESET ROLE;
 
 -- ---------------------------------------------------------------------------

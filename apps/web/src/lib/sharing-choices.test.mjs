@@ -66,6 +66,10 @@ test("someone else's draft, or a published post, isn't returned", async () => {
 
 test("a new chapter's reposts switch reaches createPost as sent", () => {
   assert.equal(chapterInput("s1", { content: "<p>x</p>", allowReposts: false }).allowReposts, false);
+  // F.32: a chapter's own sensitive answer is passed on; left out stays left out.
+  assert.equal(chapterInput("s1", { content: "<p>x</p>", isSensitive: true }).isSensitive, true);
+  assert.equal(chapterInput("s1", { content: "<p>x</p>", isSensitive: false }).isSensitive, false);
+  assert.equal(chapterInput("s1", { content: "<p>x</p>" }).isSensitive, undefined);
   assert.equal(chapterInput("s1", { content: "<p>x</p>", allowReposts: true }).allowReposts, true);
   // Left out: undefined, so createPost takes the previous chapter's setting.
   assert.equal(chapterInput("s1", { content: "<p>x</p>" }).allowReposts, undefined);

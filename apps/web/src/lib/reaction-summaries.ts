@@ -1,22 +1,33 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  normaliseReactionSummary,
-  reactionSetFor,
   emptyReactionSummary,
+  normaliseReactionSummary,
   type ReactionSummary,
 } from "@ostracon/shared/reactions";
 
 /**
- * Reaction summaries for posts (counts in each post's current set and the
- * viewer's reaction), from fragment_reaction_summaries() (migration 010).
- * Works with any Supabase client acting as the viewer: browser, server or
- * API. Posts the viewer can't see are left out. Never throws.
+ * Reaction summaries for posts (the total, the top four and the viewer's
+ * reaction), from fragment_reaction_summaries() (migration 029). Works with
+ * any Supabase client acting as the viewer: browser, server or API. Posts
+ * the viewer can't see are left out. Never throws.
  */
 export async function loadReactionSummaries(
   supabase: SupabaseClient,
   fragmentIds: string[],
 ): Promise<Record<string, ReactionSummary>> {
   const out: Record<string, ReactionSummary> = {};
+  for (const [id, row] of Object.entries(await loadReactionRows(supabase, fragmentIds))) {
+    out[id] = row.reactions;
+  }
+  return out;
+}
+
+/** The same, with whether each post is sensitive. */
+export async function loadReactionRows(
+  supabase: SupabaseClient,
+  fragmentIds: string[],
+): Promise<Record<string, { reactions: ReactionSummary; isSensitive: boolean }>> {
+  const out: Record<string, { reactions: ReactionSummary; isSensitive: boolean }> = {};
   const ids = [...new Set(fragmentIds.filter(Boolean))];
   for (let i = 0; i < ids.length; i += 200) {
     const { data, error } = await supabase.rpc("fragment_reaction_summaries", {
@@ -28,20 +39,18 @@ export async function loadReactionSummaries(
     }
     for (const row of (data ?? []) as {
       fragment_id: string;
-      reaction_set: string;
-      counts: unknown;
+      is_sensitive: boolean | null;
+      total: number | null;
+      top: unknown;
       viewer_reaction: string | null;
     }[]) {
-      out[row.fragment_id] = normaliseReactionSummary(row);
+      out[row.fragment_id] = { reactions: normaliseReactionSummary(row), isSensitive: !!row.is_sensitive };
     }
   }
   return out;
 }
 
-/** The summary to show before one has loaded (no counts yet). */
-export function placeholderReactionSummary(post: {
-  postType?: string | null;
-  isNsfw?: boolean | null;
-}): ReactionSummary {
-  return emptyReactionSummary(reactionSetFor(post));
+/** The summary to show before one has loaded (no reactions yet). */
+export function placeholderReactionSummary(): ReactionSummary {
+  return emptyReactionSummary();
 }

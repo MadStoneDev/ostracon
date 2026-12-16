@@ -2,7 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { loadReactionSummaries } from "@/lib/reaction-summaries";
-import { emptyReactionSummary, reactionSetFor } from "@ostracon/shared/reactions";
+import { emptyReactionSummary } from "@ostracon/shared/reactions";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { resolveTagFilters } from "@/utils/tag-filter";
 import { loadCommentStats } from "@/lib/server/comment-stats";
@@ -161,7 +161,7 @@ async function hydrate(
     supabase
       .from("fragments")
       .select(
-        "id, user_id, title, content, published_at, visibility, is_anonymous, is_nsfw, post_type, story_id, chapter_position, series_title, content_warning, comments_open, reactions_open, community_id, profiles:user_id (username, display_name, avatar_url), communities:community_id (name), stories:story_id (title)",
+        "id, user_id, title, content, published_at, visibility, is_anonymous, is_nsfw, is_sensitive, post_type, story_id, chapter_position, series_title, content_warning, comments_open, reactions_open, community_id, profiles:user_id (username, display_name, avatar_url), communities:community_id (name), stories:story_id (title)",
       )
       .in("id", ids),
     loadReactionSummaries(supabase, ids),
@@ -234,9 +234,8 @@ async function hydrate(
       contentWarning: p.content_warning ?? null,
       commentsOpen: p.comments_open !== false,
       reactionsOpen: p.reactions_open !== false,
-      reactions:
-        reactionMap[p.id] ??
-        emptyReactionSummary(reactionSetFor({ postType: p.post_type, isNsfw: p.is_nsfw })),
+      isSensitive: !!p.is_sensitive,
+      reactions: reactionMap[p.id] ?? emptyReactionSummary(),
       commentCount: comments.get(p.id) ?? 0,
       viewerCommented: commented.has(p.id),
       mutedTags: mutedLabels.get(p.id) ?? [],
