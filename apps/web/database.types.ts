@@ -3170,6 +3170,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      fragment_people: {
+        Args: {
+          p_fragment_id: string
+          p_tab: string
+          p_before_at: string
+          p_before_user: string
+          p_limit: number
+        }
+        Returns: Json[]
+      }
       fragment_people_all: {
         Args: {
           p_fragment_id: string
@@ -3407,21 +3417,21 @@ export type Database = {
         }
         Returns: boolean
       }
-      reaction_keys: {
-        Args: Record<PropertyKey, never>
-        Returns: string[]
-      }
-      reaction_group: {
-        Args: {
-          p_key: string
-        }
-        Returns: string | null
-      }
       reaction_fits_sensitive: {
         Args: {
           p_key: string
         }
         Returns: boolean
+      }
+      reaction_group: {
+        Args: {
+          p_key: string
+        }
+        Returns: string
+      }
+      reaction_keys: {
+        Args: Record<PropertyKey, never>
+        Returns: string
       }
       record_account_device: {
         Args: {
