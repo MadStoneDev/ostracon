@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { KeyboardScroll } from "@/components/Keyboard";
 import { TopBar } from "@/components/TopBar";
 import { Button, Field, Loading, Screen, Section, Segmented, Txt } from "@/components/ui";
 import { saveLabel, useSettings } from "@/hooks/useSettings";
-import { normaliseTag, tagError, visibleTagList } from "@/lib/settings";
+import { HIDDEN_TAG, filteredTagEntries, normaliseTag, tagError } from "@/lib/settings";
 import { appSafeTags } from "@/lib/tags";
 import { useSession } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
@@ -15,7 +15,6 @@ import {
   TAG_CATEGORY_ORDER,
   TAG_FILTERS,
   TAG_MODE_OPTIONS,
-  otherFilteredTags,
   tagModeFor,
   withTagMode,
   type TagCategory,
@@ -30,8 +29,10 @@ const ADD_MODES = TAG_MODE_OPTIONS.filter((o): o is { value: AddMode; label: str
 /**
  * Blocked & muted tags, as on the web (packages/shared/src/tag-filters.ts):
  * the sensitive tags by category, then other tags typed in, each Show /
- * Collapse / Hide. Adult tags ("kink" and the blocked terms) stay on the
- * website: they're never listed or added here, and are kept when saving.
+ * Collapse / Hide. Adult tags ("kink" and the blocked terms) aren't listed
+ * to pick from, but can be typed in and changed or removed like any other
+ * (F.34), without the adult-content setting: on the list they show as
+ * "Hidden tag" until tapped.
  */
 export default function Tags() {
   const { supabase } = useSession();
@@ -39,9 +40,13 @@ export default function Tags() {
   /** The sensitive tags the app may show, and the slugs of every sensitive tag (adult ones included). */
   const [tags, setTags] = useState<SensitiveTag[] | null>(null);
   const [allSlugs, setAllSlugs] = useState<Set<string>>(new Set());
+  /** The tags couldn't be read: which are adult isn't known, so every one on the lists starts hidden. */
+  const [tagsFailed, setTagsFailed] = useState(false);
   const [text, setText] = useState("");
   const [addMode, setAddMode] = useState<AddMode>("block");
   const [error, setError] = useState<string | null>(null);
+  /** Hidden tags the reader has tapped to see, this visit only. */
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const blocklist = settings.content_tag_blocklist;
   const mutelist = settings.content_tag_mutelist;
 
@@ -52,8 +57,9 @@ export default function Tags() {
       .select("slug, tag, category, description")
       .eq("is_sensitive", true)
       .order("tag")
-      .then(({ data }) => {
+      .then(({ data, error: loadError }) => {
         if (!live) return;
+        setTagsFailed(!!loadError);
         const rows = ((data ?? []) as SensitiveTag[]).filter(
           (t) => !!t.slug && !!t.tag && (TAG_CATEGORY_ORDER as readonly string[]).includes(t.category),
         );
@@ -84,16 +90,43 @@ export default function Tags() {
   const grouped = TAG_CATEGORY_ORDER.map((cat) => ({ cat, items: (tags ?? []).filter((t) => t.category === cat) })).filter(
     (g) => g.items.length > 0,
   );
-  // Typed-in tags; explicit ones (web only), and adult category tags on the
-  // lists, are counted, not shown.
+  // The tags on the lists that aren't picked from the categories above:
+  // the typed-in ones, and adult category tags. Explicit ones are hidden
+  // until tapped.
   const shownSlugs = new Set((tags ?? []).map((t) => t.slug));
-  const adultOnLists = [...new Set([...blocklist, ...mutelist])].filter((s) => allSlugs.has(s) && !shownSlugs.has(s)).length;
-  const typed = visibleTagList(tags ? otherFilteredTags(allSlugs, blocklist, mutelist) : []);
-  const others = typed.shown;
-  const hidden = typed.hidden + adultOnLists;
+  const adultSlugs = new Set((tagsFailed ? [...blocklist, ...mutelist] : [...allSlugs]).filter((s) => !shownSlugs.has(s)));
+  const others = tags ? filteredTagEntries([...new Set([...blocklist, ...mutelist])].filter((s) => !shownSlugs.has(s)), adultSlugs) : [];
 
-  const modeRow = (slug: string, label: string, description?: string | null) => (
+  function toggleReveal(slug: string) {
+    setRevealed((prev) => {
+      const next = new Set(prev);
+      if (next.has(slug)) next.delete(slug);
+      else next.add(slug);
+      return next;
+    });
+  }
+
+  const modeRow = (slug: string, label: string, description?: string | null, hidden = false) => {
+    const open = revealed.has(slug);
+    const shown = hidden && !open ? HIDDEN_TAG.label : label;
+    return (
     <View key={slug} style={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8 }}>
+      {hidden ? (
+        <Pressable
+          onPress={() => toggleReveal(slug)}
+          accessibilityRole="button"
+          accessibilityLabel={shown}
+          accessibilityHint={open ? undefined : HIDDEN_TAG.hint}
+          accessibilityState={{ expanded: open }}
+          hitSlop={6}
+          style={{ gap: 2 }}
+        >
+          <Txt variant="ui" tone={open ? "ink" : "pencil"} style={open ? undefined : { fontStyle: "italic" }}>
+            {shown}
+          </Txt>
+          <Txt variant="meta">{open ? HIDDEN_TAG.hide : HIDDEN_TAG.show}</Txt>
+        </Pressable>
+      ) : (
       <View style={{ gap: 2 }}>
         <Txt variant="ui">{label}</Txt>
         {description ? (
@@ -102,11 +135,13 @@ export default function Tags() {
           </Txt>
         ) : null}
       </View>
-      <View accessibilityLabel={TAG_FILTERS.modeAria(label)}>
+      )}
+      <View accessibilityLabel={TAG_FILTERS.modeAria(shown)}>
         <Segmented<TagMode> options={TAG_MODE_OPTIONS} value={tagModeFor(slug, blocklist, mutelist)} onChange={(m) => setMode(slug, m)} />
       </View>
     </View>
-  );
+    );
+  };
 
   return (
     <Screen>
@@ -159,17 +194,12 @@ export default function Tags() {
               </View>
             </View>
             {others.length ? (
-              others.map((slug) => modeRow(slug, `#${slug}`))
+              others.map((t) => modeRow(t.slug, `#${t.slug}`, null, t.hidden))
             ) : (
               <Txt variant="ui" tone="pencil" style={{ paddingHorizontal: 16, paddingBottom: 14 }}>
                 {TAG_FILTERS.none}
               </Txt>
             )}
-            {hidden ? (
-              <Txt variant="meta" style={{ paddingHorizontal: 16, paddingBottom: 14 }}>
-                {hidden} more {hidden === 1 ? "tag is" : "tags are"} managed on the website.
-              </Txt>
-            ) : null}
           </Section>
         </View>
       </KeyboardScroll>

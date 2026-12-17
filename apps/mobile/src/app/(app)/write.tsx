@@ -39,9 +39,13 @@ import {
   draftFromServer,
   canBeAnonymous,
   checkDraft,
+  parsePart,
   parseTags,
   repostsPossible,
   schedulePresets,
+  tagSuggestions,
+  threadsFrom,
+  withTagSuggestion,
   withAnonymous,
   withMode,
   withSensitiveAnswer,
@@ -52,6 +56,7 @@ import {
   type EditablePost,
   type Visibility,
 } from "@/lib/compose";
+import { appSafeTags } from "@/lib/tags";
 import { useEntitlements } from "@/hooks/useEntitlements";
 import { canUse } from "@/lib/entitlements";
 import { haptics } from "@/lib/haptics";
@@ -136,6 +141,8 @@ export default function Write() {
     };
   });
   const [tagText, setTagText] = useState(draft.tags.join(", "));
+  /** Existing tags, for suggestions as you type (explicit ones never shown). */
+  const [knownTags, setKnownTags] = useState<string[]>([]);
   // F.30: a change that would show the post to more people or put your name
   // on it waits for an answer. "audience": Anonymous from Followers or
   // Mutuals (Public / Link only / Cancel). A mode: an anonymous vent becoming
@@ -149,7 +156,7 @@ export default function Write() {
   const [quoteGone, setQuoteGone] = useState(false);
   const [communities, setCommunities] = useState<Community[]>([]);
   const [stories, setStories] = useState<StoryListItem[]>([]);
-  const [threads, setThreads] = useState<string[]>([]);
+  const [threads, setThreads] = useState<{ title: string; count: number }[]>([]);
   const [communitiesLoaded, setCommunitiesLoaded] = useState(false);
   // The formatting bar shows while the post's text has focus.
   const [bodyFocused, setBodyFocused] = useState(false);
@@ -200,7 +207,7 @@ export default function Write() {
       supabase
         .from("fragments")
         .select(
-          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, story_id, allow_reposts, quote_of, is_sensitive",
+          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, series_position, story_id, allow_reposts, quote_of, is_sensitive",
         )
         .eq("id", editId)
         .maybeSingle(),
@@ -291,10 +298,17 @@ export default function Write() {
       .eq("post_type", "thread")
       .not("series_title", "is", null)
       .order("created_at", { ascending: false })
-      .limit(50)
+      .limit(200)
       .then(({ data }) => {
-        const names = [...new Set(((data ?? []) as { series_title: string }[]).map((r) => r.series_title))];
-        setThreads(names.slice(0, 8));
+        setThreads(threadsFrom((data ?? []) as { series_title: string }[]));
+      });
+    supabase
+      .from("tags")
+      .select("tag, category")
+      .order("tag")
+      .limit(2000)
+      .then(({ data }) => {
+        setKnownTags(appSafeTags((data ?? []) as { tag: string; category: string | null }[]).map((t) => t.tag));
       });
   }, [api, supabase, userId]);
 
@@ -607,10 +621,24 @@ export default function Write() {
               {threads.length ? (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   {threads.map((t) => (
-                    <Chip key={t} label={t} selected={draft.threadTitle === t} onPress={() => setDraft({ ...draft, threadTitle: t })} />
+                    <Chip
+                      key={t.title}
+                      label={t.title}
+                      selected={draft.threadTitle === t.title}
+                      // As on the web: picking one fills in the next part.
+                      onPress={() => setDraft({ ...draft, threadTitle: t.title, threadPosition: draft.threadPosition ?? t.count + 1 })}
+                    />
                   ))}
                 </View>
               ) : null}
+              <Field
+                label="Part # (optional)"
+                value={draft.threadPosition ? String(draft.threadPosition) : ""}
+                onChangeText={(t) => setDraft({ ...draft, threadPosition: parsePart(t) })}
+                placeholder="1, 2, 3…"
+                keyboardType="number-pad"
+                maxLength={4}
+              />
             </View>
           ) : null}
 
@@ -784,6 +812,13 @@ export default function Write() {
                 autoCapitalize="none"
                 hint="Separate with commas. Explicit sexual tags aren't allowed."
               />
+              {tagSuggestions(tagText, knownTags).length ? (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }} accessibilityLabel="Suggested tags">
+                  {tagSuggestions(tagText, knownTags).map((t) => (
+                    <Chip key={t} label={`#${t}`} onPress={() => setTagText(withTagSuggestion(tagText, t))} />
+                  ))}
+                </View>
+              ) : null}
             </View>
           </Section>
           {serverDraftId ? <Button label="Delete draft" kind="danger" onPress={deleteDraft} /> : null}

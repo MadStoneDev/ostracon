@@ -163,6 +163,10 @@ run migrations/029_reactions_sensitive.sql
 echo "== re-running 029 (must be a no-op)"
 run migrations/029_reactions_sensitive.sql
 run tests/029_reactions_sensitive.test.sql
-# What "Make my profile private" hides, from a second account (F.30; no migration).
+run migrations/030_mutuals_only_profile_extras.sql
+echo "== re-running 030 (must be a no-op)"
+run migrations/030_mutuals_only_profile_extras.sql
+run tests/030_mutuals_only_profile_extras.test.sql
+# What "Photos and reactions for mutuals only" hides, from a mutual, a follower and a stranger (F.30; mutuals since 030).
 run tests/profile_privacy.test.sql
 echo "All database tests passed."

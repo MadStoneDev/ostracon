@@ -37,7 +37,7 @@ export function MfaForm({
       const { data: factors } = await supabase.auth.mfa.listFactors();
       const factor = factors?.totp?.find((f) => f.status === "verified");
       if (!factor) {
-        setError("No authenticator is set up for this account. Sign out and sign in on the website.");
+        setError("No authenticator is set up for this account. Sign out and sign in again.");
         return;
       }
       const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.trim() });

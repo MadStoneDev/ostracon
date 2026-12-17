@@ -12,6 +12,7 @@ import {
   DELETE_ACCOUNT,
   signOutLabel,
   AGE_RESTRICTED,
+  qrSvgFromDataUri,
 } from "../src/account-copy.ts";
 import { YOUNG_PEOPLE_HELP_LINES } from "../src/crisis-resources.ts";
 
@@ -51,10 +52,19 @@ test("settings say exactly what privacy and messaging do (F.30)", async () => {
   const { SETTINGS, PRIVATE_PROFILE_HINT, WHO_CAN_MESSAGE_HINT } = await import("../src/account-copy.ts");
   // What supabase/tests/profile_privacy.test.sql found from a second account.
   assert.equal(SETTINGS.privateProfileHint, PRIVATE_PROFILE_HINT);
-  assert.match(PRIVATE_PROFILE_HINT, /^Hides your photos and your Reacted tab from people who don't follow you\./);
-  assert.match(PRIVATE_PROFILE_HINT, /posts, stories, communities and follows still show/);
-  assert.match(PRIVATE_PROFILE_HINT, /anyone can follow you/);
+  // Mutuals only since F.34 (migration 030).
+  assert.equal(SETTINGS.privateProfile, "Photos and reactions for mutuals only");
+  assert.equal(PRIVATE_PROFILE_HINT, "Only people you follow back can see your photos and the posts you've reacted to.");
   // People you follow skip the request step (migration 003).
   assert.equal(SETTINGS.whoCanMessageHint, WHO_CAN_MESSAGE_HINT);
   assert.match(WHO_CAN_MESSAGE_HINT, /^Unless you choose No one, people you follow can message you without a request\./);
+});
+
+test("two-step QR: the SVG from Supabase's data URI, raw or percent-encoded", () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h1v1H0z"/></svg>';
+  assert.equal(qrSvgFromDataUri(`data:image/svg+xml;utf-8,${svg}`), svg);
+  assert.equal(qrSvgFromDataUri(`data:image/svg+xml,${encodeURIComponent(svg)}`), svg);
+  assert.equal(qrSvgFromDataUri("data:image/png;base64,AAAA"), null);
+  assert.equal(qrSvgFromDataUri("data:image/svg+xml;base64,PHN2Zz4="), null);
+  assert.equal(qrSvgFromDataUri("not a uri"), null);
 });

@@ -38,6 +38,8 @@ export type Draft = {
   communityId: string | null;
   /** Thread mode: the thread's name. */
   threadTitle: string;
+  /** Thread mode: "Part #" (optional; F.34, as on the web). */
+  threadPosition: number | null;
   /** Story mode: the story the chapter goes in. */
   storyId: string | null;
   tags: string[];
@@ -68,6 +70,7 @@ export const EMPTY_DRAFT: Draft = {
   visibility: "public",
   communityId: null,
   threadTitle: "",
+  threadPosition: null,
   storyId: null,
   tags: [],
   scheduledFor: null,
@@ -102,6 +105,7 @@ export function withMode(draft: Draft, mode: WriteMode): Draft {
     mode,
     anonymous: mode === "vent" ? draft.anonymous : false,
     threadTitle: mode === "thread" ? draft.threadTitle : "",
+    threadPosition: mode === "thread" ? draft.threadPosition : null,
     storyId: mode === "story" ? draft.storyId : null,
     // A chapter can't quote a post.
     quoteOf: mode === "story" ? null : draft.quoteOf,
@@ -203,7 +207,10 @@ export function buildRequest(draft: Draft): { path: string; body: Record<string,
   body.allowReposts = draft.allowReposts;
   if (draft.quoteOf) body.quoteOf = draft.quoteOf;
   if (draft.communityId) body.communityId = draft.communityId;
-  if (draft.mode === "thread") body.seriesTitle = draft.threadTitle.trim();
+  if (draft.mode === "thread") {
+    body.seriesTitle = draft.threadTitle.trim();
+    if (draft.threadPosition) body.seriesPosition = draft.threadPosition;
+  }
   if (draft.mode === "vent" && draft.anonymous) body.isAnonymous = true;
   return { path: "/api/posts", body };
 }
@@ -224,6 +231,7 @@ export function buildDraftUpdate(draft: Draft, id: string, isDraft: boolean): { 
   if (draft.mode !== "story") {
     out.communityId = draft.communityId ?? null;
     out.seriesTitle = draft.mode === "thread" ? draft.threadTitle.trim() : null;
+    out.seriesPosition = draft.mode === "thread" ? draft.threadPosition : null;
     out.isAnonymous = draft.mode === "vent" && draft.anonymous;
   }
   return { path: `/api/posts/${id}`, body: out };
@@ -251,6 +259,7 @@ export function draftFromServer(d: DraftDetail): Draft {
     visibility: d.visibility,
     communityId: mode === "story" ? null : d.communityId,
     threadTitle: mode === "thread" ? (d.seriesTitle ?? "") : "",
+    threadPosition: mode === "thread" ? (d.seriesPosition ?? null) : null,
     storyId: mode === "story" ? d.storyId : null,
     tags: d.tags,
     scheduledFor: null,
@@ -274,6 +283,7 @@ export type EditablePost = {
   content_warning: string | null;
   community_id: string | null;
   series_title: string | null;
+  series_position?: number | null;
   story_id: string | null;
   allow_reposts: boolean | null;
   quote_of?: string | null;
@@ -297,6 +307,7 @@ export function draftFromPost(p: EditablePost): Draft {
     visibility: p.visibility ?? "public",
     communityId: mode === "story" ? null : p.community_id,
     threadTitle: mode === "thread" ? (p.series_title ?? "") : "",
+    threadPosition: mode === "thread" ? (p.series_position ?? null) : null,
     storyId: mode === "story" ? p.story_id : null,
     tags: p.tags,
     scheduledFor: null,
@@ -343,4 +354,45 @@ export function withSensitiveAnswer(body: Record<string, unknown>, answer: Sensi
   if (answer === "mark") return { ...body, isSensitive: true };
   if (answer === "as-is") return { ...body, isSensitive: false, sensitiveConfirmed: true };
   return body;
+}
+
+/** "Part #" as typed: a whole number from 1, or null when empty. */
+export function parsePart(input: string): number | null {
+  const digits = input.replace(/\D/g, "");
+  if (!digits) return null;
+  return Math.max(1, Math.min(9999, parseInt(digits, 10)));
+}
+
+/** The writer's threads, newest first, with how many posts each has (for "Part #": the next one). */
+export function threadsFrom(rows: readonly { series_title: string }[], max = 8): { title: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const r of rows) counts.set(r.series_title, (counts.get(r.series_title) ?? 0) + 1);
+  return [...counts.entries()].slice(0, max).map(([title, count]) => ({ title, count }));
+}
+
+/**
+ * Tag suggestions as you type (F.34, like the web's tag selector): existing
+ * tags matching the part after the last comma, those starting with it
+ * first, leaving out tags already typed. `known` should already be
+ * app-safe (appSafeTags).
+ */
+export function tagSuggestions(text: string, known: readonly string[], max = 5): string[] {
+  const parts = text.split(",");
+  const needle = parts[parts.length - 1].trim().replace(/^#+/, "").toLowerCase();
+  if (!needle) return [];
+  const typed = new Set(parts.slice(0, -1).map((p) => p.trim().replace(/^#+/, "").toLowerCase()));
+  const matches = known.filter((t) => {
+    const l = t.toLowerCase();
+    return l !== needle && l.includes(needle) && !typed.has(l);
+  });
+  const starts = matches.filter((t) => t.toLowerCase().startsWith(needle));
+  const rest = matches.filter((t) => !t.toLowerCase().startsWith(needle));
+  return [...starts, ...rest].slice(0, max);
+}
+
+/** The tag text with the part being typed replaced by a picked suggestion, ready for the next. */
+export function withTagSuggestion(text: string, tag: string): string {
+  const parts = text.split(",");
+  parts[parts.length - 1] = parts.length > 1 ? ` ${tag}` : tag;
+  return `${parts.join(",")}, `;
 }

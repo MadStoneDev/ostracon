@@ -1,6 +1,7 @@
 import { Stack, router } from "expo-router";
 import { useEffect } from "react";
 import { DrawerProvider } from "@/components/Drawer";
+import { ModerationNotices } from "@/components/ModerationNotices";
 import { openPath } from "@/lib/open";
 import { draftStore } from "@/state/draft";
 import { pendingLink } from "@/state/links";
@@ -34,6 +35,8 @@ export default function AppLayout() {
       {/* First run: its own buttons leave it, not a swipe. */}
       <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
     </Stack>
+    {/* A moderator's warning or an age check, as the website's banners show (F.34). */}
+    <ModerationNotices />
     </DrawerProvider>
   );
 }

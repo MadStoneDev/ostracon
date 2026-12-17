@@ -54,6 +54,25 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.34: app parity and profile privacy (2026-12-18)
+
+Run migration 030 (`030_mutuals_only_profile_extras.sql`, after 029; safe
+to run twice), then push and deploy. Until 030 runs, followers can still
+see what the new Settings line says they can't.
+
+- [ ] **Mutuals only:** with "Photos and reactions for mutuals only" on,
+      look at your profile from a mutual (sees photos and Reacted), a
+      follower you don't follow back and a stranger (neither sees them).
+- [ ] Someone who had "Make my profile private" on still has it on.
+- [ ] **Two-step:** Settings › Security: turn on, cancel, turn on again
+      (works), finish; Turn off asks for a code, and a wrong one is refused.
+- [ ] **Notifications:** different reactions to one post make one row with
+      up to three emoji, readable in day and night.
+
+Decide:
+- [ ] **Your stats** (Ostracon+): web only. Build it for the app (a new
+      API route and a screen), or hide the web entry until Phase G?
+
 ### Phase F.33: reactions rework, part 2: the screens (2026-12-16)
 
 Ships with F.32: run migration 029 (it changed in F.33: the All tab and
@@ -228,11 +247,6 @@ The F.30 commit is local: push it with the F.29 push above.
       `docs/mobile/STORE.md` (message requests, who can read posts) and
       the photos line in the App Store privacy label, when you next edit
       the listings.
-- [ ] **Decision: "Make my profile private"**: it hides only your photos
-      and Reacted tab from people who don't follow you; anyone can follow
-      without approval, and then sees them. Settings now says exactly
-      that. If you want it to mean more (approval to follow, hiding
-      posts or follow lists), that's a new feature and a migration.
 
 ### Phase F.29: audit clean-up, CI (2026-12-16)
 
@@ -1194,6 +1208,29 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### F.34: app parity and profile privacy (2026-12-18)
+
+**Needs a new development build** (`expo-clipboard` is a native module),
+migration 030 and the F.34 web deploy.
+
+- [ ] **Two-step on:** Settings › Security: the QR code scans, Copy key
+      pastes into an authenticator, a wrong code is refused, the right one
+      turns it on. Cancel, then start again: works.
+- [ ] **Two-step off:** asks for a current code; a wrong one is refused.
+- [ ] **Tags:** with adult content off, add "kink": it lists as "Hidden
+      tag"; tap to show, tap to hide; set it to Show and it goes. The
+      website shows the same list.
+- [ ] **Mutuals only:** the switch and its line read as on the web; photos
+      and Reacted from a mutual, a follower and a stranger.
+- [ ] **Notifications:** one row per post with one, two and three emoji
+      (iOS and Android, largest text). The push still names one reaction.
+- [ ] **Warnings:** warn a test account: the sheet shows the rule and
+      note; "I understand" clears it here and on the web. An age check
+      opens Support with the reason picked.
+- [ ] **Write:** Thread's "Part #" fills in from a thread chip, saves and
+      reloads on edit; tag suggestions fill in, never explicit ones.
+- [ ] **Links:** a tag link and a Settings › Security link open in the app.
 
 ### F.33: reactions rework, part 2: the screens (2026-12-16)
 

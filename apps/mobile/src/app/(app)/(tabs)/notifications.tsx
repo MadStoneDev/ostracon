@@ -97,7 +97,7 @@ export default function Notifications() {
     const system = systemNotificationText(g.lead.type);
     if (system) return { who: null, what: system };
     const who = actorsLine(g.actors.map((a) => a.name));
-    return { who, what: notificationAction(g.lead.type, reactionByKey(g.lead.reaction_key)?.emoji) };
+    return { who, what: notificationAction(g.lead.type) };
   }
 
   return (
@@ -159,10 +159,8 @@ export default function Notifications() {
                 <View
                   style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: g.unread ? c.coral : c.sand }}
                 >
-                  {g.lead.type === "reaction" && reactionByKey(g.lead.reaction_key) ? (
-                    <Txt style={{ fontSize: 18, lineHeight: 22 }} maxFontSizeMultiplier={1.2} accessible={false}>
-                      {reactionByKey(g.lead.reaction_key)!.emoji}
-                    </Txt>
+                  {emojiFor(g).length ? (
+                    <ReactionCluster emoji={emojiFor(g)} />
                   ) : (
                     <Icon icon={iconFor(g.lead)} size={18} tone={g.unread ? "onCoral" : "pencil"} />
                   )}
@@ -198,5 +196,28 @@ export default function Notifications() {
         />
       )}
     </Screen>
+  );
+}
+
+/** Reactions to a post (F.34): up to three of the emoji used, most used first. */
+function emojiFor(g: NotificationGroup): string[] {
+  return g.reactions.map((k) => reactionByKey(k)?.emoji).filter((e): e is string => !!e);
+}
+
+/** One emoji fills the circle; two sit side by side; three make a small triangle. */
+function ReactionCluster({ emoji }: { emoji: string[] }) {
+  const size = emoji.length === 1 ? 18 : emoji.length === 2 ? 14 : 13;
+  return (
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", width: emoji.length === 3 ? 30 : undefined }}
+    >
+      {emoji.map((e, i) => (
+        <Txt key={i} style={{ fontSize: size, lineHeight: size + 3 }} maxFontSizeMultiplier={1.2} accessible={false}>
+          {e}
+        </Txt>
+      ))}
+    </View>
   );
 }

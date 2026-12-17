@@ -11,7 +11,6 @@ import {
   IconCheck,
 } from "@tabler/icons-react";
 import { buttonVariants } from "@/components/ui/button";
-import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { TWO_STEP } from "@ostracon/shared/account-copy";
 
 type TwoFactorSetupProps = {
@@ -28,7 +27,10 @@ export default function TwoFactorSetup({
   const [isMfaEnabled, setIsMfaEnabled] = useState(initialEnabled);
   const [isEnrolling, setIsEnrolling] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [confirmOff, setConfirmOff] = useState(false);
+  // Turning off asks for a current code first (F.34, the same as the app).
+  const [turningOff, setTurningOff] = useState(false);
+  const [offCode, setOffCode] = useState("");
+  const [offError, setOffError] = useState<string | null>(null);
 
   // Enrollment state
   const [qrCode, setQrCode] = useState<string | null>(null);
@@ -36,9 +38,18 @@ export default function TwoFactorSetup({
   const [factorId, setFactorId] = useState<string | undefined>(initialFactorId);
   const [verifyCode, setVerifyCode] = useState("");
 
+  /** Removes authenticators started but never confirmed (a cancelled setup), which would block a new one. */
+  const clearUnverified = async () => {
+    const { data } = await supabase.auth.mfa.listFactors();
+    for (const f of data?.all ?? []) {
+      if (f.factor_type === "totp" && f.status !== "verified") await supabase.auth.mfa.unenroll({ factorId: f.id });
+    }
+  };
+
   const handleEnroll = async () => {
     setIsLoading(true);
     try {
+      await clearUnverified();
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: "totp",
         friendlyName: "Ostracon Authenticator",
@@ -54,7 +65,7 @@ export default function TwoFactorSetup({
       setFactorId(data.id);
       setIsEnrolling(true);
     } catch {
-      toast({ title: "Couldn't start setting up two-step sign-in", variant: "destructive" });
+      toast({ title: TWO_STEP.startFailed, variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
@@ -78,7 +89,7 @@ export default function TwoFactorSetup({
       });
 
       if (verify.error) {
-        toast({ title: "Invalid code. Please try again.", variant: "destructive" });
+        toast({ title: TWO_STEP.badCode, variant: "destructive" });
         return;
       }
 
@@ -86,6 +97,7 @@ export default function TwoFactorSetup({
       setIsEnrolling(false);
       setQrCode(null);
       setSecret(null);
+      setVerifyCode("");
       toast({ title: TWO_STEP.turnedOn });
     } catch {
       toast({ title: "Verification failed", variant: "destructive" });
@@ -96,29 +108,51 @@ export default function TwoFactorSetup({
 
   const handleDisable = async () => {
     if (!factorId) return;
+    if (!/^\d{6}$/.test(offCode)) {
+      setOffError(TWO_STEP.codeNeeded);
+      return;
+    }
 
     setIsLoading(true);
+    setOffError(null);
     try {
+      const verified = await supabase.auth.mfa.challengeAndVerify({ factorId, code: offCode });
+      if (verified.error) {
+        setOffError(TWO_STEP.badCode);
+        return;
+      }
       const { error } = await supabase.auth.mfa.unenroll({ factorId });
       if (error) {
-        toast({ title: error.message, variant: "destructive" });
+        setOffError(TWO_STEP.offFailed);
         return;
       }
 
       setIsMfaEnabled(false);
       setFactorId(undefined);
+      setTurningOff(false);
+      setOffCode("");
       toast({ title: TWO_STEP.turnedOff });
     } catch {
-      toast({ title: "Couldn't turn off two-step sign-in", variant: "destructive" });
+      setOffError(TWO_STEP.offFailed);
     } finally {
       setIsLoading(false);
     }
   };
 
+  const cancelEnroll = () => {
+    const pending = factorId;
+    setIsEnrolling(false);
+    setQrCode(null);
+    setSecret(null);
+    setVerifyCode("");
+    setFactorId(undefined);
+    if (pending) void supabase.auth.mfa.unenroll({ factorId: pending }).catch(() => {});
+  };
+
   const copySecret = () => {
     if (secret) {
       navigator.clipboard.writeText(secret);
-      toast({ title: "Secret copied to clipboard" });
+      toast({ title: TWO_STEP.copied });
     }
   };
 
@@ -137,14 +171,18 @@ export default function TwoFactorSetup({
       </div>
 
       {/* Enabled state */}
-      {isMfaEnabled && !isEnrolling && (
+      {isMfaEnabled && !isEnrolling && !turningOff && (
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5 rounded-pill border border-rule-strong px-3 py-1 text-ui font-medium text-ink">
             <IconCheck size={16} stroke={1.5} aria-hidden="true" />
             On
           </span>
           <button
-            onClick={() => setConfirmOff(true)}
+            onClick={() => {
+              setOffCode("");
+              setOffError(null);
+              setTurningOff(true);
+            }}
             disabled={isLoading}
             className="press inline-flex min-h-tap items-center rounded-pill px-4 text-ui font-medium text-destructive transition-colors duration-200 ease-out hover:bg-destructive/10 disabled:opacity-50"
           >
@@ -167,10 +205,7 @@ export default function TwoFactorSetup({
       {/* Enrollment flow */}
       {isEnrolling && qrCode && (
         <div className="mt-4 space-y-4">
-          <p className="text-ui text-ink">
-            Scan this QR code with your authenticator app (Google Authenticator,
-            Authy, 1Password, etc.):
-          </p>
+          <p className="text-ui text-ink">{TWO_STEP.scan}</p>
 
           <div className="flex justify-center p-4 bg-white rounded-card w-fit mx-auto">
             <Image
@@ -188,8 +223,8 @@ export default function TwoFactorSetup({
               <button
                 onClick={copySecret}
                 className="press inline-flex size-11 shrink-0 items-center justify-center rounded-pill text-ink transition-colors duration-200 ease-out hover:bg-sheet"
-                title="Copy secret"
-                aria-label="Copy secret"
+                title={TWO_STEP.copySecret}
+                aria-label={TWO_STEP.copySecret}
               >
                 <IconCopy size={18} stroke={1.5} aria-hidden="true" />
               </button>
@@ -198,7 +233,7 @@ export default function TwoFactorSetup({
 
           <div>
             <label htmlFor="mfa-verify-code" className="block text-ui font-medium text-ink mb-2">
-              Enter the 6-digit code from your authenticator app:
+              {TWO_STEP.setupCode}
             </label>
             <div className="flex gap-2">
               <input
@@ -218,34 +253,72 @@ export default function TwoFactorSetup({
                 disabled={isLoading || verifyCode.length !== 6}
                 className={buttonVariants({ variant: "accent" })}
               >
-                {isLoading ? "…" : "Verify"}
+                {isLoading ? "…" : TWO_STEP.confirmSetup}
               </button>
             </div>
           </div>
 
           <button
-            onClick={() => {
-              setIsEnrolling(false);
-              setQrCode(null);
-              setSecret(null);
-            }}
+            onClick={cancelEnroll}
+            disabled={isLoading}
             className="inline-flex min-h-tap items-center text-ui text-pencil transition-colors duration-200 ease-out hover:text-ink"
           >
-            Cancel setup
+            {TWO_STEP.cancelSetup}
           </button>
         </div>
       )}
 
-      <ConfirmDialog
-        open={confirmOff}
-        onOpenChange={setConfirmOff}
-        title={TWO_STEP.turnOffTitle}
-        description={TWO_STEP.turnOffBody}
-        confirmLabel={TWO_STEP.turnOff}
-        variant="destructive"
-        isLoading={isLoading}
-        onConfirm={handleDisable}
-      />
+      {/* Turning off: a current code first */}
+      {isMfaEnabled && turningOff && (
+        <form
+          className="mt-2 space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleDisable();
+          }}
+        >
+          <h3 className="font-reading text-base font-semibold text-ink">{TWO_STEP.turnOffTitle}</h3>
+          <label htmlFor="mfa-off-code" className="block text-ui text-ink">
+            {TWO_STEP.turnOffCode}
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="mfa-off-code"
+              type="text"
+              value={offCode}
+              onChange={(e) => setOffCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="000000"
+              autoComplete="one-time-code"
+              aria-invalid={offError ? true : undefined}
+              aria-describedby={offError ? "mfa-off-error" : undefined}
+              className="h-11 min-w-0 flex-grow rounded-field border border-rule-strong bg-sheet px-3 text-center font-mono text-lg tracking-widest text-ink placeholder:text-pencil/80 transition-colors duration-200 ease-out focus-visible:border-coral-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/50"
+              maxLength={6}
+              inputMode="numeric"
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={isLoading || offCode.length !== 6}
+              className={buttonVariants({ variant: "danger" })}
+            >
+              {isLoading ? "…" : TWO_STEP.turnOff}
+            </button>
+          </div>
+          {offError && (
+            <p id="mfa-off-error" role="alert" className="text-ui text-destructive">
+              {offError}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => setTurningOff(false)}
+            disabled={isLoading}
+            className="inline-flex min-h-tap items-center text-ui text-pencil transition-colors duration-200 ease-out hover:text-ink"
+          >
+            Cancel
+          </button>
+        </form>
+      )}
     </div>
   );
 }

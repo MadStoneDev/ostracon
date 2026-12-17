@@ -144,17 +144,26 @@ export default function NotificationList({
   );
 }
 
-function iconFor(n: NotificationItem, unread: boolean) {
+function iconFor(group: NotificationGroup, unread: boolean) {
+  const n = group.lead;
   const size = 18;
-  if (n.type === "reaction") {
-    const r = reactionByKey(n.reaction_key);
-    if (r) {
-      return (
-        <span aria-hidden="true" className={unread ? "text-[18px] leading-none" : "text-[18px] leading-none opacity-80"}>
-          {r.emoji}
-        </span>
-      );
-    }
+  // Reactions to a post (F.34): up to three of the emoji used, most used first.
+  const emoji = group.reactions.map((k) => reactionByKey(k)?.emoji).filter((e): e is string => !!e);
+  if (emoji.length) {
+    return (
+      <span
+        aria-hidden="true"
+        className={cn(
+          "flex flex-wrap items-center justify-center leading-none",
+          emoji.length === 1 ? "text-[18px]" : emoji.length === 2 ? "gap-px text-[14px]" : "w-[28px] text-[13px]",
+          !unread && "opacity-80",
+        )}
+      >
+        {emoji.map((e, i) => (
+          <span key={i}>{e}</span>
+        ))}
+      </span>
+    );
   }
   const Glyph = ICONS[notificationIconName(n.type)];
   return <Glyph size={size} aria-hidden="true" />;
@@ -176,7 +185,7 @@ function NotificationRow({ group, onOpen }: { group: NotificationGroup; onOpen: 
   const n = group.lead;
   const system = systemNotificationText(n.type);
   const who = actorsLine(group.actors.map((a) => a.name));
-  const what = notificationAction(n.type, reactionByKey(n.reaction_key)?.emoji);
+  const what = notificationAction(n.type);
   const detail =
     n.commentExcerpt && ["comment", "reply", "mention"].includes(n.type)
       ? `“${n.commentExcerpt}”`
@@ -200,7 +209,7 @@ function NotificationRow({ group, onOpen }: { group: NotificationGroup; onOpen: 
             group.unread ? "bg-coral text-on-coral" : "bg-sand text-pencil",
           )}
         >
-          {iconFor(n, group.unread)}
+          {iconFor(group, group.unread)}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
           <span className="text-ui-lg leading-snug">

@@ -29,12 +29,13 @@ export const WHO_CAN_MESSAGE_HINT =
   "Unless you choose No one, people you follow can message you without a request. With Everyone, other people's messages arrive as requests.";
 
 /**
- * Under "Make my profile private": exactly what it hides, checked from a
- * second account (supabase/tests/profile_privacy.test.sql). Anyone can
- * follow without approval, and following shows both again.
+ * Under "Photos and reactions for mutuals only" (F.34; the setting key is
+ * still `make_profile_private`, migration 030): exactly what it hides,
+ * checked from a mutual, a follower and a stranger
+ * (supabase/tests/profile_privacy.test.sql). Only people you follow back
+ * see your photos and Reacted tab; followers you don't follow back don't.
  */
-export const PRIVATE_PROFILE_HINT =
-  "Hides your photos and your Reacted tab from people who don't follow you. Your name, bio, posts, stories, communities and follows still show, and anyone can follow you.";
+export const PRIVATE_PROFILE_HINT = "Only people you follow back can see your photos and the posts you've reacted to.";
 
 export const SETTINGS = {
   title: "Settings",
@@ -55,7 +56,7 @@ export const SETTINGS = {
   },
   blurNsfw: "Blur NSFW posts until tapped",
   openCws: { label: "Open content warnings automatically", hint: "Posts with a CW start expanded." },
-  privateProfile: "Make my profile private",
+  privateProfile: "Photos and reactions for mutuals only",
   privateProfileHint: PRIVATE_PROFILE_HINT,
   whoCanMessageHint: WHO_CAN_MESSAGE_HINT,
   tags: "Blocked & muted tags",
@@ -155,10 +156,44 @@ export const TWO_STEP = {
   turnedOn: "Two-step sign-in is on",
   turnedOff: "Two-step sign-in is off",
   turnOffTitle: "Turn off two-step sign-in?",
-  turnOffBody: "You'll only need the code we email you to sign in.",
   verify: "Continue",
   signOut: "Sign out",
+  // Setting up (F.34: the same steps on the website and in the app).
+  scan: "Scan this QR code with your authenticator app (Google Authenticator, Authy, 1Password and others), or copy the key below into it.",
+  secretLabel: "Setup key",
+  copySecret: "Copy key",
+  copied: "Key copied",
+  setupCode: "Then enter the 6-digit code it shows.",
+  confirmSetup: "Turn on",
+  cancelSetup: "Cancel setup",
+  startFailed: "Couldn't start setting up two-step sign-in. Try again.",
+  // Turning off: a current code first, so a phone left unlocked can't do it.
+  turnOffCode: "Enter a current code from your authenticator app to turn off two-step sign-in. You'll only need the code we email you to sign in.",
+  badCode: "That code didn't work. Check your authenticator app and try again.",
+  codeNeeded: "Enter the 6-digit code from your authenticator app.",
+  offFailed: "Couldn't turn off two-step sign-in. Try again.",
 } as const;
+
+/**
+ * The SVG text of the QR code Supabase returns from `mfa.enroll` (a
+ * `data:image/svg+xml` URI, its SVG raw or percent-encoded), for drawing it
+ * with react-native-svg. Null when it isn't an SVG data URI.
+ */
+export function qrSvgFromDataUri(uri: string): string | null {
+  const match = /^data:image\/svg\+xml(;[^,]*)?,/i.exec(uri);
+  if (!match) return null;
+  const body = uri.slice(match[0].length);
+  if (/;base64/i.test(match[1] ?? "")) return null;
+  let svg = body;
+  if (!body.trimStart().startsWith("<")) {
+    try {
+      svg = decodeURIComponent(body);
+    } catch {
+      return null;
+    }
+  }
+  return svg.trimStart().startsWith("<svg") || svg.trimStart().startsWith("<?xml") ? svg : null;
+}
 
 export const SIGN_OUT_EVERYWHERE = {
   section: "Sessions",

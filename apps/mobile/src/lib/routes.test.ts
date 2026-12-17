@@ -25,6 +25,21 @@ test("pages the app doesn't have go to the website", () => {
   assert.deepEqual(destinationFor(null), { kind: "app", href: "/" });
 });
 
+test("website pages the app has screens for open in the app (F.34)", () => {
+  const id = "11111111-2222-3333-4444-555555555555";
+  assert.deepEqual(destinationFor("https://ostracon.app/tag/night-shift"), { kind: "app", href: "/tag/night-shift" });
+  assert.deepEqual(destinationFor(`/post/${id}/likes`), { kind: "app", href: `/post/${id}` });
+  for (const p of ["/settings/notifications", "/settings/people", "/settings/profile", "/settings/security", "/settings/accounts"]) {
+    assert.deepEqual(destinationFor(p), { kind: "app", href: p });
+  }
+  assert.deepEqual(destinationFor("/settings/content"), { kind: "app", href: "/settings/tags" });
+  assert.deepEqual(destinationFor("/profile/edit"), { kind: "app", href: "/settings/profile" });
+  assert.deepEqual(destinationFor("/post/new"), { kind: "app", href: "/write" });
+  assert.deepEqual(destinationFor("/messages/new"), { kind: "app", href: "/messages/new" });
+  // Still the website: Ostracon+ and your stats.
+  assert.deepEqual(destinationFor("/profile/analytics"), { kind: "web", path: "/profile/analytics" });
+});
+
 test("every notification the web links somewhere has a destination", () => {
   const base = { id: "n", actor_id: null, fragment_id: null, comment_id: null, read: false, created_at: null };
   assert.equal(destinationFor(notificationHref({ ...base, type: "reaction", fragment_id: id })).kind, "app");

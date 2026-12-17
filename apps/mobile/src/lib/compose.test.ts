@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, draftFromPost, canBeAnonymous, draftFromServer, checkDraft, parseTags, repostsPossible, schedulePresets, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, draftFromPost, canBeAnonymous, draftFromServer, checkDraft, parsePart, parseTags, repostsPossible, schedulePresets, tagSuggestions, threadsFrom, withTagSuggestion, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -246,4 +246,34 @@ test("a new chapter's reposts switch starts at the previous chapter's (F.31)", (
   // The first chapter starts on.
   assert.equal(withStory({ ...chapter, allowReposts: false }, { id: "s3", lastChapterAllowsReposts: null }).allowReposts, true);
   assert.equal(withStory({ ...chapter, allowReposts: false }, { id: "s4" }).allowReposts, true);
+});
+
+test("thread Part #: typed, sent, edited and pre-filled from the thread (F.34)", () => {
+  assert.equal(parsePart(""), null);
+  assert.equal(parsePart("3"), 3);
+  assert.equal(parsePart("0"), 1);
+  assert.equal(parsePart("12a"), 12);
+  const thread = { ...EMPTY_DRAFT, mode: "thread" as const, text: "Hi", threadTitle: "Nights", threadPosition: 4 };
+  assert.equal(buildRequest(thread).body.seriesPosition, 4);
+  assert.equal(buildRequest({ ...thread, threadPosition: null }).body.seriesPosition, undefined);
+  assert.equal(buildDraftUpdate(thread, "p1", false).body.seriesPosition, 4);
+  assert.equal(buildDraftUpdate(withMode(thread, "vent"), "p1", false).body.seriesPosition, null);
+  assert.equal(withMode(thread, "vent").threadPosition, null);
+  assert.equal(draftFromServer({ ...savedDraft, kind: "thread", seriesTitle: "Nights", seriesPosition: 2 }).threadPosition, 2);
+  assert.deepEqual(
+    threadsFrom([{ series_title: "Nights" }, { series_title: "Days" }, { series_title: "Nights" }]),
+    [{ title: "Nights", count: 2 }, { title: "Days", count: 1 }],
+  );
+});
+
+test("tag suggestions: the part after the last comma, starts-with first, none repeated (F.34)", () => {
+  const known = ["grief", "night shift", "shift work", "midnight", "Grief support"];
+  assert.deepEqual(tagSuggestions("", known), []);
+  assert.deepEqual(tagSuggestions("nig", known), ["night shift", "midnight"]);
+  assert.deepEqual(tagSuggestions("night shift, shi", known), ["shift work"]);
+  assert.deepEqual(tagSuggestions("gri", known), ["grief", "Grief support"]);
+  assert.deepEqual(tagSuggestions("grief", known), ["Grief support"]);
+  assert.equal(withTagSuggestion("nig", "night shift"), "night shift, ");
+  assert.equal(withTagSuggestion("grief, nig", "night shift"), "grief, night shift, ");
+  assert.deepEqual(parseTags(withTagSuggestion("grief, nig", "night shift")), ["grief", "night shift"]);
 });

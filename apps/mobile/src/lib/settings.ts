@@ -73,20 +73,30 @@ export function nsfwRow(showNsfw: boolean): { value: string; hint: string } {
   return { value: onOff(showNsfw), hint: SETTINGS.nsfw.hint };
 }
 
-/** Tags the app can show: explicit ones stay on the website. */
-export function visibleTagList(tags: readonly string[]): { shown: string[]; hidden: number } {
-  const shown = tags.filter((t) => !isExplicitTag({ tag: t }));
-  return { shown, hidden: tags.length - shown.length };
+/**
+ * The filtered tags as the app lists them (F.34): every one can be changed
+ * or removed here, but an explicit tag (a blocked term, or an adult
+ * category's tag in `adultSlugs`) is `hidden`: it shows as "Hidden tag"
+ * until tapped, so its term never appears unasked. Filtering a tag never
+ * needs the adult-content setting.
+ */
+export function filteredTagEntries(
+  slugs: readonly string[],
+  adultSlugs: ReadonlySet<string> = new Set(),
+): { slug: string; hidden: boolean }[] {
+  return slugs.map((slug) => ({ slug, hidden: adultSlugs.has(slug) || isExplicitTag({ tag: slug }) }));
 }
 
-/** Why a typed tag can't be added in the app (explicit tags are web only), or null. */
+export const HIDDEN_TAG = {
+  label: "Hidden tag",
+  show: "Tap to show",
+  hide: "Tap to hide",
+  hint: "Shows the tag",
+} as const;
+
+/** Why a typed tag can't be added, or null. Explicit tags can be filtered too. */
 export function tagError(tag: string, blocklist: readonly string[], mutelist: readonly string[] = []): string | null {
-  const base = addTagError(tag, blocklist, mutelist);
-  if (base) return base;
-  if (isExplicitTag({ tag: tagSlug(tag) }) || isExplicitTag({ tag: tag.trim().replace(/^#/, "") })) {
-    return "That tag can only be managed on the website.";
-  }
-  return null;
+  return addTagError(tag, blocklist, mutelist);
 }
 
 export function normaliseTag(tag: string): string {

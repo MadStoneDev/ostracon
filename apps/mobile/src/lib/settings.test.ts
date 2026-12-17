@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nsfwRow, readSettings, settingsToSave, tagError, visibleTagList } from "./settings.ts";
+import { filteredTagEntries, nsfwRow, readSettings, settingsToSave, tagError } from "./settings.ts";
 
 test("missing settings read as the web's defaults", () => {
   const s = readSettings(null);
@@ -40,10 +40,16 @@ test("NSFW is read-only in the app", () => {
   assert.equal(nsfwRow(false).hint, "Web only. Your apps follow this setting.");
 });
 
-test("explicit tags are neither shown nor added in the app", () => {
-  assert.deepEqual(visibleTagList(["grief", "kink", "spiders"]), { shown: ["grief", "spiders"], hidden: 1 });
+test("explicit tags can be filtered in the app, listed as hidden until tapped", () => {
+  assert.deepEqual(filteredTagEntries(["grief", "kink", "spiders", "slow-burn"], new Set(["slow-burn"])), [
+    { slug: "grief", hidden: false },
+    { slug: "kink", hidden: true },
+    { slug: "spiders", hidden: false },
+    { slug: "slow-burn", hidden: true },
+  ]);
   assert.equal(tagError("#Spiders", []), null);
-  assert.match(tagError("bdsm", []) ?? "", /website/);
+  assert.equal(tagError("bdsm", []), null);
+  assert.match(tagError("bdsm", ["bdsm"]) ?? "", /already/);
   assert.match(tagError("grief", ["grief"]) ?? "", /already/);
   assert.match(tagError("  ", []) ?? "", /Type/);
   assert.match(tagError("spiders", [], ["spiders"]) ?? "", /already/);

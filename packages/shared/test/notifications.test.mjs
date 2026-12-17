@@ -38,19 +38,38 @@ test("repeated reactions to one post group: 'Nora and 11 others'", () => {
   assert.equal(groups[0].ids.length, 12);
   assert.equal(groups[0].unread, true);
   assert.equal(actorsLine(groups[0].actors.map((a) => a.name)), "Nora and 11 others");
-  assert.equal(`${actorsLine(["Nora"])} ${notificationAction("reaction", "🫂")}`, "Nora reacted 🫂 to your post");
+  assert.equal(`${actorsLine(["Nora"])} ${notificationAction("reaction")}`, "Nora reacted to your post");
 });
 
-test("different reactions, posts and kinds stay apart; order is newest first", () => {
+test("reactions group by post, whichever reaction: one row, up to three emoji, most used first (F.34)", () => {
+  const items = [
+    n({ actorName: "Priya", reaction_key: "hug" }),
+    n({ reaction_key: "heart" }),
+    n({ reaction_key: "heart" }),
+    n({ reaction_key: "laugh" }),
+    n({ reaction_key: "fire" }),
+  ];
+  const groups = groupNotifications(items);
+  assert.equal(groups.length, 1);
+  assert.equal(`${actorsLine(groups[0].actors.map((a) => a.name))} ${notificationAction("reaction")}`, "Priya and 4 others reacted to your post");
+  // heart twice, then the ties newest first.
+  assert.deepEqual(groups[0].reactions, ["heart", "hug", "laugh"]);
+  // Someone who changed their reaction counts once, with their newest.
+  const changed = groupNotifications([n({ actor_id: "x", reaction_key: "fire" }), n({ actor_id: "x", reaction_key: "hug" })]);
+  assert.deepEqual(changed[0].reactions, ["fire"]);
+  // Not reactions: none.
+  assert.deepEqual(groupNotifications([n({ type: "follow", fragment_id: null })])[0].reactions, []);
+});
+
+test("different posts and kinds stay apart; order is newest first", () => {
   const items = [
     n({ reaction_key: "vent.hug" }),
-    n({ reaction_key: "vent.heard" }),
     n({ fragment_id: "p2" }),
     n({ type: "comment", comment_id: "c1" }),
     n({ type: "comment", comment_id: "c2" }),
   ];
   const groups = groupNotifications(items);
-  assert.equal(groups.length, 5);
+  assert.equal(groups.length, 4);
   assert.deepEqual(groups.map((g) => g.id), items.map((i) => i.id));
 });
 

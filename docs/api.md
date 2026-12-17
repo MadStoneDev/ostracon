@@ -56,6 +56,17 @@ account's status themselves. Both share `apps/web/src/lib/server/caller-gate.ts`
 | `mfa_required` | The account has two-factor turned on and the session is `aal1`. Verify a TOTP code with supabase-js (`mfa.challenge` and `mfa.verify`), then retry with the new `aal2` access token. |
 | `terms_required` | The current Terms of Service and Privacy Policy aren't accepted. Also sends `termsVersion`, `privacyVersion` and `acceptAt: "/api/account/terms"`: show the documents and `POST` there. |
 
+**Setting up and turning off two-step sign-in** has no route: both apps use
+supabase-js with the user's session (F.34; the app's Settings › Security and
+the website's settings/security take the same steps). Setting up: remove any
+unverified TOTP factor left by a cancelled setup (`mfa.listFactors`,
+`mfa.unenroll`), `mfa.enroll({ factorType: "totp" })`, show its QR code
+(`totp.qr_code`, an SVG data URI; the app draws it with react-native-svg via
+`qrSvgFromDataUri()` in `packages/shared/src/account-copy.ts`) and its
+`totp.secret` to copy, then `mfa.challengeAndVerify` with a code from the
+authenticator; cancelling unenrolls the new factor. Turning off asks for a
+current code first: `mfa.challengeAndVerify`, then `mfa.unenroll`.
+
 ```json
 { "error": "Your account is suspended.", "code": "suspended", "suspendedUntil": "2026-12-20T00:00:00Z" }
 ```
@@ -650,15 +661,20 @@ excerpt, content warning and NSFW). `extrasFromRow()` in
 
 Reacting, or switching to another reaction, notifies the post's author
 (the real author for anonymous posts; never yourself). The `notifications` row
-has `type: "reaction"` and `reaction_key`; show it with the reaction's
-emoji: **"Priya reacted 🫂 to your post"** (`reactionNotificationText()`,
-`notificationAction()`), never the post's text.
+has `type: "reaction"` and `reaction_key`. The list groups them **by post,
+not by emoji** (F.34; `groupNotifications()` in
+`packages/shared/src/notifications.ts`): one row per post, **"Priya and 4
+others reacted to your post"** (`actorsLine()`, `notificationAction()`), with
+up to three of the reactions used in the row's icon, most used first (ties:
+the most recent first; each person's newest reaction counts once;
+`NotificationGroup.reactions`, keys to look up with `reactionByKey()`). Never
+the post's text.
 Switching replaces that person's earlier notification on the post (the old
 row is deleted and a new one inserted), so each person appears once per post.
-The push says the same ("Priya reacted 🫂 to your post", no post text), at
-most once per person and post, and obeys
-`settings.push_notifications.reactions`. A row without a known
-`reaction_key`: show "reacted to your post".
+The push is unchanged: one per person and post, naming the reaction ("Priya
+reacted 🫂 to your post", `reactionNotificationText()`, no post text), and
+obeys `settings.push_notifications.reactions`. A row without a known
+`reaction_key` still counts in its post's row, without an emoji.
 
 ## Stories
 
@@ -1357,6 +1373,12 @@ latest one with `acknowledged_at` null until they dismiss it.
 Mark one of your warnings as seen. `200`: `{ "acknowledged": true }`;
 `404` if it isn't yours.
 
+The app shows the latest unacknowledged warning, and an open
+`age_verification_warnings` row (read directly too), in a sheet over the
+signed-in screens, as the website's banners (F.34;
+`apps/mobile/src/components/ModerationNotices.tsx`): "I understand" calls
+this route; the age check links to Support.
+
 ## Appeals
 
 A person can appeal a staff decision about their account (a user report's
@@ -1542,7 +1564,7 @@ unless they turned off **Settings › Privacy › "Show posts I've reacted to"**
 (`profile_private.settings.show_reacted_posts`, on unless `false`;
 `reacted_posts_shown(user)` tells you, as an RPC, whether to show the tab).
 Turned off: `403 { "code": "hidden" }`. The database checks it too, as well
-as blocks either way, a private profile you don't follow, and a suspended or
+as blocks either way, a mutuals-only profile you aren't mutuals with, and a suspended or
 banned account (an empty list), and leaves out posts you can't see and
 posts by people you've blocked. Your own id works like `/api/me/reacted`.
 
@@ -1560,7 +1582,7 @@ or Bearer; account rules.
 
 Yours, or someone's, in order (reading rate limit). Someone else's follow
 their account: nothing across a block either way, from a suspended or banned
-account, or from a private profile you don't follow (an empty list).
+account, or from a mutuals-only profile you aren't mutuals with (an empty list).
 
 #### `POST /api/me/photos`
 
@@ -2088,8 +2110,10 @@ under row-level security). There is no route for it.
 
 Ordinary preferences stay writable: `blur_sensitive_content`,
 `expand_content_warnings`, `content_tag_blocklist`, `content_tag_mutelist`,
-`make_profile_private` (hides photos and the Reacted tab from people who
-don't follow you, nothing else: see `supabase/tests/profile_privacy.test.sql`),
+`make_profile_private` ("Photos and reactions for mutuals only" since F.34:
+only people you follow back see your photos and Reacted tab, so followers
+you don't follow back see neither; nothing else changes; migration 030, see
+`supabase/tests/profile_privacy.test.sql`),
 `allow_messages` (unless it's `none`, people you follow skip the request step),
 `email_notifications`,
 `push_notifications`, `email_digest_frequency` and `_version`, and any new

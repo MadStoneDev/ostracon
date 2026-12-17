@@ -1,6 +1,7 @@
 /**
- * Notifications (Notifications.dc.html): the filters, grouping of repeated
- * reactions ("Nora and 11 others reacted Heard to your post"), the wording
+ * Notifications (Notifications.dc.html): the filters, grouping of
+ * reactions by post ("Priya and 4 others reacted to your post", with up to
+ * three of the reactions used in the icon; F.34), the wording
  * and where each one links. Import-free for `node --test`; safe in the
  * browser. No emoji (DESIGN.md).
  */
@@ -53,11 +54,13 @@ export function notificationMatches(n: NotificationItem, filter: NotificationFil
   return n.post?.postType === "story" || n.post?.postType === "thread" || !!n.post?.storyId;
 }
 
-/** Notifications that group with others like them: reactions to one post (one reaction), likes on one comment. */
+/**
+ * Notifications that group with others like them: every reaction to one
+ * post, whichever reaction (F.34; "like" is the old name for one), and
+ * likes on one comment.
+ */
 function groupKey(n: NotificationItem): string | null {
-  if ((n.type === "reaction" || n.type === "like") && n.fragment_id) {
-    return `${n.type}:${n.fragment_id}:${n.reaction_key ?? ""}`;
-  }
+  if ((n.type === "reaction" || n.type === "like") && n.fragment_id) return `reaction:${n.fragment_id}`;
   if (n.type === "comment_reaction" && n.comment_id) return `comment_reaction:${n.comment_id}`;
   return null;
 }
@@ -71,12 +74,29 @@ export type NotificationGroup = {
   lead: NotificationItem;
   /** Distinct actors, newest first. */
   actors: { name: string; actor: NotificationActor | null }[];
+  /**
+   * Reactions to a post: up to three reaction keys used, most used first
+   * (ties: the most recent first), counting each person's newest one. For
+   * the icon (each app looks up the emoji with reactionByKey). Empty for
+   * anything else.
+   */
+  reactions: string[];
   unread: boolean;
 };
 
+/** Up to `max` keys, most used first, ties in first-seen order (newest first). */
+function topReactions(keys: readonly string[], max = 3): string[] {
+  const counts = new Map<string, number>();
+  for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const order = [...counts.keys()];
+  return order
+    .sort((a, b) => counts.get(b)! - counts.get(a)! || order.indexOf(a) - order.indexOf(b))
+    .slice(0, max);
+}
+
 /**
- * Group repeated reactions, newest first. A group sits where its newest
- * notification is, and is unread if any of it is.
+ * Group reactions by post (and likes by comment), newest first. A group
+ * sits where its newest notification is, and is unread if any of it is.
  */
 export function groupNotifications(items: readonly NotificationItem[]): NotificationGroup[] {
   const sorted = [...items].sort(
@@ -85,6 +105,8 @@ export function groupNotifications(items: readonly NotificationItem[]): Notifica
   const groups: NotificationGroup[] = [];
   const byKey = new Map<string, NotificationGroup>();
   const seenActors = new Map<NotificationGroup, Set<string>>();
+  /** Per group, each person's newest reaction key. */
+  const reactionKeys = new Map<NotificationGroup, string[]>();
   for (const n of sorted) {
     const name = n.actorName ?? (n.actor?.username ? `@${n.actor.username}` : "Someone");
     const key = groupKey(n);
@@ -97,6 +119,7 @@ export function groupNotifications(items: readonly NotificationItem[]): Notifica
       if (!seen.has(who)) {
         seen.add(who);
         existing.actors.push({ name, actor: n.actor ?? null });
+        if (n.type === "reaction" && n.reaction_key) reactionKeys.get(existing)?.push(n.reaction_key);
       }
       continue;
     }
@@ -105,12 +128,15 @@ export function groupNotifications(items: readonly NotificationItem[]): Notifica
       ids: [n.id],
       lead: n,
       actors: [{ name, actor: n.actor ?? null }],
+      reactions: [],
       unread: !n.read,
     };
     groups.push(group);
     seenActors.set(group, new Set([n.actor_id ?? name]));
+    reactionKeys.set(group, n.type === "reaction" && n.reaction_key ? [n.reaction_key] : []);
     if (key) byKey.set(key, group);
   }
+  for (const g of groups) g.reactions = topReactions(reactionKeys.get(g) ?? []);
   return groups;
 }
 
@@ -123,17 +149,17 @@ export function actorsLine(names: readonly string[]): string {
 }
 
 /**
- * What happened, after the actor: "reacted 🫂 to your post". Pass the
- * reaction's emoji (reactionByKey(key)?.emoji, reactions.ts; F.32).
+ * What happened, after the actor: "reacted to your post". Reactions are
+ * grouped by post (F.34), so the line never names one: the emoji used show
+ * in the icon (NotificationGroup.reactions).
  */
-export function notificationAction(type: string, reaction?: string | null): string {
+export function notificationAction(type: string): string {
   switch (type) {
     case "comment":
       return "commented on your post";
     case "reply":
       return "replied to your comment";
     case "reaction":
-      return reaction ? `reacted ${reaction} to your post` : "reacted to your post";
     case "like":
       return "reacted to your post";
     case "comment_reaction":

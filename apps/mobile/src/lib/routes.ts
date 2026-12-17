@@ -30,6 +30,9 @@ export function destinationFor(webPath: string | null | undefined): Destination 
   }
   if ((r = new RegExp(`^/story/(${UUID})/edit$`, "i").exec(clean))) return { kind: "app", href: `/story/${r[1]}/edit` };
   if (clean === "/profile/saved") return { kind: "app", href: "/saved" };
+  // The web's own pages under /profile, before the username pattern.
+  if (clean === "/profile/edit") return { kind: "app", href: "/settings/profile" };
+  if (clean === "/profile/analytics") return { kind: "web", path: clean };
   if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})$/.exec(clean))) return { kind: "app", href: `/profile/${r[1]}` };
   if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})\/(followers|following)$/.exec(clean))) {
     return { kind: "app", href: `/profile/${r[1]}/followers?tab=${r[2]}` };
@@ -44,6 +47,9 @@ export function destinationFor(webPath: string | null | undefined): Destination 
     return { kind: "app", href: `/community/${r[1]}/${screen}` };
   }
   if ((r = new RegExp(`^/appeal/(flag|report)/(${UUID})$`, "i").exec(clean))) return { kind: "app", href: `/appeal/${r[1]}/${r[2]}` };
+  // Pages the app has its own screens for (F.34 parity sweep).
+  if ((r = /^\/tag\/([^/]{1,120})$/.exec(clean))) return { kind: "app", href: `/tag/${r[1]}` };
+  if ((r = new RegExp(`^/post/(${UUID})/likes$`, "i").exec(clean))) return { kind: "app", href: `/post/${r[1]}` };
   switch (clean) {
     case "/":
     case "/explore":
@@ -62,6 +68,18 @@ export function destinationFor(webPath: string | null | undefined): Destination 
       return { kind: "app", href: "/settings" };
     case "/settings/muted-words":
       return { kind: "app", href: "/settings/muted-words" };
+    case "/settings/notifications":
+    case "/settings/people":
+    case "/settings/profile":
+    case "/settings/security":
+    case "/settings/accounts":
+      return { kind: "app", href: clean };
+    case "/settings/content":
+      return { kind: "app", href: "/settings/tags" };
+    case "/post/new":
+      return { kind: "app", href: "/write" };
+    case "/messages/new":
+      return { kind: "app", href: "/messages/new" };
     case "/welcome":
       return { kind: "app", href: "/welcome" };
     case "/support":
