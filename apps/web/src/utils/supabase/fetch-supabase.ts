@@ -210,60 +210,6 @@ export async function fetchSavedFeedWithInteractions(
   return enhancedPosts;
 }
 
-export async function fetchFollowStats(userId: string) {
-  const myFollowers = (await fetchFollowers(userId))?.length || 0;
-  const myFollowing = (await fetchFollowing(userId))?.length || 0;
-
-  return {
-    followersCount: myFollowers,
-    followingCount: myFollowing,
-  };
-}
-
-export async function fetchFollowers(userId: string): Promise<Profile[]> {
-  const supabase = await createClient();
-
-  const { data: follows } = await supabase
-    .from("follows")
-    .select("follower_id")
-    .eq("following_id", userId);
-
-  if (!follows || follows.length === 0) {
-    return [];
-  }
-
-  const followerIds = follows.map((follow) => follow.follower_id);
-
-  const { data: followers } = await supabase
-    .from("profiles")
-    .select("*")
-    .in("id", followerIds);
-
-  return followers || [];
-}
-
-export async function fetchFollowing(userId: string): Promise<Profile[]> {
-  const supabase = await createClient();
-
-  const { data: follows } = await supabase
-    .from("follows")
-    .select("following_id")
-    .eq("follower_id", userId);
-
-  if (!follows || follows.length === 0) {
-    return [];
-  }
-
-  const followingIds = follows.map((follow) => follow.following_id);
-
-  const { data: following } = await supabase
-    .from("profiles")
-    .select("*")
-    .in("id", followingIds);
-
-  return following || [];
-}
-
 export async function fetchUserProfilesByIds(
   userIds: string[],
 ): Promise<Record<string, Profile>> {

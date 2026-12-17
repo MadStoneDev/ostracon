@@ -37,7 +37,7 @@ export default function Followers() {
     (async () => {
       const p = await profileByUsername(supabase, params.username);
       if (!p) return live && setPeople([]);
-      const [rows, rel] = await Promise.all([followList(supabase, p.id, which, userId), relationship(supabase, userId, p.id)]);
+      const [rows, rel] = await Promise.all([followList(supabase, p.id, which), relationship(supabase, userId, p.id)]);
       if (!live) return;
       setOwner({ id: p.id, followers: rel.followers, following: rel.followingCount });
       setPeople(

@@ -113,6 +113,38 @@ export const ANONYMOUS_AUDIENCE_PROMPT = {
   cancel: "Cancel",
 } as const;
 
+/** Notifications already delivered can't be taken back (F.35). */
+export const ALREADY_NOTIFIED_NOTE = "People who were already notified may have seen your name.";
+
+/**
+ * Turning Anonymous on for a post that's already published with your name:
+ * ask first (F.35). When the audience has to change too, only the audience
+ * question shows, with the note added (anonymousAudienceBody).
+ */
+export function anonymousAfterPublishing(opts: { published: boolean; savedAnonymous: boolean }): boolean {
+  return opts.published && !opts.savedAnonymous;
+}
+
+export const ANONYMOUS_AFTER_PUBLISHING_PROMPT = {
+  title: "Make this post anonymous?",
+  body: `Your name comes off the post, your comments on it and its notifications. ${ALREADY_NOTIFIED_NOTE}`,
+  confirm: "Make it anonymous",
+  cancel: "Keep my name",
+} as const;
+
+/** ANONYMOUS_AUDIENCE_PROMPT's body, with the note for a published post. */
+export function anonymousAudienceBody(published: boolean): string {
+  return published ? `${ANONYMOUS_AUDIENCE_PROMPT.body} ${ALREADY_NOTIFIED_NOTE}` : ANONYMOUS_AUDIENCE_PROMPT.body;
+}
+
+/**
+ * An edit says which version of the post it started from (`revision`). When
+ * the post has changed since, it's refused with 409 and this code, and
+ * nothing is saved (F.35).
+ */
+export const POST_CHANGED_CODE = "post_changed";
+export const POST_CHANGED_MESSAGE = "This post changed. Reload to see the latest.";
+
 /**
  * Switching an anonymous post to Thread or Story puts your name on it:
  * ask first. (Back to a single post, or anything without anonymity, needs
@@ -141,7 +173,6 @@ export function revealNamePrompt(username: string | null | undefined): {
 // Quotes kept in drafts (F.30)
 // ---------------------------------------------------------------------------
 
-/** The error code when the quoted post can't be quoted any more. */
 /**
  * Sensitive posts (F.32). A post or chapter going live (new, edited, a
  * draft published, or scheduled) whose text has crisis wording, not marked
@@ -201,6 +232,7 @@ export function needsSensitiveAnswer(save: {
   return !save.wasPublished || !!save.textChanged;
 }
 
+/** The error code when the quoted post can't be quoted any more. */
 export const QUOTE_UNAVAILABLE_CODE = "quote_unavailable";
 
 /** The server's message, and the question the composer asks with it. */

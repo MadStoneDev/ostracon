@@ -124,6 +124,8 @@ export type DraftDetail = DraftSummary & {
   isSensitive: boolean;
   /** A quote draft: the post it quotes, else null (F.30). */
   quoteOf: string | null;
+  /** The version you're reading: send it back as `revision` with the save (F.35). */
+  revision?: number;
   tags: string[];
 };
 

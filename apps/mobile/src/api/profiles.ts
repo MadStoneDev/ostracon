@@ -80,21 +80,22 @@ export async function supporterIds(supabase: SupabaseClient, ids: readonly strin
 }
 
 export async function relationship(supabase: SupabaseClient, viewerId: string, targetId: string): Promise<Relationship> {
-  const [following, followsYou, blocked, muted, followers, followingCount] = await Promise.all([
+  const [following, followsYou, blocked, muted, counts] = await Promise.all([
     supabase.from("follows").select("follower_id").eq("follower_id", viewerId).eq("following_id", targetId).maybeSingle(),
     supabase.from("follows").select("follower_id").eq("follower_id", targetId).eq("following_id", viewerId).maybeSingle(),
     supabase.from("blocked_users").select("blocker_id").eq("blocker_id", viewerId).eq("blocked_id", targetId).maybeSingle(),
     supabase.from("muted_users").select("muter_id").eq("muter_id", viewerId).eq("muted_id", targetId).maybeSingle(),
-    supabase.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", targetId),
-    supabase.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", targetId),
+    // Who follows whom isn't readable directly (migration 032).
+    supabase.rpc("follow_counts", { p_user_id: targetId }),
   ]);
+  const totals = ((counts.data ?? []) as { followers: number; following: number }[])[0];
   return {
     following: !!following.data,
     followsYou: !!followsYou.data,
     blocked: !!blocked.data,
     muted: !!muted.data,
-    followers: followers.count ?? 0,
-    followingCount: followingCount.count ?? 0,
+    followers: totals?.followers ?? 0,
+    followingCount: totals?.following ?? 0,
   };
 }
 
@@ -122,30 +123,27 @@ export type PersonRow = {
   is_verified?: boolean | null;
 };
 
-/** Followers or following, with whether the viewer follows each and each follows the viewer. */
+/**
+ * Followers or following, with whether you follow each and each follows you:
+ * follow_people(), as the signed-in account. Nothing across a block.
+ */
 export async function followList(
   supabase: SupabaseClient,
   userId: string,
   which: "followers" | "following",
-  viewerId: string,
 ): Promise<(PersonRow & { iFollow: boolean; followsMe: boolean; supporter: boolean })[]> {
-  const { data } =
-    which === "followers"
-      ? await supabase.from("follows").select("follower_id").eq("following_id", userId).order("created_at", { ascending: false }).limit(FOLLOW_LIST_LIMIT)
-      : await supabase.from("follows").select("following_id").eq("follower_id", userId).order("created_at", { ascending: false }).limit(FOLLOW_LIST_LIMIT);
-  const ids = ((data ?? []) as Record<string, string>[]).map((r) => (which === "followers" ? r.follower_id : r.following_id));
-  if (!ids.length) return [];
-  const [people, mine, theirs, supporters] = await Promise.all([
+  const { data, error } = await supabase.rpc("follow_people", { p_user_id: userId, p_which: which, p_limit: FOLLOW_LIST_LIMIT });
+  if (error) throw error;
+  const edges = (data ?? []) as { user_id: string; viewer_follows: boolean; follows_viewer: boolean }[];
+  if (!edges.length) return [];
+  const ids = edges.map((e) => e.user_id);
+  const [people, supporters] = await Promise.all([
     supabase.from("profiles").select("id, username, display_name, avatar_url, bio, is_verified").in("id", ids),
-    supabase.from("follows").select("following_id").eq("follower_id", viewerId).in("following_id", ids),
-    supabase.from("follows").select("follower_id").eq("following_id", viewerId).in("follower_id", ids),
     supporterIds(supabase, ids),
   ]);
-  const iFollow = new Set(((mine.data ?? []) as { following_id: string }[]).map((r) => r.following_id));
-  const followsMe = new Set(((theirs.data ?? []) as { follower_id: string }[]).map((r) => r.follower_id));
   const byId = new Map(((people.data ?? []) as PersonRow[]).map((p) => [p.id, p]));
-  return ids
-    .map((id) => byId.get(id))
-    .filter((p): p is PersonRow => !!p)
-    .map((p) => ({ ...p, iFollow: iFollow.has(p.id), followsMe: followsMe.has(p.id), supporter: supporters.has(p.id) }));
+  return edges.flatMap((e) => {
+    const p = byId.get(e.user_id);
+    return p ? [{ ...p, iFollow: e.viewer_follows, followsMe: e.follows_viewer, supporter: supporters.has(p.id) }] : [];
+  });
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { rpcAs } from "@/lib/server/act-as";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { PRIVACY_VERSION, TERMS_VERSION, safeNextPath } from "@ostracon/shared/legal";
@@ -26,7 +27,7 @@ export async function acceptCurrentTerms(input: {
   } = await supabase.auth.getUser();
   if (!user) redirect("/auth");
 
-  const { error } = await supabase.rpc("accept_terms", {
+  const { error } = await rpcAs(user.id, "accept_terms", {
     p_terms_version: TERMS_VERSION,
     p_privacy_version: PRIVACY_VERSION,
   });

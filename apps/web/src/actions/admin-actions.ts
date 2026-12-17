@@ -1,5 +1,6 @@
 "use server";
 
+import { rpcAs } from "@/lib/server/act-as";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireAdminContext, logAdminAction, type AdminContext } from "@/utils/admin";
@@ -51,8 +52,7 @@ async function closeItem(
   if (ref.kind === "dm_blocks") {
     // review_blocked_dms (migration 004) checks the caller is staff and
     // records them as the reviewer, so it runs as the caller.
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc("review_blocked_dms", { p_sender_id: ref.id });
+    const { data, error } = await rpcAs(ctx.userId, "review_blocked_dms", { p_sender_id: ref.id });
     if (error) return error.message;
     if (!data) return "Already reviewed";
     return null;
@@ -115,10 +115,9 @@ async function closeFromAction(ctx: AdminContext, item: QueueRef | undefined, no
 }
 
 /** A short notification for the user ("A moderator took action..."). */
-async function notifyModerationAction(userId: string | null | undefined) {
+async function notifyModerationAction(ctx: AdminContext, userId: string | null | undefined) {
   if (!userId) return;
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("create_notification", {
+  const { error } = await rpcAs(ctx.userId, "create_notification", {
     p_user_id: userId,
     p_type: "moderation_action",
   });
@@ -226,7 +225,7 @@ export async function removeContent(
   }
 
   await closeFromAction(ctx, options.item, reason);
-  await notifyModerationAction(authorId);
+  await notifyModerationAction(ctx, authorId);
   await logAdminAction(ctx.userId, {
     action: `${target.type}.remove`,
     targetType: target.type,
@@ -292,7 +291,7 @@ export async function warnUser(
 
   const summary = `${ruleText}${noteText ? ` (${noteText})` : ""}`;
   await closeFromAction(ctx, item, `Warned: ${summary}`);
-  await notifyModerationAction(userId);
+  await notifyModerationAction(ctx, userId);
   await logAdminAction(ctx.userId, {
     action: "user.warn",
     targetType: "user",
@@ -567,7 +566,7 @@ export async function issueAgeWarning(
   if (error) return { success: false, error: error.message };
 
   // Drop a notification so the user sees it immediately
-  await supabase.rpc("create_notification", {
+  await rpcAs(ctx.userId, "create_notification", {
     p_user_id: targetUserId,
     p_type: "age_warning",
   });

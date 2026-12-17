@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import { hasPerk } from "@/lib/server/entitlements";
@@ -50,8 +51,9 @@ export default async function UserAnalyticsPage() {
       .eq("user_id", user.id)
       .eq("is_draft", false)
       .not("published_at", "is", null),
-    // Reactions received on user's posts
-    supabase
+    // Reactions received on user's posts (closed to clients, migration 032:
+    // read with the service role, for their own posts only)
+    createAdminClient()
       .from("fragment_reactions")
       .select("id, created_at, fragments!inner(user_id)")
       .eq("fragments.user_id", user.id),
@@ -66,7 +68,7 @@ export default async function UserAnalyticsPage() {
       .select("follower_id", { count: "exact" })
       .eq("following_id", user.id),
     // Reactions with timestamps for best-time analysis (last 90 days)
-    supabase
+    createAdminClient()
       .from("fragment_reactions")
       .select("created_at, fragments!inner(user_id, published_at)")
       .eq("fragments.user_id", user.id)

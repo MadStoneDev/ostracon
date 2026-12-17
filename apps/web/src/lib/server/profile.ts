@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import {
   isValidUsername,
   getUsernameError,
@@ -111,7 +112,7 @@ export async function setUpProfile(
 
   // Record which Terms and Privacy Policy they accepted, and when
   // (migration 004; the database stamps the time).
-  const { error: termsError } = await supabase.rpc("accept_terms", {
+  const { error: termsError } = await rpcAs(userId, "accept_terms", {
     p_terms_version: TERMS_VERSION,
     p_privacy_version: PRIVACY_VERSION,
   });

@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import { after } from "next/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { pushNewFollower } from "@/lib/push/events";
@@ -63,7 +64,7 @@ export async function follow(ctx: WriteContext, targetId: string): Promise<Relat
   }
 
   // Notify them in the app, and push (after the response).
-  await ctx.supabase.rpc("create_notification", { p_user_id: targetId, p_type: "follow" });
+  await rpcAs(ctx.userId, "create_notification", { p_user_id: targetId, p_type: "follow" });
   const followerId = ctx.userId;
   after(() => pushNewFollower(followerId, targetId));
   return { success: true, following: true };

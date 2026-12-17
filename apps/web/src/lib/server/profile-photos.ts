@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { deleteFromR2, generateFileKey, uploadToR2 } from "@/lib/r2";
@@ -189,7 +190,7 @@ export async function reorderProfilePhotos(
   if (!isPhotoOrder(order, current.map((p) => p.id))) {
     return failure("ids must list each of your photos once", 400);
   }
-  const { error } = await supabase.rpc("reorder_profile_photos", { p_ids: order });
+  const { error } = await rpcAs(userId, "reorder_profile_photos", { p_ids: order });
   if (error) {
     console.error("[profile photos] reorder failed:", error);
     return failure("Couldn't reorder your photos. Please try again.", 500);

@@ -65,20 +65,22 @@ export async function fetchPostComments(postId: string, currentUserId?: string) 
       });
     }
 
-    // Batch-fetch comment reactions
     const commentIds = comments.map((c) => c.id);
 
-    const { data: reactionCounts } = await supabase
-      .from("comment_reactions")
-      .select("comment_id")
-      .in("comment_id", commentIds);
-
-    // Count reactions per comment
+    // Likes per comment and whether the viewer likes it, 500 at a time. Who
+    // liked what isn't readable directly (migration 032).
     const reactionCountMap: Record<string, number> = {};
-    if (reactionCounts) {
-      reactionCounts.forEach((r) => {
-        reactionCountMap[r.comment_id] = (reactionCountMap[r.comment_id] || 0) + 1;
-      });
+    const userLikedMap: Record<string, boolean> = {};
+    const batches: string[][] = [];
+    for (let i = 0; i < commentIds.length; i += 500) batches.push(commentIds.slice(i, i + 500));
+    const likes = await Promise.all(
+      batches.map((ids) => supabase.rpc("comment_like_summaries", { p_comment_ids: ids })),
+    );
+    for (const { data } of likes) {
+      for (const r of (data ?? []) as { comment_id: string; like_count: number; liked: boolean }[]) {
+        reactionCountMap[r.comment_id] = r.like_count;
+        userLikedMap[r.comment_id] = r.liked;
+      }
     }
 
     // The viewer's own comments left as "Anonymous · author" (migration 008:
@@ -90,22 +92,6 @@ export async function fetchPostComments(postId: string, currentUserId?: string) 
         .select("comment_id")
         .in("comment_id", commentIds);
       for (const r of mine ?? []) ownAnonymous.add(r.comment_id as string);
-    }
-
-    // Check which comments current user has liked
-    const userLikedMap: Record<string, boolean> = {};
-    if (currentUserId) {
-      const { data: userReactions } = await supabase
-        .from("comment_reactions")
-        .select("comment_id")
-        .eq("user_id", currentUserId)
-        .in("comment_id", commentIds);
-
-      if (userReactions) {
-        userReactions.forEach((r) => {
-          userLikedMap[r.comment_id] = true;
-        });
-      }
     }
 
     // Join the data manually

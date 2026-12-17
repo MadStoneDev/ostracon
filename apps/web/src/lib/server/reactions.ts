@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import { after } from "next/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { pushReaction } from "@/lib/push/events";
@@ -61,7 +62,7 @@ export async function setPostReaction(
     return failure("That reaction isn't available on this post", 400);
   }
 
-  const { error } = await ctx.supabase.rpc("set_fragment_reaction", {
+  const { error } = await rpcAs(ctx.userId, "set_fragment_reaction", {
     p_fragment_id: fragmentId,
     p_reaction: reaction,
   });
@@ -91,7 +92,7 @@ export async function setPostReaction(
       .eq("id", fragmentId)
       .maybeSingle();
     if (post && post.user_id !== ctx.userId) {
-      const { error: notifyError } = await ctx.supabase.rpc("create_notification", {
+      const { error: notifyError } = await rpcAs(ctx.userId, "create_notification", {
         p_user_id: post.user_id,
         p_type: "reaction",
         p_fragment_id: fragmentId,

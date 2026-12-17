@@ -167,6 +167,14 @@ run migrations/030_mutuals_only_profile_extras.sql
 echo "== re-running 030 (must be a no-op)"
 run migrations/030_mutuals_only_profile_extras.sql
 run tests/030_mutuals_only_profile_extras.test.sql
+run migrations/031_server_writes_revisions.sql
+echo "== re-running 031 (must be a no-op)"
+run migrations/031_server_writes_revisions.sql
+run tests/031_server_writes_revisions.test.sql
+run migrations/032_activity_lockdown.sql
+echo "== re-running 032 (must be a no-op)"
+run migrations/032_activity_lockdown.sql
+run tests/032_activity_lockdown.test.sql
 # What "Photos and reactions for mutuals only" hides, from a mutual, a follower and a stranger (F.30; mutuals since 030).
 run tests/profile_privacy.test.sql
 echo "All database tests passed."

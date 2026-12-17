@@ -13,7 +13,7 @@ import {
   type PostVisibility,
 } from "@ostracon/shared/post-rules";
 import { checkCustomTag } from "@ostracon/shared/blocked-tags";
-import type { WriteMode } from "@ostracon/shared/story-rules";
+import { WRITE_MODES, type WriteMode } from "@ostracon/shared/story-rules";
 
 export type Visibility = PostVisibility;
 
@@ -56,6 +56,12 @@ export type Draft = {
    * or quotes. Off by default; sent every time, chapters included.
    */
   isSensitive: boolean;
+  /**
+   * A saved draft or a published post: the version this started from
+   * (F.35). Sent with the save; if the post changed since, the server
+   * refuses it (409 post_changed) and the words stay here.
+   */
+  revision?: number;
 };
 
 export const EMPTY_DRAFT: Draft = {
@@ -110,6 +116,31 @@ export function withMode(draft: Draft, mode: WriteMode): Draft {
     // A chapter can't quote a post.
     quoteOf: mode === "story" ? null : draft.quoteOf,
   };
+}
+
+/**
+ * The modes the switch offers. Once it's on the server (a saved draft or a
+ * published post) a chapter stays a chapter of its story, and nothing else
+ * can become one, as on the web (F.35): the server keeps the story it was
+ * made with.
+ */
+export function modesFor(opts: { saved: boolean; mode: WriteMode }): readonly WriteMode[] {
+  if (!opts.saved) return WRITE_MODES;
+  return opts.mode === "story" ? ["story"] : WRITE_MODES.filter((m) => m !== "story");
+}
+
+/**
+ * Where it's posted once the communities you can post in have loaded (null:
+ * they couldn't be). A new post drops one you can't post in; a saved draft
+ * or published post keeps its own until you pick another (F.35), and the
+ * server says so if you can't publish there.
+ */
+export function communityAfterLoading(
+  draft: Pick<Draft, "communityId">,
+  opts: { saved: boolean; loaded: readonly string[] | null },
+): string | null {
+  if (opts.saved || !opts.loaded || !draft.communityId) return draft.communityId;
+  return opts.loaded.includes(draft.communityId) ? draft.communityId : null;
 }
 
 /**
@@ -234,6 +265,7 @@ export function buildDraftUpdate(draft: Draft, id: string, isDraft: boolean): { 
     out.seriesPosition = draft.mode === "thread" ? draft.threadPosition : null;
     out.isAnonymous = draft.mode === "vent" && draft.anonymous;
   }
+  if (draft.revision !== undefined) out.revision = draft.revision;
   return { path: `/api/posts/${id}`, body: out };
 }
 
@@ -268,6 +300,7 @@ export function draftFromServer(d: DraftDetail): Draft {
     allowReposts: d.allowReposts ?? false,
     quoteOf: mode === "story" ? null : (d.quoteOf ?? null),
     isSensitive: !!d.isSensitive,
+    revision: d.revision,
   };
 }
 
@@ -288,6 +321,7 @@ export type EditablePost = {
   allow_reposts: boolean | null;
   quote_of?: string | null;
   is_sensitive?: boolean | null;
+  revision?: number;
   tags: string[];
 };
 
@@ -314,6 +348,7 @@ export function draftFromPost(p: EditablePost): Draft {
     allowReposts: p.allow_reposts !== false,
     quoteOf: mode === "story" ? null : (p.quote_of ?? null),
     isSensitive: !!p.is_sensitive,
+    revision: p.revision,
   };
 }
 

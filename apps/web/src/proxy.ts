@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import { type NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { updateSession } from "@/utils/supabase/middleware";
@@ -178,7 +179,7 @@ export async function proxy(request: NextRequest) {
     const today = `${activityDay()}:${user.id}`;
     if (request.cookies.get(ACTIVITY_COOKIE)?.value !== today) {
       await recordDeviceFromProxy(request, response, user.id);
-      const { error: activityError } = await supabase.rpc("touch_activity");
+      const { error: activityError } = await rpcAs(user.id, "touch_activity");
       if (activityError) {
         console.error("[proxy] activity record failed:", activityError.message);
       } else {

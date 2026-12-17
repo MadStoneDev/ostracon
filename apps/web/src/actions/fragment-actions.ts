@@ -7,6 +7,7 @@ import {
   createPost,
   deletePost,
   updatePost,
+  type PostUpdate,
   type PostVisibility,
 } from "@/lib/server/posts";
 
@@ -20,6 +21,8 @@ type ActionResult<T = null> = {
 export type SavePostResult<T = null> = ActionResult<T> & {
   /** Why it was refused, when the form can offer a way on ("quote_unavailable", "confirm_sensitive"). */
   code?: string;
+  /** Saved at this version, but something after it failed (the tags). */
+  revision?: number;
 };
 
 type PostFormData = {
@@ -42,8 +45,6 @@ type PostFormData = {
   allowReposts?: boolean;
   /** A quote post: the original (creates only). */
   quoteOf?: string | null;
-  /** Updates only: take the quote off (publish without it). */
-  dropQuote?: boolean;
   /** Sensitive (F.32). Crisis wording not marked sensitive: refused with "confirm_sensitive". */
   isSensitive?: boolean;
   /** The writer chose "Post as is" when asked (F.33). */
@@ -68,15 +69,16 @@ export async function createFragment(
 
 export async function updateFragment(
   fragmentId: string,
-  // tagIds and customTags, when given, replace the post's tags.
-  data: PostFormData & { publishedAt: string | null; tagIds?: string[]; customTags?: string[] },
-): Promise<SavePostResult> {
+  // Anything left out keeps its value; tagIds and customTags, when given,
+  // replace the post's tags. `revision`: the version the form loaded.
+  data: PostUpdate,
+): Promise<SavePostResult<{ revision: number }>> {
   const ctx = await cookieWriteContext();
   if (!ctx) return { success: false, error: "Not authenticated" };
   const result = await updatePost(ctx, fragmentId, data);
   return result.success
-    ? { success: true }
-    : { success: false, error: result.error, code: result.code };
+    ? { success: true, data: { revision: result.data.revision } }
+    : { success: false, error: result.error, code: result.code, revision: result.revision };
 }
 
 export async function deleteFragment(

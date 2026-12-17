@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import { NextResponse } from "next/server";
 
 import { writeRateLimiter } from "@/utils/rate-limit";
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
   }
 
   // As the user: accept_terms() stamps the time itself (migration 004).
-  const { error } = await auth.user.supabase.rpc("accept_terms", {
+  const { error } = await rpcAs(auth.user.userId, "accept_terms", {
     p_terms_version: TERMS_VERSION,
     p_privacy_version: PRIVACY_VERSION,
   });

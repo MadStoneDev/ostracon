@@ -130,3 +130,12 @@ test("notification icons and empty headings", () => {
   assert.equal(notificationsEmptyTitle("mentions"), "No replies or mentions yet");
   assert.equal(notificationsEmptyTitle("stories"), "Nothing about stories yet");
 });
+
+test("a scheduled post its community no longer takes: what happened, and the draft (F.35)", async () => {
+  const n = await import("../src/notifications.ts");
+  assert.equal(
+    n.systemNotificationText("scheduled_unpublished_community"),
+    "Your scheduled post wasn't published because you can't post in its community any more",
+  );
+  assert.equal(n.notificationHref({ type: "scheduled_unpublished_community", fragment_id: "p1" }), "/post/p1/edit");
+});

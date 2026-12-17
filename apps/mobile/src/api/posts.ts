@@ -3,7 +3,7 @@ import type { FeedPage, FeedPost, FeedTab } from "@ostracon/shared/feeds";
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 import type { PostPeoplePage } from "@ostracon/shared/post-people";
 import { extrasFromRow, withExtras, type PostExtras, type PostExtrasRow } from "@ostracon/shared/post-extras";
-import { LIKE_REACTION_TYPE_ID, emptyReactionSummary, normaliseReactionSummary, type ReactionSummary } from "@ostracon/shared/reactions";
+import { emptyReactionSummary, normaliseReactionSummary, type ReactionSummary } from "@ostracon/shared/reactions";
 import { readCommentLike, type CommentLike } from "@/lib/comment-likes";
 import type { Api } from "./http";
 
@@ -220,24 +220,20 @@ export async function loadComments(supabase: SupabaseClient, postId: string, vie
   const userIds = [...new Set(rows.map((r) => r.user_id))];
   const [profiles, likes, authored] = await Promise.all([
     supabase.from("profiles").select("id, username, avatar_url, display_name").in("id", userIds),
-    supabase.from("comment_reactions").select("comment_id, user_id").in("comment_id", ids).eq("type", LIKE_REACTION_TYPE_ID),
+    // How many like each, and whether you do; never who (migration 032).
+    supabase.rpc("comment_like_summaries", { p_comment_ids: ids }),
     supabase.from("comment_authors").select("comment_id").in("comment_id", ids),
   ]);
   const profileBy = new Map(((profiles.data ?? []) as NonNullable<CommentRow["author"]>[]).map((p) => [p.id, p]));
-  const likeRows = (likes.data ?? []) as { comment_id: string; user_id: string }[];
+  const likeBy = new Map(
+    ((likes.data ?? []) as { comment_id: string; like_count: number; liked: boolean }[]).map((l) => [l.comment_id, l]),
+  );
   const authoredSet = new Set(((authored.data ?? []) as { comment_id: string }[]).map((r) => r.comment_id));
-  // One pass over the likes, not one per comment.
-  const likeCount = new Map<string, number>();
-  const likedByMe = new Set<string>();
-  for (const l of likeRows) {
-    likeCount.set(l.comment_id, (likeCount.get(l.comment_id) ?? 0) + 1);
-    if (l.user_id === viewerId) likedByMe.add(l.comment_id);
-  }
   return rows.map((r) => ({
     ...r,
     author: profileBy.get(r.user_id) ?? null,
-    likeCount: likeCount.get(r.id) ?? 0,
-    likedByMe: likedByMe.has(r.id),
+    likeCount: likeBy.get(r.id)?.like_count ?? 0,
+    likedByMe: !!likeBy.get(r.id)?.liked,
     isMine: r.user_id === viewerId || authoredSet.has(r.id),
   }));
 }

@@ -5,9 +5,11 @@ import { IconTrash, IconX } from "@tabler/icons-react";
 import type { Database } from "../../../database.types";
 
 type Community = Database["public"]["Tables"]["communities"]["Row"];
+/** The chosen one may be known only by id and name (the post being edited's). */
+type Chosen = { id: string; name: string; display_name?: string | null };
 
 interface CommunitySelectorProps {
-  selectedCommunity: Community | null | "public";
+  selectedCommunity: Chosen | null | "public";
   onChange: (community: Community | null | "public") => void;
   communities: Community[];
 }

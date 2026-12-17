@@ -1,5 +1,6 @@
+import { rpcAs } from "@/lib/server/act-as";
 import { after } from "next/server";
-import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
+import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { MAX_MUTE_HOURS } from "@/lib/server/relationships";
 import { pushGroupInvites } from "@/lib/push/events";
 
@@ -221,7 +222,9 @@ export async function leaveGroup(
   ctx: WriteContext,
   conversationId: string,
 ): Promise<ConversationResult<{ left: true }>> {
-  const { error } = await ctx.supabase.rpc("leave_group", { p_conversation_id: conversationId });
+  const blocked = await checkCanWrite(ctx.userId);
+  if (blocked) return blocked;
+  const { error } = await rpcAs(ctx.userId, "leave_group", { p_conversation_id: conversationId });
   if (error) return rpcFailure(error, "Couldn't leave the group. Please try again.");
   return { success: true, left: true };
 }
@@ -239,7 +242,9 @@ export async function inviteToGroup(
   userId: unknown,
 ): Promise<ConversationResult<{ status: "pending" | "accepted" }>> {
   if (typeof userId !== "string" || !UUID_RE.test(userId)) return failure("userId must be a user id", 400);
-  const { data, error } = await ctx.supabase.rpc("invite_to_group", {
+  const blocked = await checkCanWrite(ctx.userId);
+  if (blocked) return blocked;
+  const { data, error } = await rpcAs(ctx.userId, "invite_to_group", {
     p_conversation_id: conversationId,
     p_user_id: userId,
   });

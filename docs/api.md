@@ -313,8 +313,25 @@ Edit your own post (anonymous ones included) or chapter. Send only the fields
 to change (same fields as above, except `storyId`: a chapter stays in its
 story, and a post can't become a chapter, and `quoteOf`, which can only be
 taken off with `quoteOf: null`); the rest keep their values.
-Removed posts can't be edited. Turning `isAnonymous` off puts your
-name back on the post; turning it on hides it. The anonymity rules are
+Removed posts can't be edited.
+
+**Versions (F.35).** Send `revision`, the version you started from:
+`fragments.revision`, also in `GET /api/me/drafts/:id` and in this route's
+answer. It goes up by one with every change to the post's words or
+settings. If the post has changed since, the answer is `409` with
+`code: "post_changed"` ("This post changed. Reload to see the latest.") and
+nothing is saved: keep what the writer typed and show the message. Without
+`revision` an edit still can't overwrite one that lands while it runs, and
+fields left out are never reset, but it can't take Anonymous off a published
+post (`409 post_changed`). `400` if it isn't a whole number.
+
+**Anonymous after publishing.** Turning `isAnonymous` on for a published post
+hides your name on the post, your comments on it and, in the same database
+transaction, every notification about it that came from you (mentions,
+quotes, reposts, reactions, comments), and drops pushes still waiting that
+name you (migration 031). People already notified may have seen it: ask
+first (`ANONYMOUS_AFTER_PUBLISHING_PROMPT`). Turning it off puts your name
+back on all of them. The anonymity rules are
 checked against the post as it will be (a field left out counts as its
 current value), so `{ "isAnonymous": true }` on a Followers post is `400`.
 
@@ -323,6 +340,13 @@ a post checks the original again: if it was deleted, stopped allowing
 quotes or is otherwise no longer quotable, `409` with
 `code: "quote_unavailable"` and nothing changes. Send `quoteOf: null` with
 it to publish without the quote.
+
+**Communities.** The community's rules (you're a member, not banned, allowed
+to post there) are checked every time something goes up: publishing a draft
+or a chapter (its story's community), scheduling, and any change to a post
+that isn't up yet, as well as whenever `communityId` changes (F.35). `403`
+with the reason, and nothing changes. A post that's already up can still be
+edited after you leave or are banned, and a draft can still be saved.
 
 **Tags.** Sending `tagIds` or `customTags` (either, or both) replaces the
 post's tags with exactly those: this is how carrying on with a draft changes
@@ -338,7 +362,8 @@ may be refused with `409 confirm_sensitive` as for `POST` (retry with
 its reactions outside Support and Relate, its reposts, and hides quotes of
 it (see Sensitive posts).
 
-`200`: `{ "id": "uuid" }`
+`200`: `{ "id": "uuid", "revision": 4 }`. If the tags couldn't be changed
+after the post was saved, the `500` has `revision` too: use it to try again.
 
 A post scheduled while supporting keeps its time when edited after support
 lapses; moving it to a new future time needs Ostracon+.
@@ -355,6 +380,13 @@ it quotes is no longer available", linking to `/post/:id/edit`; the app
 opens the draft). The push (`category: "post_status"`, on whatever the push
 settings) says the same and never includes the post's text. Publishing the
 draft again asks as any quote draft does (`409 quote_unavailable`).
+
+**Scheduled community posts (F.35).** The same job checks again that you can
+post in the community (or the chapter's story's community). If you left, were
+banned or only mods can post now, the post goes back to your drafts with a
+notification, `type: "scheduled_unpublished_community"` ("Your scheduled post
+wasn't published because you can't post in its community any more"), and the
+same kind of push.
 
 ### `DELETE /api/posts/:id`
 
@@ -484,7 +516,14 @@ reacted (`GET /api/posts/:id/people`, on the All tab).
 - **Sensitive posts** take Support and Relate only (see Post rules).
 - The database enforces all this (a trigger refuses an unknown key, a
   reaction outside Support and Relate on a sensitive post, a post you can't
-  see, a draft, or reactions off), but write through these routes.
+  see, a draft, or reactions off).
+- **Server only (F.35).** Since migration 032 clients can't read or write
+  `fragment_reactions` at all (`42501`), or call `set_fragment_reaction()`.
+  Write through these routes (which check suspensions and rate limits); read
+  through them, `fragment_reaction_summaries()`, `GET /api/posts/:id/people`
+  and the Reacted lists. Each answers only for posts you can see, and a
+  Reacted tab also follows "Photos and reactions for mutuals only" and "Show
+  posts I've reacted to".
 - **Comments** keep a single like (`comment_reactions`): see
   `PUT /api/comments/:id/reactions` under Comments.
 
@@ -927,10 +966,11 @@ rate limit (20 a minute; `429`, or `503` when Valkey is down). The web's like
 button runs the same code (`apps/web/src/lib/server/comment-reactions.ts`).
 
 - **Server only** since migration 018: signed-in clients can't insert, update
-  or delete `comment_reactions` any more (`42501`). Reading them directly is
-  unchanged (counts and "liked by me" for a list of comments: select
-  `comment_id, user_id` with `type` = the like's id,
-  `daa3148f-b839-4a06-8bb8-319bfe14a5cd`).
+  or delete `comment_reactions` any more (`42501`). Since migration 032 you
+  can read only your own. For a list of comments call
+  `comment_like_summaries(p_comment_ids uuid[])` (up to 500): `comment_id`,
+  `like_count` and `liked` (by you) for each comment with likes on a post you
+  can see. Who liked a comment isn't available.
 - **What you can like**: a comment you can see (not removed) on a post you
   can see (not a draft, not deleted). Otherwise `404`. Liking your own
   comment is allowed and notifies nobody.
@@ -1531,10 +1571,11 @@ most recently changed first.
 `GET`: `{ "draft": { …the summary…, "content": "<p>…</p>", "commentsOpen": true,
 "reactionsOpen": true, "isNsfw": false, "isAnonymous": false, "visibility": "public",
 "contentWarning": null, "seriesPosition": null, "allowReposts": false,
-"quoteOf": null, "isSensitive": false, "tags": ["grief"] } }`, what the
+"quoteOf": null, "isSensitive": false, "revision": 2, "tags": ["grief"] } }`, what the
 composer needs to carry on, sharing choices included (F.30): `allowReposts`
 as saved, `quoteOf`, the post a quote draft quotes (show it again while
-editing), and `isSensitive` (F.32: send it back when publishing). `404` for someone else's draft or a post
+editing), `isSensitive` (F.32: send it back when publishing) and `revision`
+(F.35: send it back with every save). `404` for someone else's draft or a post
 that's published. `DELETE` throws the draft away (`200 { "deleted": true }`,
 write rate limit); published posts are deleted with `DELETE /api/posts/:id`.
 
@@ -1542,7 +1583,9 @@ The composer saves a draft with `POST /api/posts` `{ …, "isDraft": true }`,
 saves it again with `PATCH /api/posts/:id` `{ …, "isDraft": true }`, and
 publishes it with `PATCH /api/posts/:id` `{ "isDraft": false }`. A
 published draft leaves the list. Drafts sync between the web and the app
-because they live on the server.
+because they live on the server. A saved draft keeps its kind, story and
+community: a chapter stays in its story, and the composers change the
+community only when the writer picks another (F.35).
 
 #### `GET /api/me/reacted`
 
@@ -1619,8 +1662,9 @@ reported photos from the admin image queue.
 The communities someone is in: a profile's Communities tab. `:handle` is
 their username (with or without `@`). Session cookie or Bearer; account
 rules; the reading limit (shared with the other profile lists). Read as the
-caller, so row-level security applies, and shows only what the viewer may
-see:
+caller through `profile_community_roles()` (since migration 032
+`community_members` shows you only your own rows, who runs a community, and
+every member of one you run), so it shows only what the viewer may see:
 
 - NSFW communities only on your own profile, or for a viewer who opted in
   (never in an app while `APP_NSFW` is `off`);
@@ -1637,7 +1681,16 @@ anonymous placeholder).
 
 ### Followers and following
 
-Read `follows` directly (row-level security lets anyone read it). Show
+Since migration 032 you can read `follows` rows only when you're in them.
+For anyone else call, as the signed-in user:
+
+- `follow_counts(p_user_id uuid)`: one row, `followers` and `following`.
+- `follow_people(p_user_id uuid, p_which text, p_limit int)`: `"followers"` or
+  `"following"`, newest first, up to 500, each `user_id` with
+  `viewer_follows` and `follows_viewer`. Empty across a block either way, and
+  without people you've blocked or who blocked you.
+
+Show
 "Follows you" when the person follows the viewer, and "Follow back" on their
 Follow button. Supporter badges: an active or past-due row in
 `subscriptions` (the web reads it with the service role; the badge is public,
@@ -2294,7 +2347,7 @@ What the web side has done from the app's list
 | 15 | Account delete and export with Bearer, emailed export link | Done (F.9) |
 | 16 | A sign-in App Review can use | Done (F.10): `REVIEW_ACCOUNT_EMAIL` + `REVIEW_ACCOUNT_CODE` |
 | 17 | `POST /api/conversations/:id/accept`, `.../decline`, `PUT`/`DELETE /api/conversations/:id/mute` | Done (F.12): the web's actions run the same code (see Messages) |
-| 18 | `supporter` on people in `GET /api/search` | Done (F.12). Search is the only API route that lists people; follower lists are read directly (badges via `supporter_ids()`) |
+| 18 | `supporter` on people in `GET /api/search` | Done (F.12). Search is the only API route that lists people; follower lists come from `follow_people()` (badges via `supporter_ids()`) |
 | 19 | App Attest / Play Integrity on `POST /api/auth/otp` | Planned for Phase H (see Sign-in) |
 | 20 | Comment likes through the server | Done (F.14): `PUT`/`DELETE /api/comments/:id/reactions`; direct writes to `comment_reactions` refused (migration 018). The app uses the route since F.16 |
 | 21 | Server-only keys in `profile_private.settings` | Done (F.14): the database refuses adding or changing the NSFW, age, moderation, billing and Ostracon+ keys (migration 018; see Settings). Preferences unchanged; read markers stay direct. The app strips the full list since F.16 |
@@ -2401,7 +2454,14 @@ Apart from the feeds, stories and search, reads still go straight to
 Supabase with the user's token (row-level security decides what they can
 see). Saves go through `PUT`/`DELETE /api/posts/:id/save` (direct inserts
 are checked since migration 026). Settings and read
-markers are direct writes by design (see Settings). Follows, blocks and mutes can still be written directly under RLS, but
+markers are direct writes by design (see Settings). Comments can be read only on
+posts you can see (migration 032). Database functions that write
+(`set_fragment_reaction`, `create_notification`, `report_message`,
+`accept_terms`, `review_blocked_dms`, `touch_activity`,
+`reorder_profile_photos`, `leave_group`, `invite_to_group`) can't be called by
+clients since migration 032: the server runs them as you (`<name>_as`,
+`apps/web/src/lib/server/act-as.ts`) after checking your account and the rate
+limit. Follows, blocks and mutes can still be written directly under RLS, but
 should go through `/api/users/:id/…` so the push and rate limits apply;
 message requests and conversation mutes likewise through
 `/api/conversations/:id/…`.

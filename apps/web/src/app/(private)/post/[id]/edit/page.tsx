@@ -35,7 +35,8 @@ async function getPostById(postId: string) {
       ),
       communities:community_id (
         id,
-        name
+        name,
+        display_name
       )
     `,
     )

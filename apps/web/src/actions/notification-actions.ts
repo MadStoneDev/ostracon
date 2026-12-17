@@ -116,34 +116,3 @@ export async function deleteNotification(
 
   return { success: true };
 }
-
-export async function createNotification(data: {
-  userId: string;
-  actorId: string;
-  type: string;
-  fragmentId?: string;
-  commentId?: string;
-}): Promise<ActionResult> {
-  const supabase = await createClient();
-
-  // Don't notify yourself
-  if (data.userId === data.actorId) {
-    return { success: true };
-  }
-
-  // The database sets the actor to the signed-in user and checks the event is
-  // real; data.actorId is only used for the self-notification shortcut above.
-  const { error } = await supabase.rpc("create_notification", {
-    p_user_id: data.userId,
-    p_type: data.type,
-    p_fragment_id: data.fragmentId || null,
-    p_comment_id: data.commentId || null,
-  });
-
-  if (error) {
-    // Don't fail the parent action if notification fails
-    console.error("Error creating notification:", error);
-  }
-
-  return { success: true };
-}

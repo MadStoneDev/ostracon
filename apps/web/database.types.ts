@@ -1118,6 +1118,7 @@ export type Database = {
           quote_of: string | null
           is_sensitive: boolean
           quote_hidden: boolean
+          revision: number
         }
         Insert: {
           id?: string
@@ -1148,6 +1149,7 @@ export type Database = {
           quote_of?: string | null
           is_sensitive?: boolean
           quote_hidden?: boolean
+          revision?: number
         }
         Update: {
           id?: string
@@ -1178,6 +1180,7 @@ export type Database = {
           quote_of?: string | null
           is_sensitive?: boolean
           quote_hidden?: boolean
+          revision?: number
         }
         Relationships: [
           {
@@ -3099,6 +3102,44 @@ export type Database = {
       conversation_auto_accepts: {
         Args: {
           p_conversation_id: string
+        }
+        Returns: boolean
+      }
+      comment_like_summaries: {
+        Args: {
+          p_comment_ids: string[]
+        }
+        Returns: { comment_id: string; like_count: number; liked: boolean }[]
+      }
+      community_reaction_count: {
+        Args: {
+          p_community_id: string
+        }
+        Returns: number
+      }
+      follow_counts: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: { followers: number; following: number }[]
+      }
+      follow_people: {
+        Args: {
+          p_user_id: string
+          p_which: string
+          p_limit?: number
+        }
+        Returns: { user_id: string; viewer_follows: boolean; follows_viewer: boolean }[]
+      }
+      profile_community_roles: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: { community_id: string; role: string }[]
+      }
+      viewer_can_see_fragment: {
+        Args: {
+          p_fragment_id: string
         }
         Returns: boolean
       }

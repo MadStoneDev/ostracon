@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { checkCanWrite, failure, type WriteFailure } from "@/lib/server/write-auth";
@@ -31,12 +32,11 @@ export type CommentLikeResult =
   | WriteFailure;
 
 async function likeCount(caller: Caller, commentId: string): Promise<number> {
-  const { count } = await caller.supabase
-    .from("comment_reactions")
-    .select("id", { count: "exact", head: true })
-    .eq("comment_id", commentId)
-    .eq("type", LIKE_REACTION_TYPE_ID);
-  return count ?? 0;
+  // Callers read only their own likes (migration 032); the count comes from
+  // comment_like_summaries(), for comments they can see.
+  const { data, error } = await caller.supabase.rpc("comment_like_summaries", { p_comment_ids: [commentId] });
+  if (error) console.error("[comment likes] count failed:", error);
+  return ((data ?? []) as { like_count: number }[])[0]?.like_count ?? 0;
 }
 
 /**
@@ -145,7 +145,7 @@ export async function setCommentLike(
     // As the caller: create_notification checks the like is theirs, and
     // sends a like on an anonymous comment (user_id the placeholder) to its
     // real author.
-    const { error } = await caller.supabase.rpc("create_notification", {
+    const { error } = await rpcAs(caller.userId, "create_notification", {
       p_user_id: comment!.user_id,
       p_type: "comment_reaction",
       p_fragment_id: comment!.fragment_id,

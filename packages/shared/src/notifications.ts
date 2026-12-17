@@ -189,11 +189,17 @@ export function notificationAction(type: string): string {
 export const SCHEDULED_UNPUBLISHED_TEXT =
   "Your scheduled post wasn't published because the post it quotes is no longer available";
 
+/** The same, when the writer can't post in its community any more (F.35). */
+export const SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT =
+  "Your scheduled post wasn't published because you can't post in its community any more";
+
 /** Notifications from the site, not a person: the whole line. */
 export function systemNotificationText(type: string): string | null {
   switch (type) {
     case "scheduled_unpublished":
       return SCHEDULED_UNPUBLISHED_TEXT;
+    case "scheduled_unpublished_community":
+      return SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT;
     case "appeal_approved":
       return "Your appeal was approved";
     case "appeal_rejected":
@@ -228,6 +234,7 @@ export function notificationHref(n: NotificationItem): string {
     case "community_invite":
       return "/connect";
     case "scheduled_unpublished":
+    case "scheduled_unpublished_community":
       // Back in drafts: open it to edit (the app opens the draft).
       return n.fragment_id ? `/post/${n.fragment_id}/edit` : "/notifications";
   }
@@ -286,6 +293,7 @@ export function notificationIconName(type: string): NotificationIconName {
     case "community_invite":
     case "community_join_approved":
     case "community_join_rejected":
+    case "scheduled_unpublished_community":
       return "users";
     case "appeal_approved":
     case "appeal_rejected":

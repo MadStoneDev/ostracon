@@ -92,13 +92,15 @@ SELECT FROM pg_temp.ok(
   EXISTS (SELECT 1 FROM stories WHERE id = :ST) AND EXISTS (SELECT 1 FROM fragments WHERE id = :CH1),
   'mutuals only: stories and their chapters still show');
 SELECT FROM pg_temp.ok(
-  (SELECT count(*) FROM follows WHERE following_id = :A) = 2 AND (SELECT count(*) FROM follows WHERE follower_id = :A) = 1,
+  (SELECT followers = 2 AND following = 1 FROM public.follow_counts(:A))
+    AND (SELECT count(*) FROM public.follow_people(:A, 'followers')) = 2
+    AND NOT EXISTS (SELECT 1 FROM follows WHERE following_id = :A),
   'mutuals only: who follows them and who they follow still show');
 SELECT FROM pg_temp.ok(
-  EXISTS (SELECT 1 FROM community_members WHERE user_id = :A AND community_id = :K),
+  EXISTS (SELECT 1 FROM public.profile_community_roles(:A) WHERE community_id = :K),
   'mutuals only: the communities they''re in still show');
 SELECT FROM pg_temp.ok(
-  EXISTS (SELECT 1 FROM fragment_reactions WHERE user_id = :A AND fragment_id = :DPOST),
+  EXISTS (SELECT 1 FROM public.fragment_people(:DPOST, 'reactions', NULL, NULL, 10) WHERE user_id = :A),
   'mutuals only: their reaction on someone''s post still shows on that post');
 
 -- ...and what it hides from a stranger

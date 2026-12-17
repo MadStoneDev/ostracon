@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/utils/supabase/admin";
 import { randomBytes } from "node:crypto";
 import { exportBucket, putPrivateObject, signedDownloadUrl } from "@/lib/r2";
 import { sendExportEmail } from "@/lib/email";
@@ -62,7 +63,8 @@ export async function buildAccountExport(
           .select("*")
           .or(ids.length ? `user_id.eq.${userId},id.in.(${ids.join(",")})` : `user_id.eq.${userId}`);
       }),
-    supabase.from("fragment_reactions").select("*").eq("user_id", userId),
+    // Closed to clients (migration 032); only their own rows.
+    createAdminClient().from("fragment_reactions").select("*").eq("user_id", userId),
     supabase.from("reposts").select("*").eq("user_id", userId).then(
       (r) => r,
       () => ({ data: null }),

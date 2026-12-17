@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { createAdminClient } from "@/utils/supabase/admin";
@@ -147,7 +148,7 @@ export async function createComment(
   // post's author hears about it as a comment, unless they wrote that
   // comment (anonymous ones included: both are the placeholder then).
   if (parent) {
-    const { error: replyError } = await ctx.supabase.rpc("create_notification", {
+    const { error: replyError } = await rpcAs(ctx.userId, "create_notification", {
       p_user_id: parent.user_id,
       p_type: "reply",
       p_fragment_id: postId,
@@ -159,7 +160,7 @@ export async function createComment(
 
   if (post.user_id !== ctx.userId && post.user_id !== parent?.user_id) {
     // As the commenter: create_notification checks they wrote this comment.
-    await ctx.supabase.rpc("create_notification", {
+    await rpcAs(ctx.userId, "create_notification", {
       p_user_id: post.user_id,
       p_type: "comment",
       p_fragment_id: postId,

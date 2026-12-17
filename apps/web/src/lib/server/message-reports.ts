@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import { after } from "next/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import {
@@ -5,7 +6,7 @@ import {
   isMessageReportReason,
 } from "@ostracon/shared/message-rules";
 import { pushStaffPriorityReport } from "@/lib/push/events";
-import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
+import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,7 +35,10 @@ export async function reportMessageAs(
   const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
   if (!allowed) return failure("Too many requests. Please slow down.", 429);
 
-  const { error } = await ctx.supabase.rpc("report_message", {
+  const blocked = await checkCanWrite(ctx.userId);
+  if (blocked) return blocked;
+
+  const { error } = await rpcAs(ctx.userId, "report_message", {
     p_message_id: messageId,
     p_reason: reason,
     p_details: trimmed || null,

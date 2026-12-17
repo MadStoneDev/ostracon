@@ -39,6 +39,8 @@ import {
   draftFromServer,
   canBeAnonymous,
   checkDraft,
+  communityAfterLoading,
+  modesFor,
   parsePart,
   parseTags,
   repostsPossible,
@@ -62,6 +64,7 @@ import { canUse } from "@/lib/entitlements";
 import { haptics } from "@/lib/haptics";
 import { postAsLabel } from "@ostracon/shared/posting-as";
 import {
+  ANONYMOUS_AFTER_PUBLISHING_PROMPT,
   ANONYMOUS_AUDIENCE_PROMPT,
   CONFIRM_SENSITIVE_CODE,
   CONFIRM_SENSITIVE_PROMPT,
@@ -72,6 +75,8 @@ import {
   QUOTE_UNAVAILABLE_CODE,
   SENSITIVE_SWITCH,
   WRITE_OPTION_HINTS,
+  anonymousAfterPublishing,
+  anonymousAudienceBody,
   anonymousNeedsAudience,
   modeRevealsName,
   postingSummary,
@@ -106,7 +111,8 @@ type Community = { id: string; name: string; display_name: string | null; post_p
  * Discard or Keep writing. A draft is kept on the server (your profile's
  * Drafts tab, here and on the website). `?draft=<id>` carries on with a
  * saved draft: saving updates it (tags included), posting publishes it (so
- * it leaves Drafts), and it can be deleted from here.
+ * it leaves Drafts), and it can be deleted from here. Its story stays as
+ * it was saved, and its community does until you pick another (F.35).
  */
 export default function Write() {
   const c = useColors();
@@ -147,17 +153,23 @@ export default function Write() {
   // on it waits for an answer. "audience": Anonymous from Followers or
   // Mutuals (Public / Link only / Cancel). A mode: an anonymous vent becoming
   // a thread or chapter (Switch / Cancel).
-  const [ask, setAsk] = useState<null | { kind: "audience" } | { kind: "mode"; mode: WriteMode; storyId?: string }>(() =>
+  const [ask, setAsk] = useState<
+    null | { kind: "audience" } | { kind: "published" } | { kind: "mode"; mode: WriteMode; storyId?: string }
+  >(() =>
     draft.anonymous && draft.mode === "vent" && params.story && !params.edit
       ? { kind: "mode", mode: "story", storyId: params.story }
       : null,
   );
+  // Editing a post that's up with your name on it: going anonymous asks first (F.35).
+  const [wasNamed, setWasNamed] = useState(false);
   // Publishing found the quoted post gone: post without it, or cancel.
   const [quoteGone, setQuoteGone] = useState(false);
   const [communities, setCommunities] = useState<Community[]>([]);
   const [stories, setStories] = useState<StoryListItem[]>([]);
   const [threads, setThreads] = useState<{ title: string; count: number }[]>([]);
   const [communitiesLoaded, setCommunitiesLoaded] = useState(false);
+  // The draft's or post's own community, when it isn't in that list.
+  const [otherCommunity, setOtherCommunity] = useState<Community | null>(null);
   // The formatting bar shows while the post's text has focus.
   const [bodyFocused, setBodyFocused] = useState(false);
   const [sheet, setSheet] = useState<null | "visibility" | "community" | "story" | "schedule">(null);
@@ -207,7 +219,7 @@ export default function Write() {
       supabase
         .from("fragments")
         .select(
-          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, series_position, story_id, allow_reposts, quote_of, is_sensitive",
+          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, series_position, story_id, allow_reposts, quote_of, is_sensitive, revision, published_at",
         )
         .eq("id", editId)
         .maybeSingle(),
@@ -223,6 +235,13 @@ export default function Write() {
           .flatMap((t) => (Array.isArray(t.tags) ? t.tags : t.tags ? [t.tags] : []))
           .map((t) => t.tag)
           .filter(Boolean);
+        const publishedAt = (post.data as { published_at: string | null }).published_at;
+        setWasNamed(
+          anonymousAfterPublishing({
+            published: !publishedAt || Date.parse(publishedAt) <= Date.now(),
+            savedAnonymous: !!(post.data as { is_anonymous: boolean | null }).is_anonymous,
+          }),
+        );
         const loaded = draftFromPost({ ...(post.data as Omit<EditablePost, "tags">), tags: names });
         setDraftState(loaded);
         setTagText(loaded.tags.join(", "));
@@ -278,7 +297,9 @@ export default function Write() {
       .from("community_members")
       .select("community_id, role, communities:community_id(id, name, display_name, post_permission)")
       .eq("user_id", userId)
-      .then(({ data }) => {
+      .then(({ data, error: failed }) => {
+        // Not knowing isn't "none": the draft's community stays (F.35).
+        if (failed) return;
         const list = ((data ?? []) as { role: string | null; communities: unknown }[])
           .map((r) => ({ role: r.role, c: (Array.isArray(r.communities) ? r.communities[0] : r.communities) as Community | null }))
           .filter((x): x is { role: string | null; c: Community } => !!x.c)
@@ -312,17 +333,38 @@ export default function Write() {
       });
   }, [api, supabase, userId]);
 
-  const community = communities.find((x) => x.id === draft.communityId);
+  // On the server already: its mode, story and community are its own (F.35).
+  const saved = !!editId || !!serverDraftId || (loadingDraft && !!params.draft);
+  const modes = modesFor({ saved, mode: draft.mode });
+  const listed = communities.find((x) => x.id === draft.communityId);
+  const community = listed ?? (otherCommunity?.id === draft.communityId ? otherCommunity : undefined);
+  useEffect(() => {
+    const id = draft.communityId;
+    if (!id || listed) return;
+    let live = true;
+    supabase
+      .from("communities")
+      .select("id, name, display_name")
+      .eq("id", id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (live && data) setOtherCommunity(data as Community);
+      });
+    return () => {
+      live = false;
+    };
+  }, [supabase, draft.communityId, listed]);
   // A community you can't post in (moderators-only, or left since): drop it
   // once the list is in, so the post goes to your profile instead of failing.
-  // An edit keeps the post's community (the server decides).
+  // An edit or a saved draft keeps its community (the server decides).
   useEffect(() => {
-    if (!communitiesLoaded || editId || !draft.communityId) return;
-    if (!communities.some((x) => x.id === draft.communityId)) {
-      setDraftState((d) => ({ ...d, communityId: null }));
+    if (!communitiesLoaded || loadingDraft) return;
+    const next = communityAfterLoading({ communityId: draft.communityId }, { saved, loaded: communities.map((x) => x.id) });
+    if (next !== draft.communityId) {
+      setDraftState((d) => ({ ...d, communityId: next }));
       setError("You can't post in that community, so this will go on your profile.");
     }
-  }, [communitiesLoaded, communities, draft.communityId, editId]);
+  }, [communitiesLoaded, loadingDraft, communities, draft.communityId, saved]);
 
   /** The formatting bar: wrap (or unwrap) the selection in marks (src/lib/rich-text.ts). */
   function format(f: PostFormat) {
@@ -407,6 +449,12 @@ export default function Write() {
   /** The server asked whether crisis wording should be marked sensitive (F.33). */
   const asksSensitive = (e: unknown) => e instanceof ApiError && e.status === 409 && e.body.code === CONFIRM_SENSITIVE_CODE;
 
+  /** Saved, but something after it failed (the tags): trying again starts from that save. */
+  function noteSavedVersion(e: unknown) {
+    const revision = e instanceof ApiError ? e.body.revision : undefined;
+    if (typeof revision === "number") setDraftState((d) => ({ ...d, revision }));
+  }
+
   function deletePost() {
     const id = editId;
     if (!id) return;
@@ -434,6 +482,10 @@ export default function Write() {
       setAsk({ kind: "audience" });
       return;
     }
+    if (on && wasNamed) {
+      setAsk({ kind: "published" });
+      return;
+    }
     setDraft(withAnonymous(draft, on));
   }
   function setMode(m: WriteMode) {
@@ -458,6 +510,7 @@ export default function Write() {
       try {
         await saveEdit(editId, withTags, answer);
       } catch (e) {
+        noteSavedVersion(e);
         if (asksSensitive(e)) setSensitiveAsk(true);
         else setError(friendlyError(e));
       } finally {
@@ -485,6 +538,7 @@ export default function Write() {
         leave(() => router.replace(`/post/${res.id}`));
       }
     } catch (e) {
+      noteSavedVersion(e);
       // The quoted post went away (or stopped allowing quotes) since this
       // was written: ask, rather than post something else.
       if (e instanceof ApiError && e.body.code === QUOTE_UNAVAILABLE_CODE) setQuoteGone(true);
@@ -515,6 +569,7 @@ export default function Write() {
       toast("Saved to your drafts");
       leave(() => closeScreen());
     } catch (e) {
+      noteSavedVersion(e);
       setCloseAsk(false);
       setError(friendlyError(e));
     } finally {
@@ -555,14 +610,14 @@ export default function Write() {
       >
         <IconButton icon={IconX} label="Close" onPress={close} />
         <View style={{ flex: 1, alignItems: "center" }}>
-          {editId && draft.mode === "story" ? (
+          {modes.length === 1 ? (
             <Txt variant="small" style={{ fontFamily: FONTS.sansMedium }}>
               {WRITE_MODE_LABELS.story}
             </Txt>
           ) : (
             <ModeSwitch
               value={draft.mode}
-              modes={editId ? WRITE_MODES.filter((m) => m !== "story") : WRITE_MODES}
+              modes={modes}
               onChange={setMode}
             />
           )}
@@ -598,11 +653,11 @@ export default function Write() {
           {draft.mode === "story" ? (
             <Section title="Story">
               <Row
-                label={story ? story.title : "Pick a story"}
+                label={story ? story.title : saved ? "The story it was saved in" : "Pick a story"}
                 detail={story ? `${story.chapterCount} chapters · the chapter goes at the end` : "Chapters take the story's NSFW, warning and community"}
-                right={editId ? undefined : <Icon icon={IconChevronRight} tone="pencil" />}
-                // A chapter stays in its story when edited.
-                onPress={editId ? undefined : () => setSheet("story")}
+                right={saved ? undefined : <Icon icon={IconChevronRight} tone="pencil" />}
+                // A chapter stays in its story once it's saved.
+                onPress={saved ? undefined : () => setSheet("story")}
               />
             </Section>
           ) : null}
@@ -791,8 +846,8 @@ export default function Write() {
                 {LINK_ONLY_NOTE}
               </Txt>
             ) : null}
-            {draft.mode !== "story" && communities.length ? (
-              <Row label="Community" detail={community ? community.display_name ?? community.name : "None: your profile"} right={<Icon icon={IconChevronRight} tone="pencil" />} onPress={() => setSheet("community")} />
+            {draft.mode !== "story" && (communities.length || draft.communityId) ? (
+              <Row label="Community" detail={community ? community.display_name ?? community.name : draft.communityId ? "The community it was saved in" : "None: your profile"} right={<Icon icon={IconChevronRight} tone="pencil" />} onPress={() => setSheet("community")} />
             ) : null}
             {canSchedule && !editId ? (
               <Row
@@ -872,7 +927,7 @@ export default function Write() {
       <Sheet open={ask?.kind === "audience"} onClose={() => setAsk(null)} title={ANONYMOUS_AUDIENCE_PROMPT.title}>
         <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 10 }}>
           <Txt variant="small" tone="pencil">
-            {ANONYMOUS_AUDIENCE_PROMPT.body}
+            {anonymousAudienceBody(wasNamed)}
           </Txt>
           <Button
             label={ANONYMOUS_AUDIENCE_PROMPT.public}
@@ -893,6 +948,24 @@ export default function Write() {
           />
           <Txt variant="meta">{LINK_ONLY_NOTE}</Txt>
           <Button label={ANONYMOUS_AUDIENCE_PROMPT.cancel} kind="ghost" full onPress={() => setAsk(null)} />
+        </View>
+      </Sheet>
+
+      {/* A published post with your name going anonymous: what that can't undo (F.35). */}
+      <Sheet open={ask?.kind === "published"} onClose={() => setAsk(null)} title={ANONYMOUS_AFTER_PUBLISHING_PROMPT.title}>
+        <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 10 }}>
+          <Txt variant="small" tone="pencil">
+            {ANONYMOUS_AFTER_PUBLISHING_PROMPT.body}
+          </Txt>
+          <Button
+            label={ANONYMOUS_AFTER_PUBLISHING_PROMPT.confirm}
+            full
+            onPress={() => {
+              setAsk(null);
+              setDraft(withAnonymous(draft, true));
+            }}
+          />
+          <Button label={ANONYMOUS_AFTER_PUBLISHING_PROMPT.cancel} kind="ghost" full onPress={() => setAsk(null)} />
         </View>
       </Sheet>
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { rpcAs } from "@/lib/server/act-as";
 import { createClient } from "@/utils/supabase/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { cookieWriteContext } from "@/lib/server/write-auth";
@@ -92,7 +93,7 @@ export async function reviewAppeal(
   }
 
   // Create notification for the appealer
-  await supabase.rpc("create_notification", {
+  await rpcAs(user.id, "create_notification", {
     p_user_id: appeal.user_id,
     p_type: approved ? "appeal_approved" : "appeal_rejected",
   });

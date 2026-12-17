@@ -54,6 +54,52 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.35: security and privacy fixes (2026-12-18)
+
+From `docs/audits/f30-f33-review.md`. Two migrations, one on each side of
+the deploy. The F.35 commit is local.
+
+- [ ] **1. Migration 031** (`031_server_writes_revisions.sql`, after 030),
+      **before** deploying: the new site needs it, the old one keeps working.
+- [ ] **2. Push and deploy.**
+- [ ] **3. Migration 032** (`032_activity_lockdown.sql`), **after** the deploy
+      is live: run earlier, it breaks reactions, likes, follow lists and
+      sign-up on the old site. Until it runs, reactions are still readable by
+      anyone. Both are safe to run twice.
+- [ ] **4. Types**: `npm run types` (I edited `database.types.ts` by hand).
+- [ ] **The app**: installed builds from before F.35 read follow counts,
+      follow lists and comment likes directly, so after 032 they show only
+      your own part of them until updated. Ship a build soon after.
+
+Reactions and activity:
+- [ ] React, switch and remove on a post; like and unlike a comment; counts,
+      Who reacted and both Reacted tabs still work.
+- [ ] Someone else's profile: follower and following counts, both lists and
+      the Communities tab still show.
+- [ ] Signed out or from another account, with the public key:
+      `GET <supabase>/rest/v1/fragment_reactions?select=*` is refused.
+
+Anonymous after publishing:
+- [ ] From A, publish a named post mentioning B. Edit it, turn on Anonymous:
+      the question ends "People who were already notified may have seen your
+      name." Save: B's notification now says Anonymous.
+- [ ] Open a post's edit page in two tabs. Save one, then the other: "This
+      post changed. Reload to see the latest.", and your words are still there.
+
+Communities:
+- [ ] Save a draft in a community, ban that account, publish: refused, still
+      a draft. A typo fix on their live post there still saves.
+- [ ] Schedule a community post 15 minutes ahead (Ostracon+), then ban the
+      account: it goes back to Drafts with a notification that says why.
+- [ ] Edit a community draft with membership loading blocked (devtools: block
+      `community_members`): the community still shows, and is kept on save.
+- [ ] The phone nav's write button on a community page starts in that
+      community (it used to post publicly).
+
+Accounts and groups:
+- [ ] A new account can finish sign-up (Terms), reply to a comment, leave a
+      group, add someone to a group, and report a message.
+
 ### Phase F.34: app parity and profile privacy (2026-12-18)
 
 Run migration 030 (`030_mutuals_only_profile_extras.sql`, after 029; safe
@@ -1208,6 +1254,20 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### Phase F.35: drafts and anonymity (2026-12-18)
+
+Needs the F.35 site and migration 031.
+
+- [ ] Open a saved chapter draft: "Story" shows with no switcher, and the
+      story can't be changed. A saved post draft offers Post and Thread only.
+- [ ] A draft in a community you've since left keeps it; publishing says why
+      it can't go up.
+- [ ] Edit a live named post, turn on Anonymous: the question appears first.
+- [ ] Edit a post in the app and on the web at once: the second save says
+      "This post changed. Reload to see the latest." and keeps your words.
+- [ ] Follower counts, follow lists and comment likes look right after
+      migration 032.
 
 ### F.34: app parity and profile privacy (2026-12-18)
 

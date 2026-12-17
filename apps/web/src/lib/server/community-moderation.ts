@@ -287,10 +287,7 @@ export async function communityAnalytics(
       .eq("community_id", c.id)
       .eq("is_draft", false)
       .not("published_at", "is", null),
-    supabase
-      .from("fragment_reactions")
-      .select("fragment_id, fragments!inner(community_id)", { count: "exact", head: true })
-      .eq("fragments.community_id", c.id),
+    supabase.rpc("community_reaction_count", { p_community_id: c.id }),
     supabase
       .from("fragment_comments")
       .select("fragment_id, fragments!inner(community_id)", { count: "exact", head: true })
@@ -311,7 +308,7 @@ export async function communityAnalytics(
   ]);
 
   // Every reaction counts (one set since migration 029).
-  const reactions = reactionsRes.count ?? 0;
+  const reactions = (reactionsRes.data as number | null) ?? 0;
 
   type PosterRow = { user_id: string; profiles: unknown };
   const posters = ((postersRes.data ?? []) as PosterRow[])

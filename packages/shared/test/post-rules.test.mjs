@@ -184,3 +184,15 @@ test("sensitive answer: asked only when crisis wording goes live unanswered (F.3
   assert.equal(needsSensitiveAnswer({ ...base, wasPublished: true, textChanged: true }), true, "live, edited");
   assert.equal(needsSensitiveAnswer({ ...base, wasSensitive: true, textChanged: true }), false, "already sensitive");
 });
+
+test("going anonymous after publishing: asked once it's up with your name, and says what it can't undo (F.35)", async () => {
+  const r = await import("../src/post-rules.ts");
+  const NOTE = "People who were already notified may have seen your name.";
+  assert.equal(r.anonymousAfterPublishing({ published: true, savedAnonymous: false }), true);
+  assert.equal(r.anonymousAfterPublishing({ published: true, savedAnonymous: true }), false);
+  assert.equal(r.anonymousAfterPublishing({ published: false, savedAnonymous: false }), false);
+  assert.ok(r.ANONYMOUS_AFTER_PUBLISHING_PROMPT.body.endsWith(NOTE));
+  assert.ok(r.anonymousAudienceBody(true).endsWith(NOTE));
+  assert.equal(r.anonymousAudienceBody(false), r.ANONYMOUS_AUDIENCE_PROMPT.body);
+  assert.equal(r.POST_CHANGED_MESSAGE, "This post changed. Reload to see the latest.");
+});

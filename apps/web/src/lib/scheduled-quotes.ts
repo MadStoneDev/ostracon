@@ -1,5 +1,5 @@
 /**
- * Scheduled quote posts (F.31). A quote post scheduled for later is checked
+ * Scheduled posts (F.31, F.35). A quote post scheduled for later is checked
  * again when the scheduled publishing cron runs
  * (src/app/api/cron/publish-scheduled/route.ts): if the post it quotes is
  * gone or can't be quoted any more, it isn't published but goes back to
@@ -27,13 +27,32 @@ export function quotesToRecheck<
   return posts.filter((p) => !!p.quote_of && wasScheduled(p) && Date.parse(p.published_at as string) <= until);
 }
 
+/**
+ * The scheduled posts in a community (or chapters of a story in one) to
+ * check again (F.35): the writer may have left, been banned or lost the
+ * right to post since. Not posts that are already up, unless they went up on
+ * schedule since the last run (nothing saved them after that: updated_at is
+ * well before published_at) without being checked.
+ */
+export function communityPostsToRecheck<
+  T extends { community_id?: string | null; published_at: string | null; updated_at: string | null },
+>(posts: T[], now: Date = new Date()): T[] {
+  return posts.filter((p) => {
+    if (!p.community_id || !p.published_at) return false;
+    const live = Date.parse(p.published_at);
+    if (live > now.getTime()) return live <= now.getTime() + QUOTE_RECHECK_AHEAD_MS;
+    return !!p.updated_at && live - Date.parse(p.updated_at) > 60_000;
+  });
+}
+
 export const SCHEDULED_UNPUBLISHED_PUSH_TITLE = "Scheduled post not published";
 
 /**
  * The push to the writer: what happened and a link to the draft. It's built
  * from the post's id alone, so it can never carry the post's text (or the
- * quoted post's). `text` is SCHEDULED_UNPUBLISHED_TEXT
- * (packages/shared/src/notifications.ts), passed in to stay import-free.
+ * quoted post's). `text` is SCHEDULED_UNPUBLISHED_TEXT or
+ * SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT (packages/shared/src/
+ * notifications.ts), passed in to stay import-free.
  */
 export function scheduledUnpublishedPush(writerId: string, postId: string, text: string) {
   return {

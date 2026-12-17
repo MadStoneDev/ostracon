@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, draftFromPost, canBeAnonymous, draftFromServer, checkDraft, parsePart, parseTags, repostsPossible, schedulePresets, tagSuggestions, threadsFrom, withTagSuggestion, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, communityAfterLoading, draftFromPost, modesFor, canBeAnonymous, draftFromServer, checkDraft, parsePart, parseTags, repostsPossible, schedulePresets, tagSuggestions, threadsFrom, withTagSuggestion, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -276,4 +276,41 @@ test("tag suggestions: the part after the last comma, starts-with first, none re
   assert.equal(withTagSuggestion("nig", "night shift"), "night shift, ");
   assert.equal(withTagSuggestion("grief, nig", "night shift"), "grief, night shift, ");
   assert.deepEqual(parseTags(withTagSuggestion("grief, nig", "night shift")), ["grief", "night shift"]);
+});
+
+test("a saved draft or post keeps its kind: a chapter stays one, others can't become one (F.35)", () => {
+  assert.deepEqual(modesFor({ saved: true, mode: "story" }), ["story"]);
+  assert.deepEqual(modesFor({ saved: true, mode: "vent" }), ["vent", "thread"]);
+  assert.deepEqual(modesFor({ saved: true, mode: "thread" }), ["vent", "thread"]);
+  assert.deepEqual(modesFor({ saved: false, mode: "vent" }), ["vent", "thread", "story"]);
+  // A chapter's update never names another story (the server keeps its own).
+  const chapter = draftFromServer({ ...savedDraft, kind: "chapter", storyId: "s1" });
+  const { path, body } = buildDraftUpdate(chapter, "c1", false);
+  assert.equal(path, "/api/posts/c1");
+  assert.equal("storyId" in body, false);
+});
+
+test("a saved draft keeps its community, whatever the list says; a new post drops one you can't use (F.35)", () => {
+  const inK = { communityId: "k1" };
+  for (const loaded of [null, [], ["k2"], ["k1"]]) {
+    assert.equal(communityAfterLoading(inK, { saved: true, loaded }), "k1");
+  }
+  assert.equal(communityAfterLoading(inK, { saved: false, loaded: ["k2"] }), null);
+  assert.equal(communityAfterLoading(inK, { saved: false, loaded: ["k1"] }), "k1");
+  // The list couldn't be read: nothing changes.
+  assert.equal(communityAfterLoading(inK, { saved: false, loaded: null }), "k1");
+});
+
+test("edits and drafts send the version they started from; new posts don't (F.35)", () => {
+  const resumed = draftFromServer({ ...savedDraft, revision: 7 });
+  assert.equal(buildDraftUpdate(resumed, "p1", true).body.revision, 7);
+  assert.equal(buildDraftUpdate(resumed, "p1", false).body.revision, 7);
+  assert.equal("revision" in buildRequest(resumed).body, false);
+  assert.equal("revision" in buildDraftCreate(resumed).body, false);
+  const post = draftFromPost({
+    title: null, content: "<p>x</p>", comments_open: true, reactions_open: true, is_nsfw: false, is_anonymous: false,
+    visibility: "public", content_warning: null, community_id: null, series_title: null, story_id: null, allow_reposts: true,
+    tags: [], revision: 3,
+  });
+  assert.equal(buildPostEdit(post, "p1").body.revision, 3);
 });

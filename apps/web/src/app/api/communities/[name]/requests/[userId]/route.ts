@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import { readJsonBody } from "@/lib/server/api";
 import { apiAuth } from "@/lib/server/api-auth";
 import { communityRateLimiter } from "@/utils/rate-limit";
@@ -83,7 +84,7 @@ export async function POST(
   }
 
   // Notify the user
-  await supabase.rpc("create_notification", {
+  await rpcAs(user.id, "create_notification", {
     p_user_id: userId,
     p_type: approve ? "community_join_approved" : "community_join_rejected",
   });

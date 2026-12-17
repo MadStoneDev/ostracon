@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import dynamic from "next/dynamic";
@@ -26,6 +26,7 @@ import StoryPicker, { type PickedStory } from "@/components/feed/post/story-pick
 import SchedulePicker from "@/components/feed/post/schedule-picker";
 import VisibilityPicker, { type Visibility } from "@/components/feed/post/visibility-picker";
 import {
+  ANONYMOUS_AFTER_PUBLISHING_PROMPT,
   ANONYMOUS_AUDIENCE_PROMPT,
   ANONYMOUS_VISIBILITIES,
   LINK_ONLY_NOTE,
@@ -34,6 +35,8 @@ import {
   QUOTE_GONE_PROMPT,
   QUOTE_UNAVAILABLE_CODE,
   SENSITIVE_SWITCH,
+  anonymousAfterPublishing,
+  anonymousAudienceBody,
   anonymousConflict,
   anonymousNeedsAudience,
   chapterAllowReposts,
@@ -45,6 +48,7 @@ import {
 } from "@ostracon/shared/post-rules";
 import { WRITE_MODES, WRITE_MODE_HINTS, WRITE_MODE_LABELS, isWriteMode, type WriteMode } from "@ostracon/shared/story-rules";
 import { wordCount } from "@ostracon/shared/reading";
+import { communityAfterLoading, communityIdToSend, storedCommunity, type CommunityName } from "@/lib/post-community";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -87,7 +91,10 @@ type FragmentWithUser = FragmentRow & {
     avatar_url?: string;
     id?: string;
   };
-  groups?: Pick<CommunityRow, "name" | "id"> | null;
+  /** The post's community, as the edit page reads it. */
+  communities?: Pick<CommunityRow, "name" | "id" | "display_name"> | null;
+  /** The version this edit starts from (migration 031). */
+  revision?: number;
 };
 
 interface PostFormProps {
@@ -161,7 +168,16 @@ export default function PostForm({
   // F.30: a change that would show the post to more people or put your name
   // on it waits for an answer ("audience": Anonymous from Followers or
   // Mutuals; a mode: an anonymous vent becoming a thread or chapter).
-  const [ask, setAsk] = useState<null | { kind: "audience" } | { kind: "mode"; mode: WriteMode }>(null);
+  const [ask, setAsk] = useState<
+    null | { kind: "audience" } | { kind: "published" } | { kind: "mode"; mode: WriteMode }
+  >(null);
+  // Already up with your name on it: going anonymous asks first (F.35).
+  const [wasNamed] = useState(() =>
+    anonymousAfterPublishing({
+      published: isEditing && !post?.is_draft && (!post?.published_at || Date.parse(post.published_at) <= Date.now()),
+      savedAnonymous: !!post?.is_anonymous,
+    }),
+  );
   // Publishing found the quoted post gone: post without it, or cancel.
   const [quoteGone, setQuoteGone] = useState<null | { asDraft: boolean }>(null);
   // Sensitive (F.32): Support reactions only, out of Hot, no reposts or quotes.
@@ -178,11 +194,15 @@ export default function PostForm({
     : "/profile";
   const [customTags, setCustomTags] = useState<string[]>([]);
 
-  const [selectedCommunity, setSelectedCommunity] = useState<
-    Community | null | "public"
-  >("public");
-
-  const [isCommunityValidated, setIsCommunityValidated] = useState(true);
+  // Editing starts from the post's own community, not the membership list
+  // (F.35): it's sent back unless the writer picks another.
+  const [selectedCommunity, setSelectedCommunity] = useState<CommunityName | null | "public">(() =>
+    isEditing ? storedCommunity(post) : "public",
+  );
+  const communityPicked = useRef(false);
+  // The version of the post this form has: a save after someone else's (or
+  // another tab's) change is refused, and the words stay here.
+  const [revision, setRevision] = useState(post?.revision);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -231,6 +251,10 @@ export default function PostForm({
           setAsk({ kind: "audience" });
           break;
         }
+        if (next && wasNamed) {
+          setAsk({ kind: "published" });
+          break;
+        }
         setAnonymous(next);
         if (next) {
           setSeriesTitle("");
@@ -261,8 +285,9 @@ export default function PostForm({
   };
 
   const handleCommunityChange = (
-    community: Community | null | "public",
+    community: CommunityName | null | "public",
   ) => {
+    communityPicked.current = true;
     setSelectedCommunity(community);
   };
 
@@ -315,13 +340,7 @@ export default function PostForm({
     setSavingDraft(asDraft);
     setError(null);
 
-    const communityId =
-      !isStory &&
-      selectedCommunity !== "public" &&
-      selectedCommunity !== null &&
-      typeof selectedCommunity === "object"
-        ? selectedCommunity.id
-        : "";
+    const communityId = isStory ? "" : communityIdToSend(selectedCommunity);
 
     try {
       if (isEditing && postId) {
@@ -334,7 +353,7 @@ export default function PostForm({
           // A published post stays published; a draft stays one only when saved as one.
           isDraft: editingDraft && asDraft,
           communityId,
-          publishedAt: post?.published_at ?? null,
+          revision,
           seriesTitle: threadTitle,
           seriesPosition: mode === "thread" ? seriesPosition : null,
           scheduledFor,
@@ -360,6 +379,8 @@ export default function PostForm({
             setAskSensitive({ asDraft, withoutQuote });
             return;
           }
+          // Saved, but its tags weren't: trying again starts from that save.
+          if (result.revision) setRevision(result.revision);
           throw new Error(result.error || "Failed to update post");
         }
 
@@ -515,7 +536,6 @@ export default function PostForm({
     }
   }, [isEditing]);
 
-  // Check community from URL for new posts
   // The post being quoted, shown under the text as readers will see it.
   useEffect(() => {
     if (!quoteOf) return;
@@ -549,56 +569,6 @@ export default function PostForm({
       cancelled = true;
     };
   }, [quoteOf, supabase]);
-
-  useEffect(() => {
-    async function validateCommunity() {
-      if (isEditing) return; // Skip for edit mode
-
-      const communityFromUrl = searchParams.get("community");
-
-      if (!communityFromUrl) {
-        setIsCommunityValidated(true); // No community to validate
-        return;
-      }
-
-      try {
-        const { data: communityData, error: communityError } = await supabase
-          .from("communities")
-          .select("id")
-          .eq("name", communityFromUrl)
-          .single();
-
-        if (communityError) {
-          throw communityError;
-        }
-
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        if (!user) {
-          setIsCommunityValidated(false);
-          return;
-        }
-
-        const { data: memberData, error: memberError } = await supabase
-          .from("community_members")
-          .select("community_id")
-          .eq("user_id", user.id)
-          .eq("community_id", communityData.id);
-
-        if (!memberError && memberData && memberData.length > 0) {
-          setSelectedCommunity(communityData.id);
-        }
-
-        setIsCommunityValidated(true);
-      } catch (error) {
-        console.error("Error validating community:", error);
-        setIsCommunityValidated(true); // Continue without community
-      }
-    }
-    validateCommunity();
-  }, [supabase, searchParams, isEditing]);
 
   useEffect(() => {
     async function fetchAvailableTags() {
@@ -649,11 +619,16 @@ export default function PostForm({
         }
 
         setAvailableCommunities(communityData ?? []);
-        // "Post to [community]" from a community page: ?community=<id>.
-        // Editing: keep the post's (or draft's) community.
-        const wanted = isEditing ? (post?.community_id ?? null) : searchParams.get("community");
-        const match = wanted ? (communityData ?? []).find((c) => c.id === wanted) : null;
-        if (match) setSelectedCommunity(match);
+        // "Post to [community]" from a community page: ?community=<id or name>.
+        setSelectedCommunity((current) =>
+          communityAfterLoading({
+            current,
+            isEditing,
+            picked: communityPicked.current,
+            fromUrl: searchParams.get("community"),
+            loaded: communityData ?? [],
+          }),
+        );
       } catch (error) {
         console.error("Unexpected error fetching communities:", error);
         setAvailableCommunities([]);
@@ -672,7 +647,7 @@ export default function PostForm({
   const postLabel = postAsLabel(accountCtx.account?.username ?? null, postsAnonymously, verb);
   const words = wordCount(postContent);
   const ready =
-    postContent.trim().length > 0 && !isSubmitting && !isDeleting && isCommunityValidated;
+    postContent.trim().length > 0 && !isSubmitting && !isDeleting;
   // Unsaved words: closing asks first (Save draft / Discard / Keep writing).
   const dirty =
     !isSubmitting &&
@@ -1010,7 +985,7 @@ export default function PostForm({
 
       {/* Anonymous from Followers or Mutuals: nothing changes until they pick (F.30). */}
       <Sheet open={ask?.kind === "audience"} onOpenChange={(open) => !open && setAsk(null)}>
-        <SheetContent title={ANONYMOUS_AUDIENCE_PROMPT.title} description={ANONYMOUS_AUDIENCE_PROMPT.body}>
+        <SheetContent title={ANONYMOUS_AUDIENCE_PROMPT.title} description={anonymousAudienceBody(wasNamed)}>
           <div className="flex flex-col gap-2 px-gutter pb-4 sm:px-6 sm:pb-6">
             {(
               [
@@ -1036,6 +1011,31 @@ export default function PostForm({
             <p className="text-ui-xs text-pencil">{LINK_ONLY_NOTE}</p>
             <Button block variant="ghost" onClick={() => setAsk(null)}>
               {ANONYMOUS_AUDIENCE_PROMPT.cancel}
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* A published post with your name going anonymous: what that can't undo. */}
+      <Sheet open={ask?.kind === "published"} onOpenChange={(open) => !open && setAsk(null)}>
+        <SheetContent
+          title={ANONYMOUS_AFTER_PUBLISHING_PROMPT.title}
+          description={ANONYMOUS_AFTER_PUBLISHING_PROMPT.body}
+        >
+          <div className="flex flex-col gap-2 px-gutter pb-4 sm:px-6 sm:pb-6">
+            <Button
+              block
+              onClick={() => {
+                setAsk(null);
+                setAnonymous(true);
+                setSeriesTitle("");
+                setSeriesPosition(null);
+              }}
+            >
+              {ANONYMOUS_AFTER_PUBLISHING_PROMPT.confirm}
+            </Button>
+            <Button block variant="ghost" onClick={() => setAsk(null)}>
+              {ANONYMOUS_AFTER_PUBLISHING_PROMPT.cancel}
             </Button>
           </div>
         </SheetContent>

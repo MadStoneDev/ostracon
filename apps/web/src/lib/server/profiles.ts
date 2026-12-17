@@ -84,6 +84,18 @@ async function count(query: PromiseLike<{ count: number | null }>): Promise<numb
   return n ?? 0;
 }
 
+/**
+ * How many people follow someone, and how many they follow. Who follows
+ * whom isn't readable directly (migration 032), only through
+ * follow_counts() and follow_people() (031), as the signed-in viewer.
+ */
+async function followCounts(supabase: SupabaseClient, userId: string): Promise<{ followers: number; following: number }> {
+  const { data, error } = await supabase.rpc("follow_counts", { p_user_id: userId });
+  if (error) console.error("[profiles] follow counts:", error);
+  const row = (Array.isArray(data) ? data[0] : data) as { followers?: number; following?: number } | null;
+  return { followers: row?.followers ?? 0, following: row?.following ?? 0 };
+}
+
 /** A profile's header, or null (no such user, or the Anonymous placeholder). */
 export async function getProfileHeader(
   supabase: SupabaseClient,
@@ -99,9 +111,8 @@ export async function getProfileHeader(
   const id = row.id as string;
   const isOwn = viewerId === id;
 
-  const [followersCount, followingCount, following, followsYou, muted, blocked, supporters, reactedVisible] = await Promise.all([
-    count(supabase.from("follows").select("follower_id", { count: "exact", head: true }).eq("following_id", id)),
-    count(supabase.from("follows").select("following_id", { count: "exact", head: true }).eq("follower_id", id)),
+  const [follows, following, followsYou, muted, blocked, supporters, reactedVisible] = await Promise.all([
+    followCounts(supabase, id),
     viewerId && !isOwn
       ? count(
           supabase
@@ -147,8 +158,8 @@ export async function getProfileHeader(
     cover_url: (row.cover_url as string | null) ?? null,
     created_at: (row.created_at as string | null) ?? null,
     isOwn,
-    followersCount,
-    followingCount,
+    followersCount: follows.followers,
+    followingCount: follows.following,
     following: following > 0,
     followsYou: followsYou > 0,
     muted: muted > 0,
@@ -167,7 +178,8 @@ export type FollowListPerson = PersonSummary & {
 
 /**
  * Someone's followers or the people they follow, newest first, with
- * whether the viewer follows each. People the viewer blocked are left out.
+ * whether the viewer follows each. Nothing across a block either way, and
+ * nobody the viewer has blocked or who blocked them (follow_people()).
  */
 export async function listFollowPeople(
   supabase: SupabaseClient,
@@ -175,43 +187,30 @@ export async function listFollowPeople(
   userId: string,
   which: "followers" | "following",
 ): Promise<FollowListPerson[]> {
-  const column = which === "followers" ? "follower_id" : "following_id";
-  const other = which === "followers" ? "following_id" : "follower_id";
-  const { data: edges } = await supabase
-    .from("follows")
-    .select(`${column}, created_at`)
-    .eq(other, userId)
-    .order("created_at", { ascending: false })
-    .limit(FOLLOW_LIST_LIMIT);
-  const ids = (edges ?? []).map((e) => (e as Record<string, string>)[column]).filter(Boolean);
-  if (ids.length === 0) return [];
+  const { data, error } = await supabase.rpc("follow_people", {
+    p_user_id: userId,
+    p_which: which,
+    p_limit: FOLLOW_LIST_LIMIT,
+  });
+  if (error) console.error("[profiles] follow list:", error);
+  const edges = (data ?? []) as { user_id: string; viewer_follows: boolean; follows_viewer: boolean }[];
+  if (edges.length === 0) return [];
+  const ids = edges.map((e) => e.user_id);
 
-  const [{ data: rows }, { data: mine }, { data: theirs }, { data: blocked }, supporters] = await Promise.all([
+  const [{ data: rows }, supporters] = await Promise.all([
     supabase.from("profiles").select(PERSON_COLUMNS).in("id", ids),
-    viewerId
-      ? supabase.from("follows").select("following_id").eq("follower_id", viewerId).in("following_id", ids)
-      : Promise.resolve({ data: [] as { following_id: string }[] }),
-    viewerId
-      ? supabase.from("follows").select("follower_id").eq("following_id", viewerId).in("follower_id", ids)
-      : Promise.resolve({ data: [] as { follower_id: string }[] }),
-    viewerId
-      ? supabase.from("blocked_users").select("blocked_id").eq("blocker_id", viewerId).in("blocked_id", ids)
-      : Promise.resolve({ data: [] as { blocked_id: string }[] }),
     supporterIds(ids),
   ]);
-  const followed = new Set((mine ?? []).map((r) => r.following_id as string));
-  const followers = new Set((theirs ?? []).map((r) => r.follower_id as string));
-  const hidden = new Set((blocked ?? []).map((r) => r.blocked_id as string));
   const byId = new Map((rows ?? []).map((r) => [r.id as string, r]));
 
   const people: FollowListPerson[] = [];
-  for (const id of ids) {
+  for (const { user_id: id, viewer_follows, follows_viewer } of edges) {
     const row = byId.get(id);
-    if (!row || hidden.has(id) || isAnonymousAuthor(id)) continue;
+    if (!row || isAnonymousAuthor(id)) continue;
     people.push({
       ...toPerson(row, supporters),
-      viewerFollows: followed.has(id),
-      followsYou: followers.has(id),
+      viewerFollows: viewer_follows,
+      followsYou: follows_viewer,
       isViewer: id === viewerId,
     });
   }
@@ -238,14 +237,12 @@ export async function listUserCommunities(
   userId: string,
   opts: { includeNsfw: boolean },
 ): Promise<ProfileCommunity[]> {
-  const { data: memberships } = await supabase
-    .from("community_members")
-    .select("community_id, role")
-    .eq("user_id", userId)
-    .limit(200);
-  const ids = (memberships ?? []).map((m) => m.community_id as string);
+  // Memberships aren't readable directly (migration 032).
+  const { data: memberships, error } = await supabase.rpc("profile_community_roles", { p_user_id: userId });
+  if (error) console.error("[profiles] communities:", error);
+  const ids = ((memberships ?? []) as { community_id: string; role: string }[]).map((m) => m.community_id);
   if (ids.length === 0) return [];
-  const roles = new Map((memberships ?? []).map((m) => [m.community_id as string, m.role as string]));
+  const roles = new Map(((memberships ?? []) as { community_id: string; role: string }[]).map((m) => [m.community_id, m.role]));
   let query = supabase
     .from("communities")
     .select("id, name, display_name, description, avatar_url, member_count, is_nsfw")

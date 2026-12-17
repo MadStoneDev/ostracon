@@ -11,6 +11,8 @@ import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/
 import {
   CONFIRM_SENSITIVE_CODE,
   CONFIRM_SENSITIVE_PROMPT,
+  POST_CHANGED_CODE,
+  POST_CHANGED_MESSAGE,
   QUOTE_GONE_PROMPT,
   QUOTE_UNAVAILABLE_CODE,
   anonymousConflict,
@@ -57,17 +59,13 @@ export type PostInput = {
   isNsfw?: boolean;
   isDraft?: boolean;
   communityId?: string | null;
-  /**
-   * Chosen tag ids. On updates, sending tagIds or customTags (either one)
-   * replaces the post's tags with them; leaving both out keeps its tags.
-   */
+  /** Chosen tag ids. */
   tagIds?: string[];
   /** A quick thread (the Write screen's Thread mode). */
   seriesTitle?: string | null;
   seriesPosition?: number | null;
   /**
-   * A chapter of this story (yours). Creates only: a chapter stays in its
-   * story. Chapters take the story's NSFW flag, content warning and
+   * A chapter of this story (yours). Chapters take the story's NSFW flag, content warning and
    * community; they can't be anonymous or part of a thread.
    */
   storyId?: string | null;
@@ -79,28 +77,20 @@ export type PostInput = {
   contentWarning?: string | null;
   /** New tags by name (created if they don't exist; explicit terms refused). */
   customTags?: string[];
-  /** Updates only: the post's current published_at (kept when re-saving). */
-  publishedAt?: string | null;
   /**
    * "Allow reposts": others may repost or quote it. Left out: a post starts
-   * on, a new chapter takes the previous chapter's setting, an update keeps
-   * the post's.
+   * on, a new chapter takes the previous chapter's setting.
    */
   allowReposts?: boolean;
   /**
-   * Creates only: a quote post of this post (public, non-anonymous, reposts
+   * A quote post of this post (public, non-anonymous, reposts
    * allowed; not across a block). Shown under the text as a quiet card.
    */
   quoteOf?: string | null;
   /**
-   * Updates only: take the quote off (a draft whose original can't be
-   * quoted any more is published without it).
-   */
-  dropQuote?: boolean;
-  /**
    * The writer marked it sensitive (F.32): Support and Relate reactions
-   * only, no reposts or quotes, not in Hot. Left out: a new post isn't, an
-   * update keeps the post's. True also answers confirm_sensitive.
+   * only, no reposts or quotes, not in Hot. Left out: it isn't. True also
+   * answers confirm_sensitive.
    */
   isSensitive?: boolean;
   /**
@@ -110,6 +100,28 @@ export type PostInput = {
   sensitiveConfirmed?: boolean;
 };
 
+/**
+ * An edit (F.35). Anything left out (undefined) keeps the post's value;
+ * null or "" clears what can be cleared. Story and quote are fixed when the
+ * post is made.
+ */
+export type PostUpdate = Partial<Omit<PostInput, "storyId" | "quoteOf">> & {
+  /**
+   * The version the edit started from (fragments.revision). If the post has
+   * changed since: 409 post_changed. Left out (older apps), the edit still
+   * can't overwrite a change made while it runs, but it can't take
+   * Anonymous off a published post.
+   */
+  revision?: number;
+  /**
+   * Take the quote off (a draft whose original can't be quoted any more is
+   * published without it).
+   */
+  dropQuote?: boolean;
+  // tagIds or customTags (either one) replaces the post's tags with them;
+  // leaving both out keeps its tags.
+};
+
 export const MAX_TAGS_PER_POST = 20;
 
 export type PostSuccess<T> = {
@@ -117,7 +129,15 @@ export type PostSuccess<T> = {
   data: T;
 };
 
-export type PostResult<T> = PostSuccess<T> | (WriteFailure & { code?: string });
+export type PostResult<T> =
+  | PostSuccess<T>
+  // `revision`: the post was saved at that version, but something after it failed.
+  | (WriteFailure & { code?: string; revision?: number });
+
+/** The post changed since this edit was started (or while it ran). */
+function postChanged(): WriteFailure & { code: string } {
+  return { ...failure(POST_CHANGED_MESSAGE, 409), code: POST_CHANGED_CODE };
+}
 
 /**
  * The quoted post can't be quoted any more (deleted, made private, quotes
@@ -344,44 +364,54 @@ async function queueKeywordFlag(postId: string, reason: string, riskLevel: strin
 }
 
 /**
- * Can this user post in this community (member, not banned, allowed by the
- * community's post permission)? null: yes. Shared with stories.
+ * Can this person post in this community (member, not banned, allowed by the
+ * community's post permission)? null: yes. 500: couldn't tell. Read with the
+ * service role, so the scheduled publishing cron can ask too.
  */
-export async function checkCommunityPosting(
-  ctx: WriteContext,
+export async function communityPostingRefusal(
+  userId: string,
   communityId: string,
 ): Promise<WriteFailure | null> {
   if (!UUID_RE.test(communityId)) return failure("Community not found", 404);
-  const [{ data: ban }, { data: community }, { data: membership }] = await Promise.all([
-    ctx.supabase
+  const admin = createAdminClient();
+  const [banRow, communityRow, memberRow] = await Promise.all([
+    admin
       .from("community_bans")
       .select("expires_at")
       .eq("community_id", communityId)
-      .eq("user_id", ctx.userId)
+      .eq("user_id", userId)
       .maybeSingle(),
-    ctx.supabase
-      .from("communities")
-      .select("post_permission, created_by")
-      .eq("id", communityId)
-      .single(),
-    ctx.supabase
+    admin.from("communities").select("post_permission").eq("id", communityId).maybeSingle(),
+    admin
       .from("community_members")
       .select("role")
       .eq("community_id", communityId)
-      .eq("user_id", ctx.userId)
+      .eq("user_id", userId)
       .maybeSingle(),
   ]);
+  const error = banRow.error ?? communityRow.error ?? memberRow.error;
+  if (error) {
+    console.error("[posts] community check failed:", error);
+    return failure("Something went wrong. Please try again.", 500);
+  }
+  const ban = banRow.data;
+  const membership = memberRow.data;
 
-  if (ban && (!ban.expires_at || new Date(ban.expires_at) > new Date())) {
+  if (ban && (!ban.expires_at || new Date(ban.expires_at as string) > new Date())) {
     return failure("You are banned from this community", 403);
   }
-  if (!community) return failure("Community not found", 404);
+  if (!communityRow.data) return failure("Community not found", 404);
   if (!membership) return failure("You must be a member to post here", 403);
-  const perm = (community as { post_permission?: string }).post_permission ?? "members";
+  const perm = (communityRow.data as { post_permission?: string }).post_permission ?? "members";
   if (perm === "mods" && membership.role !== "admin" && membership.role !== "moderator") {
     return failure("Only mods can post in this community", 403);
   }
   return null;
+}
+
+/** communityPostingRefusal() for the caller. Shared with stories. */
+export function checkCommunityPosting(ctx: WriteContext, communityId: string): Promise<WriteFailure | null> {
+  return communityPostingRefusal(ctx.userId, communityId);
 }
 
 type StoryForChapter = {
@@ -555,13 +585,56 @@ export async function createPost(
   return { success: true, data: { id: fragment.id } };
 }
 
+/** The stored post an edit starts from: read once, saved only if unchanged. */
+const EDIT_COLUMNS =
+  "revision, story_id, title, content, comments_open, reactions_open, is_nsfw, is_draft, community_id, published_at, series_title, series_position, visibility, is_anonymous, content_warning, allow_reposts, quote_of, is_sensitive";
+
+type StoredPost = {
+  revision: number;
+  story_id: string | null;
+  title: string | null;
+  content: string | null;
+  comments_open: boolean | null;
+  reactions_open: boolean | null;
+  is_nsfw: boolean | null;
+  is_draft: boolean | null;
+  community_id: string | null;
+  published_at: string | null;
+  series_title: string | null;
+  series_position: number | null;
+  visibility: PostVisibility | null;
+  is_anonymous: boolean | null;
+  content_warning: string | null;
+  allow_reposts: boolean | null;
+  quote_of: string | null;
+  is_sensitive: boolean | null;
+};
+
+/** What was sent, or the stored value when it wasn't (or isn't a boolean). */
+function keepFlag(sent: unknown, stored: boolean): boolean {
+  return typeof sent === "boolean" ? sent : stored;
+}
+function keep<T>(sent: T | undefined, stored: T): T {
+  return sent === undefined ? stored : sent;
+}
+
+/**
+ * Save an edit. Everything left out comes from one read of the post, and the
+ * write only happens if the post is still at that revision, so an older edit
+ * can never undo a newer one (putting a name back on an anonymous post,
+ * say): 409 post_changed instead.
+ */
 export async function updatePost(
   ctx: WriteContext,
   postId: string,
-  input: PostInput,
-): Promise<PostResult<{ id: string }>> {
+  input: PostUpdate,
+): Promise<PostResult<{ id: string; revision: number }>> {
   if (typeof postId !== "string" || !UUID_RE.test(postId)) {
     return failure("Post not found", 404);
+  }
+  if (!input || typeof input !== "object") return failure("Nothing to save", 400);
+  if (input.revision !== undefined && !Number.isInteger(input.revision)) {
+    return failure("revision must be a whole number", 400);
   }
 
   const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
@@ -578,44 +651,60 @@ export async function updatePost(
     return failure("This post was removed and can't be edited", 403);
   }
 
+  const { data } = await createAdminClient()
+    .from("fragments")
+    .select(EDIT_COLUMNS)
+    .eq("id", postId)
+    .maybeSingle();
+  const current = data as unknown as StoredPost | null;
+  if (!current) return failure("Post not found", 404);
+  if (input.revision !== undefined && input.revision !== current.revision) return postChanged();
+
+  const wasDraft = !!current.is_draft;
+  const wasLive = isLive(wasDraft, current.published_at);
+  const isDraft = keepFlag(input.isDraft, wasDraft);
+  const isAnonymous = keepFlag(input.isAnonymous, !!current.is_anonymous);
+  // Putting the name back on a published post takes an edit that has seen it
+  // anonymous.
+  if (!wasDraft && current.is_anonymous && !isAnonymous && input.revision === undefined) return postChanged();
+
   const plusRefusal = await scheduleRefusal(
     ctx,
-    input.isDraft ? null : input.scheduledFor,
-    existing.publishedAt,
+    isDraft ? null : input.scheduledFor,
+    current.published_at,
   );
   if (plusRefusal) return plusRefusal;
 
   // A chapter stays in its story (which decides NSFW, the warning and the
-  // community); storyId in the input is ignored on updates.
-  const { data: current } = await createAdminClient()
-    .from("fragments")
-    .select("story_id, title, content, is_draft, published_at, allow_reposts, quote_of, is_sensitive")
-    .eq("id", postId)
-    .maybeSingle();
-  const story = current?.story_id
-    ? await storyForChapter(ctx.userId, current.story_id as string)
-    : null;
-  if (current?.story_id && !story) return failure("Story not found", 404);
+  // community).
+  const story = current.story_id ? await storyForChapter(ctx.userId, current.story_id) : null;
+  if (current.story_id && !story) return failure("Story not found", 404);
 
   // Publishing a draft that quotes a post: the original must still be one
   // they can quote (the database only checks when the quote is made).
-  const quoteOf = (current?.quote_of as string | null | undefined) ?? null;
-  if (
-    quoteNeedsRecheck({ quoteOf, wasDraft: !!current?.is_draft, staysDraft: !!input.isDraft, dropQuote: input.dropQuote })
-  ) {
+  const quoteOf = current.quote_of ?? null;
+  if (quoteNeedsRecheck({ quoteOf, wasDraft, staysDraft: isDraft, dropQuote: input.dropQuote })) {
     const quoted = await repostableOriginal(ctx, quoteOf, "quote");
     if (!quoted.ok) return quoteGone();
   }
 
-  const prepared = prepare({ ...input, storyId: story?.id ?? null });
+  const seriesTitle = keep(input.seriesTitle, current.series_title);
+  const prepared = prepare({
+    title: keep(input.title, current.title),
+    content: keep(input.content, current.content ?? ""),
+    visibility: input.visibility ?? current.visibility ?? "public",
+    contentWarning: keep(input.contentWarning, current.content_warning),
+    isAnonymous,
+    seriesTitle,
+    storyId: story?.id ?? null,
+  });
   if (!prepared.ok) return prepared.failure;
   const { content, title } = prepared;
 
   // Crisis wording going live: the writer says whether it's sensitive
   // first (see createPost). Before anything is written.
   const selfHarm = containsSelfHarm(title, content);
-  const isDraft = !!input.isDraft;
-  const wasSensitive = !!current?.is_sensitive;
+  const wasSensitive = !!current.is_sensitive;
   if (
     needsSensitiveAnswer({
       isDraft,
@@ -623,8 +712,8 @@ export async function updatePost(
       isSensitive: input.isSensitive,
       sensitiveConfirmed: input.sensitiveConfirmed,
       wasSensitive,
-      wasPublished: !!current && !current.is_draft,
-      textChanged: (current?.title ?? "") !== title || (current?.content ?? "") !== content,
+      wasPublished: !wasDraft,
+      textChanged: (current.title ?? "") !== title || (current.content ?? "") !== content,
     })
   ) {
     return askSensitive();
@@ -632,65 +721,71 @@ export async function updatePost(
 
   // New tags (same rules as posting), checked before anything is written.
   const replacesTags = input.tagIds !== undefined || input.customTags !== undefined;
-  const tags = replacesTags ? await resolveTags(input) : null;
+  const tags = replacesTags ? await resolveTags({ content, tagIds: input.tagIds, customTags: input.customTags }) : null;
   if (tags && !tags.ok) return tags.failure;
 
-  if (!story && input.communityId) {
-    // Only when it changes: someone banned later can still fix a typo.
-    const { data: before } = await createAdminClient()
-      .from("fragments")
-      .select("community_id")
-      .eq("id", postId)
-      .maybeSingle();
-    if (before?.community_id !== input.communityId) {
-      const refused = await checkCommunityPosting(ctx, input.communityId);
-      if (refused) return refused;
-    }
+  // The community's rules (member, not banned, allowed to post): whenever
+  // this puts the post up or changes one that isn't up yet, and whenever the
+  // community changes. Someone banned later can still fix a typo in a post
+  // that's live, and save a draft.
+  const communityId = story
+    ? story.community_id
+    : keep(input.communityId, current.community_id) || null;
+  const goingLive = !isDraft && !wasLive;
+  if (communityId && (goingLive || (!story && communityId !== current.community_id))) {
+    const refused = await checkCommunityPosting(ctx, communityId);
+    if (refused) return refused;
   }
 
   const textMod = moderateText(`${title} ${content}`);
-  const isNsfw = story ? story.is_nsfw || textMod.nsfw : !!input.isNsfw || textMod.nsfw;
-  const publishedAt = resolvePublishedAt(
-    isDraft,
-    input.scheduledFor,
-    input.publishedAt ?? existing.publishedAt ?? null,
-  );
+  const isNsfw = story ? story.is_nsfw || textMod.nsfw : keepFlag(input.isNsfw, !!current.is_nsfw) || textMod.nsfw;
+  const publishedAt = resolvePublishedAt(isDraft, input.scheduledFor, current.published_at);
   const series = story
     ? resolveSeries(null, null)
-    : resolveSeries(input.seriesTitle, input.seriesPosition);
+    : resolveSeries(seriesTitle, keep(input.seriesPosition, current.series_position));
   const postType = postTypeFor({ storyId: story?.id, seriesTitle: series.series_title });
 
-  const { error } = await createAdminClient()
+  const { data: saved, error } = await createAdminClient()
     .from("fragments")
     .update({
       title,
       content,
-      comments_open: input.commentsOpen ?? true,
-      reactions_open: input.reactionsOpen ?? true,
+      comments_open: keepFlag(input.commentsOpen, current.comments_open ?? true),
+      reactions_open: keepFlag(input.reactionsOpen, current.reactions_open ?? true),
       is_nsfw: isNsfw,
       is_draft: isDraft,
-      community_id: story ? story.community_id : input.communityId || null,
+      community_id: communityId,
       published_at: publishedAt,
       ...series,
       post_type: postType,
       word_count: wordCount(content),
-      ...(prepared.visibility !== undefined ? { visibility: prepared.visibility } : {}),
-      // The database moves the author in or out of fragment_authors.
-      is_anonymous: story ? false : !!input.isAnonymous,
+      visibility: prepared.visibility ?? "public",
+      // The database moves the author in or out of fragment_authors, and
+      // rewrites the comments and notifications that name them (031).
+      is_anonymous: story ? false : isAnonymous,
       content_warning: story ? story.content_warning : prepared.contentWarning,
-      allow_reposts: input.allowReposts ?? current?.allow_reposts ?? true,
+      allow_reposts: keepFlag(input.allowReposts, current.allow_reposts ?? true),
       // Turned on after publishing, the database removes reactions outside
       // Support and Relate, reposts, and hides quotes (migration 029).
-      is_sensitive: input.isSensitive ?? wasSensitive,
+      is_sensitive: keepFlag(input.isSensitive, wasSensitive),
       ...(input.dropQuote && quoteOf ? { quote_of: null } : {}),
       updated_at: new Date().toISOString(),
+      // Counted by the database; named so that a save always counts, even
+      // one that only changes the tags.
+      revision: current.revision + 1,
     })
-    .eq("id", postId);
+    .eq("id", postId)
+    .eq("revision", current.revision)
+    .select("id, revision")
+    .maybeSingle();
 
   if (error) {
     console.error("Error updating fragment:", error);
     return failure("Failed to update post", 500);
   }
+  // Someone else (another tab, a moderator) changed it while this ran.
+  if (!saved) return postChanged();
+  const revision = saved.revision as number;
 
   if (tags?.ok) {
     // Service role: an anonymous post isn't the user's by user_id.
@@ -704,7 +799,10 @@ export async function updatePost(
             .insert(tags.ids.map((tagId) => ({ fragment_id: postId, tag_id: tagId })));
     if (clearError || tagError) {
       console.error("[posts] tags update failed:", clearError ?? tagError);
-      return failure("Your post was saved, but its tags couldn't be changed. Please try again.", 500);
+      return {
+        ...failure("Your post was saved, but its tags couldn't be changed. Please try again.", 500),
+        revision,
+      };
     }
   }
 
@@ -725,14 +823,13 @@ export async function updatePost(
   // Mentions: on a post that was already live, only the ones the edit
   // added; going live from a draft, all of them (and its quote).
   if (isLive(isDraft, publishedAt)) {
-    const wasLive = !!current && isLive(!!current.is_draft, (current.published_at as string | null) ?? null);
-    const before = wasLive ? `${current?.title ?? ""} ${current?.content ?? ""}` : undefined;
+    const before = wasLive ? `${current.title ?? ""} ${current.content ?? ""}` : undefined;
     after(() => notifyPostLive(ctx.userId, postId, `${title} ${content}`, before));
   }
 
   revalidatePath(`/post/${postId}`);
   if (story) revalidatePath(`/story/${story.id}`);
-  return { success: true, data: { id: postId } };
+  return { success: true, data: { id: postId, revision } };
 }
 
 /** Owners delete their own posts (RLS still allows this directly). */

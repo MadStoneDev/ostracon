@@ -27,6 +27,56 @@ const OWNER = {
 const SERVER_WRITES = new Set(["comment_reactions"]);
 /** Tables only the owner can read. */
 const PRIVATE = new Set(["muted_conversations", "push_tokens", "profile_private", "blocked_users", "muted_users", "notifications", "saved_fragments", "muted_words"]);
+/** Migration 032: clients can't touch this table at all. */
+const CLOSED = new Set(["fragment_reactions"]);
+/** Migration 032: the rows a signed-in caller can read. */
+const SCOPED = {
+  comment_reactions: (r, uid) => r.user_id === uid,
+  follows: (r, uid) => r.follower_id === uid || r.following_id === uid,
+  community_members: (r, uid) =>
+    r.user_id === uid || r.role === "admin" || r.role === "moderator" ||
+    table("community_members").some((m) => m.community_id === r.community_id && m.user_id === uid && (m.role === "admin" || m.role === "moderator")),
+};
+/**
+ * Functions that write (032): the server only, as <name>_as with the person
+ * in p_actor. A test's fake.rpc.<name> gets (args, uid) either way, and
+ * rpcCalls notes the plain name and who it was for.
+ */
+const SERVER_RPCS = new Set([
+  "set_fragment_reaction", "create_notification", "report_message", "accept_terms", "review_blocked_dms",
+  "touch_activity", "reorder_profile_photos", "leave_group", "invite_to_group",
+]);
+/** The scoped reads of migration 031, from the tables; a test's own fake.rpc handler wins. */
+const READ_RPCS = {
+  comment_like_summaries: ({ p_comment_ids }, uid) => ({
+    data: p_comment_ids
+      .map((id) => ({ id, likes: table("comment_reactions").filter((r) => r.comment_id === id) }))
+      .filter((c) => c.likes.length)
+      .map((c) => ({ comment_id: c.id, like_count: c.likes.length, liked: c.likes.some((r) => r.user_id === uid) })),
+    error: null,
+  }),
+  follow_counts: ({ p_user_id }) => ({
+    data: [{
+      followers: table("follows").filter((r) => r.following_id === p_user_id).length,
+      following: table("follows").filter((r) => r.follower_id === p_user_id).length,
+    }],
+    error: null,
+  }),
+  follow_people: ({ p_user_id, p_which }, uid) => {
+    const follows = (a, b) => table("follows").some((r) => r.follower_id === a && r.following_id === b);
+    return {
+      data: table("follows")
+        .filter((r) => (p_which === "followers" ? r.following_id : r.follower_id) === p_user_id)
+        .map((r) => (p_which === "followers" ? r.follower_id : r.following_id))
+        .map((id) => ({ user_id: id, viewer_follows: follows(uid, id), follows_viewer: follows(id, uid) })),
+      error: null,
+    };
+  },
+  profile_community_roles: ({ p_user_id }) => ({
+    data: table("community_members").filter((r) => r.user_id === p_user_id).map((r) => ({ community_id: r.community_id, role: r.role })),
+    error: null,
+  }),
+};
 const UNIQUE = {
   follows: ["follower_id", "following_id"],
   blocked_users: ["blocker_id", "blocked_id"],
@@ -104,6 +154,7 @@ class Query {
       // blocked_users / muted_users: your own rows only.
       return rows.filter((r) => r[owner] === uid);
     }
+    if (SCOPED[this.name]) return rows.filter((r) => SCOPED[this.name](r, this.uid()));
     return rows;
   }
   mayWrite(row) {
@@ -137,6 +188,14 @@ class Query {
   }
   run() {
     const rows = table(this.name);
+    if (this.client.role !== "service" && CLOSED.has(this.name)) {
+      return { data: null, count: null, error: { code: "42501", message: `permission denied for table ${this.name}` } };
+    }
+    if (this.name === "fragments") rows.forEach((r) => (r.revision ??= 1));
+    if (this.op === "select" && fake.failSelect === this.name) {
+      return { data: null, count: null, error: { code: "57014", message: "timeout" } };
+    }
+    if (this.op === "update") fake.beforeUpdate?.(this.name);
     if (this.op === "select") {
       const found = this.match(this.visible(rows));
       if (this.countOpts?.head) return { data: null, count: found.length, error: null };
@@ -164,7 +223,8 @@ class Query {
     }
     const targets = this.match(rows).filter((r) => this.mayWrite(r));
     if (this.op === "update") {
-      targets.forEach((r) => Object.assign(r, this.values));
+      // The database counts revisions itself (migration 031).
+      targets.forEach((r) => Object.assign(r, this.values, this.name === "fragments" ? { revision: r.revision + 1 } : {}));
       return this.returning ? this.finish(targets) : { data: null, error: null };
     }
     // delete
@@ -219,8 +279,17 @@ function makeClient({ role, token, cookie }) {
     },
     from: (name) => new Query(client, name),
     async rpc(name, args) {
+      const base = name.replace(/_as$/, "");
+      if (SERVER_RPCS.has(base)) {
+        if (name === base || role !== "service" || !args?.p_actor) {
+          return { data: null, error: { code: "42501", message: `permission denied for function ${name}` } };
+        }
+        const { p_actor, ...rest } = args;
+        fake.rpcCalls.push({ name: base, args: rest, uid: p_actor });
+        return fake.rpc[base] ? fake.rpc[base](rest, p_actor) : { data: null, error: null };
+      }
       fake.rpcCalls.push({ name, args, uid: client.uid() });
-      const handler = fake.rpc[name];
+      const handler = fake.rpc[name] ?? READ_RPCS[name];
       return handler ? handler(args, client.uid()) : { data: null, error: null };
     },
     auth: {

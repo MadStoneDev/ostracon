@@ -1,6 +1,7 @@
 import React from "react";
 import SingleUser from "@/components/feed/single-user";
 import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
 import Link from "next/link";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { REACTION_KEYS, reactionByKey } from "@ostracon/shared/reactions";
@@ -17,7 +18,9 @@ async function getReactions(postId: string) {
   const { data: post } = await supabase.from("fragments").select("id").eq("id", postId).maybeSingle();
   if (!post) return null;
 
-  const { data, error } = await supabase
+  // The table is closed to clients (migration 032): read with the service
+  // role, after the check above that the viewer can see the post.
+  const { data, error } = await createAdminClient()
     .from("fragment_reactions")
     .select("user_id, reaction_key")
     .eq("fragment_id", postId)

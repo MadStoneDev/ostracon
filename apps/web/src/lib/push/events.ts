@@ -7,7 +7,7 @@ import { reactionNotificationText } from "@ostracon/shared/reactions";
 import { personName } from "@ostracon/shared/display-name";
 import { mutedFor } from "@/lib/server/muted-words";
 import { scheduledUnpublishedPush } from "@/lib/scheduled-quotes";
-import { SCHEDULED_UNPUBLISHED_TEXT } from "@ostracon/shared/notifications";
+import { SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT, SCHEDULED_UNPUBLISHED_TEXT } from "@ostracon/shared/notifications";
 
 /**
  * The pushes the app sends. Each looks up what it needs with the service role
@@ -34,11 +34,12 @@ async function usernameOf(userId: string): Promise<string> {
 
 /**
  * A scheduled quote post went back to drafts because the post it quotes is
- * gone (F.31): tell the writer. No post text, only what happened.
+ * gone (F.31), or a post did because its writer can't post in its community
+ * any more (F.35): tell the writer. No post text, only what happened.
  */
-export async function pushScheduledUnpublished(writerId: string, postId: string) {
+export async function pushScheduledUnpublished(writerId: string, postId: string, why: "quote" | "community" = "quote") {
   try {
-    await queuePushes([scheduledUnpublishedPush(writerId, postId, SCHEDULED_UNPUBLISHED_TEXT)]);
+    await queuePushes([scheduledUnpublishedPush(writerId, postId, why === "quote" ? SCHEDULED_UNPUBLISHED_TEXT : SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT)]);
   } catch (error) {
     console.error("[push] scheduled unpublished:", error);
   }
