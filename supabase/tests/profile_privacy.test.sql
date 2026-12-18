@@ -143,18 +143,24 @@ RESET ROLE;
 -- Following alone isn't enough; being followed back is.
 SET ROLE authenticated;
 SELECT pg_temp.as_user(:B);
+SET ROLE service_role;
 INSERT INTO public.follows (follower_id, following_id) VALUES (:B, :A);
+SET ROLE authenticated;
 SELECT FROM pg_temp.ok(
   (SELECT count(*) FROM profile_photos WHERE user_id = :A) = 0,
   'mutuals only: following (no approval step) doesn''t show the photos on its own');
 SELECT pg_temp.as_user(:A);
+SET ROLE service_role;
 INSERT INTO public.follows (follower_id, following_id) VALUES (:A, :B);
+SET ROLE authenticated;
 SELECT pg_temp.as_user(:B);
 SELECT FROM pg_temp.ok(
   (SELECT count(*) FROM profile_photos WHERE user_id = :A) = 1,
   'mutuals only: once A follows back, they see the photos');
 SELECT pg_temp.as_user(:A);
+SET ROLE service_role;
 DELETE FROM public.follows WHERE follower_id = :A AND following_id = :B;
+SET ROLE authenticated;
 SELECT pg_temp.as_user(:B);
 SELECT FROM pg_temp.ok(
   (SELECT count(*) FROM profile_photos WHERE user_id = :A) = 0,

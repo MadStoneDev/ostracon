@@ -54,10 +54,10 @@ export function neighbours<T extends ChapterLike>(chapters: readonly T[], id: st
 }
 
 /** "Chapter 2 · The keeper" (or just "Chapter 2"); drafts and scheduled for the author. */
-export function chapterLabel(c: ChapterLike & { publishedAt?: string | null }, now: Date = new Date()): string {
+export function chapterLabel(c: ChapterLike & { scheduledFor?: string | null }): string {
   const name = c.title?.trim();
   if (c.number === null) {
-    const state = c.isRemoved ? "Removed" : c.isDraft ? "Draft" : c.publishedAt && new Date(c.publishedAt) > now ? "Scheduled" : "Not live";
+    const state = c.isRemoved ? "Removed" : c.isDraft ? "Draft" : c.scheduledFor ? "Scheduled" : "Not live";
     return name ? `${state} · ${name}` : state;
   }
   return name ? `Chapter ${c.number} · ${name}` : `Chapter ${c.number}`;

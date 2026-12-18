@@ -108,7 +108,6 @@ export async function profilePostIds(supabase: SupabaseClient, userId: string, p
     .eq("is_draft", false)
     .is("deleted_at", null)
     .not("published_at", "is", null)
-    .lte("published_at", new Date().toISOString())
     .order("published_at", { ascending: false })
     .range(page * size, page * size + size - 1);
   return ((data ?? []) as { id: string }[]).map((r) => r.id);

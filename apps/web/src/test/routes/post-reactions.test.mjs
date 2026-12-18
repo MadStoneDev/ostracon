@@ -4,6 +4,8 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { ALICE, BOB, fake, seed, req, params, json } from "../helpers.mjs";
 
+import { isReactionAllowed } from "@ostracon/shared/reactions";
+
 const reaction = await import("../../app/api/posts/[id]/reaction/route.ts");
 const people = await import("../../app/api/posts/[id]/people/route.ts");
 
@@ -41,10 +43,17 @@ beforeEach(() => {
       }),
     error: null,
   });
-  fake.rpc.set_fragment_reaction = ({ p_reaction }, uid) => {
+  // As migration 033: sets it and returns the new counts, or refuses.
+  fake.rpc.react_to_fragment = ({ p_fragment_id, p_reaction }, uid) => {
+    if (p_fragment_id !== POST) return { data: null, error: { code: "P0002", message: "not found" } };
+    if (sensitive && p_reaction && !isReactionAllowed(p_reaction, { isSensitive: true })) {
+      return { data: null, error: { code: "22023", message: "not on this post" } };
+    }
+    const previous = rows.find((r) => r.user === uid)?.key ?? null;
     rows = rows.filter((r) => r.user !== uid);
     if (p_reaction) rows.push({ user: uid, key: p_reaction });
-    return { data: p_reaction, error: null };
+    const [row] = fake.rpc.fragment_reaction_summaries({ p_fragment_ids: [POST] }, uid).data;
+    return { data: [{ previous, ...row }], error: null };
   };
   // 31 people hugged; P(1) is the newest.
   const huggers = Array.from({ length: 31 }, (_, i) => ({
@@ -101,7 +110,7 @@ test("reaction: unknown keys (old sets, raw emoji) are refused before the databa
   for (const reaction of ["vent.hug", "after_dark.hot", "🫂", "nope"]) {
     assert.equal((await put({ reaction }, { as: "bearer:bob" })).status, 400, reaction);
   }
-  assert.equal(fake.rpcCalls.filter((c) => c.name === "set_fragment_reaction").length, 0);
+  assert.equal(fake.rpcCalls.filter((c) => c.name === "react_to_fragment").length, 0);
 });
 
 test("reaction: a sensitive post takes Support and Relate only", async () => {
@@ -111,16 +120,39 @@ test("reaction: a sensitive post takes Support and Relate only", async () => {
     assert.equal(res.status, 400, reaction);
     assert.equal((await json(res)).error, "That reaction isn't available on this post");
   }
-  assert.equal(fake.rpcCalls.filter((c) => c.name === "set_fragment_reaction").length, 0);
+  assert.deepEqual(rows, []);
   assert.equal((await put({ reaction: "hug" }, { as: "bearer:bob" })).status, 200);
   assert.equal((await put({ reaction: "smiling_tear" }, { as: "bearer:bob" })).status, 200);
   assert.deepEqual(rows, [{ user: BOB, key: "smiling_tear" }]);
 });
 
 test("reaction: the database refusing a key (22023) is a 400", async () => {
-  fake.rpc.set_fragment_reaction = () => ({ data: null, error: { code: "22023", message: "no" } });
+  fake.rpc.react_to_fragment = () => ({ data: null, error: { code: "22023", message: "no" } });
   const res = await put({ reaction: "hug" }, { as: "bearer:bob" });
   assert.equal(res.status, 400);
+});
+
+test("F.36: the counts come from the save itself, not from another read", async () => {
+  rows = [{ user: "u1", key: "fire" }];
+  fake.failRpc = "fragment_reaction_summaries";
+  const res = await put({ reaction: "hug" }, { as: "bearer:bob" });
+  assert.equal(res.status, 200);
+  assert.deepEqual((await json(res)).reactions.viewerReaction, "hug");
+  // No counts back: an error, never old ones as a success.
+  fake.rpc.react_to_fragment = () => ({ data: [], error: null });
+  assert.equal((await put({ reaction: "joy" }, { as: "bearer:bob" })).status, 500);
+  // A read that failed isn't "not found".
+  assert.equal((await reaction.GET(req("GET", `/api/posts/${POST}/reaction`, { as: "bearer:bob" }), params({ id: POST }))).status, 500);
+});
+
+test("F.36: the author hears about a change, not about the same reaction again", async () => {
+  const notified = () => fake.rpcCalls.filter((c) => c.name === "create_notification").length;
+  await put({ reaction: "hug" }, { as: "bearer:bob" });
+  assert.equal(notified(), 1);
+  await put({ reaction: "hug" }, { as: "bearer:bob" });
+  assert.equal(notified(), 1);
+  await put({ reaction: "cry" }, { as: "bearer:bob" });
+  assert.equal(notified(), 2);
 });
 
 test("people: signed out 401; unknown post 404; bad tab or cursor 400", async () => {

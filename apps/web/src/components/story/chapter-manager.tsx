@@ -19,13 +19,14 @@ export type ManagedChapter = {
   title: string | null;
   chapter_position: number | null;
   is_draft: boolean;
+  scheduled_for: string | null;
   published_at: string | null;
   deleted_at: string | null;
 };
 
 /** The same states as the app's chapter list (packages/shared/src/story-rules.ts). */
 function chapterState(c: ManagedChapter): string {
-  return managedChapterState({ isRemoved: !!c.deleted_at, isDraft: c.is_draft, publishedAt: c.published_at });
+  return managedChapterState({ isRemoved: !!c.deleted_at, isDraft: c.is_draft, scheduledFor: c.scheduled_for });
 }
 
 /**

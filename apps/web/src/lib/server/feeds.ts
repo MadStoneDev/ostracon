@@ -88,6 +88,8 @@ export async function loadFeed(
 
   const reposters = new Map(page.filter((r) => r.reposted_by).map((r) => [r.id, r.reposted_by as string]));
   let posts = await hydrate(supabase, userId, page.map((r) => r.id), tab, reposters);
+  // Marked Sensitive since the ranking was checked (F.36).
+  if (tab === "hot") posts = posts.filter((p) => !p.isSensitive);
   // APP_NSFW=off for an app request: others' NSFW posts are left out (the
   // cursor still comes from the full page, so paging is unchanged). Row-level
   // security does the same for app sessions (migration 015).
@@ -337,11 +339,10 @@ export async function feedTabFor(supabase: SupabaseClient, userId: string): Prom
 
 /** Remember the tab the user picked. */
 export async function saveFeedTab(
-  supabase: SupabaseClient,
   userId: string,
   tab: FeedTab,
 ): Promise<boolean> {
-  const { error } = await supabase
+  const { error } = await createAdminClient()
     .from("profile_private")
     .upsert({ user_id: userId, feed_tab: tab }, { onConflict: "user_id" });
   if (error) console.error("[feeds] save tab:", error);

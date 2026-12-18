@@ -24,7 +24,7 @@ function sources(dir) {
 }
 const FILES = [...sources("apps/web/src"), ...sources("apps/mobile/src")];
 const WRITES =
-  /\.rpc\(\s*["'](set_fragment_reaction|create_notification|report_message|accept_terms|review_blocked_dms|touch_activity|reorder_profile_photos|leave_group|invite_to_group)["']/;
+  /\.rpc\(\s*["'](set_fragment_reaction|react_to_fragment|start_conversation|create_notification|report_message|accept_terms|review_blocked_dms|touch_activity|reorder_profile_photos|leave_group|invite_to_group)["']/;
 
 beforeEach(() => {
   seed();
@@ -33,6 +33,29 @@ beforeEach(() => {
 
 test("no code calls a write function directly", () => {
   assert.deepEqual(FILES.filter(([, s]) => WRITES.test(s)).map(([f]) => f), []);
+});
+
+/** Clients made with the service role, by the names the code gives them. */
+const ADMIN_CLIENT = /^(createAdminClient\(\)|admin)$/;
+
+test("only the service role writes to a table (migration 034)", () => {
+  const found = [];
+  for (const [file, s] of FILES) {
+    if (file.includes("/test/")) continue;
+    for (const m of s.matchAll(/\.(insert|update|upsert|delete)\(/g)) {
+      const before = s.slice(0, m.index);
+      const at = before.lastIndexOf(".from(");
+      // The write belongs to that .from() when nothing ended in between.
+      if (at < 0 || /;\s*$|;\s*\n/.test(before.slice(at))) continue;
+      const client = /([\w.]+(?:\(\))?)\s*$/.exec(before.slice(0, at))?.[1] ?? "?";
+      if (client === "Array" || ADMIN_CLIENT.test(client)) continue;
+      // A client made in the same file with createAdminClient() is fine too.
+      if (new RegExp(`const ${client.replace(/[().]/g, "\\$&")} = createAdminClient\\(\\)`).test(s)
+        && !/utils\/supabase\/(server|client)"/.test(s)) continue;
+      found.push(`${file}:${before.split("\n").length} ${client}`);
+    }
+  }
+  assert.deepEqual(found, []);
 });
 
 test("reactions are only read with the service role", () => {

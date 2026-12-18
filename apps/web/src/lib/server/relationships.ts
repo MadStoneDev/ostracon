@@ -8,9 +8,9 @@ import { failure, type WriteContext, type WriteFailure } from "@/lib/server/writ
 /**
  * Follow, block and mute, shared by the web's server actions
  * (src/actions/follow-actions.ts, block-actions.ts, mute-actions.ts) and
- * the JSON routes (PUT/DELETE /api/users/:id/follow|block|mute). Writes go
- * through the user's client, so RLS still decides what they may change.
- * Callers check who is asking and the rate limit. Server only.
+ * the JSON routes (PUT/DELETE /api/users/:id/follow|block|mute). Writes
+ * use the service role (clients can't write, migration 034), always for the
+ * caller's own rows. Callers check the account and the rate limit. Server only.
  */
 
 export type RelationResult<T extends Record<string, unknown>> = ({ success: true } & T) | WriteFailure;
@@ -35,14 +35,23 @@ async function targetProblem(
   return data ? null : failure("User not found", 404);
 }
 
-/** A block either way between the two. */
-export async function blockedEitherWay(a: string, b: string): Promise<boolean> {
-  const { data } = await createAdminClient()
+/** A block either way between the two; null when it couldn't be read. */
+export async function blockCheck(a: string, b: string): Promise<boolean | null> {
+  const { data, error } = await createAdminClient()
     .from("blocked_users")
     .select("blocker_id")
     .or(`and(blocker_id.eq.${a},blocked_id.eq.${b}),and(blocker_id.eq.${b},blocked_id.eq.${a})`)
     .limit(1);
-  return !!data && data.length > 0;
+  if (error) {
+    console.error("[relationships] block lookup failed:", error);
+    return null;
+  }
+  return data.length > 0;
+}
+
+/** The same; if it couldn't be read, treated as blocked. */
+export async function blockedEitherWay(a: string, b: string): Promise<boolean> {
+  return (await blockCheck(a, b)) !== false;
 }
 
 export async function follow(ctx: WriteContext, targetId: string): Promise<RelationResult<{ following: true }>> {
@@ -52,7 +61,7 @@ export async function follow(ctx: WriteContext, targetId: string): Promise<Relat
     return failure("You can't follow someone you've blocked or who has blocked you", 403);
   }
 
-  const { error } = await ctx.supabase.from("follows").insert({
+  const { error } = await createAdminClient().from("follows").insert({
     follower_id: ctx.userId,
     following_id: targetId,
   });
@@ -71,7 +80,7 @@ export async function follow(ctx: WriteContext, targetId: string): Promise<Relat
 }
 
 export async function unfollow(ctx: WriteContext, targetId: string): Promise<RelationResult<{ following: false }>> {
-  const { error } = await ctx.supabase
+  const { error } = await createAdminClient()
     .from("follows")
     .delete()
     .eq("follower_id", ctx.userId)
@@ -87,7 +96,7 @@ export async function block(ctx: WriteContext, targetId: string): Promise<Relati
   const problem = await targetProblem(ctx, targetId, "block");
   if (problem) return problem;
 
-  const { error } = await ctx.supabase.from("blocked_users").insert({
+  const { error } = await createAdminClient().from("blocked_users").insert({
     blocker_id: ctx.userId,
     blocked_id: targetId,
   });
@@ -98,13 +107,13 @@ export async function block(ctx: WriteContext, targetId: string): Promise<Relati
 
   // Unfollow both ways (also when the block was already there, in case a
   // follow slipped in).
-  await ctx.supabase.from("follows").delete().eq("follower_id", ctx.userId).eq("following_id", targetId);
-  await ctx.supabase.from("follows").delete().eq("follower_id", targetId).eq("following_id", ctx.userId);
+  await createAdminClient().from("follows").delete().eq("follower_id", ctx.userId).eq("following_id", targetId);
+  await createAdminClient().from("follows").delete().eq("follower_id", targetId).eq("following_id", ctx.userId);
   return { success: true, blocked: true };
 }
 
 export async function unblock(ctx: WriteContext, targetId: string): Promise<RelationResult<{ blocked: false }>> {
-  const { error } = await ctx.supabase
+  const { error } = await createAdminClient()
     .from("blocked_users")
     .delete()
     .eq("blocker_id", ctx.userId)
@@ -131,7 +140,7 @@ export async function mute(
   if (problem) return problem;
 
   const mutedUntil = hours ? new Date(Date.now() + hours * 60 * 60 * 1000).toISOString() : null;
-  const { error } = await ctx.supabase.from("muted_users").insert({
+  const { error } = await createAdminClient().from("muted_users").insert({
     muter_id: ctx.userId,
     muted_id: targetId,
     muted_until: mutedUntil,
@@ -158,7 +167,7 @@ export async function mute(
 }
 
 export async function unmute(ctx: WriteContext, targetId: string): Promise<RelationResult<{ muted: false }>> {
-  const { error } = await ctx.supabase
+  const { error } = await createAdminClient()
     .from("muted_users")
     .delete()
     .eq("muter_id", ctx.userId)

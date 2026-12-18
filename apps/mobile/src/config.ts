@@ -1,3 +1,6 @@
+import { buildLabel } from "@ostracon/shared/build-label";
+import Constants from "expo-constants";
+
 /**
  * Build-time settings (EXPO_PUBLIC_* are inlined by Metro). See .env.example.
  */
@@ -10,4 +13,8 @@ export const GIPHY_KEY = process.env.EXPO_PUBLIC_GIPHY_API_KEY ?? "";
 /** EAS project id for Expo push tokens (set by `eas init`). */
 export const EAS_PROJECT_ID = process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? "";
 
-export const APP_VERSION = "0.6.0";
+/**
+ * "Ostracon <version> · <commit>", from the config embedded when the app was
+ * built (app.json, app.config.js).
+ */
+export const APP_VERSION = buildLabel(Constants.expoConfig?.version ?? "", Constants.expoConfig?.extra?.commit).trim();

@@ -10,7 +10,8 @@ import React, {
 } from "react";
 
 import { createClient } from "@/utils/supabase/client";
-import { setFragmentReaction, deleteFragment } from "@/actions/fragment-actions";
+import { deleteFragment } from "@/actions/fragment-actions";
+import { saveWebReaction } from "@/lib/save-reaction";
 import { saveFragment, unsaveFragment } from "@/actions/save-actions";
 
 import Link from "next/link";
@@ -43,7 +44,6 @@ import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { personName } from "@ostracon/shared/display-name";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import {
-  applyViewerReaction,
   reactionAfterTap,
   type ReactionSummary,
 } from "@ostracon/shared/reactions";
@@ -368,27 +368,16 @@ export default function Post({
         return;
       }
 
-      const optimistic = applyViewerReaction(previous, next);
-      startTransition(() => {
-        updateOptimisticState({ reactions: optimistic });
-      });
-      setBaseState((prev) => ({ ...prev, reactions: optimistic }));
-
-      try {
-        const result = await setFragmentReaction(postId, next);
-        if (!result.success || !result.data) {
-          throw new Error(result.error || REACTION_FAILED_NOTE);
-        }
-        const confirmed = result.data.reactions;
-        setBaseState((prev) => ({ ...prev, reactions: confirmed }));
-        onReactionsChange?.(confirmed);
-      } catch (error) {
-        setBaseState((prev) => ({ ...prev, reactions: previous }));
+      const error = await saveWebReaction(postId, previous, next, (reactions, confirmed) => {
         startTransition(() => {
-          updateOptimisticState({ reactions: previous });
+          updateOptimisticState({ reactions });
         });
+        setBaseState((prev) => ({ ...prev, reactions }));
+        if (confirmed) onReactionsChange?.(reactions);
+      });
+      if (error) {
         const message = error instanceof Error ? error.message : "";
-        toast({ title: /reactions are off/i.test(message) ? REACTIONS_OFF_NOTE : REACTION_FAILED_NOTE });
+        toast({ title: /reactions are (turned )?off/i.test(message) ? REACTIONS_OFF_NOTE : REACTION_FAILED_NOTE });
       }
     },
     [

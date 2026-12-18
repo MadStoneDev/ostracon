@@ -143,13 +143,6 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
   const participants = ((everyone ?? []) as Person[]).filter((p) => otherIds.includes(p.id));
   const formerMembers = ((everyone ?? []) as Person[]).filter((p) => !otherIds.includes(p.id));
 
-  // Opening it marks it read.
-  await supabase
-    .from("conversation_participants")
-    .update({ last_read_at: new Date().toISOString() })
-    .eq("conversation_id", conversationId)
-    .eq("user_id", user.id);
-
   return (
     <ConversationContent
       key={conversationId}

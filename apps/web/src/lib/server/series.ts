@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { failure, type WriteFailure } from "@/lib/server/write-auth";
 import { readingTimeMinutes, stripHtml } from "@ostracon/shared/reading";
@@ -97,7 +98,7 @@ export async function setThreadFollow(
       .limit(1)
       .maybeSingle();
     if (!part) return failure("Thread not found", 404);
-    const { error } = await ctx.supabase
+    const { error } = await createAdminClient()
       .from("series_follows")
       .insert({ user_id: ctx.userId, author_id: authorId, series_slug: slug });
     if (error && error.code !== "23505") {
@@ -106,7 +107,7 @@ export async function setThreadFollow(
     }
     return { success: true, following: true };
   }
-  const { error } = await ctx.supabase
+  const { error } = await createAdminClient()
     .from("series_follows")
     .delete()
     .eq("user_id", ctx.userId)

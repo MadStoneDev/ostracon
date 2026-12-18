@@ -26,15 +26,13 @@ test("appeals: types, labels, order", () => {
   assert.deepEqual(sortDecisions([d("a", "2026-01-01"), d("b", "2026-05-01")]).map((x) => x.id), ["b", "a"]);
 });
 
-test("threads: parts in order, scheduled ones hidden, neighbours", () => {
-  const now = new Date("2026-06-01T00:00:00Z");
+test("threads: parts in order, neighbours", () => {
   const rows = [
     { id: "c", title: null, series_position: null, published_at: "2026-05-03T00:00:00Z", created_at: "2026-05-03" },
     { id: "b", title: "Two", series_position: 2, published_at: "2026-05-02T00:00:00Z", created_at: "2026-05-02" },
     { id: "a", title: "One", series_position: 1, published_at: "2026-05-01T00:00:00Z", created_at: "2026-05-01" },
-    { id: "z", title: "Later", series_position: 3, published_at: "2026-07-01T00:00:00Z", created_at: "2026-05-04" },
   ];
-  const ordered = orderSeriesParts(rows, now);
+  const ordered = orderSeriesParts(rows);
   assert.deepEqual(ordered.map((p) => p.id), ["a", "b", "c"]);
   const n = seriesNeighbours(ordered, "b");
   assert.equal(n.index, 1);

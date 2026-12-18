@@ -148,6 +148,11 @@ function quoteGone(status = 409): WriteFailure & { code: string } {
   return { ...failure(QUOTE_GONE_PROMPT.error, status), code: QUOTE_UNAVAILABLE_CODE };
 }
 
+/** Why a quote was refused: gone, or the check itself failed (try again). */
+function quoteFailure(refused: WriteFailure): WriteFailure & { code?: string } {
+  return refused.status === 500 ? refused : quoteGone();
+}
+
 /** Crisis wording going live: ask the writer whether it's sensitive first. */
 function askSensitive(): WriteFailure & { code: string } {
   return { ...failure(CONFIRM_SENSITIVE_PROMPT.error, 409), code: CONFIRM_SENSITIVE_CODE };
@@ -182,15 +187,6 @@ function resolveSeries(seriesTitle?: string | null, seriesPosition?: number | nu
   };
 }
 
-function resolvePublishedAt(isDraft: boolean, scheduledFor?: string | null, fallback?: string | null) {
-  if (isDraft) return null;
-  if (scheduledFor) {
-    const d = new Date(scheduledFor);
-    if (!isNaN(d.getTime())) return d.toISOString();
-  }
-  return fallback ?? new Date().toISOString();
-}
-
 /**
  * Scheduling a post (or chapter) for later is an Ostracon+ perk
  * (src/lib/entitlements.ts): refused with 403 `plus_required` otherwise,
@@ -206,9 +202,30 @@ async function scheduleRefusal(
   return { ...failure(PLUS_REQUIRED_MESSAGE, 403), code: "plus_required" };
 }
 
-/** Live now (not a draft, not scheduled for later)? */
-function isLive(isDraft: boolean, publishedAt: string | null): boolean {
-  return !isDraft && !!publishedAt && new Date(publishedAt) <= new Date();
+/** A live post, a draft, or one waiting for its time (migration 033). */
+type PostState = { state: "draft" | "live" } | { state: "scheduled"; at: string };
+
+/**
+ * What an edit leaves the post as. A live post stays live unless it's made a
+ * draft. Otherwise, isDraft false is needed to put it up:
+ *   scheduledFor a time still to come -> scheduled; its own time -> kept;
+ *   null, or a time that has passed   -> up now (without isDraft: a draft);
+ *   left out -> a scheduled post keeps its time (older apps never send it).
+ */
+function nextState(
+  current: { is_draft: boolean | null; scheduled_for: string | null },
+  input: { isDraft?: boolean; scheduledFor?: string | null },
+): PostState {
+  if (input.isDraft === true) return { state: "draft" };
+  if (!current.is_draft) return { state: "live" };
+  const stored = current.scheduled_for;
+  if (stored && input.scheduledFor === undefined) return { state: "scheduled", at: stored };
+  if (input.isDraft === false || stored) {
+    const sent = input.scheduledFor ?? null;
+    if (stored && sent && Date.parse(sent) === Date.parse(stored)) return { state: "scheduled", at: stored };
+    if (schedulesPost(sent)) return { state: "scheduled", at: new Date(sent as string).toISOString() };
+  }
+  return { state: input.isDraft === false ? "live" : "draft" };
 }
 
 /** Sanitise and validate the parts every save shares. */
@@ -364,14 +381,16 @@ async function queueKeywordFlag(postId: string, reason: string, riskLevel: strin
 }
 
 /**
- * Can this person post in this community (member, not banned, allowed by the
- * community's post permission)? null: yes. 500: couldn't tell. Read with the
- * service role, so the scheduled publishing cron can ask too.
+ * Can the caller post in this community (member, not banned, allowed by the
+ * community's post permission)? null: yes. 500: couldn't tell. Shared with
+ * stories. release_scheduled_post() (migration 033) has the same rules for
+ * scheduled posts.
  */
-export async function communityPostingRefusal(
-  userId: string,
+export async function checkCommunityPosting(
+  ctx: WriteContext,
   communityId: string,
 ): Promise<WriteFailure | null> {
+  const userId = ctx.userId;
   if (!UUID_RE.test(communityId)) return failure("Community not found", 404);
   const admin = createAdminClient();
   const [banRow, communityRow, memberRow] = await Promise.all([
@@ -407,11 +426,6 @@ export async function communityPostingRefusal(
     return failure("Only mods can post in this community", 403);
   }
   return null;
-}
-
-/** communityPostingRefusal() for the caller. Shared with stories. */
-export function checkCommunityPosting(ctx: WriteContext, communityId: string): Promise<WriteFailure | null> {
-  return communityPostingRefusal(ctx.userId, communityId);
 }
 
 type StoryForChapter = {
@@ -457,6 +471,11 @@ export async function createPost(
   // way.
   const selfHarm = containsSelfHarm(title, content);
   const isDraft = !!input.isDraft;
+  // For later: stored as scheduled, and released by the job when it's due
+  // (api/cron/publish-scheduled). Anything else goes up now.
+  const scheduledAt =
+    !isDraft && schedulesPost(input.scheduledFor) ? new Date(input.scheduledFor as string).toISOString() : null;
+  const live = !isDraft && !scheduledAt;
   if (
     needsSensitiveAnswer({
       isDraft,
@@ -500,7 +519,7 @@ export async function createPost(
   if (input.quoteOf) {
     if (input.storyId) return failure("A story chapter can't quote a post", 400);
     const quoted = await repostableOriginal(ctx, input.quoteOf, "quote");
-    if (!quoted.ok) return quoteGone();
+    if (!quoted.ok) return quoteFailure(quoted.failure);
     quoteOf = quoted.post.id;
   }
 
@@ -511,7 +530,6 @@ export async function createPost(
 
   const textMod = moderateText(`${title} ${content}`);
   const isNsfw = story ? story.is_nsfw || textMod.nsfw : !!input.isNsfw || textMod.nsfw;
-  const publishedAt = resolvePublishedAt(isDraft, input.scheduledFor);
   const series = story
     ? resolveSeries(null, null)
     : resolveSeries(input.seriesTitle, input.seriesPosition);
@@ -526,9 +544,13 @@ export async function createPost(
       comments_open: input.commentsOpen ?? true,
       reactions_open: input.reactionsOpen ?? true,
       is_nsfw: isNsfw,
-      is_draft: isDraft,
+      is_draft: !live,
+      scheduled_for: scheduledAt,
+      // Kept for the check at release; cleared once it's up.
+      sensitive_confirmed: !!scheduledAt && selfHarm && !!input.sensitiveConfirmed,
       community_id: story ? story.community_id : communityId || null,
-      published_at: publishedAt,
+      // A live post is dated by the database.
+      published_at: null,
       visibility: prepared.visibility ?? "public",
       is_anonymous: story ? false : !!input.isAnonymous,
       content_warning: story ? story.content_warning : prepared.contentWarning,
@@ -553,9 +575,9 @@ export async function createPost(
   }
 
   // Self-harm: a top-priority flag (once it's published; staff can't see
-  // drafts) and a push to staff. Otherwise harmful text is flagged.
+  // drafts or scheduled posts) and a push to staff. Otherwise harmful text is flagged.
   if (selfHarm) {
-    if (!isDraft) after(() => flagSelfHarm({ postId: fragment.id }));
+    if (live) after(() => flagSelfHarm({ postId: fragment.id }));
   } else if (textMod.flagged) {
     await queueKeywordFlag(fragment.id, textMod.reasons.join(", "), textMod.riskLevel);
   }
@@ -570,13 +592,13 @@ export async function createPost(
 
   // A new chapter of a story or post in a thread: push its followers.
   // Scheduled ones are pushed by /api/cron/publish-scheduled when they go live.
-  if ((story || series.series_slug) && isLive(isDraft, publishedAt)) {
+  if ((story || series.series_slug) && live) {
     after(() => pushNewChapter(fragment.id));
   }
 
   // Live now: tell the people it mentions, and a quoted post's author.
   // (Scheduled posts: the cron route, when they go live.)
-  if (isLive(isDraft, publishedAt)) {
+  if (live) {
     after(() => notifyPostLive(ctx.userId, fragment.id, `${title} ${content}`));
   }
 
@@ -587,7 +609,7 @@ export async function createPost(
 
 /** The stored post an edit starts from: read once, saved only if unchanged. */
 const EDIT_COLUMNS =
-  "revision, story_id, title, content, comments_open, reactions_open, is_nsfw, is_draft, community_id, published_at, series_title, series_position, visibility, is_anonymous, content_warning, allow_reposts, quote_of, is_sensitive";
+  "revision, story_id, title, content, comments_open, reactions_open, is_nsfw, is_draft, community_id, published_at, series_title, series_position, visibility, is_anonymous, content_warning, allow_reposts, quote_of, is_sensitive, scheduled_for, sensitive_confirmed";
 
 type StoredPost = {
   revision: number;
@@ -608,6 +630,8 @@ type StoredPost = {
   allow_reposts: boolean | null;
   quote_of: string | null;
   is_sensitive: boolean | null;
+  scheduled_for: string | null;
+  sensitive_confirmed: boolean | null;
 };
 
 /** What was sent, or the stored value when it wasn't (or isn't a boolean). */
@@ -660,18 +684,23 @@ export async function updatePost(
   if (!current) return failure("Post not found", 404);
   if (input.revision !== undefined && input.revision !== current.revision) return postChanged();
 
-  const wasDraft = !!current.is_draft;
-  const wasLive = isLive(wasDraft, current.published_at);
-  const isDraft = keepFlag(input.isDraft, wasDraft);
+  const wasLive = !current.is_draft;
+  const wasScheduled = !!current.scheduled_for;
   const isAnonymous = keepFlag(input.isAnonymous, !!current.is_anonymous);
   // Putting the name back on a published post takes an edit that has seen it
   // anonymous.
-  if (!wasDraft && current.is_anonymous && !isAnonymous && input.revision === undefined) return postChanged();
+  if (wasLive && current.is_anonymous && !isAnonymous && input.revision === undefined) return postChanged();
 
+  const next = nextState(current, input);
+  const isDraft = next.state === "draft";
+  const live = next.state === "live";
+  if (live && wasLive && schedulesPost(input.scheduledFor, current.published_at)) {
+    return failure("This post is already up, so it can't be scheduled.", 400);
+  }
   const plusRefusal = await scheduleRefusal(
     ctx,
-    isDraft ? null : input.scheduledFor,
-    current.published_at,
+    next.state === "scheduled" ? next.at : null,
+    current.scheduled_for,
   );
   if (plusRefusal) return plusRefusal;
 
@@ -683,9 +712,11 @@ export async function updatePost(
   // Publishing a draft that quotes a post: the original must still be one
   // they can quote (the database only checks when the quote is made).
   const quoteOf = current.quote_of ?? null;
-  if (quoteNeedsRecheck({ quoteOf, wasDraft, staysDraft: isDraft, dropQuote: input.dropQuote })) {
+  // One that stays scheduled is checked when it's released.
+  const staysScheduled = wasScheduled && next.state === "scheduled";
+  if (quoteNeedsRecheck({ quoteOf, wasDraft: !wasLive && !staysScheduled, staysDraft: isDraft, dropQuote: input.dropQuote })) {
     const quoted = await repostableOriginal(ctx, quoteOf, "quote");
-    if (!quoted.ok) return quoteGone();
+    if (!quoted.ok) return quoteFailure(quoted.failure);
   }
 
   const seriesTitle = keep(input.seriesTitle, current.series_title);
@@ -705,6 +736,9 @@ export async function updatePost(
   // first (see createPost). Before anything is written.
   const selfHarm = containsSelfHarm(title, content);
   const wasSensitive = !!current.is_sensitive;
+  const textChanged = (current.title ?? "") !== title || (current.content ?? "") !== content;
+  // A scheduled post's "Post as is" counts until its words change.
+  const answered = wasScheduled && !!current.sensitive_confirmed;
   if (
     needsSensitiveAnswer({
       isDraft,
@@ -712,8 +746,8 @@ export async function updatePost(
       isSensitive: input.isSensitive,
       sensitiveConfirmed: input.sensitiveConfirmed,
       wasSensitive,
-      wasPublished: !wasDraft,
-      textChanged: (current.title ?? "") !== title || (current.content ?? "") !== content,
+      wasPublished: wasLive || answered,
+      textChanged,
     })
   ) {
     return askSensitive();
@@ -739,7 +773,6 @@ export async function updatePost(
 
   const textMod = moderateText(`${title} ${content}`);
   const isNsfw = story ? story.is_nsfw || textMod.nsfw : keepFlag(input.isNsfw, !!current.is_nsfw) || textMod.nsfw;
-  const publishedAt = resolvePublishedAt(isDraft, input.scheduledFor, current.published_at);
   const series = story
     ? resolveSeries(null, null)
     : resolveSeries(seriesTitle, keep(input.seriesPosition, current.series_position));
@@ -753,9 +786,15 @@ export async function updatePost(
       comments_open: keepFlag(input.commentsOpen, current.comments_open ?? true),
       reactions_open: keepFlag(input.reactionsOpen, current.reactions_open ?? true),
       is_nsfw: isNsfw,
-      is_draft: isDraft,
+      is_draft: !live,
+      scheduled_for: next.state === "scheduled" ? next.at : null,
+      sensitive_confirmed:
+        next.state === "scheduled" && selfHarm && (!!input.sensitiveConfirmed || (answered && !textChanged)),
+      release_failures: 0,
       community_id: communityId,
-      published_at: publishedAt,
+      // The database dates a post when it goes up (033); one that's up keeps
+      // its date.
+      ...(live && wasLive ? {} : { published_at: null }),
       ...series,
       post_type: postType,
       word_count: wordCount(content),
@@ -809,20 +848,20 @@ export async function updatePost(
   // Self-harm at top priority once published (flagSelfHarm skips it if a
   // flag is already pending); other harmful text as a keyword flag.
   if (selfHarm) {
-    if (!isDraft) after(() => flagSelfHarm({ postId }));
+    if (live) after(() => flagSelfHarm({ postId }));
   } else if (textMod.flagged) {
     await queueKeywordFlag(postId, textMod.reasons.join(", "), textMod.riskLevel);
   }
 
   // Published from a draft: a new chapter for story (or thread) followers
   // (each post is pushed at most once, so later edits don't push again).
-  if ((story || series.series_slug) && isLive(isDraft, publishedAt)) {
+  if ((story || series.series_slug) && live) {
     after(() => pushNewChapter(postId));
   }
 
   // Mentions: on a post that was already live, only the ones the edit
   // added; going live from a draft, all of them (and its quote).
-  if (isLive(isDraft, publishedAt)) {
+  if (live) {
     const before = wasLive ? `${current.title ?? ""} ${current.content ?? ""}` : undefined;
     after(() => notifyPostLive(ctx.userId, postId, `${title} ${content}`, before));
   }

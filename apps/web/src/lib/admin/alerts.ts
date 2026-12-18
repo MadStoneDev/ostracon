@@ -70,14 +70,15 @@ export async function emailStaffPriorityAlert(alert: {
   title: string;
   body?: string;
   dedupeKey: string;
+  path?: string;
 }): Promise<void> {
   try {
     if (!(await claimAlert(alert.dedupeKey, alert.title))) return;
-    const link = `${siteUrl()}/admin/reports`;
+    const link = `${siteUrl()}${alert.path ?? "/admin/reports"}`;
     const body = alert.body ?? "Top priority.";
     await send(
       `[Top priority] ${alert.title}`,
-      `${alert.title}\n\n${body}\n\nOpen the queue: ${link}\n\nTarget: dealt with within 24 hours.`,
+      `${alert.title}\n\n${body}\n\nOpen: ${link}\n\nTarget: dealt with within 24 hours.`,
       `<div style="font-family: system-ui, sans-serif; line-height: 1.5;">
         <p><strong>${escapeHtml(alert.title)}</strong></p>
         <p>${escapeHtml(body)}</p>

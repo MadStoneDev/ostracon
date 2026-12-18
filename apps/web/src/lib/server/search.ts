@@ -180,7 +180,6 @@ async function searchPeople(ctx: Ctx): Promise<PersonResult[]> {
 }
 
 async function searchPosts(ctx: Ctx): Promise<PostResult[]> {
-  const now = new Date().toISOString();
   // Posts tagged with a matching tag count too.
   const { data: tagged } = await ctx.supabase
     .from("fragments_tags")
@@ -197,7 +196,6 @@ async function searchPosts(ctx: Ctx): Promise<PostResult[]> {
       .select(select)
       .eq("is_draft", false)
       .not("published_at", "is", null)
-      .lte("published_at", now)
       .neq("post_type", "story")
       .order("published_at", { ascending: false })
       .limit(ctx.limit * 3);

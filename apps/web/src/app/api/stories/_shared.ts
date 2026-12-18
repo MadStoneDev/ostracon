@@ -51,8 +51,10 @@ export function storyViewJson(v: StoryView) {
       title: c.title,
       position: c.chapter_position,
       number: numbers.get(c.id) ?? null,
-      isDraft: !!c.is_draft,
-      publishedAt: c.published_at,
+      // Scheduled (yours only): not a draft, and publishedAt is when it's due.
+      isDraft: !!c.is_draft && !c.scheduled_for,
+      publishedAt: c.scheduled_for ?? c.published_at,
+      scheduledFor: c.scheduled_for ?? null,
       isRemoved: !!c.deleted_at,
       read: read.has(c.id),
       wordCount: c.word_count ?? null,

@@ -1,3 +1,4 @@
+import { rpcAs } from "@/lib/server/act-as";
 import { after } from "next/server";
 import { pushGroupInvites } from "@/lib/push/events";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
@@ -163,53 +164,28 @@ export async function startConversation(
   //   1:1: a request unless the other person follows you.
   //   Group: each person you add gets their own pending invite unless they
   //   follow you; they don't see the group's messages until they accept.
-  // Create the conversation
-  const { data: conversation, error: conversationError } = await supabase
-    .from("conversations")
-    .insert({
-      title: isGroup ? title || null : null,
-      is_group: isGroup,
-      last_message_at: new Date().toISOString(),
-      initiated_by: user.id,
-    })
-    .select("id")
-    .single();
-
-  if (conversationError || !conversation) {
-    console.error("Error creating conversation:", conversationError);
-    return failure("Failed to create conversation", 500);
-  }
-
-  // Add participants (include current user)
-  const allParticipantIds = [user.id, ...otherParticipants];
-  const participants = allParticipantIds.map((id) => ({
-    conversation_id: conversation.id,
-    user_id: id,
-  }));
-
-  const { error: participantsError } = await supabase
-    .from("conversation_participants")
-    .insert(participants);
-
-  if (participantsError) {
-    // Clean up the conversation we just created (allowed while it has no
-    // participants; a failed insert adds none).
-    await supabase.from("conversations").delete().eq("id", conversation.id);
-    if (participantsError.code === "42501") {
+  // Both rows in one step (start_conversation, migration 033): the
+  // conversation is never left without its members.
+  const { data: id, error } = await rpcAs(user.id, "start_conversation", {
+    p_user_ids: otherParticipants,
+    p_is_group: isGroup,
+    p_title: isGroup ? title ?? null : null,
+  });
+  if (error || typeof id !== "string") {
+    if (error?.code === "42501") {
       // A permission check in the database refused someone (e.g. their
       // settings changed since the check above).
       return failure("Someone in this chat isn't accepting messages from you.", 403);
     }
-    console.error("Error adding participants:", participantsError);
-    return failure("Failed to add participants", 500);
+    console.error("Error creating conversation:", error);
+    return failure("Failed to create conversation", 500);
   }
 
   // People added to a group who don't follow the creator get a pending
   // invite: push them (a 1:1 request is pushed with its first message).
   if (isGroup) {
-    const conversationId = conversation.id;
-    after(() => pushGroupInvites(user.id, conversationId));
+    after(() => pushGroupInvites(user.id, id));
   }
 
-  return { success: true, id: conversation.id as string, existing: false };
+  return { success: true, id, existing: false };
 }

@@ -1,5 +1,7 @@
-﻿import { readJsonBody } from "@/lib/server/api";
+﻿import { createAdminClient } from "@/utils/supabase/admin";
+import { readJsonBody } from "@/lib/server/api";
 import { apiAuth } from "@/lib/server/api-auth";
+import { communityRateLimiter } from "@/utils/rate-limit";
 import { NextResponse } from "next/server";
 
 export async function POST(
@@ -8,7 +10,7 @@ export async function POST(
 ) {
   try {
     const { name } = await params;
-    const auth = await apiAuth(request);
+    const auth = await apiAuth(request, { rateLimit: communityRateLimiter, rateLimitKey: "members" });
     if ("response" in auth) return auth.response;
     const { supabase } = auth.user;
     const user = { id: auth.user.userId };
@@ -74,10 +76,11 @@ export async function POST(
     }
 
     // Transfer ownership
-    const { error: updateCommunityError } = await supabase
+    const { error: updateCommunityError } = await createAdminClient()
       .from("communities")
       .update({ created_by: newOwnerId })
-      .eq("id", community.id);
+      .eq("id", community.id)
+      .eq("created_by", user.id);
 
     if (updateCommunityError) {
       console.error("Update community creator error:", updateCommunityError);
@@ -89,7 +92,7 @@ export async function POST(
 
     // Promote new owner to admin if they're not already
     if (newOwnerMembership.role !== "admin") {
-      await supabase
+      await createAdminClient()
         .from("community_members")
         .update({ role: "admin" })
         .eq("community_id", community.id)
@@ -97,7 +100,7 @@ export async function POST(
     }
 
     // Demote old owner to admin (from creator)
-    await supabase
+    await createAdminClient()
       .from("community_members")
       .update({ role: "admin" })
       .eq("community_id", community.id)

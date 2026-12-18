@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows from untyped RPCs */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { personName } from "@ostracon/shared/display-name";
@@ -22,8 +23,8 @@ export async function wasWelcomed(supabase: SupabaseClient, userId: string): Pro
 }
 
 /** Record that Welcome was shown (once; later calls keep the first time). */
-export async function markWelcomed(supabase: SupabaseClient, userId: string): Promise<boolean> {
-  const { error } = await supabase
+export async function markWelcomed(userId: string): Promise<boolean> {
+  const { error } = await createAdminClient()
     .from("profile_private")
     .update({ welcomed_at: new Date().toISOString() })
     .eq("user_id", userId)

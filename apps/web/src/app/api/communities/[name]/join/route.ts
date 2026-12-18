@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 import { communityRateLimiter } from "@/utils/rate-limit";
 import { NextResponse } from "next/server";
 import { apiAuth } from "@/lib/server/api-auth";
@@ -29,12 +30,17 @@ export async function POST(
   }
 
   // Check not banned (non-expired ban blocks joining)
-  const { data: ban } = await supabase
+  const { data: ban, error: banError } = await createAdminClient()
     .from("community_bans")
     .select("reason, expires_at")
     .eq("community_id", community.id)
     .eq("user_id", user.id)
     .maybeSingle();
+
+  if (banError) {
+    console.error("Error checking for a ban:", banError);
+    return NextResponse.json({ error: "Failed to join community" }, { status: 500 });
+  }
 
   if (ban) {
     const expired = ban.expires_at && new Date(ban.expires_at) < new Date();
@@ -44,7 +50,7 @@ export async function POST(
         { status: 403 },
       );
     }
-    await supabase
+    await createAdminClient()
       .from("community_bans")
       .delete()
       .eq("community_id", community.id)
@@ -81,7 +87,7 @@ export async function POST(
     }
 
     // Insert join request
-    const { error: requestError } = await supabase
+    const { error: requestError } = await createAdminClient()
       .from("community_join_requests")
       .insert({
         community_id: community.id,
@@ -100,8 +106,12 @@ export async function POST(
     return NextResponse.json({ status: "requested" });
   }
 
-  // Open community — add as member directly
-  const { error: memberError } = await supabase
+  // Only open communities take people straight in.
+  if (community.join_type !== "open") {
+    return NextResponse.json({ error: "You can't join this community" }, { status: 403 });
+  }
+
+  const { error: memberError } = await createAdminClient()
     .from("community_members")
     .insert({
       community_id: community.id,
@@ -145,7 +155,7 @@ export async function DELETE(
   }
 
   // A pending request: withdraw it.
-  const { data: removedRequests } = await supabase
+  const { data: removedRequests } = await createAdminClient()
     .from("community_join_requests")
     .delete()
     .eq("community_id", community.id)
@@ -163,7 +173,7 @@ export async function DELETE(
     );
   }
 
-  const { data: removed, error } = await supabase
+  const { data: removed, error } = await createAdminClient()
     .from("community_members")
     .delete()
     .eq("community_id", community.id)

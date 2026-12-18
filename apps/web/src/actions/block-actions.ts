@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { writeRateLimiter } from "@/utils/rate-limit";
-import { cookieWriteContext } from "@/lib/server/write-auth";
+import { actionWriter } from "@/lib/server/action-auth";
 import { block, unblock } from "@/lib/server/relationships";
 
 /**
@@ -18,13 +17,9 @@ type ActionResult = {
 export async function blockUser(
   targetUserId: string,
 ): Promise<ActionResult> {
-  const ctx = await cookieWriteContext();
-  if (!ctx) return { success: false, error: "Not authenticated" };
-
-  const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
-  if (!allowed) {
-    return { success: false, error: "Too many requests. Please slow down." };
-  }
+  const caller = await actionWriter();
+  if ("error" in caller) return { success: false, error: caller.error };
+  const { ctx } = caller;
 
   const result = await block(ctx, targetUserId);
   if (!result.success) return { success: false, error: result.error };
@@ -35,9 +30,9 @@ export async function blockUser(
 export async function unblockUser(
   targetUserId: string,
 ): Promise<ActionResult> {
-  const ctx = await cookieWriteContext();
-  if (!ctx) return { success: false, error: "Not authenticated" };
-
+  const caller = await actionWriter();
+  if ("error" in caller) return { success: false, error: caller.error };
+  const { ctx } = caller;
   const result = await unblock(ctx, targetUserId);
   if (!result.success) return { success: false, error: result.error };
   revalidatePath("/");

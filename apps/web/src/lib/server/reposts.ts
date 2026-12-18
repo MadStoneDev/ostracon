@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
-import { blockedEitherWay } from "@/lib/server/relationships";
+import { blockCheck, blockedEitherWay } from "@/lib/server/relationships";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 
 /**
@@ -28,47 +28,33 @@ type Original = {
   is_sensitive: boolean | null;
   is_draft: boolean | null;
   deleted_at: string | null;
-  published_at: string | null;
 };
 
 /**
  * The post, read as the caller (so it must be one they can see), if it can
- * be reposted or quoted by them; otherwise why not.
+ * be reposted or quoted by them; otherwise why not (500: couldn't tell).
  */
 export async function repostableOriginal(
   ctx: WriteContext,
   postId: unknown,
   action: "repost" | "quote",
 ): Promise<{ ok: true; post: Original } | { ok: false; failure: WriteFailure }> {
-  return checkOriginal(ctx.supabase, ctx.userId, postId, action);
-}
-
-/**
- * Can this writer still quote this post? The same rules, read with the
- * service role: for the scheduled publishing cron, which has no session
- * (F.31). Only public posts pass, so reading past row-level security shows
- * nothing the writer couldn't see.
- */
-export async function quotableForWriter(writerId: string, postId: unknown): Promise<boolean> {
-  return (await checkOriginal(createAdminClient(), writerId, postId, "quote")).ok;
-}
-
-async function checkOriginal(
-  client: WriteContext["supabase"],
-  userId: string,
-  postId: unknown,
-  action: "repost" | "quote",
-): Promise<{ ok: true; post: Original } | { ok: false; failure: WriteFailure }> {
+  const userId = ctx.userId;
   if (typeof postId !== "string" || !UUID_RE.test(postId)) {
     return { ok: false, failure: failure("Post not found", 404) };
   }
-  const { data } = await client
+  const { data, error } = await ctx.supabase
     .from("fragments")
-    .select("id, user_id, visibility, allow_reposts, is_sensitive, is_draft, deleted_at, published_at")
+    .select("id, user_id, visibility, allow_reposts, is_sensitive, is_draft, deleted_at")
     .eq("id", postId)
     .maybeSingle();
+  // Couldn't tell isn't "gone": the caller can try again.
+  if (error) {
+    console.error("[reposts] original lookup failed:", error);
+    return { ok: false, failure: failure("Something went wrong. Please try again.", 500) };
+  }
   const post = data as Original | null;
-  if (!post || post.is_draft || post.deleted_at || !post.published_at || new Date(post.published_at) > new Date()) {
+  if (!post || post.is_draft || post.deleted_at) {
     return { ok: false, failure: failure("Post not found", 404) };
   }
   const refused = action === "repost" ? NOT_REPOSTABLE : "This post can't be quoted";
@@ -83,8 +69,10 @@ async function checkOriginal(
   if (action === "repost" && post.user_id === userId) {
     return { ok: false, failure: failure("You can't repost your own post", 400) };
   }
-  if (post.user_id !== userId && (await blockedEitherWay(userId, post.user_id))) {
-    return { ok: false, failure: failure(refused, 403) };
+  if (post.user_id !== userId) {
+    const blocked = await blockCheck(userId, post.user_id);
+    if (blocked === null) return { ok: false, failure: failure("Something went wrong. Please try again.", 500) };
+    if (blocked) return { ok: false, failure: failure(refused, 403) };
   }
   return { ok: true, post };
 }
@@ -156,11 +144,10 @@ export async function notifyQuote(writerId: string, quotePostId: string): Promis
   const admin = createAdminClient();
   const { data: quote } = await admin
     .from("fragments")
-    .select("user_id, quote_of, is_draft, published_at, deleted_at")
+    .select("user_id, quote_of, is_draft, deleted_at")
     .eq("id", quotePostId)
     .maybeSingle();
   if (!quote?.quote_of || quote.is_draft || quote.deleted_at) return;
-  if (!quote.published_at || new Date(quote.published_at) > new Date()) return;
   const { data: original } = await admin
     .from("fragments")
     .select("user_id")
@@ -168,6 +155,7 @@ export async function notifyQuote(writerId: string, quotePostId: string): Promis
     .maybeSingle();
   const authorId = original?.user_id as string | undefined;
   if (!authorId || authorId === writerId || isAnonymousAuthor(authorId)) return;
+  // (Also when it couldn't be checked.)
   if (await blockedEitherWay(writerId, authorId)) return;
   // Once per quote post.
   const { data: existing } = await admin

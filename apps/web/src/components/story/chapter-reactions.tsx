@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { setFragmentReaction } from "@/actions/fragment-actions";
-import { applyViewerReaction, reactionAfterTap, type ReactionSummary } from "@ostracon/shared/reactions";
+import { saveWebReaction } from "@/lib/save-reaction";
+import { reactionAfterTap, type ReactionSummary } from "@ostracon/shared/reactions";
 import { ReactionBar } from "@/components/ui/reaction-bar";
 import { PostPeopleSheet } from "@/components/feed/post/post-people-sheet";
 import { REACTIONS_TAB } from "@ostracon/shared/post-people";
@@ -40,17 +40,9 @@ export default function ChapterReactions({
     const previous = summary;
     const next = reactionAfterTap(previous.viewerReaction, key);
     if (!allowed && next !== null) return;
-    setSummary(applyViewerReaction(previous, next));
     setBusy(true);
-    try {
-      const result = await setFragmentReaction(chapterId, next);
-      if (!result.success || !result.data) throw new Error(result.error);
-      setSummary(result.data.reactions);
-    } catch {
-      setSummary(previous);
-    } finally {
-      setBusy(false);
-    }
+    await saveWebReaction(chapterId, previous, next, setSummary);
+    setBusy(false);
   };
 
   return (

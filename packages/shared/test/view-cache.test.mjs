@@ -153,3 +153,36 @@ test("removePostEverywhere takes a post out of every list", async () => {
   assert.equal(feed.newCount, 1);
   assert.deepEqual(c.get("a", "list").data.map((p) => p.id), ["3"]);
 });
+
+test("F.36: a post marked Sensitive leaves every cached Hot list, and only those", async () => {
+  const { evictFromHot, evictSensitive } = await import("../src/view-cache.ts");
+  const post = (id, isSensitive = false) => ({ id, isSensitive, reactions: {} });
+  const view = () => ({ items: [post("1"), post("2")], cursor: "c", pending: { items: [post("0"), post("1")], cursor: null }, newCount: 1 });
+  const ids = (c, account, key) => c.get(account, key).data.items.map((p) => p.id);
+  const make = () => {
+    const c = new ViewCache();
+    for (const account of ["a", "b"]) for (const tab of ["hot", "discover"]) c.set(account, `feed:${tab}`, view());
+    c.set("a", "post:1", post("1"));
+    return c;
+  };
+  let c = make();
+  evictFromHot(c, "1");
+  for (const account of ["a", "b"]) {
+    assert.deepEqual(ids(c, account, "feed:hot"), ["2"], account);
+    assert.deepEqual(c.get(account, "feed:hot").data.pending.items.map((p) => p.id), ["0"]);
+    assert.equal(c.get(account, "feed:hot").data.newCount, 1);
+    assert.deepEqual(ids(c, account, "feed:discover"), ["1", "2"]);
+  }
+  assert.ok(c.get("a", "post:1"));
+
+  // Updating a post in place with a Sensitive copy does it too.
+  c = make();
+  patchPostEverywhere(c, "a", "1", () => post("1", true));
+  assert.deepEqual(ids(c, "a", "feed:hot"), ["2"]);
+  assert.equal(c.get("a", "feed:discover").data.items[0].isSensitive, true);
+
+  // And so does seeing it anywhere (another tab's page, its own screen).
+  c = make();
+  evictSensitive(c, [post("1", true), post("2")]);
+  assert.deepEqual(ids(c, "b", "feed:hot"), ["2"]);
+});

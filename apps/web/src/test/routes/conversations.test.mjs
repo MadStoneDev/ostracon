@@ -97,6 +97,15 @@ test("another user's data: you start conversations only as yourself", async () =
   assert.equal(fake.db.conversations[0].initiated_by, ALICE);
 });
 
+test("settings changed since the check: the database refuses, and nothing is left behind", async () => {
+  let asked = 0;
+  fake.rpc.message_permission = () => ({ data: asked++ === 0 ? "ok" : "none", error: null });
+  const res = await post({ participantIds: [BOB] }, { as: "bearer:alice" });
+  assert.equal(res.status, 403);
+  assert.match((await json(res)).error, /isn't accepting messages/);
+  assert.equal(fake.db.conversations?.length ?? 0, 0);
+});
+
 test("suspended: 403", async () => {
   const res = await post({ participantIds: [BOB] }, { as: "bearer:sam" });
   assert.equal(res.status, 403);

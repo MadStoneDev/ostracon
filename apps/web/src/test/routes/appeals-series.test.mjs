@@ -98,7 +98,7 @@ function threadPosts() {
   fake.db.fragments.push(
     { ...base, id: "a1a1a1a1-0000-4000-8000-000000000002", title: "Two", content: "<p>second part</p>", series_position: 2, published_at: "2026-11-02T00:00:00Z", created_at: "2026-11-02" },
     { ...base, id: "a1a1a1a1-0000-4000-8000-000000000001", title: "One", content: "<p>first part</p>", series_position: 1, published_at: "2026-11-01T00:00:00Z", created_at: "2026-11-01" },
-    { ...base, id: "a1a1a1a1-0000-4000-8000-000000000003", title: "Later", content: "<p>soon</p>", series_position: 3, published_at: "2099-01-01T00:00:00Z", created_at: "2026-11-03" },
+    { ...base, id: "a1a1a1a1-0000-4000-8000-000000000003", title: "Later", content: "<p>soon</p>", series_position: 3, is_draft: true, scheduled_for: "2099-01-01T00:00:00Z", published_at: null, created_at: "2026-11-03" },
   );
 }
 

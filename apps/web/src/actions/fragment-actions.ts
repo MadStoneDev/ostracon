@@ -97,11 +97,11 @@ export async function deleteFragment(
 export async function setFragmentReaction(
   fragmentId: string,
   reaction: string | null,
-): Promise<ActionResult<{ reactions: ReactionSummary }>> {
+): Promise<ActionResult<{ reactions: ReactionSummary }> & { status?: number }> {
   const ctx = await cookieWriteContext();
-  if (!ctx) return { success: false, error: "Not authenticated" };
+  if (!ctx) return { success: false, error: "Not authenticated", status: 401 };
   const result = await setPostReaction(ctx, fragmentId, reaction);
   return result.success
     ? { success: true, data: { reactions: result.reactions } }
-    : { success: false, error: result.error };
+    : { success: false, error: result.error, status: result.status };
 }

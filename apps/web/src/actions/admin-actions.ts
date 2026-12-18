@@ -459,7 +459,7 @@ export async function setUserRole(
     return { success: false, error: "Can't change your own role" };
 
   const supabase = await createClient();
-  const { error } = await supabase
+  const { error } = await createAdminClient()
     .from("profiles")
     .update({
       is_admin: role === "admin",
@@ -556,7 +556,7 @@ export async function issueAgeWarning(
     return { success: false, error: "User already has an open age warning" };
   }
 
-  const { error } = await supabase.from("age_verification_warnings").insert({
+  const { error } = await createAdminClient().from("age_verification_warnings").insert({
     user_id: targetUserId,
     issued_by: ctx.userId,
     report_id: reportId ?? null,
@@ -600,7 +600,7 @@ export async function resolveAgeWarning(
   if (!warning) return { success: false, error: "Warning not found" };
   if (warning.resolved_at) return { success: false, error: "Already resolved" };
 
-  const { error } = await supabase
+  const { error } = await createAdminClient()
     .from("age_verification_warnings")
     .update({
       resolved_at: new Date().toISOString(),
@@ -647,7 +647,7 @@ export async function deleteCommunityAsAdmin(
   if (!ctx.isAdmin) return { success: false, error: "Admins only" };
 
   const supabase = await createClient();
-  const { error } = await supabase.from("communities").delete().eq("id", communityId);
+  const { error } = await createAdminClient().from("communities").delete().eq("id", communityId);
   if (error) return { success: false, error: error.message };
 
   await logAdminAction(ctx.userId, {

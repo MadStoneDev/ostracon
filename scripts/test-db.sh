@@ -39,6 +39,16 @@ run() {
     psql -U postgres -h localhost -d postgres -v ON_ERROR_STOP=1 -q -f "/work/$1"
 }
 
+# Runs a migration, adds data (posts, reactions, notifications...), runs it
+# again and checks every row of every table is as it was (F.36).
+twice() {
+  run "$1"
+  run tests/rerun.seed.sql
+  echo "== re-running $1 (must be a no-op)"
+  run "$1"
+  run tests/rerun.check.sql
+}
+
 run baseline/000_baseline.sql
 run migrations/001_remove_post_themes.sql
 run tests/002_dm_safety.pre.sql
@@ -155,26 +165,21 @@ run migrations/027_community_tools_appeals.sql
 echo "== re-running 027 (must be a no-op)"
 run migrations/027_community_tools_appeals.sql
 run tests/027_community_tools_appeals.test.sql
-run migrations/028_scheduled_quote_unpublished.sql
-echo "== re-running 028 (must be a no-op)"
-run migrations/028_scheduled_quote_unpublished.sql
+twice migrations/028_scheduled_quote_unpublished.sql
 run tests/028_scheduled_quote_unpublished.test.sql
-run migrations/029_reactions_sensitive.sql
-echo "== re-running 029 (must be a no-op)"
-run migrations/029_reactions_sensitive.sql
+twice migrations/029_reactions_sensitive.sql
 run tests/029_reactions_sensitive.test.sql
-run migrations/030_mutuals_only_profile_extras.sql
-echo "== re-running 030 (must be a no-op)"
-run migrations/030_mutuals_only_profile_extras.sql
+twice migrations/030_mutuals_only_profile_extras.sql
 run tests/030_mutuals_only_profile_extras.test.sql
-run migrations/031_server_writes_revisions.sql
-echo "== re-running 031 (must be a no-op)"
-run migrations/031_server_writes_revisions.sql
+twice migrations/031_server_writes_revisions.sql
 run tests/031_server_writes_revisions.test.sql
-run migrations/032_activity_lockdown.sql
-echo "== re-running 032 (must be a no-op)"
-run migrations/032_activity_lockdown.sql
+twice migrations/032_activity_lockdown.sql
 run tests/032_activity_lockdown.test.sql
+run tests/033_scheduled_posts.pre.sql
+twice migrations/033_scheduled_posts.sql
+run tests/033_scheduled_posts.test.sql
+twice migrations/034_write_lockdown.sql
+run tests/034_write_lockdown.test.sql
 # What "Photos and reactions for mutuals only" hides, from a mutual, a follower and a stranger (F.30; mutuals since 030).
 run tests/profile_privacy.test.sql
 echo "All database tests passed."

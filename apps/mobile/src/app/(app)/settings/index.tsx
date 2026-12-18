@@ -224,7 +224,7 @@ export default function Settings() {
           </Txt>
         </Txt>
         <Txt variant="meta" style={{ textAlign: "center" }}>
-          Ostracon {APP_VERSION}
+          {APP_VERSION}
         </Txt>
       </ScrollView>
 

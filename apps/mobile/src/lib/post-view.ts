@@ -108,10 +108,9 @@ export function countsAsNewFollowingPost(
   viewerId: string,
   following: ReadonlySet<string>,
   communities: ReadonlySet<string>,
-  now: Date = new Date(),
 ): boolean {
+  // (A scheduled post is a draft until it's released.)
   if (row.is_draft) return false;
-  if (row.published_at && new Date(row.published_at) > now) return false;
   if (row.visibility === "ghost") return false;
   if (row.user_id === viewerId) return false;
   if (row.community_id && communities.has(row.community_id)) return true;

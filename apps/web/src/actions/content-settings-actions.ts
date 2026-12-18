@@ -1,9 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/utils/supabase/server";
+import { actionWriter } from "@/lib/server/action-auth";
 import { createAdminClient } from "@/utils/supabase/admin";
-import { writeRateLimiter } from "@/utils/rate-limit";
 import { isAgeVerifiedAdult } from "@ostracon/shared/age";
 
 /**
@@ -16,21 +15,16 @@ export async function setNsfwOptIn(
   on: boolean,
 ): Promise<{ success: boolean; error?: string }> {
   if (typeof on !== "boolean") return { success: false, error: "Invalid value" };
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Not authenticated" };
-
-  const { success: allowed } = await writeRateLimiter.limit(user.id);
-  if (!allowed) return { success: false, error: "Too many requests. Please slow down." };
+  const caller = await actionWriter();
+  if ("error" in caller) return { success: false, error: caller.error };
+  const { userId } = caller.ctx;
 
   const admin = createAdminClient();
   if (on) {
     const { data: priv } = await admin
       .from("profile_private")
       .select("date_of_birth")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .maybeSingle();
     if (!priv?.date_of_birth) {
       return { success: false, error: "Set your date of birth first" };
@@ -43,7 +37,7 @@ export async function setNsfwOptIn(
   const { error } = await admin
     .from("profile_private")
     .upsert(
-      { user_id: user.id, show_nsfw: on, show_nsfw_changed_at: new Date().toISOString() },
+      { user_id: userId, show_nsfw: on, show_nsfw_changed_at: new Date().toISOString() },
       { onConflict: "user_id" },
     );
   if (error) {

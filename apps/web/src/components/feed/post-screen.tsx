@@ -1,8 +1,10 @@
 ﻿"use client";
 
+import { useEffect } from "react";
 import Post from "@/components/feed/single-post";
 import PostComments from "@/components/feed/post-comments";
 
+import { evictFromWebHot } from "@/lib/view-cache";
 import type { User } from "@supabase/supabase-js";
 import type { Database } from "../../../database.types";
 import type { UserSettings } from "@/types/settings.types";
@@ -56,6 +58,12 @@ export default function PostScreen({
   /** The viewer moderates the post's community (its URL name): Remove from community, Remove comment. */
   moderateCommunity?: string | null;
 }) {
+  // Marked Sensitive since Hot was loaded: out of its cached copies (F.36).
+  const sensitive = !!(post as { is_sensitive?: boolean | null }).is_sensitive;
+  useEffect(() => {
+    if (sensitive) evictFromWebHot(postId);
+  }, [sensitive, postId]);
+
   // Determine if we should blur content based on settings.
   // Supports both shapes: raw UserSettings or { settings: Partial<UserSettings> }.
   const blurSetting = settings
@@ -86,7 +94,7 @@ export default function PostScreen({
         authorId={post.user_id || ""}
         contentWarning={(post as { content_warning?: string | null }).content_warning ?? null}
         initialReactions={post.reactions}
-        isSensitive={!!(post as { is_sensitive?: boolean | null }).is_sensitive}
+        isSensitive={sensitive}
         isOwnHint={viewerIsAnonymousAuthor || (!!currentUser && currentUser.id === post.user_id)}
         initialCommentCount={post.commentCount || comments?.length || 0}
         initialUserCommented={post.userCommented}

@@ -21,7 +21,7 @@ import {
   replaceWith,
   type FeedView,
 } from "@ostracon/shared/feed-refresh";
-import { isFresh, patchPostEverywhere, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
+import { evictSensitive, isFresh, patchPostEverywhere, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
 import {
   FRESH_MS,
   savedScroll,
@@ -98,7 +98,10 @@ async function fetchPage(tab: FeedTab, cursor: string | null): Promise<FeedPage>
     const body = await res.json().catch(() => null);
     throw new Error(body?.error || "Couldn't load posts");
   }
-  return res.json();
+  const page = (await res.json()) as FeedPage;
+  // Marked Sensitive since Hot was loaded: out of its cached copy.
+  evictSensitive(webCache, page.posts);
+  return page;
 }
 
 async function firstPage(tab: FeedTab): Promise<FeedView<FeedPost>> {
@@ -260,8 +263,7 @@ export default function ExploreFeed({
             visibility?: string | null;
             deleted_at?: string | null;
           };
-          if (p.is_draft || !p.published_at || p.deleted_at) return;
-          if (Date.parse(p.published_at) > Date.now() + 60_000) return; // scheduled
+          if (p.is_draft || !p.published_at || p.deleted_at) return; // (a scheduled one is a draft)
           if (p.visibility === "ghost" || p.user_id === currentUserId) return;
           const relevant =
             (p.user_id && following.has(p.user_id)) ||

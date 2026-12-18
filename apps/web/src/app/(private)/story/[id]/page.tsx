@@ -177,8 +177,8 @@ export default async function StoryPage({ params }: PageProps) {
               const meta = chapterRowMeta({
                 live,
                 isRemoved: !!c.deleted_at,
-                isDraft: !!c.is_draft,
-                publishedAt: live ? (c.published_at ?? c.created_at) : c.published_at,
+                isDraft: !!c.is_draft && !c.scheduled_for,
+                publishedAt: live ? (c.published_at ?? c.created_at) : c.scheduled_for,
                 readTime: readTimeLabel(c.word_count),
               });
               return (

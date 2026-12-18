@@ -83,7 +83,7 @@ import {
   revealNamePrompt,
 } from "@ostracon/shared/post-rules";
 import { patchPostEverywhere, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
-import { viewCache } from "@/state/cache";
+import { evictFromEveryHot, viewCache } from "@/state/cache";
 import { WRITE_MODES, WRITE_MODE_HINTS, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared/story-rules";
 import { wordCount } from "@ostracon/shared/reading";
 import type { DraftDetail } from "@ostracon/shared/profile-tabs";
@@ -219,7 +219,7 @@ export default function Write() {
       supabase
         .from("fragments")
         .select(
-          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, series_position, story_id, allow_reposts, quote_of, is_sensitive, revision, published_at",
+          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, series_position, story_id, allow_reposts, quote_of, is_sensitive, revision, is_draft",
         )
         .eq("id", editId)
         .maybeSingle(),
@@ -235,10 +235,10 @@ export default function Write() {
           .flatMap((t) => (Array.isArray(t.tags) ? t.tags : t.tags ? [t.tags] : []))
           .map((t) => t.tag)
           .filter(Boolean);
-        const publishedAt = (post.data as { published_at: string | null }).published_at;
         setWasNamed(
           anonymousAfterPublishing({
-            published: !publishedAt || Date.parse(publishedAt) <= Date.now(),
+            // (A scheduled post isn't up yet.)
+            published: !(post.data as { is_draft: boolean | null }).is_draft,
             savedAnonymous: !!(post.data as { is_anonymous: boolean | null }).is_anonymous,
           }),
         );
@@ -435,8 +435,11 @@ export default function Write() {
   /** Edit: save the post in place, update every cached copy, and go back to it. */
   async function saveEdit(id: string, withTags: Draft, answer: SensitiveAnswer | null) {
     const { path, body } = buildPostEdit(withTags, id);
-    await api.patch<{ id: string }>(path, withSensitiveAnswer(body, answer));
+    const sent = withSensitiveAnswer(body, answer);
+    await api.patch<{ id: string }>(path, sent);
     haptics.light();
+    // Whatever the reload below brings back: Sensitive posts are never in Hot.
+    if (sent.isSensitive === true) evictFromEveryHot(id);
     const [fresh] = await loadPosts(supabase, [id], userId).catch(() => [] as FeedPost[]);
     if (fresh) {
       viewCache.set(userId, postKey(id), fresh);

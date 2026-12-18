@@ -32,6 +32,8 @@ export type Chapter = {
   number: number | null;
   isDraft: boolean;
   publishedAt: string | null;
+  /** When a scheduled chapter is due (yours only; publishedAt says the same). */
+  scheduledFor?: string | null;
   isRemoved: boolean;
   read: boolean;
   wordCount: number | null;

@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 import { NextResponse } from "next/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { apiAuth } from "@/lib/server/api-auth";
@@ -30,8 +31,8 @@ export async function DELETE(request: Request, { params }: Params) {
   if (!access) return jsonError("Community not found", 404);
   if (access.role !== "admin") return jsonError("Only admins can delete communities", 403);
 
-  // As the caller: RLS lets a community's admins delete it (cascades to its members and requests).
-  const { error } = await auth.user.supabase.from("communities").delete().eq("id", access.community.id);
+  // Cascades to its members and requests.
+  const { error } = await createAdminClient().from("communities").delete().eq("id", access.community.id);
   if (error) {
     console.error("Delete community error:", error);
     return jsonError("Failed to delete community", 500);

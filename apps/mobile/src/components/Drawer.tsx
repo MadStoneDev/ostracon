@@ -346,7 +346,7 @@ function DrawerContent({ onClose, topInset, bottomInset }: { onClose: () => void
         }}
       />
       <Txt variant="small" tone="pencil" style={{ paddingHorizontal: 8, paddingTop: 10 }}>
-        Ostracon {APP_VERSION}
+        {APP_VERSION}
       </Txt>
     </ScrollView>
   );

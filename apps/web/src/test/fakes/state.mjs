@@ -17,6 +17,8 @@ export function resetFake() {
     rpcCalls: [],
     /** A table whose reads fail. */
     failSelect: null,
+    /** A database function whose calls fail (its plain name). */
+    failRpc: null,
     /** Called with the table's name just before an update runs (races). */
     beforeUpdate: null,
     redis: { counts: new Map(), down: false },

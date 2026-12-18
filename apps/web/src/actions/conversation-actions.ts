@@ -2,6 +2,7 @@
 
 import { messageRateLimiter } from "@/utils/rate-limit";
 import { cookieWriteContext } from "@/lib/server/write-auth";
+import { actionWriter } from "@/lib/server/action-auth";
 import { startConversation } from "@/lib/server/conversations";
 import { acceptRequest, declineRequest, inviteToGroup, leaveGroup } from "@/lib/server/conversation-requests";
 import { writeRateLimiter } from "@/utils/rate-limit";
@@ -17,14 +18,9 @@ export async function createConversation(
   title?: string,
   isGroup: boolean = false,
 ): Promise<ActionResult<{ id: string }>> {
-  const ctx = await cookieWriteContext();
-  if (!ctx) return { success: false, error: "Not authenticated" };
-
-  // Rate limit
-  const { success: allowed } = await messageRateLimiter.limit(ctx.userId);
-  if (!allowed) {
-    return { success: false, error: "Too many requests. Please slow down." };
-  }
+  const caller = await actionWriter(messageRateLimiter);
+  if ("error" in caller) return { success: false, error: caller.error };
+  const { ctx } = caller;
 
   // src/lib/server/conversations.ts (POST /api/conversations runs the same code).
   const result = await startConversation(ctx, { participantIds, title, isGroup });
@@ -40,8 +36,9 @@ export async function createConversation(
 export async function acceptMessageRequest(
   conversationId: string,
 ): Promise<ActionResult> {
-  const ctx = await cookieWriteContext();
-  if (!ctx) return { success: false, error: "Not authenticated" };
+  const caller = await actionWriter();
+  if ("error" in caller) return { success: false, error: caller.error };
+  const { ctx } = caller;
   const result = await acceptRequest(ctx, conversationId);
   if (!result.success) return { success: false, error: result.error };
   return { success: true };
@@ -55,8 +52,9 @@ export async function acceptMessageRequest(
 export async function declineMessageRequest(
   conversationId: string,
 ): Promise<ActionResult> {
-  const ctx = await cookieWriteContext();
-  if (!ctx) return { success: false, error: "Not authenticated" };
+  const caller = await actionWriter();
+  if ("error" in caller) return { success: false, error: caller.error };
+  const { ctx } = caller;
   const result = await declineRequest(ctx, conversationId);
   if (!result.success) return { success: false, error: result.error };
   return { success: true };

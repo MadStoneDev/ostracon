@@ -59,6 +59,7 @@ import { mentionText } from "@ostracon/shared/mentions";
 import type { QuotedPost } from "@ostracon/shared/feeds";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/components/ui/menu";
+import { evictFromWebHot } from "@/lib/view-cache";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { ConfirmSensitiveSheet } from "@/components/feed/post/confirm-sensitive-sheet";
 import {
@@ -136,7 +137,10 @@ export default function PostForm({
   );
   const [, setStory] = useState<PickedStory | null>(null);
   // Editing a draft: it can be saved again as a draft, or published.
-  const editingDraft = isEditing && !!post?.is_draft;
+  const editingScheduled = isEditing && !!post?.scheduled_for;
+  const editingDraft = isEditing && !!post?.is_draft && !editingScheduled;
+  // Already up: it can't be scheduled any more.
+  const editingLive = isEditing && !post?.is_draft;
   const [savingDraft, setSavingDraft] = useState(false);
 
   // States
@@ -174,7 +178,7 @@ export default function PostForm({
   // Already up with your name on it: going anonymous asks first (F.35).
   const [wasNamed] = useState(() =>
     anonymousAfterPublishing({
-      published: isEditing && !post?.is_draft && (!post?.published_at || Date.parse(post.published_at) <= Date.now()),
+      published: editingLive,
       savedAnonymous: !!post?.is_anonymous,
     }),
   );
@@ -212,11 +216,7 @@ export default function PostForm({
   const [seriesPosition, setSeriesPosition] = useState<number | null>(
     post?.series_position ?? null,
   );
-  const [scheduledFor, setScheduledFor] = useState<string | null>(() =>
-    post?.published_at && new Date(post.published_at).getTime() > Date.now()
-      ? post.published_at
-      : null,
-  );
+  const [scheduledFor, setScheduledFor] = useState<string | null>(post?.scheduled_for ?? null);
   const [visibility, setVisibility] = useState<Visibility>(
     ((post as { visibility?: Visibility } | undefined)?.visibility ?? "public"),
   );
@@ -356,7 +356,8 @@ export default function PostForm({
           revision,
           seriesTitle: threadTitle,
           seriesPosition: mode === "thread" ? seriesPosition : null,
-          scheduledFor,
+          // Its own time keeps it scheduled; none puts it up now.
+          scheduledFor: editingLive ? undefined : scheduledFor,
           visibility,
           isAnonymous: anonymous && mode === "vent",
           contentWarning: isStory ? null : cw.value,
@@ -383,6 +384,9 @@ export default function PostForm({
           if (result.revision) setRevision(result.revision);
           throw new Error(result.error || "Failed to update post");
         }
+
+        // Sensitive posts are never in Hot.
+        if (isSensitive) evictFromWebHot(postId);
 
         if (asDraft) {
           router.push(draftsHref);
@@ -641,7 +645,7 @@ export default function PostForm({
 
   // Who this posts as: the Post button's accessible name and the chip.
   const postsAnonymously = anonymous && mode === "vent";
-  const verb = isEditing && !editingDraft ? "Save" : scheduledFor ? "Schedule" : "Post";
+  const verb = editingLive || (editingScheduled && scheduledFor) ? "Save" : scheduledFor ? "Schedule" : "Post";
   // "Save draft": new posts, and drafts being carried on (not published posts).
   const canSaveDraft = !isEditing || editingDraft;
   const postLabel = postAsLabel(accountCtx.account?.username ?? null, postsAnonymously, verb);
@@ -827,7 +831,7 @@ export default function PostForm({
               />
             )}
             {/* A post scheduled while supporting keeps its picker when edited. */}
-            {(canSchedule || scheduledFor) && (
+            {!editingLive && (canSchedule || editingScheduled || scheduledFor) && (
               <SchedulePicker scheduledFor={scheduledFor} onChange={setScheduledFor} />
             )}
             {visibility === "ghost" && <p className="basis-full text-ui-xs text-pencil">{LINK_ONLY_NOTE}</p>}

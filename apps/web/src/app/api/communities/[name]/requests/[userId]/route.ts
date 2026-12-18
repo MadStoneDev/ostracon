@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 import { rpcAs } from "@/lib/server/act-as";
 import { readJsonBody } from "@/lib/server/api";
 import { apiAuth } from "@/lib/server/api-auth";
@@ -47,9 +48,8 @@ export async function POST(
   const body = parsed.body as Record<string, unknown>;
   const approve = body.approve === true;
 
-  // The join request must still exist while we add the member and notify:
-  // the database only lets a mod add someone who has a request, and only
-  // allows the notification while the request exists. Delete it last.
+  // The join request must still exist while we notify: the database only
+  // allows the notification while it does. Delete it last.
   const { data: joinRequest } = await supabase
     .from("community_join_requests")
     .select("user_id")
@@ -64,7 +64,7 @@ export async function POST(
 
   if (approve) {
     // Add as member
-    const { error: memberError } = await supabase
+    const { error: memberError } = await createAdminClient()
       .from("community_members")
       .insert({
         community_id: community.id,
@@ -90,7 +90,7 @@ export async function POST(
   });
 
   // Delete the join request
-  const { error: deleteError } = await supabase
+  const { error: deleteError } = await createAdminClient()
     .from("community_join_requests")
     .delete()
     .eq("community_id", community.id)

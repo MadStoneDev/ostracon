@@ -48,40 +48,23 @@ class SupabaseSettings implements SettingsAPI {
   }
 
   async updateUserSettings(settings: Partial<UserSettings>): Promise<void> {
-    // date_of_birth is written separately; allow_sensitive_content isn't a
-    // stored setting any more (the NSFW opt-in is server-only).
-    const { date_of_birth, allow_sensitive_content: _nsfw, ...otherSettings } = settings;
+    // date_of_birth has its own route; allow_sensitive_content isn't a
+    // stored setting (the NSFW opt-in is server-only).
+    const { date_of_birth: _dob, allow_sensitive_content: _nsfw, ...otherSettings } = settings;
+    void _dob;
     void _nsfw;
 
-    try {
-      const supabase = createClient();
-
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-      if (userError || !user) throw new Error("Not authenticated");
-
-      // Settings and date of birth live in profile_private. The database only
-      // accepts date of birth once (and only for users who meet the minimum age),
-      // so it is written separately and a rejection doesn't block other settings.
-      if (date_of_birth) {
-        await supabase
-          .from("profile_private")
-          .upsert({ user_id: user.id, date_of_birth });
-      }
-
-      // Server-only keys (packages/shared/src/settings-server-only.ts) are never sent:
-      // the database refuses adding or changing them (migration 018).
-      const { error: settingsError } = await supabase
-        .from("profile_private")
-        .upsert({ user_id: user.id, settings: withoutServerOnlySettings(otherSettings) });
-      if (settingsError) throw settingsError;
-    } catch (error) {
-      console.error("Could not update settings:", error);
-      // Callers show the failure (Settings' "Couldn't save").
-      throw error instanceof Error ? error : new Error("Could not update settings");
-    }
+    // Server-only keys (packages/shared/src/settings-server-only.ts) are
+    // never sent: the server refuses adding or changing them.
+    const response = await fetch("/api/me/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settings: withoutServerOnlySettings(otherSettings) }),
+      // Saving as the page goes away still finishes.
+      keepalive: true,
+    });
+    // Callers show the failure (Settings' "Couldn't save").
+    if (!response.ok) throw new Error("Could not update settings");
   }
 }
 

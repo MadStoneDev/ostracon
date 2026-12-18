@@ -103,7 +103,11 @@ export async function requestWriteContext(request: Request): Promise<WriteContex
  * routes skip the proxy, and the service role skips RLS, so it is checked
  * here for every write. null: carry on.
  */
-export async function checkCanWrite(userId: string): Promise<WriteFailure | null> {
+export async function checkCanWrite(
+  userId: string,
+  /** Profile setup: no profile yet is fine. */
+  options: { allowNoProfile?: boolean } = {},
+): Promise<WriteFailure | null> {
   const { data: profile, error } = await createAdminClient()
     .from("profiles")
     .select("*")
@@ -113,6 +117,7 @@ export async function checkCanWrite(userId: string): Promise<WriteFailure | null
     console.error("[write] profile check failed:", error);
     return failure("Something went wrong. Please try again.", 500);
   }
+  if (!profile && options.allowNoProfile) return null;
   const reason = writeBlockReason(
     profile
       ? {

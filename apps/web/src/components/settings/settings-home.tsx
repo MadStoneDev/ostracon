@@ -43,6 +43,7 @@ export default function SettingsHome({
   counts,
   security,
   plus,
+  version,
 }: {
   username: string;
   displayName: string | null;
@@ -53,6 +54,8 @@ export default function SettingsHome({
    * and `priceLabel` only while it's on sale (null until Phase G, F.31).
    */
   plus: { active: boolean; stats: boolean; priceLabel: string | null };
+  /** "Ostracon <version> · <commit>" (src/lib/version.ts). */
+  version: string;
 }) {
   const { settings, loadError, status, update, setNsfw } = useUserSettings();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -227,6 +230,7 @@ export default function SettingsHome({
           {signOutLabel(username, accountCount > 1)}
         </button>
       </p>
+      <p className="mx-1 text-ui-xs text-pencil">{version}</p>
     </SettingsPage>
   );
 }

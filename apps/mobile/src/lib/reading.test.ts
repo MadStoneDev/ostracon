@@ -63,7 +63,7 @@ test("chapter labels and reading time", () => {
   assert.equal(chapterLabel(ch("a", 2, { title: "The keeper" })), "Chapter 2 · The keeper");
   assert.equal(chapterLabel(ch("a", 1)), "Chapter 1");
   assert.equal(chapterLabel(ch("d", null, { isDraft: true, title: "Next" })), "Draft · Next");
-  assert.equal(chapterLabel({ ...ch("s", null), publishedAt: "2999-01-01T00:00:00Z" }), "Scheduled");
+  assert.equal(chapterLabel({ ...ch("s", null), scheduledFor: "2999-01-01T00:00:00Z" }), "Scheduled");
   assert.equal(minutesLabel(8), "8 min read");
   assert.equal(minutesLabel(0), "1 min read");
   assert.equal(minutesLabel(null), null);

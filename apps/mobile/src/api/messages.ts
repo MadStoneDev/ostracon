@@ -223,13 +223,9 @@ export async function loadReactions(supabase: SupabaseClient, userId: string, me
   return summariseMessageReactions((data ?? []) as MessageReactionRow[], userId);
 }
 
-export function markConversationRead(supabase: SupabaseClient, userId: string, conversationId: string) {
-  return supabase
-    .from("conversation_participants")
-    .update({ last_read_at: new Date().toISOString() })
-    .eq("conversation_id", conversationId)
-    .eq("user_id", userId)
-    .then(() => undefined);
+/** Best effort: opening it again, or the next message, catches up. */
+export async function markConversationRead(api: Api, conversationId: string): Promise<void> {
+  await api.post(`/api/conversations/${conversationId}/read`).catch(() => undefined);
 }
 
 export type SendResult = { message: Message; showCrisisResources: boolean };

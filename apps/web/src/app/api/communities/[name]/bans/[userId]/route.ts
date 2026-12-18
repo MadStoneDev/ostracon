@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readJsonBody } from "@/lib/server/api";
@@ -71,7 +72,7 @@ export async function POST(
   }
 
   // Ban the user and remove them from membership atomically
-  const { error: banError } = await supabase
+  const { error: banError } = await createAdminClient()
     .from("community_bans")
     .upsert({
       community_id: community.id,
@@ -85,13 +86,13 @@ export async function POST(
     return NextResponse.json({ error: banError.message }, { status: 500 });
   }
 
-  await supabase
+  await createAdminClient()
     .from("community_members")
     .delete()
     .eq("community_id", community.id)
     .eq("user_id", userId);
 
-  await supabase
+  await createAdminClient()
     .from("community_join_requests")
     .delete()
     .eq("community_id", community.id)
@@ -105,7 +106,7 @@ export async function DELETE(
   { params }: { params: Promise<{ name: string; userId: string }> },
 ) {
   const { name, userId } = await params;
-  const auth = await apiAuth(request);
+  const auth = await apiAuth(request, { rateLimit: communityRateLimiter, rateLimitKey: "members" });
   if ("response" in auth) return auth.response;
   const { supabase } = auth.user;
   const requester = { id: auth.user.userId };
@@ -113,7 +114,7 @@ export async function DELETE(
   if ("error" in resolved) return resolved.error;
   const { community } = resolved;
 
-  const { error } = await supabase
+  const { error } = await createAdminClient()
     .from("community_bans")
     .delete()
     .eq("community_id", community.id)

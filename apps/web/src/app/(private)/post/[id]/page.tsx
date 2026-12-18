@@ -43,14 +43,13 @@ async function isHiddenNsfw(postId: string): Promise<boolean> {
   if (!UUID_RE.test(postId)) return false;
   const { data } = await createAdminClient()
     .from("fragments")
-    .select("is_nsfw, is_draft, deleted_at, published_at, visibility")
+    .select("is_nsfw, is_draft, deleted_at, visibility")
     .eq("id", postId)
     .maybeSingle();
   return (
     !!data?.is_nsfw &&
     !data.is_draft &&
     !data.deleted_at &&
-    (!data.published_at || new Date(data.published_at) <= new Date()) &&
     (data.visibility === "public" || data.visibility === "ghost")
   );
 }

@@ -209,14 +209,11 @@ export default function ConversationContent({
     stickToBottom.current = false;
   }, [messages]);
 
-  // Reading the conversation marks it read.
+  // Opening the conversation, and each new message while it's open, marks it
+  // read. Best effort: the next one catches up.
   useEffect(() => {
-    void supabase
-      .from("conversation_participants")
-      .update({ last_read_at: new Date().toISOString() })
-      .eq("conversation_id", conversation.id)
-      .eq("user_id", currentUser.id);
-  }, [conversation.id, currentUser.id, supabase, messages.length]);
+    void fetch(`/api/conversations/${conversation.id}/read`, { method: "POST" }).catch(() => {});
+  }, [conversation.id, messages.length]);
 
   // Sent through the server (rate limit, DM safety tiers, attachment
   // checks). Throws with the reason so the box keeps the text and explains.

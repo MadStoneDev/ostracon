@@ -1,5 +1,6 @@
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
+import { writeBlockReason } from "@/lib/write-policy";
 import { createAdminClient } from "@/utils/supabase/admin";
 
 export type AdminContext = {
@@ -20,13 +21,16 @@ export async function requireAdminContext(): Promise<AdminContext> {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("username, is_admin, is_moderator")
+    .select("username, is_admin, is_moderator, account_status, suspended_until")
     .eq("id", user.id)
     .single();
 
   if (!profile || (!profile.is_admin && !profile.is_moderator)) {
     redirect("/explore");
   }
+  // Staff writes use the service role, so a suspended or banned staff
+  // account is stopped here.
+  if (writeBlockReason(profile)) redirect("/explore");
 
   return {
     userId: user.id,

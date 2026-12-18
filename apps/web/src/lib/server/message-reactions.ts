@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 import { messageRateLimiter } from "@/utils/rate-limit";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import {
@@ -11,9 +12,9 @@ import {
 
 /**
  * Message reactions, for the server action (src/actions/message-reaction-actions.ts)
- * and the JSON API (PUT and DELETE /api/messages/:id/reactions/:key). Writes
- * run as the user, so row-level security decides who may react (accepted
- * members, can_react_to_message()).
+ * and the JSON API (PUT and DELETE /api/messages/:id/reactions/:key). Who
+ * may react is asked as the user (accepted members, can_react_to_message());
+ * the write, only ever to their own row, uses the service role.
  *
  * Removing is never a DELETE (migration 017): the row keeps an empty list and
  * removed_at, so Realtime sends the change as an UPDATE to members only.
@@ -77,7 +78,7 @@ export async function setMessageReaction(
   const adding = next.some((s) => !stored.includes(s));
 
   // Only accepted members of the conversation can react (the database
-  // checks it too). Removing needs no check: you can only touch your own row.
+  // says who they are). Removing needs no check: you can only touch your own row.
   if (adding) {
     const { data: canReact, error } = await ctx.supabase.rpc("can_react_to_message", {
       p_message_id: messageId,
@@ -98,16 +99,15 @@ export async function setMessageReaction(
   if (changed) {
     // An empty list is a removal: the database sets removed_at (migration 017).
     const { error } = existing
-      ? await ctx.supabase
+      ? await createAdminClient()
           .from("message_reactions")
           .update({ emojis: next })
           .eq("message_id", messageId)
           .eq("user_id", ctx.userId)
-      : await ctx.supabase
+      : await createAdminClient()
           .from("message_reactions")
           .insert({ message_id: messageId, user_id: ctx.userId, emojis: next });
     if (error) {
-      if (error.code === "42501") return failure("Message not found", 404);
       console.error("[message reactions] write failed:", error);
       return failure("Failed to update reaction", 500);
     }

@@ -5,6 +5,7 @@ import { AppState, type NativeScrollEvent, type NativeSyntheticEvent } from "rea
 import { trimForStorage, type FeedView } from "@ostracon/shared/feed-refresh";
 import {
   ViewCache,
+  evictFromHot,
   isFresh,
   isPersistable,
   parseSnapshot,
@@ -101,6 +102,22 @@ AppState.addEventListener("change", (state) => {
     void flush();
   }
 });
+
+/**
+ * A post was marked Sensitive: take it out of Hot for every account on this
+ * device, including ones whose cache is only on disk so far.
+ */
+export function evictFromEveryHot(postId: string): void {
+  try {
+    const dir = folder();
+    for (const f of dir.exists ? dir.list() : []) {
+      if (f instanceof File && f.name.endsWith(".json")) hydrateAccount(f.name.slice(0, -".json".length));
+    }
+  } catch {
+    // Nothing on disk.
+  }
+  evictFromHot(viewCache, postId);
+}
 
 /** Sign-out (here or "Sign out everywhere"): forget everything kept for the account. */
 export function wipeAccountCache(userId: string): void {

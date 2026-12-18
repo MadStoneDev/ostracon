@@ -7,11 +7,11 @@ export type SaveState = "idle" | "saving" | "saved" | "error";
 
 /**
  * The account's settings, saved shortly after each change (one write for a
- * few quick switches), as the web's useUserSettings does: an upsert of the
- * whole settings object on profile_private, never the NSFW opt-in.
+ * few quick switches), as the web's useUserSettings does: the
+ * whole settings object (PUT /api/me/settings), never the NSFW opt-in.
  */
 export function useSettings() {
-  const { supabase, userId, privateProfile } = useSession();
+  const { api, privateProfile } = useSession();
   const { refresh } = useAccounts();
   const stored = useRef<Record<string, unknown>>(privateProfile?.settings ?? {});
   const [settings, setSettings] = useState<AppSettings>(() => readSettings(privateProfile?.settings));
@@ -25,15 +25,16 @@ export function useSettings() {
     pending.current = {};
     const next = settingsToSave(stored.current, patch);
     setStatus("saving");
-    const { error } = await supabase.from("profile_private").upsert({ user_id: userId, settings: next });
-    if (error) {
+    try {
+      await api.put("/api/me/settings", { settings: next });
+    } catch {
       setStatus("error");
       return;
     }
     stored.current = next;
     setStatus("saved");
     refresh();
-  }, [supabase, userId, refresh]);
+  }, [api, refresh]);
 
   useEffect(
     () => () => {

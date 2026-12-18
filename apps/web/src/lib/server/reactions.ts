@@ -3,13 +3,13 @@ import { after } from "next/server";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { pushReaction } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
-import { loadReactionRows, loadReactionSummaries } from "@/lib/reaction-summaries";
-import { isReactionAllowed, isReactionKey, type ReactionSummary } from "@ostracon/shared/reactions";
+import { readReactionRows } from "@/lib/reaction-summaries";
+import { isReactionKey, normaliseReactionSummary, type ReactionSummary } from "@ostracon/shared/reactions";
 
 /**
  * Post reactions (migration 010), for the server action and the JSON API
- * (/api/posts/:id/reaction). The write runs as the user through
- * set_fragment_reaction(), so row-level security and the reaction trigger
+ * (/api/posts/:id/reaction). The write runs for the person through
+ * react_to_fragment_as(), so visibility and the reaction trigger
  * decide what's allowed: a known key (migration 029), and on a sensitive
  * post only Support and Relate. Server only.
  */
@@ -27,9 +27,10 @@ export async function getPostReactions(
   if (typeof fragmentId !== "string" || !UUID_RE.test(fragmentId)) {
     return failure("Post not found", 404);
   }
-  const summaries = await loadReactionSummaries(ctx.supabase, [fragmentId]);
-  const reactions = summaries[fragmentId];
-  return reactions ? { success: true, reactions } : failure("Post not found", 404);
+  const { rows, failed } = await readReactionRows(ctx.supabase, [fragmentId]);
+  if (failed) return failure("Couldn't load the reactions", 500);
+  const row = rows[fragmentId];
+  return row ? { success: true, reactions: row.reactions } : failure("Post not found", 404);
 }
 
 /**
@@ -54,15 +55,9 @@ export async function setPostReaction(
   const blocked = await checkCanWrite(ctx.userId);
   if (blocked) return blocked;
 
-  // Before: to notify only when the reaction actually changes.
-  const row = (await loadReactionRows(ctx.supabase, [fragmentId]))[fragmentId];
-  if (!row) return failure("Post not found", 404);
-  const before = row.reactions;
-  if (reaction !== null && !isReactionAllowed(reaction, row)) {
-    return failure("That reaction isn't available on this post", 400);
-  }
-
-  const { error } = await rpcAs(ctx.userId, "set_fragment_reaction", {
+  // Sets it and returns the new counts in one transaction (migration 033),
+  // so what's returned is never a read from before the change.
+  const { data, error } = await rpcAs(ctx.userId, "react_to_fragment", {
     p_fragment_id: fragmentId,
     p_reaction: reaction,
   });
@@ -79,11 +74,15 @@ export async function setPostReaction(
         return failure("Failed to update reaction", 500);
     }
   }
+  const saved = (data as (Parameters<typeof normaliseReactionSummary>[0] & { previous?: string | null })[] | null)?.[0];
+  if (!saved) {
+    // Not known: the apps ask again (GET) instead of trusting old counts.
+    console.error("[reactions] no summary came back");
+    return failure("Failed to update reaction", 500);
+  }
+  const reactions = normaliseReactionSummary(saved);
 
-  const reactions =
-    (await loadReactionSummaries(ctx.supabase, [fragmentId]))[fragmentId] ?? before;
-
-  if (reaction !== null && before.viewerReaction !== reaction) {
+  if (reaction !== null && (saved.previous ?? null) !== reaction) {
     // The author hears about it (not about their own). For an anonymous
     // post user_id is the placeholder and the database finds the real author.
     const { data: post } = await ctx.supabase

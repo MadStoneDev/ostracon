@@ -169,13 +169,9 @@ export type ChapterLike = {
   deleted_at?: string | null;
 };
 
-/** Live for readers: published, not scheduled for later, not removed. */
-export function isChapterLive(c: ChapterLike, now: Date = new Date()): boolean {
-  return (
-    !c.is_draft &&
-    !c.deleted_at &&
-    (!c.published_at || new Date(c.published_at).getTime() <= now.getTime())
-  );
+/** Live for readers: published and not removed (a scheduled chapter is a draft until it's released). */
+export function isChapterLive(c: ChapterLike): boolean {
+  return !c.is_draft && !c.deleted_at;
 }
 
 /** Chapters in reading order (position, then id for a stable tie-break). */
@@ -193,10 +189,9 @@ export function sortChapters<T extends ChapterLike>(chapters: T[]): T[] {
  */
 export function readerChapters<T extends ChapterLike>(
   chapters: T[],
-  now: Date = new Date(),
 ): (T & { number: number })[] {
   return sortChapters(chapters)
-    .filter((c) => isChapterLive(c, now))
+    .filter(isChapterLive)
     .map((c, i) => ({ ...c, number: i + 1 }));
 }
 
@@ -336,7 +331,8 @@ export function chapterDate(iso: string | null | undefined): string {
 /**
  * A chapter row's second line on the contents page: "12 Dec 2026 · 9 min
  * read" when it's live; for the author, "Draft · only you can see it",
- * "Scheduled · 20 Dec 2026" or "Removed".
+ * "Scheduled · 20 Dec 2026" or "Removed". A scheduled chapter isn't
+ * `isDraft`, and its `publishedAt` is when it's due (GET /api/stories/:id).
  */
 export function chapterRowMeta(c: {
   live: boolean;
@@ -389,20 +385,18 @@ export const STORY_FORM_COPY = {
 
 /** The author's chapter list: "Draft", "Scheduled for 20 Dec, 9:00 am", "Removed by moderators", "Published". */
 export function managedChapterState(
-  c: { isDraft: boolean; publishedAt: string | null; isRemoved: boolean },
-  now: Date = new Date(),
+  c: { isDraft: boolean; scheduledFor?: string | null; isRemoved: boolean },
 ): string {
   if (c.isRemoved) return "Removed by moderators";
-  if (c.isDraft) return "Draft";
-  if (c.publishedAt && new Date(c.publishedAt) > now) {
-    return `Scheduled for ${new Date(c.publishedAt).toLocaleString(undefined, {
+  if (c.scheduledFor) {
+    return `Scheduled for ${new Date(c.scheduledFor).toLocaleString(undefined, {
       day: "numeric",
       month: "short",
       hour: "numeric",
       minute: "2-digit",
     })}`;
   }
-  return "Published";
+  return c.isDraft ? "Draft" : "Published";
 }
 
 /** Deleting a story: it takes every chapter (and their comments) with it. */

@@ -1,5 +1,7 @@
-﻿import { readJsonBody } from "@/lib/server/api";
+﻿import { createAdminClient } from "@/utils/supabase/admin";
+import { readJsonBody } from "@/lib/server/api";
 import { apiAuth } from "@/lib/server/api-auth";
+import { communityRateLimiter } from "@/utils/rate-limit";
 import { NextResponse } from "next/server";
 import { isCommunityRole } from "@ostracon/shared/community-admin";
 
@@ -9,7 +11,7 @@ export async function PATCH(
 ) {
   try {
     const { name, userId } = await params;
-    const auth = await apiAuth(request);
+    const auth = await apiAuth(request, { rateLimit: communityRateLimiter, rateLimitKey: "members" });
     if ("response" in auth) return auth.response;
     const { supabase } = auth.user;
     const user = { id: auth.user.userId };
@@ -89,7 +91,7 @@ export async function PATCH(
     }
 
     // Update role
-    const { error: updateError } = await supabase
+    const { error: updateError } = await createAdminClient()
       .from("community_members")
       .update({ role })
       .eq("community_id", community.id)
@@ -119,7 +121,7 @@ export async function DELETE(
 ) {
   try {
     const { name, userId } = await params;
-    const auth = await apiAuth(request);
+    const auth = await apiAuth(request, { rateLimit: communityRateLimiter, rateLimitKey: "members" });
     if ("response" in auth) return auth.response;
     const { supabase } = auth.user;
     const user = { id: auth.user.userId };
@@ -182,7 +184,7 @@ export async function DELETE(
     }
 
     // Remove member
-    const { error: deleteError } = await supabase
+    const { error: deleteError } = await createAdminClient()
       .from("community_members")
       .delete()
       .eq("community_id", community.id)

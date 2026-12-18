@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 import { rpcAs } from "@/lib/server/act-as";
 import { after } from "next/server";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
@@ -10,9 +11,9 @@ import { pushGroupInvites } from "@/lib/push/events";
  * the web's server actions (src/actions/conversation-actions.ts,
  * conversation-mute-actions.ts) and the JSON routes
  * (POST /api/conversations/:id/accept|decline|leave|members, PUT/DELETE
- * /api/conversations/:id/mute). Reads and writes go through the user's
- * client, so row-level security still decides what they may change; the
- * checks here turn its silent no-ops into errors. Callers check who is
+ * /api/conversations/:id/mute). Reads go through the user's
+ * client; writes use the service role (migration 034), so who may change
+ * what is checked here. Callers check who is
  * asking and the rate limit. No notifications: accepting or declining tells
  * nobody (as on the web). Server only.
  */
@@ -71,7 +72,7 @@ export async function acceptRequest(
   if (!membership) return failure(NOT_FOUND, 404);
 
   if (membership.status === "pending") {
-    const { data, error } = await ctx.supabase
+    const { data, error } = await createAdminClient()
       .from("conversation_participants")
       .update({ status: "accepted" })
       .eq("conversation_id", conversationId)
@@ -91,11 +92,13 @@ export async function acceptRequest(
   if (!conversation) return failure(NOT_FOUND, 404);
   const group = !!conversation.is_group;
   if (conversation.is_accepted) return { success: true, accepted: true, group };
+  // Someone who left can still see their row, but has nothing to accept.
+  if (membership.status && membership.status !== "accepted") return failure(NOT_FOUND, 404);
   if (conversation.initiated_by === ctx.userId) {
     return failure("The sender can't accept their own request", 403);
   }
 
-  const { data, error } = await ctx.supabase
+  const { data, error } = await createAdminClient()
     .from("conversations")
     .update({ is_accepted: true })
     .eq("id", conversationId)
@@ -123,11 +126,12 @@ export async function declineRequest(
   if (!membership) return failure(NOT_FOUND, 404);
 
   if (membership.status === "pending") {
-    const { error } = await ctx.supabase
+    const { error } = await createAdminClient()
       .from("conversation_participants")
       .delete()
       .eq("conversation_id", conversationId)
-      .eq("user_id", ctx.userId);
+      .eq("user_id", ctx.userId)
+      .eq("status", "pending");
     if (error) {
       console.error("Error declining group invite:", error);
       return failure("Failed to decline the invite", 500);
@@ -143,10 +147,12 @@ export async function declineRequest(
     return failure("The sender can't decline their own request", 403);
   }
 
-  const { data, error } = await ctx.supabase
+  const { data, error } = await createAdminClient()
     .from("conversations")
     .delete()
     .eq("id", conversationId)
+    // Not if it was accepted a moment ago (on another device).
+    .eq("is_accepted", false)
     .select("id");
   if (error) {
     console.error("Error declining message request:", error);
@@ -173,7 +179,7 @@ export async function muteConversation(
   if (!membership) return failure(NOT_FOUND, 404);
 
   const mutedUntil = hours ? new Date(Date.now() + hours * 60 * 60 * 1000).toISOString() : null;
-  const { error } = await ctx.supabase.from("muted_conversations").upsert(
+  const { error } = await createAdminClient().from("muted_conversations").upsert(
     { user_id: ctx.userId, conversation_id: conversationId, muted_until: mutedUntil },
     { onConflict: "user_id,conversation_id" },
   );
@@ -189,7 +195,7 @@ export async function unmuteConversation(
   ctx: WriteContext,
   conversationId: string,
 ): Promise<ConversationResult<{ muted: false }>> {
-  const { error } = await ctx.supabase
+  const { error } = await createAdminClient()
     .from("muted_conversations")
     .delete()
     .eq("user_id", ctx.userId)

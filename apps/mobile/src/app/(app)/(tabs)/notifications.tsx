@@ -60,7 +60,7 @@ function iconFor(n: NotificationItem): TablerIcon {
 /** Notifications (Notifications.dc.html): filters, grouped reactions, unread dots, mark all read. */
 export default function Notifications() {
   const c = useColors();
-  const { supabase, userId } = useSession();
+  const { supabase, api, userId } = useSession();
   const unread = useUnread();
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const [refreshing, setRefreshing] = useState(false);
@@ -82,14 +82,14 @@ export default function Notifications() {
   async function open(g: NotificationGroup) {
     if (g.unread) {
       setItems((list) => list?.map((n) => (g.ids.includes(n.id) ? { ...n, read: true } : n)) ?? null);
-      markRead(supabase, userId, g.ids).then(unread.refresh);
+      markRead(api, g.ids).then(unread.refresh);
     }
     openPath(notificationHref(g.lead));
   }
 
   async function readAll() {
     setItems((list) => list?.map((n) => ({ ...n, read: true })) ?? null);
-    await markAllRead(supabase, userId);
+    await markAllRead(api);
     unread.refresh();
   }
 

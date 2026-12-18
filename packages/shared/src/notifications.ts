@@ -193,6 +193,10 @@ export const SCHEDULED_UNPUBLISHED_TEXT =
 export const SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT =
   "Your scheduled post wasn't published because you can't post in its community any more";
 
+/** The same, when it has crisis wording its writer wasn't asked about (F.36). */
+export const SCHEDULED_UNPUBLISHED_SENSITIVE_TEXT =
+  "Your scheduled post wasn't published yet: check whether it should be marked sensitive";
+
 /** Notifications from the site, not a person: the whole line. */
 export function systemNotificationText(type: string): string | null {
   switch (type) {
@@ -200,6 +204,8 @@ export function systemNotificationText(type: string): string | null {
       return SCHEDULED_UNPUBLISHED_TEXT;
     case "scheduled_unpublished_community":
       return SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT;
+    case "scheduled_unpublished_sensitive":
+      return SCHEDULED_UNPUBLISHED_SENSITIVE_TEXT;
     case "appeal_approved":
       return "Your appeal was approved";
     case "appeal_rejected":
@@ -235,6 +241,7 @@ export function notificationHref(n: NotificationItem): string {
       return "/connect";
     case "scheduled_unpublished":
     case "scheduled_unpublished_community":
+    case "scheduled_unpublished_sensitive":
       // Back in drafts: open it to edit (the app opens the draft).
       return n.fragment_id ? `/post/${n.fragment_id}/edit` : "/notifications";
   }
@@ -299,6 +306,7 @@ export function notificationIconName(type: string): NotificationIconName {
     case "appeal_rejected":
     case "moderation_action":
     case "age_warning":
+    case "scheduled_unpublished_sensitive":
       return "shield-check";
     default:
       return "heart";

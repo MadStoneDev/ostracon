@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Api } from "@/api/http";
 import { ANONYMOUS_AUTHOR_LABEL, ANONYMOUS_LABEL, isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { excerpt, type NotificationItem } from "@ostracon/shared/notifications";
 import { htmlToPlainText } from "@ostracon/shared/search";
@@ -50,12 +51,13 @@ export async function loadNotifications(supabase: SupabaseClient, userId: string
   });
 }
 
-export async function markRead(supabase: SupabaseClient, userId: string, ids: string[]) {
+/** Best effort, as reading a list shouldn't fail on it. */
+export async function markRead(api: Api, ids: string[]): Promise<void> {
   const clean = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 200);
   if (!clean.length) return;
-  await supabase.from("notifications").update({ read: true }).in("id", clean).eq("user_id", userId);
+  await api.post("/api/notifications/read", { ids: clean }).catch(() => undefined);
 }
 
-export async function markAllRead(supabase: SupabaseClient, userId: string) {
-  await supabase.from("notifications").update({ read: true }).eq("user_id", userId).eq("read", false);
+export async function markAllRead(api: Api): Promise<void> {
+  await api.post("/api/notifications/read", { all: true }).catch(() => undefined);
 }

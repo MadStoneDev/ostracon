@@ -97,8 +97,6 @@ test("the new-posts banner counts only what Following would show", () => {
     countsAsNewFollowingPost({ ...row, user_id: ANONYMOUS_USER_ID, community_id: "c" }, "me", following, communities),
     true,
   );
-  const future = new Date(Date.now() + 3_600_000).toISOString();
-  assert.equal(countsAsNewFollowingPost({ ...row, published_at: future }, "me", following, communities), false);
 });
 
 // F.23

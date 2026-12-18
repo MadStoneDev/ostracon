@@ -47,17 +47,16 @@ test("post type follows the Write mode", () => {
   assert.equal(postTypeFor({ storyId: "s", seriesTitle: "x" }), "story");
 });
 
-const now = new Date("2026-12-08T00:00:00Z");
 const chapters = [
   { id: "c", chapter_position: 3, published_at: "2026-12-01T00:00:00Z" },
   { id: "a", chapter_position: 1, published_at: "2026-11-01T00:00:00Z" },
   { id: "d", chapter_position: 2, is_draft: true, published_at: null },
-  { id: "s", chapter_position: 4, published_at: "2026-12-09T00:00:00Z" },
+  { id: "s", chapter_position: 4, is_draft: true, scheduled_for: "2026-12-09T00:00:00Z", published_at: null },
   { id: "b", chapter_position: 5, published_at: null },
 ];
 
 test("reader chapters: live only, in order, numbered", () => {
-  const list = readerChapters(chapters, now);
+  const list = readerChapters(chapters);
   assert.deepEqual(list.map((c) => [c.id, c.number]), [["a", 1], ["c", 2], ["b", 3]]);
   assert.equal(findChapter(list, "2").id, "c");
   assert.equal(findChapter(list, "b").number, 3);
@@ -66,7 +65,7 @@ test("reader chapters: live only, in order, numbered", () => {
 });
 
 test("resume: mid-chapter, next after finishing, else first unread", () => {
-  const list = readerChapters(chapters, now);
+  const list = readerChapters(chapters);
   assert.equal(resumeTarget([], null, new Set()), null);
   const fresh = resumeTarget(list, null, new Set());
   assert.equal(fresh.chapter.id, "a");
@@ -138,11 +137,10 @@ test("chapter row meta", async () => {
 
 test("the author's chapter states and the delete wording (F.27)", async () => {
   const { managedChapterState, deleteStoryConfirm } = await import("../src/story-rules.ts");
-  const now = new Date("2026-12-14T00:00:00Z");
-  assert.equal(managedChapterState({ isRemoved: true, isDraft: true, publishedAt: null }, now), "Removed by moderators");
-  assert.equal(managedChapterState({ isRemoved: false, isDraft: true, publishedAt: null }, now), "Draft");
-  assert.match(managedChapterState({ isRemoved: false, isDraft: false, publishedAt: "2026-12-20T09:00:00Z" }, now), /^Scheduled for /);
-  assert.equal(managedChapterState({ isRemoved: false, isDraft: false, publishedAt: "2026-12-01T09:00:00Z" }, now), "Published");
+  assert.equal(managedChapterState({ isRemoved: true, isDraft: true }), "Removed by moderators");
+  assert.equal(managedChapterState({ isRemoved: false, isDraft: true }), "Draft");
+  assert.match(managedChapterState({ isRemoved: false, isDraft: false, scheduledFor: "2026-12-20T09:00:00Z" }), /^Scheduled for /);
+  assert.equal(managedChapterState({ isRemoved: false, isDraft: false }), "Published");
   assert.match(deleteStoryConfirm("Tides", 1).body, /all 1 of its chapter \(/);
   assert.match(deleteStoryConfirm("Tides", 3).body, /"Tides" and all 3 of its chapters/);
 });

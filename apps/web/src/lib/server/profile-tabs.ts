@@ -84,6 +84,8 @@ export async function listDrafts(
     .select(DRAFT_COLUMNS)
     .eq("user_id", userId)
     .eq("is_draft", true)
+    // Scheduled posts aren't drafts.
+    .is("scheduled_for", null)
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
     .order("id", { ascending: false })
@@ -110,7 +112,7 @@ export async function getDraft(supabase: SupabaseClient, userId: string, id: str
   const { data } = await supabase
     .from("fragments")
     .select(
-      `${DRAFT_COLUMNS}, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, series_position, allow_reposts, quote_of, is_sensitive, revision, user_id, is_draft, deleted_at`,
+      `${DRAFT_COLUMNS}, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, series_position, allow_reposts, quote_of, is_sensitive, revision, user_id, is_draft, scheduled_for, deleted_at`,
     )
     .eq("id", id)
     .maybeSingle();
@@ -129,10 +131,11 @@ export async function getDraft(supabase: SupabaseClient, userId: string, id: str
         revision: number;
         user_id: string;
         is_draft: boolean | null;
+        scheduled_for: string | null;
         deleted_at: string | null;
       })
     | null;
-  if (!row || row.user_id !== userId || !row.is_draft || row.deleted_at) return null;
+  if (!row || row.user_id !== userId || !row.is_draft || row.scheduled_for || row.deleted_at) return null;
 
   const [stories, tags] = await Promise.all([
     storyTitles(supabase, row.story_id ? [row.story_id] : []),

@@ -73,7 +73,6 @@ export async function taggedPostIds(supabase: SupabaseClient, slug: string, limi
     .in("id", ids.slice(0, 200))
     .eq("is_draft", false)
     .not("published_at", "is", null)
-    .lte("published_at", new Date().toISOString())
     .order("published_at", { ascending: false })
     .limit(limit);
   return ((posts ?? []) as { id: string }[]).map((r) => r.id);

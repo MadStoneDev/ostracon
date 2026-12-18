@@ -164,7 +164,7 @@ export async function setProfilePhotoAlt(
 ): Promise<Result<{ photo: ProfilePhoto }>> {
   const alt = normaliseAltText(altRaw);
   if (!alt.ok) return failure(alt.error, 400);
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from("profile_photos")
     .update({ alt_text: alt.value })
     .eq("id", photoId)
@@ -204,7 +204,7 @@ export async function deleteProfilePhoto(
   userId: string,
   photoId: string,
 ): Promise<Result<{ deleted: true; photos: ProfilePhoto[] }>> {
-  const { data, error } = await supabase
+  const { data, error } = await createAdminClient()
     .from("profile_photos")
     .delete()
     .eq("id", photoId)

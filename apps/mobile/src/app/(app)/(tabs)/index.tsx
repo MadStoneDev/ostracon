@@ -13,6 +13,7 @@ import { FEED_EMPTY, FEED_END_NOTE, FEED_TAB_OPTIONS, HOT_TAB_NOTE, isFeedTab } 
 import { countsAsNewFollowingPost } from "@/lib/post-view";
 import { useSession } from "@/state/accounts";
 import { forgetScroll, prefetch, useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
+import { evictSensitive } from "@ostracon/shared/view-cache";
 import {
   appendPage,
   applyPending,
@@ -27,6 +28,13 @@ import { SPACE } from "@/theme/tokens";
 
 const TAB_KEY = "feed-tab";
 const feedKey = (tab: FeedTab) => `feed:${tab}`;
+
+/** A page of a tab. Posts in it marked Sensitive since Hot was loaded leave Hot's cached copy (F.36). */
+async function loadFeed(...args: Parameters<typeof postsApi.feed>) {
+  const page = await postsApi.feed(...args);
+  evictSensitive(viewCache, page.posts);
+  return page;
+}
 
 /**
  * Home: Following (newest first; people and joined communities), Hot (most
@@ -54,7 +62,7 @@ export default function Feed() {
       for (const { value: other } of FEED_TAB_OPTIONS) {
         if (other === which) continue;
         prefetch(userId, feedKey(other), async () => {
-          const page = await postsApi.feed(api, other, null);
+          const page = await loadFeed(api, other, null);
           const old = viewCache.get<FeedView<FeedPost>>(userId, feedKey(other))?.data;
           const fresh = { items: page.posts, cursor: page.nextCursor };
           return old ? receiveFirstPage(old, fresh) : replaceWith(fresh);
@@ -111,7 +119,7 @@ function FeedTabList({
     userId,
     key,
     async () => {
-      const page = await postsApi.feed(api, tab, null);
+      const page = await loadFeed(api, tab, null);
       return replaceWith({ items: page.posts, cursor: page.nextCursor });
     },
     // In the background: posts on screen update where they are, new ones wait.
@@ -135,7 +143,7 @@ function FeedTabList({
 
   /** Pull to refresh, or the pill with only Realtime news: the first page, shown now. */
   const refreshNow = useCallback(async () => {
-    const page = await postsApi.feed(api, tab, null);
+    const page = await loadFeed(api, tab, null);
     viewCache.set(userId, key, replaceWith({ items: page.posts, cursor: page.nextCursor }));
     setLiveCount(0);
   }, [api, tab, userId, key]);
@@ -167,7 +175,7 @@ function FeedTabList({
     setLoadingMore(true);
     setMoreError(false);
     try {
-      const page = await postsApi.feed(api, tab, view.cursor);
+      const page = await loadFeed(api, tab, view.cursor);
       feed.mutate((v) => (v ? appendPage(v, { items: page.posts, cursor: page.nextCursor }) : v));
     } catch {
       // Leave the cursor so the next scroll tries again.

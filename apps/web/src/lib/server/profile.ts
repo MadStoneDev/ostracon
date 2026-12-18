@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 import { rpcAs } from "@/lib/server/act-as";
 import {
   isValidUsername,
@@ -14,6 +15,7 @@ import { likeExactly, usernameMessage } from "@ostracon/shared/usernames";
 import { isOwnProfileImageUpload } from "@ostracon/shared/message-rules";
 import { checkBio, MAX_BIO_LENGTH } from "@ostracon/shared/bio";
 import { r2PublicBases } from "@/lib/r2-url";
+import { setDateOfBirth } from "@/lib/server/date-of-birth";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 
 /**
@@ -21,9 +23,9 @@ import { failure, type WriteContext, type WriteFailure } from "@/lib/server/writ
  * (src/app/(standalone)/profile/setup/actions.ts,
  * src/actions/profile-actions.ts) and the JSON routes (POST
  * /api/profile/setup, PATCH /api/profile). Callers check who is asking and
- * the rate limit. Writes go through the user's client (RLS), except the
- * display name, which only the server writes, after the text moderation
- * check (migration 011). Server only.
+ * the rate limit. Writes use the service role (migration 034), only the
+ * caller's own rows; the display name goes through the text moderation check
+ * (migration 011). Server only.
  */
 
 export { MAX_BIO_LENGTH };
@@ -94,7 +96,7 @@ export async function setUpProfile(
   if (!bioCheck.ok) return failure(bioCheck.error, 400);
   const sanitisedBio = bioCheck.value;
 
-  const { error } = await supabase.from("profiles").upsert({ id: userId, username, bio: sanitisedBio });
+  const { error } = await createAdminClient().from("profiles").upsert({ id: userId, username, bio: sanitisedBio });
   if (error) {
     console.error("Profile update error:", error);
     if ((error as { code?: string }).code === "23505") {
@@ -122,15 +124,9 @@ export async function setUpProfile(
   }
 
   // Date of birth is private: stored in profile_private (owner-only).
-  // The database refuses changes once it is set, and anyone under MIN_AGE.
-  const { error: dobError } = await supabase.from("profile_private").upsert({
-    user_id: userId,
-    date_of_birth: dob,
-  });
-  if (dobError) {
-    console.error("Date of birth update error:", dobError);
-    return failure("Failed to save date of birth", 500);
-  }
+  // Set once: a different one later is refused.
+  const savedDob = await setDateOfBirth(ctx, dob);
+  if (!savedDob.success) return savedDob;
 
   return {
     success: true,
@@ -229,7 +225,7 @@ export async function editProfile(
   }
 
   if (Object.keys(updateData).length > 0) {
-    const { error } = await ctx.supabase.from("profiles").update(updateData).eq("id", ctx.userId);
+    const { error } = await createAdminClient().from("profiles").update(updateData).eq("id", ctx.userId);
     if (error) {
       console.error("Error updating profile:", error);
       return failure("Failed to update profile", 500);

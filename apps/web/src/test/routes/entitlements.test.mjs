@@ -77,7 +77,7 @@ test("scheduling: a supporter can schedule; anyone can post now or save a draft"
   const res = await create({ content: "<p>later</p>", scheduledFor: at });
   assert.equal(res.status, 201);
   const { id } = await json(res);
-  assert.equal(fake.db.fragments.find((f) => f.id === id).published_at, at);
+  assert.equal(fake.db.fragments.find((f) => f.id === id).scheduled_for, at);
 });
 
 test("scheduling: editing a post keeps its time after support lapses, but can't move it", async () => {

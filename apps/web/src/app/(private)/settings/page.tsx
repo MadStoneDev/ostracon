@@ -4,6 +4,7 @@ import SettingsHome from "@/components/settings/settings-home";
 import { createClient } from "@/utils/supabase/server";
 import { getUserSubscription } from "@/utils/subscription";
 import { isPinEnabled } from "@/utils/redis/pin-lock";
+import { WEB_VERSION } from "@/lib/version";
 import { PLUS_ON_SALE, PLUS_PRICE_LABEL } from "@/lib/plus";
 import { hasPerk } from "@/lib/server/entitlements";
 
@@ -44,6 +45,7 @@ export default async function Settings() {
       counts={{ people: (blocked.count ?? 0) + (muted.count ?? 0), mutedWords: mutedWords.error ? null : (mutedWords.count ?? 0) }}
       security={{ twoFactor, pin: isPinEnabled(user) }}
       plus={{ active: subscription?.status === "active", stats, priceLabel: PLUS_ON_SALE ? PLUS_PRICE_LABEL : null }}
+      version={WEB_VERSION}
     />
   );
 }

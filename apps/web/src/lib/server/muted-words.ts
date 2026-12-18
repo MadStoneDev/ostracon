@@ -10,9 +10,9 @@ import {
 } from "@ostracon/shared/muted-words";
 
 /**
- * Muted words (packages/shared/src/muted-words.ts, migration 023). Read and
- * written as the user: row-level security keeps each list private to its
- * owner. The matching is in the database. Shared by the web's settings page
+ * Muted words (packages/shared/src/muted-words.ts, migration 023). Read as
+ * the user; written with the service role (migration 034), only the caller's
+ * own list. The matching is in the database. Shared by the web's settings page
  * and the JSON API (GET/POST /api/muted-words, DELETE /api/muted-words/:id).
  * Server only.
  */
@@ -29,7 +29,7 @@ type Failure = { success: false; error: string; status: number };
 export async function listMutedWords(supabase: SupabaseClient, userId: string): Promise<MutedWord[]> {
   const now = new Date().toISOString();
   // Tidy up what's run out (best effort; they no longer match anyway).
-  await supabase.from("muted_words").delete().eq("user_id", userId).lte("expires_at", now);
+  await createAdminClient().from("muted_words").delete().eq("user_id", userId).lte("expires_at", now);
   const { data, error } = await supabase
     .from("muted_words")
     .select("id, phrase, expires_at, created_at")
@@ -60,7 +60,7 @@ export async function addMutedWord(
   const expiresAt = muteExpiry(duration)?.toISOString() ?? null;
 
   const insert = () =>
-    supabase
+    createAdminClient()
       .from("muted_words")
       .insert({ user_id: userId, phrase, expires_at: expiresAt })
       .select("id, phrase, expires_at, created_at")
@@ -71,7 +71,7 @@ export async function addMutedWord(
     // Same words already muted: replace (the table takes no updates).
     const { data: normalized } = await supabase.rpc("muted_text_normalize", { p_text: phrase });
     if (typeof normalized === "string") {
-      await supabase.from("muted_words").delete().eq("user_id", userId).eq("normalized", normalized);
+      await createAdminClient().from("muted_words").delete().eq("user_id", userId).eq("normalized", normalized);
       ({ data, error } = await insert());
     }
   }
@@ -95,7 +95,7 @@ export async function removeMutedWord(
   userId: string,
   id: string,
 ): Promise<{ success: true } | Failure> {
-  const { error } = await supabase.from("muted_words").delete().eq("user_id", userId).eq("id", id);
+  const { error } = await createAdminClient().from("muted_words").delete().eq("user_id", userId).eq("id", id);
   if (error) {
     console.error("[muted-words] remove:", error);
     return { success: false, error: "Couldn't unmute that. Try again.", status: 500 };

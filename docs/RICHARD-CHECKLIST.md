@@ -54,6 +54,56 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.36: robustness fixes (2026-12-18)
+
+From `docs/audits/f30-f33-review.md`, after F.35's steps below (031 and 032
+come first). Two migrations, one on each side of the deploy. The F.36 commit
+is local.
+
+- [ ] **1. Migration 033** (`033_scheduled_posts.sql`), **just before**
+      deploying: posts already scheduled are converted. The old site's job
+      doesn't release them, so deploy straight after.
+- [ ] **2. Push and deploy.**
+- [ ] **3. Migration 034** (`034_write_lockdown.sql`), **after** the deploy is
+      live: run earlier, it breaks following, saving, settings and messages on
+      the old site. If you ever run 033 again, run 034 again after it.
+- [ ] **4. Types**: `npm run types` (I edited `database.types.ts` by hand).
+- [ ] **5. The scheduled-publishing task**: posts now go up at the first run
+      after their time, not up to 6 minutes early. In Coolify, run
+      `/api/cron/publish-scheduled` every minute (`* * * * *`) instead of
+      every 5.
+- [ ] **The app**: installed builds from before F.36 write settings, read
+      marks and "sign out everywhere" directly, so after 034 those stop saving
+      there until updated. Ship a build soon after.
+
+Scheduled posts:
+- [ ] Schedule a post a few minutes ahead: it's in no feed, profile, tag or
+      search from another account; then it goes up, dated when it went up.
+- [ ] Schedule a quote, delete the original: it returns to Drafts with the
+      notification.
+- [ ] Schedule a community post, leave the community: the same.
+- [ ] Edit a post that's up: there's no schedule picker.
+
+Reactions and Hot:
+- [ ] React, switch and remove quickly on a slow connection: the bar settles
+      on the right reaction and counts.
+- [ ] With Hot open, mark one of its posts sensitive: it's gone from Hot.
+
+Everything that moved behind the server (after 034):
+- [ ] Follow, unfollow, block, mute, save and unsave.
+- [ ] Message reactions; start a 1:1 and a group; accept and decline a request.
+- [ ] Open a chat and Notifications: the unread counts clear.
+- [ ] Change a setting and reload: it stuck. Edit your bio.
+- [ ] Join and leave a community; as its admin, change a role, ban and unban.
+- [ ] As staff: change a role, issue and resolve an age warning, review an
+      appeal, delete a test community.
+- [ ] With the public key and a signed-in token, a direct insert into
+      `follows` is refused.
+
+Version:
+- [ ] The drawer, account menu and foot of Settings show
+      "Ostracon 0.6.0 · <commit>", matching the deployed commit.
+
 ### Phase F.35: security and privacy fixes (2026-12-18)
 
 From `docs/audits/f30-f33-review.md`. Two migrations, one on each side of
@@ -1091,7 +1141,7 @@ Decide:
       | --- | --- | --- |
       | Purge blocked DM text | `15 3 * * *` (daily) | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/purge-blocked-dms` |
       | Push flush (batched pushes) | `* * * * *` (every minute) | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/push-flush` |
-      | Publish scheduled (also pushes new chapters) | `*/5 * * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/publish-scheduled` |
+      | Publish scheduled (also pushes new chapters) | `* * * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/publish-scheduled` |
       | Age warnings expire | `0 3 * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/age-warnings-expire` |
       | Email digest | `0 9 * * *` | `curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/email-digest` |
 
@@ -1254,6 +1304,19 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### Phase F.36: robustness fixes (2026-12-18)
+
+Needs a new build, and the F.36 site with migrations 033 and 034.
+
+- [ ] The drawer and the foot of Settings show "Ostracon 0.6.0 · <commit>",
+      the commit the build was made from.
+- [ ] Change a setting, close and reopen the app: it stuck.
+- [ ] Open a chat and Notifications, and Mark all read: the counts clear.
+- [ ] React in airplane mode, then again online: the counts come right.
+- [ ] Hot, then mark one of its posts sensitive: gone, also after a restart.
+- [ ] Scheduled chapter: still says when it's due, and opens for editing.
+- [ ] Sign out everywhere: no more pushes for that account on any phone.
 
 ### Phase F.35: drafts and anonymity (2026-12-18)
 

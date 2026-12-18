@@ -1,6 +1,6 @@
 // An in-memory stand-in for @supabase/supabase-js, enough for the routes:
-// tables, filters, unique keys and a simplified RLS (writes and reads of
-// owner-only tables are limited to the caller's rows).
+// tables, filters, unique keys and a simplified RLS (owner-only tables are
+// limited to the caller's rows; only the service role writes).
 import { randomUUID } from "node:crypto";
 import fake from "./state.mjs";
 
@@ -23,8 +23,6 @@ const OWNER = {
   muted_words: "user_id",
   profile_photos: "user_id",
 };
-/** Tables only the server (service role) writes (comment likes: migration 018). */
-const SERVER_WRITES = new Set(["comment_reactions"]);
 /** Tables only the owner can read. */
 const PRIVATE = new Set(["muted_conversations", "push_tokens", "profile_private", "blocked_users", "muted_users", "notifications", "saved_fragments", "muted_words"]);
 /** Migration 032: clients can't touch this table at all. */
@@ -43,9 +41,85 @@ const SCOPED = {
  * rpcCalls notes the plain name and who it was for.
  */
 const SERVER_RPCS = new Set([
-  "set_fragment_reaction", "create_notification", "report_message", "accept_terms", "review_blocked_dms",
+  "set_fragment_reaction", "react_to_fragment", "start_conversation", "create_notification", "report_message", "accept_terms", "review_blocked_dms",
   "touch_activity", "reorder_profile_photos", "leave_group", "invite_to_group",
 ]);
+/**
+ * As migrations 033/034: a post is live, scheduled (a draft with
+ * scheduled_for) or a draft; a live one is dated by the database.
+ */
+function scheduleState(row, wasDraft) {
+  const now = new Date().toISOString();
+  if (!row.is_draft) {
+    if (row.published_at > now || (!row.published_at && wasDraft)) row.published_at = now;
+    row.scheduled_for = null;
+  }
+  if (row.scheduled_for) row.published_at = null;
+  else Object.assign(row, { sensitive_confirmed: false, release_failures: 0 });
+}
+const MODS = ["admin", "moderator"];
+/** Functions only the scheduled job calls (033), for nobody in particular. */
+const SERVICE_RPCS = {
+  release_scheduled_post: ({ p_id, p_revision, p_crisis }) => {
+    const post = table("fragments").find((f) => f.id === p_id);
+    if (!post?.scheduled_for || post.deleted_at || post.revision !== p_revision) return { data: "changed", error: null };
+    if (Date.parse(post.scheduled_for) > Date.now()) return { data: "not_due", error: null };
+    const writer = post.user_id;
+    let why = null;
+    if (post.community_id) {
+      const community = table("communities").find((c) => c.id === post.community_id);
+      const role = table("community_members").find((m) => m.community_id === post.community_id && m.user_id === writer)?.role;
+      const banned = table("community_bans").some(
+        (b) => b.community_id === post.community_id && b.user_id === writer && (!b.expires_at || Date.parse(b.expires_at) > Date.now()),
+      );
+      if (!community || !role || banned || (community.post_permission === "mods" && !MODS.includes(role))) why = "community";
+    }
+    if (!why && post.quote_of) {
+      const o = table("fragments").find((f) => f.id === post.quote_of);
+      const blocked = o && table("blocked_users").some(
+        (b) => (b.blocker_id === o.user_id && b.blocked_id === writer) || (b.blocker_id === writer && b.blocked_id === o.user_id),
+      );
+      if (!o || o.is_draft || o.deleted_at || o.visibility !== "public" || o.allow_reposts === false || o.is_sensitive || blocked) why = "quote";
+    }
+    if (!why && p_crisis && !post.is_sensitive && !post.sensitive_confirmed) why = "sensitive";
+    post.revision++;
+    if (why) {
+      post.scheduled_for = null;
+      scheduleState(post, true);
+      const type = { quote: "scheduled_unpublished", community: "scheduled_unpublished_community", sensitive: "scheduled_unpublished_sensitive" }[why];
+      table("notifications").push({ id: randomUUID(), user_id: writer, type, fragment_id: post.id });
+      return { data: why, error: null };
+    }
+    Object.assign(post, { is_draft: false, announce_pending: true });
+    scheduleState(post, true);
+    if (post.is_anonymous) {
+      table("fragment_authors").push({ fragment_id: post.id, user_id: writer });
+      post.user_id = "00000000-0000-4000-a000-00000000a404";
+    }
+    return { data: "published", error: null };
+  },
+  note_release_failure: ({ p_id, p_revision }) => {
+    const post = table("fragments").find((f) => f.id === p_id && f.scheduled_for && f.revision === p_revision);
+    if (!post) return { data: null, error: null };
+    post.release_failures = (post.release_failures ?? 0) + 1;
+    return { data: post.release_failures, error: null };
+  },
+};
+/** start_conversation (033): both rows in one step, with the message rules. */
+function startConversation({ p_user_ids, p_is_group, p_title }, actor) {
+  const permission = (id) => fake.rpc.message_permission?.({ p_user_id: id }, actor).data ?? "ok";
+  const people = p_user_ids.filter((id) => id !== actor).map((id) => [id, permission(id)]);
+  if (people.some(([, p]) => p !== "ok" && p !== "follows_you")) {
+    return { data: null, error: { code: "42501", message: "This user isn't accepting messages" } };
+  }
+  const id = randomUUID();
+  table("conversations").push({ id, title: p_is_group ? p_title : null, is_group: p_is_group, initiated_by: actor, is_accepted: false });
+  table("conversation_participants").push(
+    { conversation_id: id, user_id: actor, status: "accepted" },
+    ...people.map(([user_id, p]) => ({ conversation_id: id, user_id, status: p_is_group && p !== "follows_you" ? "pending" : "accepted" })),
+  );
+  return { data: id, error: null };
+}
 /** The scoped reads of migration 031, from the tables; a test's own fake.rpc handler wins. */
 const READ_RPCS = {
   comment_like_summaries: ({ p_comment_ids }, uid) => ({
@@ -157,23 +231,6 @@ class Query {
     if (SCOPED[this.name]) return rows.filter((r) => SCOPED[this.name](r, this.uid()));
     return rows;
   }
-  mayWrite(row) {
-    if (this.client.role === "service") return true;
-    if (SERVER_WRITES.has(this.name)) return false;
-    if (this.name === "conversations" && (this.op === "update" || this.op === "delete")) {
-      // As the real policies (migrations 002, 003): accepted members update;
-      // the creator deletes, and so does the person asked while it's a request.
-      const uid = this.uid();
-      const member = table("conversation_participants").some(
-        (p) => p.conversation_id === row.id && p.user_id === uid && (p.status ?? "accepted") === "accepted",
-      );
-      if (row.initiated_by === uid) return true;
-      if (this.op === "update") return member;
-      return member && row.is_accepted === false;
-    }
-    const owner = OWNER[this.name];
-    return !owner || row[owner] === this.uid();
-  }
   match(rows) { return rows.filter((r) => this.filters.every((f) => f(r))); }
   finish(rows) {
     rows = rows.slice(0, this.max).map((r) => ({ ...r }));
@@ -191,6 +248,10 @@ class Query {
     if (this.client.role !== "service" && CLOSED.has(this.name)) {
       return { data: null, count: null, error: { code: "42501", message: `permission denied for table ${this.name}` } };
     }
+    // Migration 034: clients write nothing, in any table.
+    if (this.client.role !== "service" && this.op !== "select") {
+      return { data: null, error: { code: "42501", message: `permission denied for table ${this.name}` } };
+    }
     if (this.name === "fragments") rows.forEach((r) => (r.revision ??= 1));
     if (this.op === "select" && fake.failSelect === this.name) {
       return { data: null, count: null, error: { code: "57014", message: "timeout" } };
@@ -205,7 +266,6 @@ class Query {
       const out = [];
       for (const value of this.values) {
         const row = { ...value };
-        if (!this.mayWrite(row)) return { data: null, error: { code: "42501", message: "row-level security" } };
         const keys = this.onConflict ? this.onConflict.split(",") : UNIQUE[this.name];
         const existing = keys && rows.find((r) => keys.every((k) => r[k] === row[k]));
         if (existing) {
@@ -214,6 +274,7 @@ class Query {
           Object.assign(existing, row);
           out.push(existing);
         } else {
+          if (this.name === "fragments") scheduleState(row, true);
           if (!("id" in row) && !["follows", "blocked_users", "muted_users", "muted_conversations", "profile_private", "community_members"].includes(this.name)) row.id = randomUUID();
           rows.push(row);
           out.push(row);
@@ -221,10 +282,16 @@ class Query {
       }
       return this.finish(out);
     }
-    const targets = this.match(rows).filter((r) => this.mayWrite(r));
+    const targets = this.match(rows);
     if (this.op === "update") {
       // The database counts revisions itself (migration 031).
-      targets.forEach((r) => Object.assign(r, this.values, this.name === "fragments" ? { revision: r.revision + 1 } : {}));
+      targets.forEach((r) => {
+        const { is_draft: wasDraft, revision } = r;
+        Object.assign(r, this.values);
+        if (this.name !== "fragments") return;
+        if (Object.keys(this.values).some((k) => k !== "announce_pending")) r.revision = revision + 1;
+        scheduleState(r, wasDraft);
+      });
       return this.returning ? this.finish(targets) : { data: null, error: null };
     }
     // delete
@@ -280,13 +347,20 @@ function makeClient({ role, token, cookie }) {
     from: (name) => new Query(client, name),
     async rpc(name, args) {
       const base = name.replace(/_as$/, "");
+      if (fake.failRpc === base) return { data: null, error: { code: "57014", message: "timeout" } };
+      if (SERVICE_RPCS[name]) {
+        if (role !== "service") return { data: null, error: { code: "42501", message: `permission denied for function ${name}` } };
+        fake.rpcCalls.push({ name, args, uid: null });
+        return (fake.rpc[name] ?? SERVICE_RPCS[name])(args);
+      }
       if (SERVER_RPCS.has(base)) {
         if (name === base || role !== "service" || !args?.p_actor) {
           return { data: null, error: { code: "42501", message: `permission denied for function ${name}` } };
         }
         const { p_actor, ...rest } = args;
         fake.rpcCalls.push({ name: base, args: rest, uid: p_actor });
-        return fake.rpc[base] ? fake.rpc[base](rest, p_actor) : { data: null, error: null };
+        if (fake.rpc[base]) return fake.rpc[base](rest, p_actor);
+        return base === "start_conversation" ? startConversation(rest, p_actor) : { data: null, error: null };
       }
       fake.rpcCalls.push({ name, args, uid: client.uid() });
       const handler = fake.rpc[name] ?? READ_RPCS[name];

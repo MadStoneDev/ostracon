@@ -114,9 +114,9 @@ export default function Conversation() {
       setReactions(d.reactions);
       setHasOlder(d.hasOlder);
       setMuted(d.muted);
-      markConversationRead(supabase, userId, id).then(unread.refresh);
+      markConversationRead(api, id).then(unread.refresh);
     }
-  }, [supabase, userId, id, cacheKey, unread]);
+  }, [supabase, api, userId, id, cacheKey, unread]);
 
   // For the live handler, which shouldn't resubscribe when load changes.
   const loadRef = useRef(load);
@@ -158,7 +158,7 @@ export default function Conversation() {
         setMessages((list) => addMessage(list, m));
         // Someone just joined ("<inviter> added <name>"): read the members again for their name.
         if (isGroupNotice(m) && m.sender_id && !knownRef.current.has(m.sender_id)) loadRef.current().catch(() => {});
-        markConversationRead(supabase, userId, id).then(unread.refresh);
+        markConversationRead(api, id).then(unread.refresh);
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter }, (p) => {
         const m = p.new as Message;
@@ -177,7 +177,7 @@ export default function Conversation() {
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [data?.kind, supabase, userId, id, unread.refresh]);
+  }, [data?.kind, supabase, api, userId, id, unread.refresh]);
 
   const chat = data?.kind === "chat" ? data : null;
   // Former members too, so "<name> left" and their old messages keep a name.

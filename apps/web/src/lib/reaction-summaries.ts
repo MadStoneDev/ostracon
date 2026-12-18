@@ -22,12 +22,20 @@ export async function loadReactionSummaries(
   return out;
 }
 
+type ReactionRows = Record<string, { reactions: ReactionSummary; isSensitive: boolean }>;
+
 /** The same, with whether each post is sensitive. */
-export async function loadReactionRows(
+export async function loadReactionRows(supabase: SupabaseClient, fragmentIds: string[]): Promise<ReactionRows> {
+  return (await readReactionRows(supabase, fragmentIds)).rows;
+}
+
+/** The same, and whether any of it couldn't be read. */
+export async function readReactionRows(
   supabase: SupabaseClient,
   fragmentIds: string[],
-): Promise<Record<string, { reactions: ReactionSummary; isSensitive: boolean }>> {
-  const out: Record<string, { reactions: ReactionSummary; isSensitive: boolean }> = {};
+): Promise<{ rows: ReactionRows; failed: boolean }> {
+  const out: ReactionRows = {};
+  let failed = false;
   const ids = [...new Set(fragmentIds.filter(Boolean))];
   for (let i = 0; i < ids.length; i += 200) {
     const { data, error } = await supabase.rpc("fragment_reaction_summaries", {
@@ -35,6 +43,7 @@ export async function loadReactionRows(
     });
     if (error) {
       console.error("[reactions] summaries failed:", error);
+      failed = true;
       continue;
     }
     for (const row of (data ?? []) as {
@@ -48,7 +57,7 @@ export async function loadReactionRows(
       out[row.fragment_id] = { reactions: normaliseReactionSummary(row), isSensitive: !!row.is_sensitive };
     }
   }
-  return out;
+  return { rows: out, failed };
 }
 
 /** The summary to show before one has loaded (no reactions yet). */

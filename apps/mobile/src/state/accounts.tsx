@@ -340,8 +340,8 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       if (!id) return;
       const sb = clientFor(id);
       if (options?.everywhere) {
-        // Every device's push rows (owner-only RLS), then every session.
-        await sb.from("push_tokens").delete().eq("user_id", id);
+        // Every device's push rows, then every session.
+        await createApi(tokenFor(sb)).del("/api/push/subscribe", { all: true }).catch(() => undefined);
         const { error } = await sb.auth.signOut({ scope: "global" });
         if (error) throw error;
       }

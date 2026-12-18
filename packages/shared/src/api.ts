@@ -39,6 +39,7 @@ export type PostSummary = {
   is_nsfw: boolean;
   /** Support and Relate reactions only, no reposts or quotes, not in Hot (F.32). */
   is_sensitive: boolean;
+  /** Also true while it's scheduled, until it's released. */
   is_draft: boolean;
   comments_open: boolean;
   reactions_open: boolean;

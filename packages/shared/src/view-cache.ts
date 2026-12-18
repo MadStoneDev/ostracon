@@ -104,6 +104,11 @@ export class ViewCache {
     return [...(this.bucket(account)?.keys() ?? [])];
   }
 
+  /** The accounts with something kept in memory. */
+  accountKeys(): string[] {
+    return [...this.accounts.keys()];
+  }
+
   /** Everything kept for an account goes, and every screen showing it hears. */
   wipe(account: string): void {
     const b = this.accounts.get(account);
@@ -235,11 +240,38 @@ function patchList<P>(list: unknown, id: string, patch: (p: P) => P): unknown {
   return changed ? out : list;
 }
 
+/** Hot's cache key in both apps (each feed tab is `feed:<tab>`). */
+export const HOT_FEED_KEY = "feed:hot";
+
+/** `data` without the post, wherever it's listed (the shapes patchPostEverywhere knows). */
+function withoutPost(data: unknown, id: string): unknown {
+  const keep = (x: unknown) => !isPostLike(x, id);
+  if (Array.isArray(data)) return data.some((x) => !keep(x)) ? data.filter(keep) : data;
+  if (!data || typeof data !== "object") return data;
+  const obj = data as Record<string, unknown>;
+  let next: Record<string, unknown> | null = null;
+  for (const field of ["items", "posts"]) {
+    const list = obj[field];
+    if (Array.isArray(list) && list.some((x) => !keep(x))) (next ??= { ...obj })[field] = list.filter(keep);
+  }
+  const pending = obj.pending as { items?: unknown[] } | null | undefined;
+  if (pending && Array.isArray(pending.items) && pending.items.some((x) => !keep(x))) {
+    (next ??= { ...obj }).pending = { ...pending, items: pending.items.filter(keep) };
+  }
+  if (next && typeof next.newCount === "number") {
+    const shown = new Set(((next.items as PostLike[] | undefined) ?? []).map((p) => p.id));
+    const waiting = (next.pending as { items?: PostLike[] } | null)?.items ?? [];
+    next.newCount = waiting.filter((p) => !shown.has(p.id)).length;
+  }
+  return next ?? data;
+}
+
 /**
  * Change one post wherever it's kept (a feed page, a profile tab, the post
  * screen), e.g. after reacting, so going back or opening it again shows
  * the change. Knows three shapes: a post, a list of posts, and an object
- * holding lists of posts (`items`, `posts`, `pending.items`).
+ * holding lists of posts (`items`, `posts`, `pending.items`). A post that's
+ * now Sensitive leaves Hot instead.
  */
 export function patchPostEverywhere<P extends PostLike>(
   cache: ViewCache,
@@ -247,23 +279,42 @@ export function patchPostEverywhere<P extends PostLike>(
   id: string,
   patch: (p: P) => P,
 ): void {
+  let sensitive = false;
+  const apply = (p: P): P => {
+    const next = patch(p);
+    if ((next as { isSensitive?: unknown }).isSensitive === true) sensitive = true;
+    return next;
+  };
   cache.patchAll(account, (_key, data) => {
-    if (isPostLike(data, id)) return patch(data as unknown as P);
-    if (Array.isArray(data)) return patchList(data, id, patch);
+    if (isPostLike(data, id)) return apply(data as unknown as P);
+    if (Array.isArray(data)) return patchList(data, id, apply);
     if (!data || typeof data !== "object") return data;
     const obj = data as Record<string, unknown>;
     let next: Record<string, unknown> | null = null;
     for (const field of ["items", "posts"]) {
-      const patched = patchList(obj[field], id, patch);
+      const patched = patchList(obj[field], id, apply);
       if (patched !== obj[field]) (next ??= { ...obj })[field] = patched;
     }
     const pending = obj.pending as Record<string, unknown> | null | undefined;
     if (pending && typeof pending === "object") {
-      const patched = patchList(pending.items, id, patch);
+      const patched = patchList(pending.items, id, apply);
       if (patched !== pending.items) (next ??= { ...obj }).pending = { ...pending, items: patched };
     }
     return next ?? data;
   });
+  if (sensitive) evictFromHot(cache, id);
+}
+
+/** A post that's now Sensitive is never in Hot (F.36): take it out of every account's cached copy. */
+export function evictFromHot(cache: ViewCache, id: string): void {
+  for (const account of cache.accountKeys()) {
+    cache.patchAll(account, (key, data) => (key === HOT_FEED_KEY ? withoutPost(data, id) : data));
+  }
+}
+
+/** The same, for posts just loaded somewhere else: whichever of them are Sensitive. */
+export function evictSensitive(cache: ViewCache, posts: readonly { id: string; isSensitive?: boolean }[]): void {
+  for (const p of posts) if (p.isSensitive) evictFromHot(cache, p.id);
 }
 
 /**
@@ -271,27 +322,7 @@ export function patchPostEverywhere<P extends PostLike>(
  * blocked) and forget its own entry, so no screen shows it again.
  */
 export function removePostEverywhere(cache: ViewCache, account: string, id: string): void {
-  const keep = (x: unknown) => !(x && typeof x === "object" && (x as PostLike).id === id && "reactions" in (x as object));
-  cache.patchAll(account, (_key, data) => {
-    if (Array.isArray(data)) return data.some((x) => !keep(x)) ? data.filter(keep) : data;
-    if (!data || typeof data !== "object") return data;
-    const obj = data as Record<string, unknown>;
-    let next: Record<string, unknown> | null = null;
-    for (const field of ["items", "posts"]) {
-      const list = obj[field];
-      if (Array.isArray(list) && list.some((x) => !keep(x))) (next ??= { ...obj })[field] = list.filter(keep);
-    }
-    const pending = obj.pending as { items?: unknown[] } | null | undefined;
-    if (pending && Array.isArray(pending.items) && pending.items.some((x) => !keep(x))) {
-      (next ??= { ...obj }).pending = { ...pending, items: pending.items.filter(keep) };
-    }
-    if (next && typeof next.newCount === "number") {
-      const shown = new Set(((next.items as PostLike[] | undefined) ?? []).map((p) => p.id));
-      const waiting = (next.pending as { items?: PostLike[] } | null)?.items ?? [];
-      next.newCount = waiting.filter((p) => !shown.has(p.id)).length;
-    }
-    return next ?? data;
-  });
+  cache.patchAll(account, (_key, data) => withoutPost(data, id));
   cache.delete(account, postKey(id));
   cache.delete(account, commentsKey(id));
 }

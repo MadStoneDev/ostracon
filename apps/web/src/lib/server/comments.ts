@@ -238,7 +238,7 @@ export async function updateComment(
   return { success: true, data: { id: commentId }, showCrisisResources: selfHarm };
 }
 
-/** Owners delete their own comments (RLS still allows this directly). */
+/** Owners delete their own comments. */
 export async function removeOwnComment(
   ctx: WriteContext,
   commentId: string,
@@ -246,6 +246,10 @@ export async function removeOwnComment(
   if (typeof commentId !== "string" || !UUID_RE.test(commentId)) {
     return failure("Comment not found", 404);
   }
+  const blocked = await checkCanWrite(ctx.userId);
+  if (blocked) return blocked;
+  const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
+  if (!allowed) return failure("Too many requests. Please slow down.", 429);
   const { data: comment } = await ctx.supabase
     .from("fragment_comments")
     .select("fragment_id, user_id")
@@ -256,7 +260,7 @@ export async function removeOwnComment(
     return failure("Not authorized to delete this comment", 403);
   }
 
-  const { error } = await ctx.supabase.from("fragment_comments").delete().eq("id", commentId);
+  const { error } = await createAdminClient().from("fragment_comments").delete().eq("id", commentId);
   if (error) {
     console.error("Error deleting comment:", error);
     return failure("Failed to delete comment", 500);

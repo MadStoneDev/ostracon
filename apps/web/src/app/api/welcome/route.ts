@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { writeRateLimiter } from "@/utils/rate-limit";
 import { apiAuth } from "@/lib/server/api-auth";
 import { jsonError } from "@/lib/server/api";
 import { loadWelcome, markWelcomed, wasWelcomed } from "@/lib/server/welcome";
@@ -20,8 +21,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await apiAuth(request);
+  const auth = await apiAuth(request, { rateLimit: writeRateLimiter, rateLimitKey: "welcome" });
   if ("response" in auth) return auth.response;
-  const ok = await markWelcomed(auth.user.supabase, auth.user.userId);
+  const ok = await markWelcomed(auth.user.userId);
   return ok ? NextResponse.json({ welcomed: true }) : jsonError("Couldn't save that", 500);
 }

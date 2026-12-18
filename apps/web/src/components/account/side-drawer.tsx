@@ -37,7 +37,7 @@ export function SideDrawer({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The website's version (src/lib/version.ts, passed down from the server). */
+  /** "Ostracon <version> · <commit>" (src/lib/version.ts, passed down from the server). */
   version: string;
 }) {
   const router = useRouter();
@@ -222,7 +222,7 @@ export function SideDrawer({
               {signOutLabel(account?.username, true)}
               {switchingTo === "signing-out" && <IconLoader2 size={18} className="animate-spin" aria-hidden="true" />}
             </button>
-            <span className="px-2 pt-2.5 text-ui-xs text-pencil">Ostracon {version}</span>
+            <span className="px-2 pt-2.5 text-ui-xs text-pencil">{version}</span>
           </DialogPrimitive.Content>
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>

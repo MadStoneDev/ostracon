@@ -19,19 +19,16 @@ export type SeriesPartRow = {
 };
 
 /**
- * The parts readers can see (published, not scheduled for later), in the
- * thread's order: by position, then oldest first.
+ * A thread's parts in order: by position, then oldest first. (The rows are
+ * published ones; drafts and scheduled posts are never read here.)
  */
-export function orderSeriesParts<T extends SeriesPartRow>(rows: readonly T[], now: Date = new Date()): T[] {
-  const nowIso = now.toISOString();
-  return rows
-    .filter((p) => !p.published_at || p.published_at <= nowIso)
-    .sort((a, b) => {
-      const ap = a.series_position ?? Number.MAX_SAFE_INTEGER;
-      const bp = b.series_position ?? Number.MAX_SAFE_INTEGER;
-      if (ap !== bp) return ap - bp;
-      return (a.created_at ?? "").localeCompare(b.created_at ?? "");
-    });
+export function orderSeriesParts<T extends SeriesPartRow>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => {
+    const ap = a.series_position ?? Number.MAX_SAFE_INTEGER;
+    const bp = b.series_position ?? Number.MAX_SAFE_INTEGER;
+    if (ap !== bp) return ap - bp;
+    return (a.created_at ?? "").localeCompare(b.created_at ?? "");
+  });
 }
 
 export type SeriesNeighbour = { id: string; title: string | null; series_position: number | null };

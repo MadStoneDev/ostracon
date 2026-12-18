@@ -121,8 +121,8 @@ test("saved: the total counts every saved post you can see, not the page's lengt
   fake.db.saved_fragments = [];
   for (let n = 1; n <= 5; n++) save(ALICE, n, {}, past(n));
   save(ALICE, 6, { deleted_at: past(1) }, past(6));
-  save(ALICE, 7, { published_at: new Date(Date.now() + 3_600_000).toISOString() }, past(7));
-  save(ALICE, 8, { published_at: null }, past(8));
+  save(ALICE, 7, { is_draft: true, scheduled_for: new Date(Date.now() + 3_600_000).toISOString(), published_at: null }, past(7));
+  save(ALICE, 8, { is_draft: true, published_at: null }, past(8));
   const body = await json(await saved.GET(req("GET", "/api/me/saved?limit=3", { as: "bearer:alice" })));
   assert.equal(body.items.length, 3);
   assert.equal(typeof body.nextCursor, "string");

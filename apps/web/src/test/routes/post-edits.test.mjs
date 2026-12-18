@@ -8,10 +8,8 @@ import assert from "node:assert/strict";
 import { ALICE, fake, seed, req, params, json, cookieAs } from "../helpers.mjs";
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
 
-process.env.CRON_SECRET = "cron-test";
 const postById = await import("../../app/api/posts/[id]/route.ts");
 const actions = await import("../../actions/fragment-actions.ts");
-const cron = await import("../../app/api/cron/publish-scheduled/route.ts");
 
 const POST = "f3500000-0000-4000-8000-000000000001";
 const K1 = "c3500000-0000-4000-8000-000000000001";
@@ -144,7 +142,7 @@ test("scheduling one, or changing one that's still scheduled, is checked too", a
   seedDraft();
   ban();
   assert.equal((await patch({ isDraft: false, scheduledFor: inMs(36e5) })).status, 403);
-  Object.assign(row(), { is_draft: false, published_at: inMs(36e5) });
+  Object.assign(row(), { is_draft: true, scheduled_for: inMs(36e5), published_at: null });
   assert.equal((await patch({ title: "Later" })).status, 403);
 });
 
@@ -166,38 +164,51 @@ test("a typo fix on a live post works after a ban; moving it doesn't", async () 
   assert.equal(row().community_id, K1);
 });
 
-const run = async () => json(await cron.GET(req("GET", "/api/cron/publish-scheduled", { headers: { authorization: "Bearer cron-test" } })));
+/**
+ * The answer to a 409 is about the text it was asked about: a resend with
+ * other words is judged afresh (F.36, audit #15).
+ */
+const CRISIS = "<p>honestly I might just kms tonight</p>";
 
-test("a scheduled community post: checked again before it goes live", async () => {
-  for (const change of [ban, leave, modsOnly]) {
-    reset();
-    Object.assign(row(), { published_at: inMs(2 * 60e3) });
-    assert.equal((await run()).unpublished ?? 0, 0);
-    change();
-    assert.equal((await run()).unpublished, 1, change.toString());
-    assert.equal(row().is_draft, true);
-    assert.equal(row().published_at, null);
-    assert.deepEqual(
-      fake.db.notifications.map((n) => [n.user_id, n.type, n.fragment_id]),
-      [[ALICE, "scheduled_unpublished_community", POST]],
-    );
-    assert.deepEqual(fake.pushes, [{ kind: "scheduled_unpublished", args: [ALICE, POST, "community"] }]);
-  }
+test("after confirm_sensitive, a changed payload is checked again", async () => {
+  Object.assign(row(), { is_sensitive: false });
+  const before = { ...row() };
+  let res = await patch({ content: CRISIS });
+  assert.equal((await json(res)).code, "confirm_sensitive");
+  assert.deepEqual(row(), before, "nothing saved, not even the version");
+  // Other crisis words, still no answer: asked again.
+  res = await patch({ content: `${CRISIS}<p>really</p>` });
+  assert.equal((await json(res)).code, "confirm_sensitive");
+  // The words taken out: no answer needed.
+  assert.equal((await patch({ content: "<p>a long night</p>" })).status, 200);
+  assert.equal(row().content, "<p>a long night</p>");
+  // "Post as is" counts for that save only.
+  assert.equal((await patch({ content: CRISIS, sensitiveConfirmed: true })).status, 200);
+  assert.equal((await patch({ content: `${CRISIS}<p>again</p>` })).status, 409);
 });
 
-test("scheduled posts: a lookup that fails, or a ban after it went live, doesn't pull it", async () => {
-  Object.assign(row(), { published_at: inMs(2 * 60e3) });
-  ban();
-  fake.failSelect = "community_bans";
-  assert.equal((await run()).unpublished ?? 0, 0);
-  fake.failSelect = null;
-  // Published by hand from an old draft five minutes ago.
-  Object.assign(row(), { published_at: ago(5 * 60e3), updated_at: ago(5 * 60e3) });
-  assert.equal((await run()).unpublished ?? 0, 0);
-  assert.equal(row().is_draft, false);
-  // Went live on schedule while the job was late: still checked.
-  Object.assign(row(), { updated_at: ago(864e5) });
-  assert.equal((await run()).unpublished, 1);
+test("after confirm_sensitive, a scheduled post keeps the time and text of the resend", async () => {
+  fake.db.subscriptions = [{ profile_id: ALICE, status: "active", current_period_end: inMs(20 * 864e5) }];
+  seedDraft();
+  Object.assign(row(), { is_sensitive: false });
+  const first = inMs(36e5), second = inMs(72e5);
+  assert.equal((await patch({ isDraft: false, scheduledFor: first, content: CRISIS })).status, 409);
+  assert.equal(row().scheduled_for ?? null, null);
+  const changed = `${CRISIS}<p>edited since</p>`;
+  assert.equal((await patch({ isDraft: false, scheduledFor: second, content: changed, isSensitive: true })).status, 200);
+  assert.deepEqual([row().scheduled_for, row().content, row().is_sensitive, row().published_at], [second, changed, true, null]);
+});
+
+test("after post_changed: the old version is refused whatever is sent; the new one saves what was sent last", async () => {
+  assert.equal((await patch({ title: "Theirs" })).status, 200); // version 4
+  for (const title of ["Mine", "Mine, changed"]) {
+    const res = await patch({ title, revision: 3 });
+    assert.equal(res.status, 409);
+    assert.equal((await json(res)).code, "post_changed");
+    assert.equal(row().title, "Theirs");
+  }
+  assert.equal((await patch({ title: "Mine, changed", revision: 4 })).status, 200);
+  assert.equal(row().title, "Mine, changed");
 });
 
 function reset() {
@@ -206,7 +217,6 @@ function reset() {
   fake.db.community_members = [{ community_id: K1, user_id: ALICE, role: "member" }];
   fake.db.community_bans = [];
   fake.db.notifications = [];
-  fake.pushes.length = 0;
 }
 function seedDraft() {
   reset();

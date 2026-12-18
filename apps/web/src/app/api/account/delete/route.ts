@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 
   // Delete profile row (cascades to fragments, comments, reactions, follows, etc.
   // per the RLS/FK policies).
-  const { error: profileErr } = await supabase.from("profiles").delete().eq("id", userId);
+  const { error: profileErr } = await createAdminClient().from("profiles").delete().eq("id", userId);
   if (profileErr) {
     console.error("[account/delete] profile delete failed:", profileErr);
     return jsonError("We couldn't delete your account. Please try again.", 500);

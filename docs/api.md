@@ -368,25 +368,46 @@ after the post was saved, the `500` has `revision` too: use it to try again.
 A post scheduled while supporting keeps its time when edited after support
 lapses; moving it to a new future time needs Ostracon+.
 
-**Scheduled quote posts (F.31).** When the scheduled publishing job runs
-(every 5 minutes; it checks everything due before its next run), a quote
-post scheduled for later is checked again as when it was made. If the
-original was deleted, made private, stopped allowing quotes or is blocked
-either way, the post isn't published: it goes back to your drafts
-(`is_draft` true, `published_at` null, `quoteOf` kept so you can see what it
-was) and you get a notification, `type: "scheduled_unpublished"` with the
-post's `fragment_id` ("Your scheduled post wasn't published because the post
-it quotes is no longer available", linking to `/post/:id/edit`; the app
-opens the draft). The push (`category: "post_status"`, on whatever the push
-settings) says the same and never includes the post's text. Publishing the
-draft again asks as any quote draft does (`409 quote_unavailable`).
+**Scheduled posts (F.36).** A scheduled post waits as `is_draft: true` with
+`scheduled_for` set and no `published_at`, so nothing that leaves out drafts
+can show it. Only its writer can read it, and nothing compares
+`published_at` with the clock any more. A post put up straight away is never
+scheduled, whatever time it carries. In `PATCH`:
 
-**Scheduled community posts (F.35).** The same job checks again that you can
-post in the community (or the chapter's story's community). If you left, were
-banned or only mods can post now, the post goes back to your drafts with a
-notification, `type: "scheduled_unpublished_community"` ("Your scheduled post
-wasn't published because you can't post in its community any more"), and the
-same kind of push.
+| Sent | A scheduled post | 
+| --- | --- |
+| no `scheduledFor`, or its own time | keeps its time |
+| a later `scheduledFor` | moves |
+| `scheduledFor: null` (or a past time) with `isDraft: false` | goes up now |
+| `scheduledFor: null` (or a past time) without `isDraft` | back to a draft |
+| `isDraft: true` | back to a draft |
+
+A post that's already up can't be scheduled: `400` ("This post is already
+up, so it can't be scheduled.").
+
+The publishing job releases a post at its first run after the time (never
+before it), and `published_at` is the moment it really went up. In one step,
+and only if nothing about the post changed meanwhile
+(`release_scheduled_post()`, migration 033), it checks again that:
+
+- **you can post in its community** (or the chapter's story's). If not:
+  back to your drafts with the notification
+  `scheduled_unpublished_community`;
+- **the post it quotes can still be quoted** (not deleted, private, marked
+  sensitive, closed to reposts or blocked either way). If not: back to your
+  drafts, `quoteOf` kept, with `scheduled_unpublished`. Publishing it again
+  asks as any quote draft does (`409 quote_unavailable`);
+- **crisis wording was answered for**: marked sensitive, or "Post as is" when
+  it was scheduled. If not: back to your drafts with
+  `scheduled_unpublished_sensitive`.
+
+Each notification has the post's `fragment_id` and links to
+`/post/:id/edit` (the app opens the draft). The push
+(`category: "post_status"`, whatever the push settings) says the same and
+never includes the post's text.
+
+An error isn't an answer: if a check can't be read, the post stays scheduled
+and the next run tries again. After 3 failed runs in a row, staff get a push.
 
 ### `DELETE /api/posts/:id`
 
@@ -561,16 +582,24 @@ them.
 
 ### `GET /api/posts/:id/reaction`
 
-`200`: `{ "reactions": { ... } }`. `404` if you can't see the post.
+`200`: `{ "reactions": { ... } }`. `404` if you can't see the post; `500` if
+the counts couldn't be read (never zeros instead).
 
 ### `PUT /api/posts/:id/reaction`
 
 Body: `{ "reaction": "hug" }`. Sets your reaction, switching from any
 other; sending the one you already have changes nothing.
 `200`: `{ "reactions": { ... } }` (the post's reactions afterwards).
+The counts come from the same transaction as the write (F.36).
 `400` for an unknown key, or one outside Support and Relate on a sensitive
 post; `403` with reactions off, `404` if you can't see the post, `429` when
 rate limited.
+
+A `4xx` means nothing was saved. After a `500` or no answer at all the
+reaction may have been saved: fetch `GET /api/posts/:id/reaction` rather than
+going back to the old counts. Number your requests and ignore an answer to
+an older one (`saveReaction()` in
+`packages/shared/src/reaction-requests.ts` does both).
 
 ### `DELETE /api/posts/:id/reaction`
 
@@ -644,13 +673,11 @@ post only Quote post is offered.
 ### `PUT /api/posts/:id/save` and `DELETE /api/posts/:id/save`
 
 Save a post for later (your Saved list), or take it out. No body. Both are
-idempotent: `200` `{ "saved": true | false }`. `404` for a bad id, `429` when
+idempotent: `200` `{ "saved": true | false }`. `429` when
 writing too fast. The same code as the website's Save / Saved menu item
 (`apps/web/src/lib/server/saves.ts`); rows are your own `saved_fragments`
-(RLS), which you can read to show whether a post is saved. Since migration
-026 a direct insert must name a post that exists and that you can see (the
-same check as the route; anonymous visitors can't touch the table, and
-saves can't be edited, only added and removed). There is no saving a whole
+(RLS), which you can read to show whether a post is saved. `404` for a post
+you can't see; `403` for a suspended account. There is no saving a whole
 story: stories have Follow (see Stories); you save its chapters.
 
 ### `GET /api/me/saved`
@@ -825,7 +852,8 @@ The story, its chapters and your place in it. `404` if you can't see it.
   way). Show "N min read" from `minutesToRead` (230 words a minute, at least
   1); both are `null` for a chapter with no text.
 - `chapters` is what you can see, in order. For the author it includes drafts,
-  scheduled and removed chapters, which have `number: null`.
+  scheduled and removed chapters, which have `number: null`. A scheduled one
+  has `isDraft: false`, `scheduledFor`, and the same time in `publishedAt`.
 - `author.supporter` and `author.verified` show the badges after the
   author's name; `community.displayName` is the name to show (fall back to
   `name`).
@@ -856,7 +884,7 @@ Add a chapter to your story; it goes at the end.
 | `content` | string | Required, as for posts. |
 | `title` | string | The chapter title, up to 300 characters. |
 | `isDraft` | boolean | Default `false`. Drafts are seen only by you. |
-| `scheduledFor` | ISO time | Publish later (`published_at`): an Ostracon+ perk. Followers get the push when it goes live. |
+| `scheduledFor` | ISO time | Publish later (see Scheduled posts): an Ostracon+ perk. Followers get the push when it goes live. |
 | `allowReposts` | boolean | Others may repost or quote the chapter. Left out: the previous chapter's setting (on for a first chapter), never quietly back on. |
 | `isSensitive` | boolean | The chapter's own (F.32), as for posts; crisis wording without it is refused with `409 confirm_sensitive`. |
 | `commentsOpen`, `reactionsOpen`, `visibility`, `tagIds`, `customTags` | | As for posts. |
@@ -1030,8 +1058,8 @@ on your blocklist. Posts with a tag on your mute list are included with
 `mutedTags` set: show them collapsed ("Show anyway").
 
 Only this feed has a "new posts" banner. Subscribe to Realtime `INSERT`s on
-`fragments` and count rows that are published (`is_draft` false,
-`published_at` not in the future), not ghost, not yours, and whose `user_id`
+`fragments` and count rows that are published (`is_draft` false),
+not ghost, not yours, and whose `user_id`
 you follow or whose `community_id` you've joined; on tap, reload the first
 page.
 
@@ -1046,7 +1074,8 @@ Show "Most reacted to and talked about in the last 24 hours" (`HOT_TAB_NOTE`)
 above the list.
 
 Never included: sensitive posts (F.32, `is_sensitive`; one marked sensitive
-after the ranking was made is dropped when shown). Left out until cleared:
+after the ranking was made is dropped when shown, and the website and the
+app take it out of every Hot list they kept: `evictFromHot()`, F.36). Left out until cleared:
 posts flagged by the safety filters or reported and pending or escalated in
 review (`posts_moderation`, `fragment_flags`), and posts hidden by
 moderators. Per reader, as for Discover: people you've
@@ -1143,7 +1172,8 @@ last tab the user picked, or, if they've never picked one, `following` once
 they follow at least 5 people or have joined a community and `discover`
 otherwise. When the user switches tabs, send
 `PUT /api/feed/tab` with `{ "tab": "following" }`, `{ "tab": "hot" }` or `{ "tab": "discover" }`
-(`200`: `{ "tab": ... }`; anything else is `400`). It's stored in
+(`200`: `{ "tab": ... }`; anything else is `400`; account rules and the
+write rate limit). It's stored in
 `profile_private.feed_tab`, which apps may also read directly.
 
 ### `GET /api/mentions?q=`
@@ -1266,6 +1296,12 @@ idempotent.
 `400` for `hours` that isn't a number from 1 to 8760, `415` for a body that
 isn't JSON, `404` from `PUT` if you aren't in the conversation.
 
+### `POST /api/conversations/:id/read`
+
+Mark it read up to now (F.36; a direct write before). No body. Account
+rules; 60 a minute. `200` `{ "lastReadAt": "ISO time" }`; `404` if you aren't
+in it.
+
 ### `POST /api/conversations/:id/leave`
 
 Leave a group chat (F.25). Write rate limit; the web's Leave group runs the
@@ -1335,13 +1371,9 @@ conversation can react (`can_react_to_message()`).
 
 **Removed reactions are marked, not deleted** (migration 017). Taking back
 your last reaction on a message leaves your row with `emojis: []` and
-`removed_at` set; reacting again clears `removed_at` on the same row. The
-database keeps the two in step whichever you write: an empty list sets
-`removed_at`, setting `removed_at` empties the list, and any reaction clears
-it. **Leave out rows with `removed_at`** when you read
-(`.is("removed_at", null)`) and when you count. Clients can't delete rows: a
-`DELETE` from a signed-in client is turned into a removal (so older app
-versions keep working), and nothing reaches Realtime as a `DELETE`.
+`removed_at` set; reacting again clears `removed_at` on the same row. **Leave
+out rows with `removed_at`** when you read (`.is("removed_at", null)`) and
+when you count. Clients can't write the table (migration 034).
 
 ### `PUT /api/messages/:id/reactions/:key` and `DELETE /api/messages/:id/reactions/:key`
 
@@ -1356,8 +1388,7 @@ message's reactions afterwards (removed rows left out):
 `400` for an unknown key, `404` if the message doesn't exist or you aren't an
 accepted member of its conversation (taking back a reaction you have works
 even on a message deleted since), `403` for a suspended account, `429` when
-rate limited (the message limit). The web's toggle uses the same code. Writing
-the table directly with your token still works, as above.
+rate limited (the message limit). The web's toggle uses the same code.
 
 **Realtime.** `message_reactions` is in the `supabase_realtime` publication
 (migration 013). Subscribe to `postgres_changes` on it: `INSERT` and `UPDATE`
@@ -1722,8 +1753,7 @@ sends the **new-follower push**; following again sends neither.
 | 403 | Follow: a block either way |
 | 404 | No such user (or not a user id) |
 
-Write follows, blocks and mutes through these routes, not directly, so the
-push and the rate limit apply.
+Follows, blocks and mutes can't be written directly (migration 034).
 
 ### Communities
 
@@ -1993,7 +2023,8 @@ on lock screens): "New message", "Nora replied to your post", "New chapter".
 
 Body `{ "token": "…" }`: removes the caller's row for that token, and only
 the caller's (other accounts on the device keep theirs). Call it before
-signing an account out. Open to suspended, banned and not-yet-set-up
+signing an account out. `{ "all": true }` instead removes every device's, for
+Sign out everywhere (F.36). Open to suspended, banned and not-yet-set-up
 accounts. `200`: `{ "success": true }`.
 
 ## Ostracon+
@@ -2098,8 +2129,8 @@ words only; a phrase matches its words in a row. "election" hides
 "#Election night" but not "elections"; "spoilers: severance" hides
 "SPOILERS - Severance!". Rules and wording: `packages/shared/src/muted-words.ts`.
 
-The list is private: table `muted_words`, readable, insertable and
-deletable only by its owner (row-level security; no updates); at most 200
+The list is private: table `muted_words`, readable only by its owner and
+written only through these routes (migration 034); at most 200
 per person, 100 characters each. Expired words stop matching at once and
 are cleared the next time the list is read.
 
@@ -2151,15 +2182,20 @@ sets it **once**, if it's missing (older accounts; the website's Settings
 does the same): `400` for a date that isn't real, is in the future or is
 under 21 (`checkDateOfBirth`, `packages/shared/src/age.ts`); `409` if one
 is already set (the same date again is `200`; changes go through support,
-reason "account"). The database refuses a change too
-(`guard_profile_private`, migration 018). Write rate limit. `200`
+reason "account"). Write rate limit. `200`
 `{ "dateOfBirth": "…" }`.
 
 ## Settings
 
-`profile_private.settings` is a JSON object of preferences, read and written
-directly with the user's token (an upsert of the whole object; owner-only
-under row-level security). There is no route for it.
+`profile_private.settings` is a JSON object of preferences, read directly
+with the user's token (owner-only) and saved with the route below.
+
+### `PUT /api/me/settings`
+
+Body `{ "settings": { ... } }`: the whole object, which replaces the stored
+one (F.36; a direct upsert before). Account rules; 20 a minute. `200`
+`{ "settings": { ... } }`; `400` if it isn't an object, `403` if it adds or
+changes a server-only key (below), `413` over 32 KB.
 
 Ordinary preferences stay writable: `blur_sensitive_content`,
 `expand_content_warnings`, `content_tag_blocklist`, `content_tag_mutelist`,
@@ -2172,9 +2208,7 @@ you don't follow back see neither; nothing else changes; migration 030, see
 `push_notifications`, `email_digest_frequency` and `_version`, and any new
 preference key.
 
-**Server-only keys** (migration 018). Since F.14 the database refuses
-(`42501`, "The "x" setting can only be changed by Ostracon") a signed-in
-client that **adds** one of these keys to `settings` or **changes** its
+**Server-only keys.** The route refuses (`403`) a save that **adds** one of these keys to `settings` or **changes** its
 value:
 
 - the NSFW opt-in: `allow_sensitive_content`, `show_nsfw`,
@@ -2199,15 +2233,14 @@ are reserved so a copy in `settings` can never be taken for the real thing.
 Sending a stored server-only key back **unchanged** is fine, and so is
 dropping it, so saving the whole object you read keeps working; still, leave
 them out (the web and the app strip them: `packages/shared/src/settings-server-only.ts`, which
-matches `settings_key_is_server_only()` in the database). `settings` must be
-a JSON object (`22023` otherwise). Nothing moved: no stored value changed.
+matches `settings_key_is_server_only()` in the database). Nothing moved: no stored value changed.
 
-**Read markers stay direct writes.** Marking a conversation read
-(`conversation_participants.last_read_at` on your own row) and notifications
-read (`notifications.read = true` on your own) are allowed straight to
-Supabase, as the web does. They change nothing anyone else sees, need no
-moderation or notification, and row-level security keeps them to your own
-rows; there are no routes for them.
+### `POST /api/notifications/read`
+
+`{ "ids": ["uuid", ...] }` (up to 200) or `{ "all": true }`: mark your
+notifications read (F.36; a direct write before). Others' ids change nothing.
+Account rules; 60 a minute, shared with marking conversations read. `200`
+`{}`; `400` for bad ids.
 
 ## Your account: export and deletion
 
@@ -2350,8 +2383,9 @@ What the web side has done from the app's list
 | 18 | `supporter` on people in `GET /api/search` | Done (F.12). Search is the only API route that lists people; follower lists come from `follow_people()` (badges via `supporter_ids()`) |
 | 19 | App Attest / Play Integrity on `POST /api/auth/otp` | Planned for Phase H (see Sign-in) |
 | 20 | Comment likes through the server | Done (F.14): `PUT`/`DELETE /api/comments/:id/reactions`; direct writes to `comment_reactions` refused (migration 018). The app uses the route since F.16 |
-| 21 | Server-only keys in `profile_private.settings` | Done (F.14): the database refuses adding or changing the NSFW, age, moderation, billing and Ostracon+ keys (migration 018; see Settings). Preferences unchanged; read markers stay direct. The app strips the full list since F.16 |
+| 21 | Server-only keys in `profile_private.settings` | Done (F.14): the database refuses adding or changing the NSFW, age, moderation, billing and Ostracon+ keys (migration 018; see Settings). The app strips the full list since F.16 |
 | — | Reposts through the server (F.23) | Done: `PUT`/`DELETE /api/posts/:id/repost`; direct writes to `reposts` are refused (migration 022). The app uses the route since F.23 |
+| — | No direct writes at all (F.36) | Done: migration 034 refuses every insert, update and delete from a client. New for the app: `PUT /api/me/settings`, `POST /api/conversations/:id/read`, `POST /api/notifications/read`, `DELETE /api/push/subscribe` with `all` |
 
 **E.7: message reaction removals (app change needed).** Removing a
 reaction no longer deletes the row, so removals stop going to every
@@ -2361,11 +2395,8 @@ signed-in subscriber (migration 017). For the app:
   (`loadReactions`: add `.is("removed_at", null)`, and select `removed_at`
   if you pass rows to `summariseMessageReactions`, which now skips removed
   ones).
-- Remove with `DELETE /api/messages/:id/reactions/:key`, or update your row
-  to `emojis: []`, instead of `.delete()` (`toggleMessageReaction`). An
-  existing `.delete()` keeps working: the database turns it into a removal.
-  Adding is `PUT /api/messages/:id/reactions/:key`, or update/insert as now
-  (a removed row is still yours, so update it rather than insert).
+- Remove with `DELETE /api/messages/:id/reactions/:key`, add with `PUT`
+  (direct writes are refused since migration 034).
 - Realtime: a removal now arrives as an `UPDATE` (`removed_at` set) and only
   for members. Ignore `DELETE` events on `message_reactions`: the only ones
   left carry just a random `id`.
@@ -2440,7 +2471,7 @@ the phone, and sells nothing).
   | Route | Does | Answers |
   | --- | --- | --- |
   | `/api/cron/push-flush` | Sends batched pushes (every minute) | `{ "users", "pushed", "dropped", "receipts" }` |
-  | `/api/cron/publish-scheduled` | Publishes scheduled posts and pushes new chapters | `{ "published": n }` |
+  | `/api/cron/publish-scheduled` | Releases scheduled posts that are due (see Scheduled posts), then sends their mentions, quote notices and chapter pushes | `{ "published", "unpublished", "failed", "announced" }` |
   | `/api/cron/hot-refresh` | Recomputes the Hot tab | `{ "asOf", "posts": n }` |
   | `/api/cron/lift-suspensions` | Lifts suspensions that have ended | `{ "lifted": n }` |
   | `/api/cron/purge-blocked-dms` | Deletes the text of old blocked messages | `{ "purged": n }` |
@@ -2452,16 +2483,14 @@ the phone, and sells nothing).
 
 Apart from the feeds, stories and search, reads still go straight to
 Supabase with the user's token (row-level security decides what they can
-see). Saves go through `PUT`/`DELETE /api/posts/:id/save` (direct inserts
-are checked since migration 026). Settings and read
-markers are direct writes by design (see Settings). Comments can be read only on
-posts you can see (migration 032). Database functions that write
-(`set_fragment_reaction`, `create_notification`, `report_message`,
-`accept_terms`, `review_blocked_dms`, `touch_activity`,
-`reorder_profile_photos`, `leave_group`, `invite_to_group`) can't be called by
-clients since migration 032: the server runs them as you (`<name>_as`,
-`apps/web/src/lib/server/act-as.ts`) after checking your account and the rate
-limit. Follows, blocks and mutes can still be written directly under RLS, but
-should go through `/api/users/:id/…` so the push and rate limits apply;
-message requests and conversation mutes likewise through
-`/api/conversations/:id/…`.
+see). Comments can be read only on posts you can see (migration 032), and
+a post's tags (`fragments_tags`) the same (migration 033).
+
+**Nothing is written directly (F.36).** Since migration 034 a signed-in
+client can't insert, update or delete in any table (`42501`): follows, saves,
+blocks, mutes, message reactions, read marks, settings, profiles, push tokens,
+communities and their members all go through the routes here, which check the
+account (suspended, banned) and the rate limit. New tables start the same
+way. Database functions that write can't be called by clients either (since
+032): the server runs them as you (`<name>_as`,
+`apps/web/src/lib/server/act-as.ts`).

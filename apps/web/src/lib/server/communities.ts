@@ -137,8 +137,7 @@ export async function createCommunity(
   const { data: existing } = await admin.from("communities").select("id").eq("name", name).maybeSingle();
   if (existing) return failure("A community with this name already exists", 409);
 
-  // As the caller (RLS: created_by must be them), then the images with the service role.
-  const { data: created, error } = await ctx.supabase
+  const { data: created, error } = await createAdminClient()
     .from("communities")
     .insert({
       name,
@@ -158,7 +157,7 @@ export async function createCommunity(
   }
   const id = (created as { id: string }).id;
 
-  const { error: memberError } = await ctx.supabase
+  const { error: memberError } = await createAdminClient()
     .from("community_members")
     .insert({ community_id: id, user_id: ctx.userId, role: "admin" });
   if (memberError) console.error("[communities] adding the owner failed:", memberError);

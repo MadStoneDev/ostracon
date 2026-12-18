@@ -1,8 +1,7 @@
 "use server";
 
-import { writeRateLimiter } from "@/utils/rate-limit";
 import { revalidatePath } from "next/cache";
-import { cookieWriteContext } from "@/lib/server/write-auth";
+import { actionWriter } from "@/lib/server/action-auth";
 import { editProfile, type SavedProfile } from "@/lib/server/profile";
 
 type ActionResult = {
@@ -20,13 +19,9 @@ export async function updateProfile(data: {
   avatar_url?: string;
   cover_url?: string;
 }): Promise<ActionResult> {
-  const ctx = await cookieWriteContext();
-  if (!ctx) return { success: false, error: "Not authenticated" };
-
-  const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
-  if (!allowed) {
-    return { success: false, error: "Too many requests. Please slow down." };
-  }
+  const caller = await actionWriter();
+  if ("error" in caller) return { success: false, error: caller.error };
+  const { ctx } = caller;
 
   const result = await editProfile(ctx, {
     displayName: data.displayName,

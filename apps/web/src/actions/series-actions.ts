@@ -1,8 +1,7 @@
 "use server";
 
 import { createClient } from "@/utils/supabase/server";
-import { writeRateLimiter } from "@/utils/rate-limit";
-import { cookieWriteContext } from "@/lib/server/write-auth";
+import { actionWriter } from "@/lib/server/action-auth";
 import { getThread, setThreadFollow, threadFollowState } from "@/lib/server/series";
 import { orderSeriesParts, seriesNeighbours, type SeriesNeighbour, type SeriesThread } from "@ostracon/shared/series";
 
@@ -101,12 +100,9 @@ export async function setStoryFollow(
   slug: string,
   follow: boolean,
 ): Promise<{ success: boolean; error?: string; following?: boolean }> {
-  const ctx = await cookieWriteContext();
-  if (!ctx) return { success: false, error: "Not authenticated" };
-  const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
-  if (!allowed) {
-    return { success: false, error: "Too many requests. Please slow down." };
-  }
+  const caller = await actionWriter();
+  if ("error" in caller) return { success: false, error: caller.error };
+  const { ctx } = caller;
   const result = await setThreadFollow(ctx, authorId, slug, follow);
   return result.success ? { success: true, following: result.following } : { success: false, error: result.error };
 }

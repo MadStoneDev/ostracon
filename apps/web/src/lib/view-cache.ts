@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { trimForStorage, type FeedView } from "@ostracon/shared/feed-refresh";
 import {
   ViewCache,
+  evictFromHot,
   isFresh,
   isPersistable,
   parseSnapshot,
@@ -104,6 +105,29 @@ if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
     if (dirty.size) flush();
   });
+}
+
+/**
+ * A post was marked Sensitive: take it out of Hot for every account on this
+ * browser tab, including copies only in sessionStorage.
+ */
+export function evictFromWebHot(postId: string): void {
+  evictFromHot(webCache, postId);
+  const s = storage();
+  if (!s) return;
+  for (let i = 0; i < s.length; i++) {
+    const k = s.key(i);
+    if (!k?.startsWith(PREFIX) || k === ACTIVE || hydrated.has(k.slice(PREFIX.length))) continue;
+    const id = k.slice(PREFIX.length);
+    const stored = new ViewCache({ maxEntries: 1000 });
+    stored.hydrate(id, parseSnapshot(s.getItem(k)));
+    evictFromHot(stored, postId);
+    try {
+      s.setItem(k, serialiseSnapshot(stored.snapshot(id)));
+    } catch {
+      s.removeItem(k);
+    }
+  }
 }
 
 /** Sign-out: forget everything kept for the account signed in on this tab. */

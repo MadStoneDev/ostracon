@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { patchPostEverywhere } from "@ostracon/shared/view-cache";
 import { viewCache } from "@/state/cache";
@@ -18,6 +18,7 @@ import {
   type ReactionSlot,
   type ReactionSummary,
 } from "@ostracon/shared/reactions";
+import { isRefusedStatus, reactionRequests, saveReaction } from "@ostracon/shared/reaction-requests";
 import type { ReactionIconName } from "@ostracon/shared/message-reactions";
 import { useAccounts } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
@@ -66,7 +67,8 @@ const EMOJI = { fontSize: 17, lineHeight: 21 } as const;
  * it isn't in the top three it gets its own pill (only you see it), just
  * before the add button (Tabler mood-plus, "Add a reaction"), which opens
  * the picker. Tap your reaction to remove it, another to switch to it.
- * Optimistic with a light haptic; rolled back if the server refuses. A
+ * Optimistic with a light haptic; rolled back if the server refuses, and
+ * asked about again when nobody knows (no connection). A
  * long press anywhere on the bar opens Who reacted (onPeople).
  */
 export function ReactionBar({
@@ -102,6 +104,9 @@ export function ReactionBar({
     setState(summary);
   }
 
+  // ...and over a request of ours that started before it (F.36).
+  useEffect(() => reactionRequests.superseded(postId), [postId, summary]);
+
   async function tap(key: string) {
     if (busy) return;
     const next = reactionAfterTap(state.viewerReaction, key);
@@ -110,21 +115,24 @@ export function ReactionBar({
       return;
     }
     haptics.light();
-    const before = state;
-    setState(applyViewerReaction(state, next));
     setBusy(true);
-    try {
-      const res = next ? await postsApi.react(api, postId, next) : await postsApi.unreact(api, postId);
-      setState(res.reactions);
-      onChange?.(res.reactions);
-      // Every cached copy of this post (feeds, profile tabs, the post screen).
-      if (current) patchPostEverywhere<FeedPost>(viewCache, current.userId, postId, (p) => ({ ...p, reactions: res.reactions }));
-    } catch (e) {
-      setState(before);
-      toast(e instanceof ApiError && e.status === 403 ? REACTIONS_OFF_NOTE : REACTION_FAILED_NOTE);
-    } finally {
-      setBusy(false);
-    }
+    const error = await saveReaction({
+      postId,
+      before: state,
+      optimistic: applyViewerReaction(state, next),
+      send: async () => (next ? await postsApi.react(api, postId, next) : await postsApi.unreact(api, postId)).reactions,
+      refetch: async () => (await postsApi.reactions(api, postId)).reactions,
+      isRefusal: (e) => e instanceof ApiError && isRefusedStatus(e.status),
+      show: (reactions, confirmed) => {
+        setState(reactions);
+        if (!confirmed) return;
+        onChange?.(reactions);
+        // Every cached copy of this post (feeds, profile tabs, the post screen).
+        if (current) patchPostEverywhere<FeedPost>(viewCache, current.userId, postId, (p) => ({ ...p, reactions }));
+      },
+    });
+    setBusy(false);
+    if (error) toast(error instanceof ApiError && error.status === 403 ? REACTIONS_OFF_NOTE : REACTION_FAILED_NOTE);
   }
 
   const people = onPeople

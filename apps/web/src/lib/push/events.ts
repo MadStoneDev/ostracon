@@ -6,8 +6,12 @@ import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { reactionNotificationText } from "@ostracon/shared/reactions";
 import { personName } from "@ostracon/shared/display-name";
 import { mutedFor } from "@/lib/server/muted-words";
-import { scheduledUnpublishedPush } from "@/lib/scheduled-quotes";
-import { SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT, SCHEDULED_UNPUBLISHED_TEXT } from "@ostracon/shared/notifications";
+import { scheduledUnpublishedPush, type UnpublishedReason } from "@/lib/scheduled-posts";
+import {
+  SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT,
+  SCHEDULED_UNPUBLISHED_SENSITIVE_TEXT,
+  SCHEDULED_UNPUBLISHED_TEXT,
+} from "@ostracon/shared/notifications";
 
 /**
  * The pushes the app sends. Each looks up what it needs with the service role
@@ -32,14 +36,19 @@ async function usernameOf(userId: string): Promise<string> {
   return personName(data?.display_name, data?.username);
 }
 
+const UNPUBLISHED_TEXT: Record<UnpublishedReason, string> = {
+  quote: SCHEDULED_UNPUBLISHED_TEXT,
+  community: SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT,
+  sensitive: SCHEDULED_UNPUBLISHED_SENSITIVE_TEXT,
+};
+
 /**
- * A scheduled quote post went back to drafts because the post it quotes is
- * gone (F.31), or a post did because its writer can't post in its community
- * any more (F.35): tell the writer. No post text, only what happened.
+ * A scheduled post went back to drafts instead of going up: tell the
+ * writer. No post text, only what happened.
  */
-export async function pushScheduledUnpublished(writerId: string, postId: string, why: "quote" | "community" = "quote") {
+export async function pushScheduledUnpublished(writerId: string, postId: string, why: UnpublishedReason) {
   try {
-    await queuePushes([scheduledUnpublishedPush(writerId, postId, why === "quote" ? SCHEDULED_UNPUBLISHED_TEXT : SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT)]);
+    await queuePushes([scheduledUnpublishedPush(writerId, postId, UNPUBLISHED_TEXT[why])]);
   } catch (error) {
     console.error("[push] scheduled unpublished:", error);
   }
@@ -335,7 +344,6 @@ export async function pushNewChapter(fragmentId: string) {
       post.is_draft ||
       post.deleted_at ||
       !post.published_at ||
-      new Date(post.published_at) > new Date() ||
       // Only fresh chapters: editing an old one never pushes it again.
       Date.now() - new Date(post.published_at).getTime() > CHAPTER_FRESH_MS ||
       post.visibility === "ghost"
@@ -426,7 +434,10 @@ export async function pushStaffPriorityReport(report: {
   body?: string;
   /** Stops the same report pushing twice. */
   dedupeKey: string;
+  /** Where it opens, when it isn't a report. */
+  path?: string;
 }) {
+  const path = report.path ?? "/admin/reports";
   try {
     const { data: staff } = await createAdminClient()
       .from("profiles")
@@ -439,8 +450,8 @@ export async function pushStaffPriorityReport(report: {
           userId: s.id as string,
           category: "priority_report" as const,
           title: report.title,
-          body: report.body ?? "Open /admin/reports",
-          url: "/admin/reports",
+          body: report.body ?? `Open ${path}`,
+          url: path,
           tag: "priority",
           dedupeKey: report.dedupeKey,
         })),

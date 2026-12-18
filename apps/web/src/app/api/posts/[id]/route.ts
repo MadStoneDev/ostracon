@@ -36,7 +36,8 @@ export async function PATCH(request: Request, { params }: Params) {
     seriesTitle: "seriesTitle" in b ? (str(b.seriesTitle) ?? null) : undefined,
     seriesPosition:
       "seriesPosition" in b ? (typeof b.seriesPosition === "number" ? b.seriesPosition : null) : undefined,
-    scheduledFor: str(b.scheduledFor),
+    // Left out: a scheduled post keeps its time.
+    scheduledFor: "scheduledFor" in b ? (str(b.scheduledFor) ?? null) : undefined,
     visibility: str(b.visibility) as PostUpdate["visibility"],
     isAnonymous: bool(b.isAnonymous),
     contentWarning: "contentWarning" in b ? (b.contentWarning as string | null) : undefined,

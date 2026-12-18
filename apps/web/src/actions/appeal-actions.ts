@@ -1,7 +1,8 @@
 "use server";
 
 import { rpcAs } from "@/lib/server/act-as";
-import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
+import { actionWriter } from "@/lib/server/action-auth";
 import { writeRateLimiter } from "@/utils/rate-limit";
 import { cookieWriteContext } from "@/lib/server/write-auth";
 import { submitAppeal } from "@/lib/server/appeals";
@@ -39,15 +40,10 @@ export async function reviewAppeal(
   approved: boolean,
   notes?: string,
 ): Promise<ActionResult> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "Not authenticated" };
-  }
+  const caller = await actionWriter();
+  if ("error" in caller) return { success: false, error: caller.error };
+  const { supabase } = caller.ctx;
+  const user = { id: caller.ctx.userId };
 
   // Verify reviewer is moderator or admin
   const { data: profile } = await supabase
@@ -77,7 +73,7 @@ export async function reviewAppeal(
     return { success: false, error: "This appeal has already been reviewed" };
   }
 
-  const { error } = await supabase
+  const { data: updated, error } = await createAdminClient()
     .from(tableName)
     .update({
       status: approved ? "approved" : "rejected",
@@ -85,12 +81,15 @@ export async function reviewAppeal(
       reviewed_at: new Date().toISOString(),
       reviewer_notes: notes || null,
     })
-    .eq("id", appealId);
+    .eq("id", appealId)
+    .eq("status", "pending")
+    .select("id");
 
   if (error) {
     console.error("Error reviewing appeal:", error);
     return { success: false, error: "Failed to review appeal" };
   }
+  if (!updated?.length) return { success: false, error: "This appeal has already been reviewed" };
 
   // Create notification for the appealer
   await rpcAs(user.id, "create_notification", {

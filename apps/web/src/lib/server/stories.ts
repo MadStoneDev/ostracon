@@ -291,6 +291,8 @@ export async function setStoryFollow(
   if (typeof storyId !== "string" || !UUID_RE.test(storyId)) {
     return failure("Story not found", 404);
   }
+  const blocked = await checkCanWrite(ctx.userId);
+  if (blocked) return blocked;
   const { success: allowed } = await writeRateLimiter.limit(ctx.userId);
   if (!allowed) return failure("Too many requests. Please slow down.", 429);
 
@@ -303,7 +305,7 @@ export async function setStoryFollow(
       .maybeSingle();
     if (!story) return failure("Story not found", 404);
     if (story.user_id === ctx.userId) return failure("You can't follow your own story", 400);
-    const { error } = await ctx.supabase
+    const { error } = await createAdminClient()
       .from("story_follows")
       .insert({ user_id: ctx.userId, story_id: storyId });
     if (error && error.code !== "23505") {
@@ -313,7 +315,7 @@ export async function setStoryFollow(
     return { success: true, following: true };
   }
 
-  const { error } = await ctx.supabase
+  const { error } = await createAdminClient()
     .from("story_follows")
     .delete()
     .eq("user_id", ctx.userId)
@@ -423,7 +425,9 @@ export type ChapterSummary = {
   id: string;
   title: string | null;
   chapter_position: number | null;
+  /** Also true while it's scheduled (scheduled_for set). */
   is_draft: boolean;
+  scheduled_for: string | null;
   published_at: string | null;
   deleted_at: string | null;
   created_at: string | null;
@@ -487,7 +491,7 @@ export async function getStoryView(
         : Promise.resolve({ data: null }),
       supabase
         .from("fragments")
-        .select("id, title, chapter_position, is_draft, published_at, deleted_at, created_at, comments_open, word_count")
+        .select("id, title, chapter_position, is_draft, scheduled_for, published_at, deleted_at, created_at, comments_open, word_count")
         .eq("story_id", storyId)
         .order("chapter_position", { ascending: true })
         .limit(2000),

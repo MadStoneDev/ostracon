@@ -1,14 +1,15 @@
 import { createAdminClient } from "@/utils/supabase/admin";
 
 /**
- * Database functions that write (migrations 031 and 032). Clients can't
+ * Database functions that write (migrations 031 to 033). Clients can't
  * call them; the server calls `<name>_as`, which runs `<name>` as the person
  * given, with its usual checks (is the event real, are they in the group).
  * Check the caller's session, account status (checkCanWrite) and rate limit
  * first: the database doesn't. Server only.
  */
 export type WriteFunction =
-  | "set_fragment_reaction"
+  | "react_to_fragment"
+  | "start_conversation"
   | "create_notification"
   | "report_message"
   | "accept_terms"

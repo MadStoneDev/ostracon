@@ -129,7 +129,7 @@ export function AccountMenuItems({
 }: {
   actions: ReturnType<typeof useAccountActions>;
   showSwitcher?: boolean;
-  /** The website's version, at the foot (src/lib/version.ts). */
+  /** "Ostracon <version> · <commit>", at the foot (src/lib/version.ts). */
   version?: string;
 }) {
   const { account, otherAccounts, switchAccount, addAccount, limitReached, switchingTo } = useCurrentAccount();
@@ -210,7 +210,7 @@ export function AccountMenuItems({
       <MenuItem icon={<IconLogout />} onSelect={actions.signOut}>
         {signOutLabel(account?.username, switching)}
       </MenuItem>
-      {version && <p className="px-3 pb-1 pt-1.5 text-ui-xs text-pencil">Ostracon {version}</p>}
+      {version && <p className="px-3 pb-1 pt-1.5 text-ui-xs text-pencil">{version}</p>}
     </>
   );
 }

@@ -1,7 +1,6 @@
 "use server";
 
-import { createClient } from "@/utils/supabase/server";
-import { writeRateLimiter } from "@/utils/rate-limit";
+import { actionWriter } from "@/lib/server/action-auth";
 import { setSaved } from "@/lib/server/saves";
 
 type ActionResult = {
@@ -13,23 +12,9 @@ type ActionResult = {
 export async function saveFragment(
   fragmentId: string,
 ): Promise<ActionResult> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "Not authenticated" };
-  }
-
-  // Rate limit
-  const { success: allowed } = await writeRateLimiter.limit(user.id);
-  if (!allowed) {
-    return { success: false, error: "Too many requests. Please slow down." };
-  }
-
-  const result = await setSaved({ userId: user.id, supabase }, fragmentId, true);
+  const caller = await actionWriter();
+  if ("error" in caller) return { success: false, error: caller.error };
+  const result = await setSaved(caller.ctx, fragmentId, true);
   return result.success ? { success: true } : { success: false, error: result.error };
 }
 
@@ -37,16 +22,8 @@ export async function saveFragment(
 export async function unsaveFragment(
   fragmentId: string,
 ): Promise<ActionResult> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, error: "Not authenticated" };
-  }
-
-  const result = await setSaved({ userId: user.id, supabase }, fragmentId, false);
+  const caller = await actionWriter();
+  if ("error" in caller) return { success: false, error: caller.error };
+  const result = await setSaved(caller.ctx, fragmentId, false);
   return result.success ? { success: true } : { success: false, error: result.error };
 }

@@ -46,7 +46,6 @@ export async function loadTagPage(
     .in("id", ids)
     .eq("is_draft", false)
     .not("published_at", "is", null)
-    .lte("published_at", new Date().toISOString())
     .order("published_at", { ascending: false })
     .limit(limit * 2);
   const hidden = new Set(social.hiddenUserIds);

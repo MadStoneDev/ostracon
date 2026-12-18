@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { cookieWriteContext } from "@/lib/server/write-auth";
+import { writeRateLimiter } from "@/utils/rate-limit";
+import { actionWriter } from "@/lib/server/action-auth";
 import { setUpProfile } from "@/lib/server/profile";
 
 /**
@@ -19,10 +20,10 @@ export async function updateProfileSetup(formData: {
 }): Promise<{ success: false; error: string; underAge?: boolean }> {
   let done = false;
   try {
-    const ctx = await cookieWriteContext();
-    if (!ctx) return { error: "Not authenticated", success: false };
+    const caller = await actionWriter(writeRateLimiter, { allowNoProfile: true });
+    if ("error" in caller) return { error: caller.error, success: false };
 
-    const result = await setUpProfile(ctx, formData);
+    const result = await setUpProfile(caller.ctx, formData);
     if (!result.success) {
       return { error: result.error, success: false, ...(result.underAge ? { underAge: true } : {}) };
     }

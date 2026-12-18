@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/utils/supabase/admin";
 import { NextResponse } from "next/server";
 import { apiAuth } from "@/lib/server/api-auth";
 import { jsonError, readJsonBody } from "@/lib/server/api";
@@ -13,7 +14,7 @@ import { isPushPlatform, pushTokenProblem } from "@/lib/push/push-token";
 export async function POST(request: Request) {
   const auth = await apiAuth(request, { rateLimit: pushRateLimiter });
   if ("response" in auth) return auth.response;
-  const { userId, supabase } = auth.user;
+  const { userId } = auth.user;
 
   const parsed = await readJsonBody(request);
   if ("response" in parsed) return parsed.response;
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
   const problem = pushTokenProblem(token, platform);
   if (problem) return jsonError(problem, 400);
 
-  const { error } = await supabase.from("push_tokens").upsert(
+  const { error } = await createAdminClient().from("push_tokens").upsert(
     {
       user_id: userId,
       token: token as string,
@@ -44,7 +45,8 @@ export async function POST(request: Request) {
 
 /**
  * DELETE /api/push/subscribe: remove the caller's row for this token (the
- * app calls it before signing an account out). Other accounts on the same
+ * app calls it before signing an account out), or with {"all": true} every
+ * device's (Sign out everywhere). Other accounts on the same
  * device keep theirs. Open to restricted accounts, before the Terms are
  * accepted and to aal1 sessions, so signing out always works.
  */
@@ -56,20 +58,17 @@ export async function DELETE(request: Request) {
     allowLowAssurance: true,
   });
   if ("response" in auth) return auth.response;
-  const { userId, supabase } = auth.user;
+  const { userId } = auth.user;
 
   const parsed = await readJsonBody(request);
   if ("response" in parsed) return parsed.response;
-  const { token } = parsed.body;
-  if (typeof token !== "string" || !token) {
+  const { token, all } = parsed.body;
+  if (all !== true && (typeof token !== "string" || !token)) {
     return jsonError("Push token is required", 400);
   }
 
-  const { error } = await supabase
-    .from("push_tokens")
-    .delete()
-    .eq("user_id", userId)
-    .eq("token", token);
+  const removal = createAdminClient().from("push_tokens").delete().eq("user_id", userId);
+  const { error } = await (all === true ? removal : removal.eq("token", token as string));
   if (error) {
     console.error("Error removing push token:", error);
     return jsonError("Failed to remove push subscription", 500);

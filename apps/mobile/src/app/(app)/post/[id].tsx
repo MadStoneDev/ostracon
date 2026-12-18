@@ -19,7 +19,7 @@ import { replyAsLabel } from "@ostracon/shared/posting-as";
 import { NO_COMMENTS_YET, POST_UNAVAILABLE, commentsOffNote } from "@ostracon/shared/post-rules";
 import { useSession } from "@/state/accounts";
 import { useCached, viewCache } from "@/state/cache";
-import { commentsKey, patchPostEverywhere, postKey } from "@ostracon/shared/view-cache";
+import { commentsKey, evictSensitive, patchPostEverywhere, postKey } from "@ostracon/shared/view-cache";
 import { useColors, useTheme } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 
@@ -38,7 +38,11 @@ export default function PostScreen() {
 
   // The post from the cache at once (the feed's copy, seeded on press-in),
   // and the post and its comments fetched side by side (F.20).
-  const postQ = useCached<FeedPost | null>(userId, postKey(id), async () => (await loadPosts(supabase, [id], userId))[0] ?? null);
+  const postQ = useCached<FeedPost | null>(userId, postKey(id), async () => {
+    const [fresh] = await loadPosts(supabase, [id], userId);
+    if (fresh) evictSensitive(viewCache, [fresh]);
+    return fresh ?? null;
+  });
   const commentsQ = useCached<CommentRow[]>(userId, commentsKey(id), () => loadComments(supabase, id, userId));
   const post = postQ.data ?? null;
   // You run the post's community: Remove on its comments (F.28).

@@ -43,7 +43,6 @@ export default function CommunityFeed({ communityId }: CommunityFeedProps) {
         .eq("community_id", communityId)
         .eq("is_draft", false)
         .not("published_at", "is", null)
-        .lte("published_at", new Date().toISOString())
         .order("published_at", { ascending: false })
         .range(pageNum * PAGE_SIZE, (pageNum + 1) * PAGE_SIZE - 1);
 

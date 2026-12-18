@@ -1090,97 +1090,109 @@ export type Database = {
       }
       fragments: {
         Row: {
-          id: string
-          user_id: string
+          allow_reposts: boolean
+          announce_pending: boolean
+          chapter_position: number | null
+          comments_open: boolean | null
           community_id: string | null
-          title: string | null
           content: string
+          content_warning: string | null
+          created_at: string | null
+          deleted_at: string | null
+          edited_at: string | null
+          id: string
+          is_anonymous: boolean
           is_draft: boolean | null
           is_nsfw: boolean | null
-          reactions_open: boolean | null
-          comments_open: boolean | null
-          deleted_at: string | null
+          is_sensitive: boolean
+          post_type: string
           published_at: string | null
-          created_at: string | null
-          updated_at: string | null
+          quote_hidden: boolean
+          quote_of: string | null
+          reactions_open: boolean | null
+          release_failures: number
+          revision: number
+          scheduled_for: string | null
+          sensitive_confirmed: boolean
+          series_position: number | null
           series_slug: string | null
           series_title: string | null
-          series_position: number | null
-          visibility: string
-          is_anonymous: boolean
-          content_warning: string | null
-          post_type: string
           story_id: string | null
-          chapter_position: number | null
+          title: string | null
+          updated_at: string | null
+          user_id: string
+          visibility: string
           word_count: number | null
-          edited_at: string | null
-          allow_reposts: boolean
-          quote_of: string | null
-          is_sensitive: boolean
-          quote_hidden: boolean
-          revision: number
         }
         Insert: {
-          id?: string
-          user_id: string
+          allow_reposts?: boolean
+          announce_pending?: boolean
+          chapter_position?: number | null
+          comments_open?: boolean | null
           community_id?: string | null
-          title?: string | null
           content: string
+          content_warning?: string | null
+          created_at?: string | null
+          deleted_at?: string | null
+          edited_at?: string | null
+          id?: string
+          is_anonymous?: boolean
           is_draft?: boolean | null
           is_nsfw?: boolean | null
-          reactions_open?: boolean | null
-          comments_open?: boolean | null
-          deleted_at?: string | null
+          is_sensitive?: boolean
+          post_type?: string
           published_at?: string | null
-          created_at?: string | null
-          updated_at?: string | null
+          quote_hidden?: boolean
+          quote_of?: string | null
+          reactions_open?: boolean | null
+          release_failures?: number
+          revision?: number
+          scheduled_for?: string | null
+          sensitive_confirmed?: boolean
+          series_position?: number | null
           series_slug?: string | null
           series_title?: string | null
-          series_position?: number | null
-          visibility?: string
-          is_anonymous?: boolean
-          content_warning?: string | null
-          post_type?: string
           story_id?: string | null
-          chapter_position?: number | null
+          title?: string | null
+          updated_at?: string | null
+          user_id: string
+          visibility?: string
           word_count?: number | null
-          edited_at?: string | null
-          allow_reposts?: boolean
-          quote_of?: string | null
-          is_sensitive?: boolean
-          quote_hidden?: boolean
-          revision?: number
         }
         Update: {
-          id?: string
-          user_id?: string
+          allow_reposts?: boolean
+          announce_pending?: boolean
+          chapter_position?: number | null
+          comments_open?: boolean | null
           community_id?: string | null
-          title?: string | null
           content?: string
+          content_warning?: string | null
+          created_at?: string | null
+          deleted_at?: string | null
+          edited_at?: string | null
+          id?: string
+          is_anonymous?: boolean
           is_draft?: boolean | null
           is_nsfw?: boolean | null
-          reactions_open?: boolean | null
-          comments_open?: boolean | null
-          deleted_at?: string | null
+          is_sensitive?: boolean
+          post_type?: string
           published_at?: string | null
-          created_at?: string | null
-          updated_at?: string | null
+          quote_hidden?: boolean
+          quote_of?: string | null
+          reactions_open?: boolean | null
+          release_failures?: number
+          revision?: number
+          scheduled_for?: string | null
+          sensitive_confirmed?: boolean
+          series_position?: number | null
           series_slug?: string | null
           series_title?: string | null
-          series_position?: number | null
-          visibility?: string
-          is_anonymous?: boolean
-          content_warning?: string | null
-          post_type?: string
           story_id?: string | null
-          chapter_position?: number | null
+          title?: string | null
+          updated_at?: string | null
+          user_id?: string
+          visibility?: string
           word_count?: number | null
-          edited_at?: string | null
-          allow_reposts?: boolean
-          quote_of?: string | null
-          is_sensitive?: boolean
-          quote_hidden?: boolean
-          revision?: number
         }
         Relationships: [
           {
@@ -3444,6 +3456,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      note_release_failure: {
+        Args: { p_id: string; p_revision: number }
+        Returns: number
+      }
       notification_hits_muted_word: {
         Args: {
           p_notification_id: string
@@ -3486,6 +3502,17 @@ export type Database = {
         }
         Returns: number
       }
+      react_to_fragment_as: {
+        Args: { p_actor: string; p_fragment_id: string; p_reaction: string }
+        Returns: {
+          is_sensitive: boolean
+          previous: string
+          top: Json
+          total: number
+          viewer_count: number
+          viewer_reaction: string
+        }[]
+      }
       reacted_posts_shown: {
         Args: {
           p_user_id: string
@@ -3514,6 +3541,10 @@ export type Database = {
           p_user_id: string
         }
         Returns: undefined
+      }
+      release_scheduled_post: {
+        Args: { p_crisis: boolean; p_id: string; p_revision: number }
+        Returns: string
       }
       remove_flagged_image: {
         Args: {
@@ -3605,6 +3636,15 @@ export type Database = {
           p_key: string
         }
         Returns: boolean
+      }
+      start_conversation_as: {
+        Args: {
+          p_actor: string
+          p_is_group: boolean
+          p_title: string
+          p_user_ids: string[]
+        }
+        Returns: string
       }
       supporter_ids: {
         Args: {

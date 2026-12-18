@@ -1,4 +1,15 @@
+import { execFileSync } from "node:child_process";
 import type { NextConfig } from "next";
+
+/** The commit being built, for the version label (src/lib/version.ts); empty without git. */
+function buildCommit(): string {
+  if (process.env.SOURCE_COMMIT) return process.env.SOURCE_COMMIT;
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "";
+  }
+}
 
 /** Hosts serving uploads (src/lib/r2-url.ts), for img-src and media-src. */
 const r2Hosts = [
@@ -15,6 +26,7 @@ const r2Hosts = [
 const r2Sources = [...new Set(r2Hosts)].join(" ");
 
 const nextConfig: NextConfig = {
+  env: { BUILD_COMMIT: buildCommit() },
   // Rules and types shared with the app (packages/shared, plain TypeScript).
   transpilePackages: ["@ostracon/shared"],
   experimental: {
