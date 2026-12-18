@@ -3055,11 +3055,25 @@ export type Database = {
         }
         Returns: string
       }
+      accept_terms_as: {
+        Args: {
+          p_actor: string
+          p_terms_version: string
+          p_privacy_version: string
+        }
+        Returns: string
+      }
       accounts_sharing_device: {
         Args: {
           p_user_id: string
         }
         Returns: Json[]
+      }
+      act_as: {
+        Args: {
+          p_actor: string
+        }
+        Returns: undefined
       }
       admin_find_users_by_email: {
         Args: {
@@ -3093,6 +3107,18 @@ export type Database = {
         }
         Returns: boolean
       }
+      comment_like_summaries: {
+        Args: {
+          p_comment_ids: string[]
+        }
+        Returns: Json[]
+      }
+      community_reaction_count: {
+        Args: {
+          p_community_id: string
+        }
+        Returns: number
+      }
       community_role: {
         Args: {
           p_community_id: string
@@ -3105,46 +3131,19 @@ export type Database = {
         }
         Returns: boolean
       }
-      comment_like_summaries: {
-        Args: {
-          p_comment_ids: string[]
-        }
-        Returns: { comment_id: string; like_count: number; liked: boolean }[]
-      }
-      community_reaction_count: {
-        Args: {
-          p_community_id: string
-        }
-        Returns: number
-      }
-      follow_counts: {
-        Args: {
-          p_user_id: string
-        }
-        Returns: { followers: number; following: number }[]
-      }
-      follow_people: {
-        Args: {
-          p_user_id: string
-          p_which: string
-          p_limit?: number
-        }
-        Returns: { user_id: string; viewer_follows: boolean; follows_viewer: boolean }[]
-      }
-      profile_community_roles: {
-        Args: {
-          p_user_id: string
-        }
-        Returns: { community_id: string; role: string }[]
-      }
-      viewer_can_see_fragment: {
-        Args: {
-          p_fragment_id: string
-        }
-        Returns: boolean
-      }
       create_notification: {
         Args: {
+          p_user_id: string
+          p_type: string
+          p_fragment_id: string
+          p_comment_id: string
+          p_conversation_id: string
+        }
+        Returns: string
+      }
+      create_notification_as: {
+        Args: {
+          p_actor: string
           p_user_id: string
           p_type: string
           p_fragment_id: string
@@ -3192,6 +3191,20 @@ export type Database = {
           p_ids: string[]
         }
         Returns: string[]
+      }
+      follow_counts: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: Json[]
+      }
+      follow_people: {
+        Args: {
+          p_user_id: string
+          p_which: string
+          p_limit: number
+        }
+        Returns: Json[]
       }
       fragment_comment_stats: {
         Args: {
@@ -3317,6 +3330,14 @@ export type Database = {
         }
         Returns: string
       }
+      invite_to_group_as: {
+        Args: {
+          p_actor: string
+          p_conversation_id: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       is_active_conversation_participant: {
         Args: {
           p_conversation_id: string
@@ -3369,6 +3390,13 @@ export type Database = {
       }
       leave_group: {
         Args: {
+          p_conversation_id: string
+        }
+        Returns: boolean
+      }
+      leave_group_as: {
+        Args: {
+          p_actor: string
           p_conversation_id: string
         }
         Returns: boolean
@@ -3430,6 +3458,12 @@ export type Database = {
           p_usernames: string[]
         }
         Returns: string[]
+      }
+      profile_community_roles: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: Json[]
       }
       profile_reacted_posts: {
         Args: {
@@ -3495,6 +3529,13 @@ export type Database = {
         }
         Returns: undefined
       }
+      reorder_profile_photos_as: {
+        Args: {
+          p_actor: string
+          p_ids: string[]
+        }
+        Returns: undefined
+      }
       reorder_story_chapters: {
         Args: {
           p_story_id: string
@@ -3510,8 +3551,24 @@ export type Database = {
         }
         Returns: string
       }
+      report_message_as: {
+        Args: {
+          p_actor: string
+          p_message_id: string
+          p_reason: string
+          p_details: string
+        }
+        Returns: string
+      }
       review_blocked_dms: {
         Args: {
+          p_sender_id: string
+        }
+        Returns: number
+      }
+      review_blocked_dms_as: {
+        Args: {
+          p_actor: string
           p_sender_id: string
         }
         Returns: number
@@ -3530,6 +3587,14 @@ export type Database = {
       }
       set_fragment_reaction: {
         Args: {
+          p_fragment_id: string
+          p_reaction: string
+        }
+        Returns: string
+      }
+      set_fragment_reaction_as: {
+        Args: {
+          p_actor: string
           p_fragment_id: string
           p_reaction: string
         }
@@ -3557,9 +3622,21 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      touch_activity_as: {
+        Args: {
+          p_actor: string
+        }
+        Returns: undefined
+      }
       viewer_blocks_either: {
         Args: {
           p_user_id: string
+        }
+        Returns: boolean
+      }
+      viewer_can_see_fragment: {
+        Args: {
+          p_fragment_id: string
         }
         Returns: boolean
       }
