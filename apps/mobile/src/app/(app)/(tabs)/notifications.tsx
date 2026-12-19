@@ -102,7 +102,7 @@ export default function Notifications() {
 
   return (
     <Screen edges={["top"]}>
-      <TopBar title="Notifications" notifications={false} divider={false} />
+      <TopBar title="Notifications" active="notifications" divider={false} />
       {/* Notifications.dc.html: the filters, then Mark all read, under the top bar. */}
       <View style={{ flexDirection: "row", alignItems: "center", paddingTop: 4, paddingBottom: 10 }}>
         <View style={{ flex: 1 }}>

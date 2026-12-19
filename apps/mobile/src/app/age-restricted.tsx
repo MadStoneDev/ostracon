@@ -4,7 +4,7 @@ import { MIN_AGE } from "@ostracon/shared/age";
 import { AGE_RESTRICTED } from "@ostracon/shared/account-copy";
 import { YOUNG_PEOPLE_HELP_LINES } from "@ostracon/shared/crisis-resources";
 import { otherAccounts } from "@/lib/accounts";
-import { openWebsite } from "@/lib/open";
+import { openContact } from "@/lib/open";
 import { useAccounts } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
@@ -70,7 +70,7 @@ export default function AgeRestricted() {
           <Button key={a.userId} label={`Switch to @${a.username ?? a.email}`} kind="secondary" onPress={() => switchTo(a.userId)} />
         ))}
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Button label={AGE_RESTRICTED.support} kind="ghost" size="sm" onPress={() => openWebsite("/support")} />
+          <Button label={AGE_RESTRICTED.support} kind="ghost" size="sm" onPress={openContact} />
           <Button label={AGE_RESTRICTED.signOut} kind="ghost" size="sm" onPress={() => signOut()} />
         </View>
       </ScrollView>

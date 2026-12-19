@@ -1,3 +1,4 @@
+import { goToTab } from "@/lib/nav";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -194,7 +195,7 @@ export default function Conversation() {
   if (!data) {
     return (
       <Screen>
-        <TopBar back search={false} />
+        <TopBar back title="Conversation" search={false} />
         <Loading />
       </Screen>
     );
@@ -202,7 +203,7 @@ export default function Conversation() {
   if (data.kind === "missing") {
     return (
       <Screen>
-        <TopBar back search={false} />
+        <TopBar back title="Conversation" search={false} />
         <EmptyState title={INBOX_WORDS.unavailable} />
       </Screen>
     );
@@ -393,7 +394,7 @@ export default function Conversation() {
               haptics.selection();
               toast(INBOX_WORDS.leftToast);
               void unread.refresh();
-              router.replace("/messages");
+              goToTab("/messages");
             })
             .catch((e) => toast(friendlyError(e))),
       },
@@ -401,10 +402,10 @@ export default function Conversation() {
   }
 
   return (
-    <Screen edges={["top", "bottom"]}>
+    <Screen>
       {/* Conversation.dc.html: back, their avatar, name and @handle (a group: its name and how many people), options. */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.rule, backgroundColor: c.sheet }}>
-        <IconButton icon={IconChevronLeft} label="Back to messages" onPress={() => (router.canGoBack() ? router.back() : router.replace("/messages"))} />
+        <IconButton icon={IconChevronLeft} label="Back to messages" onPress={() => (router.canGoBack() ? router.back() : goToTab("/messages"))} />
         <Pressable
           onPress={person ? () => router.push(`/profile/${person.username}`) : undefined}
           disabled={!person}

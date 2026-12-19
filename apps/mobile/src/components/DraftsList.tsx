@@ -7,7 +7,8 @@ import { useToast } from "@/components/toast";
 import { Button, EmptyState, ErrorNote, IconButton, Loading, Txt } from "@/components/ui";
 import { useSession } from "@/state/accounts";
 import { useScrollMemory, viewCache } from "@/state/cache";
-import { useColors } from "@/theme/theme";
+import { useScrollSignal } from "@/hooks/useScrollSignal";
+import { useColors, useTheme } from "@/theme/theme";
 import { FONTS, SPACE } from "@/theme/tokens";
 import { formatTimeAgo } from "@ostracon/shared/format-time";
 import { draftContext, type DraftSummary, type DraftsPage } from "@ostracon/shared/profile-tabs";
@@ -18,7 +19,7 @@ import { DELETE_DRAFT_CONFIRM, DRAFTS_EMPTY, DRAFTS_NOTE } from "@ostracon/share
  * Write, here and on the web. Tap one to carry on with it; the bin throws
  * it away. Only you see this tab.
  */
-export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloadKey?: number }) {
+export function DraftsList({ header, reloadKey, toTop }: { header?: ReactElement; reloadKey?: number; /** Going up scrolls to the top. */ toTop?: number }) {
   const c = useColors();
   const { api, userId } = useSession();
   const toast = useToast();
@@ -29,6 +30,8 @@ export function DraftsList({ header, reloadKey }: { header?: ReactElement; reloa
   const [loading, setLoading] = useState(!cached);
   const listRef = useRef<FlatList<DraftSummary>>(null);
   const scroll = useScrollMemory(userId, "me-drafts", listRef);
+  const { reduceMotion } = useTheme();
+  useScrollSignal(toTop, () => listRef.current?.scrollToOffset({ offset: 0, animated: !reduceMotion }));
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);

@@ -90,7 +90,7 @@ server's `APP_NSFW` (`follow_web` or `off`), opt-in adult content.
 | --- | --- |
 | Parental controls | No |
 | Age assurance | Yes (date of birth at sign-up; 21+) |
-| Unrestricted web access | No (links open the Ostracon website in an in-app browser) |
+| Unrestricted web access | No (there is no browser to type an address into; links people put in posts and bios open in an in-app browser sheet, and the app's own pages are all native) |
 | User-generated content | Yes |
 | Messaging and chat | Yes |
 | Advertising | No |
@@ -183,11 +183,25 @@ privacy manifest (`app.json` › `ios.privacyManifests`).
 > sign-up) forbid objectionable content and abusive users.
 >
 > Adult content: <`APP_NSFW=off`: "none is shown in the apps"> /
-> <`follow_web`: "only for 21+ accounts that opt in on the website; it
-> can't be turned on in the app and is blurred by default">.
+> <`follow_web`: "off by default. Only accounts with a date of birth of 21
+> or over can turn it on, in Settings › Privacy & content › Show NSFW
+> posts, after a confirmation, and it's blurred by default">.
+>
+> Everything works in the app: settings, the Terms and Privacy Policy,
+> help, contacting us, appeals and deleting the account (Settings › Delete
+> my account).
 >
 > Ostracon+ isn't on sale yet. When it opens it will be sold on the
 > website only; the app doesn't offer, mention or link to it.
+
+### If a review objects to the NSFW switch
+
+Set `APP_WEB_ONLY_SETTINGS_IOS=nsfw` (or `APP_WEB_ONLY_SETTINGS_ANDROID=nsfw`)
+on the web server and restart it. No new build: the next time the app opens
+or comes back to the front, "Show NSFW posts" says "Change this on the
+website" and opens it. Then change the adult content line above to: "only for
+21+ accounts that opt in on the website; it can't be turned on in the app and
+is blurred by default". Keys: `docs/api.md` › App configuration.
 
 ## Selling Ostracon+
 

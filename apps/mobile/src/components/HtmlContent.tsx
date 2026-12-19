@@ -1,10 +1,10 @@
-import * as WebBrowser from "expo-web-browser";
 import { router } from "expo-router";
 import { splitMentions } from "@ostracon/shared/mentions";
 import { useState } from "react";
 import { Text, View, type TextStyle } from "react-native";
 import { SPOILER_COPY } from "@ostracon/shared/rich-text";
 import { withSpoilers, type Block, type Inline } from "@/lib/html";
+import { openLink } from "@/lib/open";
 import { useColors } from "@/theme/theme";
 import { FONTS } from "@/theme/tokens";
 
@@ -114,7 +114,7 @@ export function HtmlContent({
         key={runKey}
         style={style}
         accessibilityRole={r.href ? "link" : undefined}
-        onPress={r.href ? () => WebBrowser.openBrowserAsync(r.href!) : undefined}
+        onPress={r.href ? () => openLink(r.href!) : undefined}
       >
         {r.text}
       </Text>

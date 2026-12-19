@@ -118,7 +118,7 @@ export default function PostScreen() {
   }
 
   return (
-    <Screen edges={["top", "bottom"]}>
+    <Screen>
       <TopBar back title="Post" search={false} />
       <KeyboardAvoid>
         <FlatList

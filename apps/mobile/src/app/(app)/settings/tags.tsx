@@ -1,3 +1,4 @@
+import { webOnly } from "@/components/WebOnly";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { KeyboardScroll } from "@/components/Keyboard";
@@ -34,7 +35,7 @@ const ADD_MODES = TAG_MODE_OPTIONS.filter((o): o is { value: AddMode; label: str
  * (F.34), without the adult-content setting: on the list they show as
  * "Hidden tag" until tapped.
  */
-export default function Tags() {
+function Tags() {
   const { supabase } = useSession();
   const { settings, status, update } = useSettings();
   /** The sensitive tags the app may show, and the slugs of every sensitive tag (adult ones included). */
@@ -206,3 +207,5 @@ export default function Tags() {
     </Screen>
   );
 }
+
+export default webOnly("tags", SETTINGS.tags, Tags);

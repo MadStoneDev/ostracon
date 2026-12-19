@@ -2,7 +2,7 @@
  * Help (the web's /support, the app's Help screen, F.27): the same words and
  * links on both. Answers are text with links in them: a part is a string or
  * `{ text, href }`, where href is a site path ("/privacy-policy"), opened in
- * the app on the website, or a mailto:/tel: link. Import-free for
+ * the app on its own screen, or a mailto:/tel: link. Import-free for
  * `node --test`.
  */
 

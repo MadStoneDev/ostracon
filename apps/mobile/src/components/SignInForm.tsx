@@ -1,10 +1,8 @@
 import { router } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { KeyboardScroll } from "@/components/Keyboard";
 import { isEmail, requestCode, verifyCode } from "@/api/auth";
-import { WEBSITE_URL } from "@/config";
 import { haptics } from "@/lib/haptics";
 import { MAX_ACCOUNTS } from "@/lib/accounts";
 import { MIN_AGE } from "@ostracon/shared/age";
@@ -15,9 +13,10 @@ import { FONTS, RADII } from "@/theme/tokens";
 import { IconX } from "./icons";
 import { Avatar, Button, Field, IconButton, Logo, Txt } from "./ui";
 import { closeScreen } from "@/lib/nav";
+import { openContact } from "@/lib/open";
+import type { LegalDocKey } from "@ostracon/shared/legal-docs";
+import { LegalSheet } from "./Legal";
 import { useSwipeDown } from "./useSwipeDown";
-
-const open = (path: string) => WebBrowser.openBrowserAsync(`${WEBSITE_URL}${path}`);
 
 /**
  * Sign in (SignIn.dc.html), as on the web (apps/web/src/components/auth/
@@ -36,6 +35,7 @@ export function SignInForm({ mode }: { mode: "first" | "add" }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
+  const [reading, setReading] = useState<LegalDocKey | null>(null);
 
   const full = mode === "add" && list.accounts.length >= MAX_ACCOUNTS;
   // Adding an account opens as a modal: Android has no swipe-down for
@@ -242,18 +242,19 @@ export function SignInForm({ mode }: { mode: "first" | "add" }) {
 
       <Txt variant="meta">
         {SIGN_IN.legal.adults(MIN_AGE)}{" "}
-        <Txt variant="meta" tone="coral" accessibilityRole="link" onPress={() => open("/terms-of-service")}>
+        <Txt variant="meta" tone="coral" accessibilityRole="link" onPress={() => setReading("terms")}>
           {SIGN_IN.legal.terms}
         </Txt>{" "}
         {SIGN_IN.legal.and}{" "}
-        <Txt variant="meta" tone="coral" accessibilityRole="link" onPress={() => open("/privacy-policy")}>
+        <Txt variant="meta" tone="coral" accessibilityRole="link" onPress={() => setReading("privacy")}>
           {SIGN_IN.legal.privacy}
         </Txt>
         .{" "}
-        <Txt variant="meta" tone="coral" accessibilityRole="link" onPress={() => open("/support/contact")}>
+        <Txt variant="meta" tone="coral" accessibilityRole="link" onPress={openContact}>
           {SIGN_IN.legal.trouble}
         </Txt>
       </Txt>
+      <LegalSheet doc={reading} onClose={() => setReading(null)} />
     </KeyboardScroll>
   );
 }

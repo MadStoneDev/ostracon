@@ -1,11 +1,26 @@
 /**
  * Web paths (notificationHref, push payload URLs, shared links) to app
- * routes. Anything the app doesn't have opens on the website. Pure.
+ * routes. Every path has a screen in the app (F.37); one it doesn't know
+ * gets "unavailable". The single exception is Ostracon+'s page, which opens
+ * on the website until the app sells it (G.4). Pure.
  */
 
 export type Destination = { kind: "app"; href: string } | { kind: "web"; path: string };
 
+/** The path of a link to our own site (`siteUrl`, or ostracon.app), or null for anyone else's. */
+export function ownSitePath(href: string, siteUrl: string): string | null {
+  const m = /^https?:\/\/([^/?#]+)([^]*)$/i.exec(href.trim());
+  if (!m) return href.startsWith("/") && !href.startsWith("//") ? href : null;
+  const site = /^https?:\/\/([^/?#]+)/i.exec(siteUrl)?.[1]?.toLowerCase();
+  const host = m[1].toLowerCase().replace(/^www\./, "");
+  if (host !== "ostracon.app" && host !== site?.replace(/^www\./, "")) return null;
+  return m[2].startsWith("/") ? m[2] : `/${m[2]}`;
+}
+
 const UUID = "[0-9a-f-]{36}";
+
+/** A page with no screen here (staff tools, writing stats): says so, with a way back. */
+const UNAVAILABLE: Destination = { kind: "app", href: "/unavailable" };
 
 export function destinationFor(webPath: string | null | undefined): Destination {
   const raw = (webPath ?? "").trim();
@@ -32,7 +47,7 @@ export function destinationFor(webPath: string | null | undefined): Destination 
   if (clean === "/profile/saved") return { kind: "app", href: "/saved" };
   // The web's own pages under /profile, before the username pattern.
   if (clean === "/profile/edit") return { kind: "app", href: "/settings/profile" };
-  if (clean === "/profile/analytics") return { kind: "web", path: clean };
+  if (clean === "/profile/analytics") return UNAVAILABLE;
   if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})$/.exec(clean))) return { kind: "app", href: `/profile/${r[1]}` };
   if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})\/(followers|following)$/.exec(clean))) {
     return { kind: "app", href: `/profile/${r[1]}/followers?tab=${r[2]}` };
@@ -46,7 +61,8 @@ export function destinationFor(webPath: string | null | undefined): Destination 
     const screen = { settings: "manage", moderation: "reports", analytics: "analytics" }[r[2] as "settings" | "moderation" | "analytics"];
     return { kind: "app", href: `/community/${r[1]}/${screen}` };
   }
-  if ((r = new RegExp(`^/appeal/(flag|report)/(${UUID})$`, "i").exec(clean))) return { kind: "app", href: `/appeal/${r[1]}/${r[2]}` };
+  if ((r = new RegExp(`^/appeal/(flag|report)/(${UUID})$`, "i").exec(clean))) return { kind: "app", href: `/appeals/${r[1]}/${r[2]}` };
+  if (/^\/appeal(\/|$)/.test(clean)) return { kind: "app", href: "/appeals" };
   // Pages the app has its own screens for (F.34 parity sweep).
   if ((r = /^\/tag\/([^/]{1,120})$/.exec(clean))) return { kind: "app", href: `/tag/${r[1]}` };
   if ((r = new RegExp(`^/post/(${UUID})/likes$`, "i").exec(clean))) return { kind: "app", href: `/post/${r[1]}` };
@@ -56,8 +72,6 @@ export function destinationFor(webPath: string | null | undefined): Destination 
       return { kind: "app", href: "/" };
     case "/connect":
       return { kind: "app", href: "/connect" };
-    case "/appeal":
-      return { kind: "app", href: "/appeal" };
     case "/messages":
       return { kind: "app", href: "/messages" };
     case "/notifications":
@@ -85,8 +99,14 @@ export function destinationFor(webPath: string | null | undefined): Destination 
     case "/support":
     case "/support/contact":
       return { kind: "app", href: "/support" };
+    case "/terms-of-service":
+      return { kind: "app", href: "/legal/terms" };
+    case "/privacy-policy":
+      return { kind: "app", href: "/legal/privacy" };
+    case "/settings/subscription":
+      return { kind: "web", path: clean };
     case "/story/new":
       return { kind: "app", href: "/story/new" };
   }
-  return { kind: "web", path: clean };
+  return UNAVAILABLE;
 }

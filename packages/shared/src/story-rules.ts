@@ -365,7 +365,7 @@ export const STORY_FORM_COPY = {
   contentWarning: "Content warning (every chapter)",
   contentWarningPlaceholder: "Optional, e.g. grief, violence",
   nsfw: "NSFW",
-  nsfwHint: "Every chapter is hidden unless readers opt in on the web.",
+  nsfwHint: "Every chapter is hidden unless readers choose to see NSFW posts.",
   community: "Community",
   noCommunity: "None (your profile only)",
   communityHint: "New chapters are posted there too.",

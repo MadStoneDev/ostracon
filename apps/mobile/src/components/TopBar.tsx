@@ -4,6 +4,7 @@ import { Pressable, View } from "react-native";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
 import { FONTS } from "@/theme/tokens";
+import { goToTab } from "@/lib/nav";
 import { useDrawer } from "./Drawer";
 import { IconBell, IconChevronLeft, IconSearch } from "./icons";
 import { IconButton, Logo, Txt } from "./ui";
@@ -13,23 +14,28 @@ import { IconButton, Logo, Txt } from "./ui";
  * a button that opens the side drawer, the page heading (Feed, Connect,
  * Messages…), then search and Notifications with an unread dot. Screens
  * pushed on top (a post, a profile, settings) show Back and their title
- * instead of the logo. It never scrolls: screens put it, and any tabs
- * right under it, above their list.
+ * instead of the logo, and only the buttons they ask for. On Notifications
+ * and Search, their own button has the bottom nav's sand circle (`active`).
+ * It never scrolls: screens put it, and any tabs right under it, above
+ * their list.
  */
 export function TopBar({
   title,
   back,
   right,
   search = true,
-  notifications = true,
+  notifications = !back,
+  active,
   divider = true,
 }: {
   title?: string;
   back?: boolean;
   right?: ReactNode;
   search?: boolean;
-  /** The bell; off on Notifications itself. */
+  /** The bell; off on pushed screens unless asked for. */
   notifications?: boolean;
+  /** The screen this is, when it's one of the bar's own buttons (F.37). */
+  active?: "search" | "notifications";
   /** False when tabs follow: their hairline is the only one (Feed.dc.html). */
   divider?: boolean;
 }) {
@@ -88,11 +94,23 @@ export function TopBar({
         ) : null}
       </View>
       {right}
-      {search ? <IconButton icon={IconSearch} label="Search" onPress={() => router.push("/search")} /> : null}
-      {!back && notifications ? (
+      {search ? (
+        <IconButton
+          icon={IconSearch}
+          label="Search"
+          selected={active === "search"}
+          onPress={() => {
+            if (active !== "search") router.push("/search");
+          }}
+        />
+      ) : null}
+      {notifications ? (
         <Pressable
-          onPress={() => router.navigate("/notifications")}
+          onPress={() => {
+            if (active !== "notifications") goToTab("/notifications");
+          }}
           accessibilityRole="button"
+          accessibilityState={{ selected: active === "notifications" }}
           accessibilityLabel={unread.notifications ? `Notifications, ${unread.notifications} new` : "Notifications"}
           style={({ pressed }) => ({
             width: 44,
@@ -100,7 +118,7 @@ export function TopBar({
             borderRadius: 22,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: pressed ? c.sand : "transparent",
+            backgroundColor: pressed || active === "notifications" ? c.sand : "transparent",
           })}
         >
           <IconBell size={22} color={c.ink} strokeWidth={1.5} />
@@ -115,7 +133,7 @@ export function TopBar({
                 borderRadius: 6,
                 backgroundColor: c.coral,
                 borderWidth: 2,
-                borderColor: c.paper,
+                borderColor: active === "notifications" ? c.sand : c.paper,
               }}
             />
           ) : null}

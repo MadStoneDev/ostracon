@@ -24,12 +24,15 @@ export const GATED_SCREENS: readonly { gate: Gate; screen: string }[] = [
 ];
 
 /**
- * Root screens open at some gates: Appeals (F.28), for suspended and banned
- * accounts (the restricted screen's "Appeal this decision") and everyone
- * else (Settings).
+ * Root screens open at some gates. Appeals (F.28), for suspended and banned
+ * accounts (the restricted screen's "Appeal this decision"); in the app,
+ * Settings opens (app)/appeals, which keeps the bars (F.37). Contact us, a
+ * modal, wherever someone may need to write in: not over the PIN lock (the
+ * form has the account's name and email) or the two-step screen.
  */
-export const SHARED_SCREENS: readonly { screen: string; gates: readonly Gate[] }[] = [
-  { screen: "appeal", gates: ["restricted", "app"] },
+export const SHARED_SCREENS: readonly { screen: string; gates: readonly Gate[]; modal?: boolean }[] = [
+  { screen: "appeal", gates: ["restricted"] },
+  { screen: "contact", gates: ["sign-in", "setup", "age-restricted", "restricted", "accept-terms", "app"], modal: true },
 ];
 
 /** Root screens open at every gate: the crisis resources, as a modal. */

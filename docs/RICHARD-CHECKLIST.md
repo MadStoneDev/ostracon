@@ -54,6 +54,24 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.37: the app stands on its own (2026-12-19)
+
+No migration. The commit is local. Deploy the site before the new app build:
+the app needs its new routes.
+
+- [ ] **1. Push and deploy.**
+- [ ] **2. Env vars** (web server): `APP_WEB_ONLY_SETTINGS_IOS` and
+      `APP_WEB_ONLY_SETTINGS_ANDROID`. Leave both empty, or don't set them.
+      Keys: `docs/api.md` › App configuration.
+- [ ] /terms-of-service and /privacy-policy read as before (the text now
+      comes from `packages/shared/src/legal-docs.ts`; your TODO-RICHARD notes
+      are there).
+- [ ] On a phone-sized window: the bell has a sand circle on Notifications,
+      the search icon on Search.
+- [ ] Settings › Show NSFW posts still turns on and off.
+- [ ] **Decide**: the app asks before turning NSFW on; the website doesn't.
+      Say if you want the same question there.
+
 ### Phase G.1: Ostracon+ perks (2026-12-19)
 
 The server and the website; the app gets them in G.2. Nothing is for sale
@@ -1367,6 +1385,55 @@ Decide:
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
 
+### Phase F.37: the app stands on its own (2026-12-19)
+
+Needs a new build (no new native module, so a development build just
+reloads) and the F.37 site. On iOS and Android:
+
+Bars:
+- [ ] Open Settings and each of its pages, a profile, a post, a community,
+      search, followers, a story's contents, Help and Appeals: Back and a
+      title on top, the bottom nav below, nothing hidden behind it.
+- [ ] Gone in Write, New message, Report, Add account, a chapter and the lock
+      screen; back when you leave.
+- [ ] Tap a field (a comment, a message, search, Edit profile): the nav goes,
+      the field sits right on the keyboard, and the nav comes back after.
+- [ ] From a post, tap Home, Connect and Messages: each opens its tab once
+      (Android's Back doesn't return to the post).
+- [ ] Open a conversation: Messages is highlighted and the main button is New
+      message.
+- [ ] With VoiceOver or TalkBack, the current tab, bell and search say
+      "selected".
+
+Your profile:
+- [ ] Tap the avatar: no Back, the avatar highlighted. Scroll down in each of
+      your tabs and tap it again: back to the top.
+- [ ] Open your profile from one of your posts: Back is there.
+
+Show NSFW posts:
+- [ ] Turn it on: the question comes first; Cancel leaves it off. Turn it on
+      and NSFW posts appear; off, and they're gone from Feed, Connect and
+      your profile at once. The website's switch agrees.
+- [ ] On an account with no date of birth, the row asks for it.
+- [ ] `APP_NSFW=off`: the row is gone.
+
+Web-only settings:
+- [ ] Set `APP_WEB_ONLY_SETTINGS_IOS=nsfw`, restart the site, leave the app
+      and come back: the row says "Change this on the website" and opens it,
+      on iOS only. Empty it again: the switch is back.
+
+No website:
+- [ ] Settings › Terms of service and Privacy policy; the links in Help, at
+      sign-in, in setup and in a community without rules: all in the app.
+- [ ] Airplane mode: the Terms still open and say they couldn't be checked.
+- [ ] Sign-in › Trouble signing in?: an answer and an email button.
+- [ ] A suspended test account: Contact support sends a message, and Appeal
+      still works.
+- [ ] A link to an ostracon.app post in a post or bio opens in the app; a
+      link to another site opens the browser.
+- [ ] As staff: the drawer has no Admin. A report push opens "This page isn't
+      in the app"; use the website for moderation.
+
 ### Phase F.36: robustness fixes (2026-12-18)
 
 Needs a new build, and the F.36 site with migrations 033 and 034.
@@ -2000,10 +2067,10 @@ Decide:
 - [ ] **Content warning**: a post with a CW shows "Content warning: … · Tap
       to read"; with "Open CWs automatically" on it's open. Your own posts
       are never collapsed.
-- [ ] **NSFW**: with Show NSFW off on the website, NSFW posts never appear
-      in the app. With it on, they appear blurred ("Marked sensitive · Tap
-      to show") unless Blur NSFW is off. There is no NSFW switch anywhere in
-      the app.
+- [ ] **NSFW**: with Show NSFW posts off, NSFW posts never appear in the
+      app. With it on, they appear blurred ("Marked sensitive · Tap
+      to show") unless Blur NSFW is off. (The switch is in the app since
+      F.37.)
 - [ ] **Reactions**: a vent shows Heard/Hug/Same/Strength; a thread or
       chapter Loved it/Gripping/Beautiful/More please; an NSFW post Hot/Into
       it/Wow/Encore. Tap: it fills coral with a light tap feel; tap another:
@@ -2185,8 +2252,7 @@ on the web server):
       animations): screens fade instead of sliding, sheets fade in, nothing
       scales, and "scroll to top" / jump-to-comment don't animate.
 - [ ] **Settings**: "Need help now?" resources at the top; Appearance (Match
-      phone / Day / Night); Who can message me; **Show NSFW posts is
-      read-only** ("On/Off · Change this on the website", opens the site);
+      phone / Day / Night); Who can message me; Show NSFW posts (F.37);
       Blur NSFW (only when NSFW is on); Open CWs automatically; Private
       profile. Changes say "Saved" and show on the website after a reload.
 - [ ] Blocked & muted tags: add "spiders" to Blocked; try "bdsm": "That tag

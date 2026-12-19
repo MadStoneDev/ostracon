@@ -51,8 +51,14 @@ export const SETTINGS = {
   whoCanMessage: "Who can message me",
   nsfw: {
     label: "Show NSFW posts",
-    hint: "Web only. Your apps follow this setting.",
-    hintNeedsDob: "Web only. Add your date of birth (Display name & profile) first.",
+    hint: "For adults 21 and over. The website and the app share this setting.",
+    hintNeedsDob: "Add your date of birth (Display name & profile) first.",
+    // Turning it on in the app asks first (F.37); turning it off never does.
+    confirmTitle: "Show NSFW posts?",
+    confirmBody:
+      "You'll see posts, stories and communities marked NSFW, including adult content, on the website and in the app. You can turn this off at any time.",
+    confirm: "Show NSFW posts",
+    cancel: "Cancel",
   },
   blurNsfw: "Blur NSFW posts until tapped",
   openCws: { label: "Open content warnings automatically", hint: "Posts with a CW start expanded." },

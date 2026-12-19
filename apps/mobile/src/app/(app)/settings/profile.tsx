@@ -1,3 +1,4 @@
+import { webOnly } from "@/components/WebOnly";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
@@ -29,7 +30,7 @@ type PatchResult = { updated: string[]; profile?: SavedProfile };
  * at once wherever it's open (src/state/profile-updates.ts). Usernames
  * can't be changed; a date of birth is set once (below, as on the web).
  */
-export default function EditProfile() {
+function EditProfile() {
   const c = useColors();
   const { api, account, profile } = useSession();
   const { refresh, setLocalProfile } = useAccounts();
@@ -278,3 +279,5 @@ function formatDob(ymd: string): string {
   const date = new Date(Date.UTC(y, m - 1, d));
   return Number.isNaN(date.getTime()) ? ymd : date.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
+
+export default webOnly("profile", "Edit profile", EditProfile);

@@ -1,3 +1,4 @@
+import { webOnly } from "@/components/WebOnly";
 import { useCallback, useEffect, useState } from "react";
 import { TextInput, View } from "react-native";
 import { friendlyError } from "@/api/http";
@@ -36,7 +37,7 @@ function forgetFiltered(userId: string) {
  * time, remove it. The same list as the website's (GET/POST/DELETE
  * /api/muted-words); the server does the hiding.
  */
-export default function MutedWords() {
+function MutedWords() {
   const { api, userId } = useSession();
   const c = useColors();
   const toast = useToast();
@@ -236,3 +237,5 @@ export default function MutedWords() {
     </Screen>
   );
 }
+
+export default webOnly("muted_words", "Muted words", MutedWords);

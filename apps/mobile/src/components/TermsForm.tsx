@@ -1,11 +1,10 @@
-import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { ApiError, friendlyError, type Api } from "@/api/http";
-import { WEBSITE_URL } from "@/config";
 import { termsAcceptBody } from "@/lib/refusal";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
-import { IconExternalLink } from "./icons";
+import type { LegalDocKey } from "@ostracon/shared/legal-docs";
+import { LegalSheet } from "./Legal";
 import { TermsCheck } from "./TermsCheck";
 import { Button, Card, Row, Txt } from "./ui";
 import { TERMS_UPDATE } from "@ostracon/shared/account-copy";
@@ -13,21 +12,13 @@ import { TERMS_UPDATE } from "@ostracon/shared/account-copy";
 type TermsState = {
   termsVersion: string | null;
   privacyVersion: string | null;
-  termsUrl: string;
-  privacyUrl: string;
 };
 
-const DEFAULTS: TermsState = { termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, termsUrl: "/terms-of-service", privacyUrl: "/privacy-policy" };
-
-/** A same-site path from the server, as a website URL (anything else: the default page). */
-function pageUrl(path: unknown, fallback: string): string {
-  const p = typeof path === "string" && path.startsWith("/") && !path.startsWith("//") ? path : fallback;
-  return `${WEBSITE_URL}${p}`;
-}
+const DEFAULTS: TermsState = { termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION };
 
 /**
  * The current Terms of Service and Privacy Policy: GET /api/account/terms
- * for the versions the server wants, links to read both, and
+ * for the versions the server wants, both to read here, and
  * POST /api/account/terms to accept exactly those versions (a 409 means
  * they changed meanwhile: show the new ones). Used by the gate and when a
  * request is refused with `terms_required`.
@@ -50,6 +41,7 @@ export function TermsForm({
     ...DEFAULTS,
     ...(versions?.termsVersion && versions.privacyVersion ? { termsVersion: versions.termsVersion, privacyVersion: versions.privacyVersion } : {}),
   });
+  const [reading, setReading] = useState<LegalDocKey | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,8 +55,6 @@ export function TermsForm({
         setTerms((t) => ({
           termsVersion: r.termsVersion ?? t.termsVersion,
           privacyVersion: r.privacyVersion ?? t.privacyVersion,
-          termsUrl: r.termsUrl ?? t.termsUrl,
-          privacyUrl: r.privacyUrl ?? t.privacyUrl,
         }));
       })
       .catch(() => {});
@@ -110,18 +100,19 @@ export function TermsForm({
       </Txt>
       <Card style={{ padding: 0 }}>
         <Row
-          icon={IconExternalLink}
+          link
           label="Terms of Service"
           detail={terms.termsVersion ? `Version ${terms.termsVersion}` : undefined}
-          onPress={() => WebBrowser.openBrowserAsync(pageUrl(terms.termsUrl, DEFAULTS.termsUrl))}
+          onPress={() => setReading("terms")}
         />
         <Row
-          icon={IconExternalLink}
+          link
           label="Privacy Policy"
           detail={terms.privacyVersion ? `Version ${terms.privacyVersion}` : undefined}
-          onPress={() => WebBrowser.openBrowserAsync(pageUrl(terms.privacyUrl, DEFAULTS.privacyUrl))}
+          onPress={() => setReading("privacy")}
         />
       </Card>
+      <LegalSheet doc={reading} onClose={() => setReading(null)} />
       <TermsCheck checked={accepted} onChange={setAccepted} />
       {error ? (
         <Txt variant="small" tone="danger" accessibilityRole="alert">

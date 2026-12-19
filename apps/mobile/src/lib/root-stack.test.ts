@@ -107,14 +107,19 @@ test("the root layout guards every gate's screen and redirects to the gate", () 
   assert.deepEqual(outside, [...UNGATED_SCREENS]);
 });
 
-test("appeals are open to suspended and banned accounts and to everyone signed in, nowhere else", () => {
+test("the root appeals are for suspended and banned accounts; the app has its own, with the bars", () => {
   assert.equal(guardedAt("restricted").has("appeal"), false);
-  assert.equal(guardedAt("app").has("appeal"), false);
-  for (const gate of ["sign-in", "mfa", "lock", "setup", "age-restricted", "accept-terms"] as Gate[]) {
+  const app = root.find((r) => r.route === "(app)");
+  assert.ok(app?.children.some((r) => r.route === "appeals/index"), "src/app/(app)/appeals/index.tsx");
+  for (const gate of ["app", "sign-in", "mfa", "lock", "setup", "age-restricted", "accept-terms"] as Gate[]) {
     assert.ok(guardedAt(gate).has("appeal"), gate);
   }
   const appeal = root.find((r) => r.route === "appeal");
   assert.ok(appeal?.children.some((r) => r.route === "index"), "src/app/appeal/index.tsx");
+});
+
+test("Contact us opens at every gate but the PIN lock and two-step", () => {
+  for (const gate of ALL_GATES) assert.equal(guardedAt(gate).has("contact"), gate === "lock" || gate === "mfa", gate);
 });
 
 test("gateHref", () => {

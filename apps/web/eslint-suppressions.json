@@ -1,14 +1,4 @@
 {
-  "src/app/(policies)/privacy-policy/page.tsx": {
-    "react/no-unescaped-entities": {
-      "count": 1
-    }
-  },
-  "src/app/(policies)/terms-of-service/page.tsx": {
-    "react/no-unescaped-entities": {
-      "count": 5
-    }
-  },
   "src/app/api/cron/email-digest/route.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1

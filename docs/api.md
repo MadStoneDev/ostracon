@@ -134,8 +134,8 @@ Set on the web server:
 
 | `APP_NSFW` | The apps show |
 | --- | --- |
-| `follow_web` (default, also when unset) | NSFW only to 21+ accounts that opted in on the website, as the web does. The apps never offer the switch. |
-| `off` | No NSFW posts, stories or communities in any app request (feeds, posts by id, profiles, stories, communities, search, notifications), whatever the account's setting. Authors still see their own. |
+| `follow_web` (default, also when unset) | NSFW only to 21+ accounts that turned on Show NSFW posts, on the website or in the app (`PUT /api/me/nsfw`). |
+| `off` | No NSFW posts, stories or communities in any app request (feeds, posts by id, profiles, stories, communities, search, notifications), whatever the account's setting. Authors still see their own. The app has no NSFW switch, and turning it on from an app is refused. |
 
 Anything else counts as `off`. The web is never affected. The API filters
 app requests itself; because the apps also read straight from Supabase,
@@ -147,6 +147,55 @@ the database (`app_settings`) on those and every minute from the
 push-flush cron. `viewer_shows_nsfw()` is then false for app sessions, NSFW
 communities are hidden from them, and so are notifications about NSFW
 posts.
+
+### App configuration
+
+#### `GET /api/app/config`
+
+No sign-in. What the app needs from the server before anything else (F.37),
+for the platform in `X-Ostracon-Client`. The app asks at launch, each time it
+comes back to the front and when Settings is pulled to refresh, and keeps the
+last answer for when it's offline; nothing needs a new build. Never cached.
+
+`200` `{ "webOnlySettings": ["nsfw"], "adultContent": true }`
+
+- `adultContent`: false while `APP_NSFW` is `off`.
+- `webOnlySettings`: settings to change on the website instead of in the
+  app, from two variables on the web server, **both empty by default**
+  (everything works in the app):
+
+| Variable | For |
+| --- | --- |
+| `APP_WEB_ONLY_SETTINGS_IOS` | The iOS app |
+| `APP_WEB_ONLY_SETTINGS_ANDROID` | The Android app |
+
+Each is a comma-separated list of keys, e.g. `nsfw` or `nsfw,tags`. The app
+then shows "Change this on the website" under the setting, and tapping it
+opens the page below. Spaces and capitals don't matter; a key that isn't in
+the table is ignored and logged (`[app-config] …`). A client that isn't one of
+the two apps gets an empty list.
+
+| Key | Setting | Opens |
+| --- | --- | --- |
+| `nsfw` | Show NSFW posts | `/settings` |
+| `blur_nsfw` | Blur NSFW posts | `/settings` |
+| `who_can_message` | Who can message me | `/settings` |
+| `open_cws` | Open content warnings automatically | `/settings` |
+| `private_profile` | Photos and reactions for mutuals only | `/settings` |
+| `show_reacted` | Show posts I've reacted to | `/settings` |
+| `tags` | Blocked & muted tags | `/settings/content` |
+| `muted_words` | Muted words | `/settings/muted-words` |
+| `people` | Blocked & muted people | `/settings/people` |
+| `profile` | Display name & profile | `/settings/profile` |
+| `notifications` | Notifications | `/settings/notifications` |
+| `appeals` | Appeals | `/appeal` |
+| `download_data` | Download my data | `/settings` |
+
+There is no key for deleting your account (Apple requires it in the app), nor
+for what belongs to the phone (appearance, Security with its PIN, signed-in
+accounts). This only changes where the app sends people: the routes keep
+working for the app. The list is `WEB_ONLY_SETTINGS`,
+`packages/shared/src/app-config.ts`.
 
 ## Responses
 
@@ -2304,6 +2353,17 @@ named. `200` `{ "sent": true }`; `400` `{ "error", "fieldErrors": { "email": "�
 The Help text itself (the questions and answers, crisis lines first) is
 `packages/shared/src/help.ts` and `crisis-resources.ts`; no route.
 
+### `GET /api/legal/terms` and `GET /api/legal/privacy`
+
+No sign-in. The Terms of Service or Privacy Policy as data, for the app's own
+screens (F.37): `200` `{ "doc", "title", "version", "lastUpdated",
+"sections": [{ "title", "blocks": [...] }] }`, where a block is
+`{ "type": "heading", "text" }`, `{ "type": "text", "parts": [string |
+{ "text", "href" }] }` or `{ "type": "list", "items": [string] }`; `404` for
+anything else. The website's pages show the same text
+(`packages/shared/src/legal-docs.ts`). The app carries a copy and shows it,
+saying so, when it can't reach this.
+
 ## Date of birth
 
 ### `GET /api/me/date-of-birth` and `PUT /api/me/date-of-birth`
@@ -2356,8 +2416,8 @@ value:
   any `billing_*`, `stripe_*`, `subscription_*`, `plus_*`, `supporter_*`.
 
 None of these is read from `settings`: the real values live in their own
-guarded columns and tables (`profile_private.show_nsfw`, changed only in web
-settings; `profile_private.date_of_birth`, set once at setup or with
+guarded columns and tables (`profile_private.show_nsfw`, changed with
+`PUT /api/me/nsfw` or in web settings; `profile_private.date_of_birth`, set once at setup or with
 `PUT /api/me/date-of-birth`;
 `profiles.account_status`; `subscriptions` and
 `profile_private.stripe_customer_id`, written by Stripe's webhook). The names
@@ -2366,6 +2426,17 @@ Sending a stored server-only key back **unchanged** is fine, and so is
 dropping it, so saving the whole object you read keeps working; still, leave
 them out (the web and the app strip them: `packages/shared/src/settings-server-only.ts`, which
 matches `settings_key_is_server_only()` in the database). Nothing moved: no stored value changed.
+
+### `PUT /api/me/nsfw`
+
+`{ "showNsfw": true }`: "Show NSFW posts" (`profile_private.show_nsfw`), from
+the app's Settings (F.37; the website uses a server action with the same
+rules, `saveNsfwOptIn`). Account rules; 20 a minute. Turning it on needs a
+stored date of birth of 21 or over. `200` `{ "showNsfw": true }`; `400` if it
+isn't true or false; `403` without a date of birth ("Set your date of birth
+first"), under 21, or from an app while `APP_NSFW` is `off`. Turning it off is
+always allowed. Ask before turning it on (`SETTINGS.nsfw.confirmTitle` in
+`packages/shared/src/account-copy.ts`).
 
 ### `POST /api/notifications/read`
 
@@ -2508,7 +2579,7 @@ What the web side has done from the app's list
 | 11 | `message_reactions` in Realtime | Done (F.10): migration 013, members only. Removals too since E.7 (migration 017): see below |
 | 12 | Native pushes through Expo | Done (F.10): `data.userId`, `channelId`, `@handle ·` on shared devices, receipts in the push-flush cron, dead tokens deleted |
 | 13 | Push routes take Bearer; `platform` only `web`, `ios` or `android` | Done (F.9) |
-| 14 | NSFW in the apps | Decided and done (F.10): `APP_NSFW` (`follow_web` default, or `off`), enforced in the API and in row-level security (migration 015) |
+| 14 | NSFW in the apps | Decided and done (F.10): `APP_NSFW` (`follow_web` default, or `off`), enforced in the API and in row-level security (migration 015). The app has the switch since F.37 (`PUT /api/me/nsfw`) |
 | 15 | Account delete and export with Bearer, emailed export link | Done (F.9) |
 | 16 | A sign-in App Review can use | Done (F.10): `REVIEW_ACCOUNT_EMAIL` + `REVIEW_ACCOUNT_CODE` |
 | 17 | `POST /api/conversations/:id/accept`, `.../decline`, `PUT`/`DELETE /api/conversations/:id/mute` | Done (F.12): the web's actions run the same code (see Messages) |

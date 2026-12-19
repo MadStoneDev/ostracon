@@ -3,12 +3,12 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { communityByName, communityPostIds, membership, moderators, type Community, type Membership } from "@/api/communities";
-import { IconChevronLeft, IconFlag, IconSettings } from "@/components/icons";
+import { IconFlag, IconSettings } from "@/components/icons";
 import { JoinButton } from "@/components/JoinButton";
 import { PostList, byPageNumber } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
-import { Avatar, Button, EmptyState, Icon, Loading, PressScale, Screen, TabStrip, Txt } from "@/components/ui";
-import { openWebsite } from "@/lib/open";
+import { Avatar, Button, EmptyState, Icon, Loading, Screen, TabStrip, Txt } from "@/components/ui";
+import { openPath } from "@/lib/open";
 import {
   COMMUNITY_CATEGORY_LABELS,
   COMMUNITY_TEXT,
@@ -50,8 +50,8 @@ function Tag({ label, solid }: { label: string; solid?: boolean }) {
 }
 
 /**
- * A community (Community.dc.html), as on the website: banner with a back
- * button, avatar over it with Join on the right, then Posts (with "Post
+ * A community (Community.dc.html), as on the website: banner,
+ * avatar over it with Join on the right, then Posts (with "Post
  * to …"), Rules and About (started, moderators, report, and "Manage
  * community" for its owner, admins and moderators: ./manage.tsx).
  */
@@ -66,7 +66,7 @@ export default function CommunityPage() {
     `community:${name}:${showNsfw ? "nsfw" : "sfw"}`,
     async () => {
       const x = await communityByName(supabase, name);
-      // NSFW communities stay hidden without the website opt-in.
+      // NSFW communities stay hidden without Show NSFW posts.
       const visible = x && (!x.is_nsfw || showNsfw) ? x : null;
       if (!visible) return { community: null, member: { status: "none", role: null }, mods: [] };
       const [m, md, cr] = await Promise.all([
@@ -94,7 +94,7 @@ export default function CommunityPage() {
   if (community === undefined) {
     return (
       <Screen>
-        <TopBar back search={false} />
+        <TopBar back title="Community" search={false} />
         <Loading />
       </Screen>
     );
@@ -102,7 +102,7 @@ export default function CommunityPage() {
   if (!community) {
     return (
       <Screen>
-        <TopBar back search={false} />
+        <TopBar back title="Community" search={false} />
         <EmptyState title="This community isn't available" />
       </Screen>
     );
@@ -139,19 +139,11 @@ export default function CommunityPage() {
 
   const header = (
     <View>
-      {/* Banner: the cover (sand without one), with the back button on it. */}
+      {/* Banner: the cover (sand without one). Back is in the top bar (F.37). */}
       <View style={{ height: 120, backgroundColor: c.sand, overflow: "hidden" }}>
         {community.cover_url ? (
           <TappableImage uri={community.cover_url} label={`${title}'s cover`} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} />
         ) : null}
-        <PressScale
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/connect"))}
-          accessibilityRole="button"
-          accessibilityLabel="Back to Connect"
-          style={{ position: "absolute", top: 12, left: 12, width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: c.sheet, opacity: 0.92 }}
-        >
-          <Icon icon={IconChevronLeft} size={20} />
-        </PressScale>
       </View>
       <View style={{ paddingHorizontal: SPACE.screen, marginTop: -32, gap: 10, paddingBottom: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
@@ -233,7 +225,7 @@ export default function CommunityPage() {
       {rules.length === 0 ? (
         <Txt variant="ui" tone="pencil" style={{ textAlign: "center", paddingVertical: 24 }}>
           {COMMUNITY_TEXT.noRules}{" "}
-          <Txt variant="ui" tone="coral" accessibilityRole="link" onPress={() => void openWebsite("/terms-of-service")}>
+          <Txt variant="ui" tone="coral" accessibilityRole="link" onPress={() => void openPath("/terms-of-service")}>
             Read those
           </Txt>
         </Txt>
@@ -311,6 +303,7 @@ export default function CommunityPage() {
 
   return (
     <Screen>
+      <TopBar back title={title} search={false} />
       {tab === "posts" ? (
         <PostList
           cacheKey={communityId ? `community-posts:${communityId}` : null}

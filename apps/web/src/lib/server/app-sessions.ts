@@ -23,7 +23,8 @@ export function appHidesNsfw(request: Request, ctx: Pick<WriteContext, "via"> | 
   return hidesNsfw(isAppCaller(request, ctx, marker), appNsfwMode());
 }
 
-function platformOf(request: Request | null): "ios" | "android" | "app" {
+/** Which app sent the request (X-Ostracon-Client); "app" when it doesn't say. */
+export function platformOf(request: Request | null): "ios" | "android" | "app" {
   const h = (request?.headers.get("x-ostracon-client") ?? "").trim().toLowerCase();
   return h === "ios" || h === "android" ? h : "app";
 }

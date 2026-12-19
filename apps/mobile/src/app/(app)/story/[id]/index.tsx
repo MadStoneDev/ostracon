@@ -6,10 +6,10 @@ import { friendlyError } from "@/api/http";
 import { storiesApi, type StoryDetail } from "@/api/stories";
 import { NameBadges } from "@/components/Badges";
 import { FollowStoryButton } from "@/components/FollowStoryButton";
-import { IconArrowLeft, IconCheck, IconPencil } from "@/components/icons";
+import { IconCheck, IconPencil } from "@/components/icons";
 import { Tag } from "@/components/PostBits";
 import { TopBar } from "@/components/TopBar";
-import { Avatar, Button, EmptyState, ErrorNote, Icon, Loading, PressScale, Screen, Txt } from "@/components/ui";
+import { Avatar, Button, EmptyState, ErrorNote, Icon, Loading, Screen, Txt } from "@/components/ui";
 import { minutesLabel } from "@/lib/reading";
 import {
   STORY_FORM_COPY,
@@ -27,8 +27,8 @@ import { personName } from "@ostracon/shared/display-name";
 
 /**
  * A story's contents page (StoryContents.dc.html, as the web's
- * apps/web/src/app/(private)/story/[id]/page.tsx): the cover with the back
- * button over it, status and chips, title, author (with badges), blurb,
+ * apps/web/src/app/(private)/story/[id]/page.tsx): the cover,
+ * status and chips, title, author (with badges), blurb,
  * stats, Continue and Follow, then the chapters with your read markers.
  */
 export default function StoryContents() {
@@ -96,8 +96,9 @@ export default function StoryContents() {
 
   return (
     <Screen>
+      <TopBar back title={story.title} search={false} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        {/* Cover, with the way back over it. */}
+        {/* Cover. */}
         <View style={{ height: 300, backgroundColor: c.sand }}>
           {story.coverUrl ? (
             <TappableImage
@@ -118,14 +119,6 @@ export default function StoryContents() {
               </View>
             </View>
           )}
-          <PressScale
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(`/profile/${author.username}`))}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            style={{ position: "absolute", top: 12, left: 12, width: 44, height: 44, borderRadius: 22, backgroundColor: c.sheet, alignItems: "center", justifyContent: "center", opacity: 0.92 }}
-          >
-            <Icon icon={IconArrowLeft} size={20} />
-          </PressScale>
         </View>
 
         {/* Details */}

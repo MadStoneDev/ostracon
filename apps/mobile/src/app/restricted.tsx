@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { router } from "expo-router";
 import { Linking, ScrollView, View } from "react-native";
 import { Button, Logo, Screen, Txt } from "@/components/ui";
-import { openWebsite } from "@/lib/open";
+import { openContact } from "@/lib/open";
 import { useAccounts } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
 import { RESTRICTED, restrictionRuleText, type AccountRestriction } from "@ostracon/shared/account-copy";
@@ -68,7 +68,7 @@ export default function Restricted() {
         ) : null}
         {reason !== "deactivated" ? <Button label={RESTRICTED.appeal} size="lg" full onPress={() => router.push("/appeal")} /> : null}
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Button label={RESTRICTED.support} kind="ghost" size="sm" onPress={() => openWebsite("/support")} />
+          <Button label={RESTRICTED.support} kind="ghost" size="sm" onPress={openContact} />
           <Button label={RESTRICTED.signOut} kind="ghost" size="sm" onPress={() => signOut()} />
         </View>
         <Txt variant="small" tone="pencil">

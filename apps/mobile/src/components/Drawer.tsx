@@ -16,7 +16,7 @@ import { APP_VERSION } from "@/config";
 import { MAX_ACCOUNTS, accountLabel, canAddAccount, otherAccounts } from "@/lib/accounts";
 import { ACCOUNTS } from "@ostracon/shared/account-copy";
 import { haptics } from "@/lib/haptics";
-import { openWebsite } from "@/lib/open";
+import { goToTab } from "@/lib/nav";
 import { hasPin } from "@/lib/pin-store";
 import { closesLeftOnRelease, isEdgeSwipeOpen, isSwipeLeft, opensOnRelease } from "@/lib/swipe";
 import { useAccounts } from "@/state/accounts";
@@ -177,7 +177,7 @@ function SideDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
 function DrawerContent({ onClose, topInset, bottomInset }: { onClose: () => void; topInset: number; bottomInset: number }) {
   const c = useColors();
   const { scheme, setAppearance } = useTheme();
-  const { current, list, profile, switchTo, signOut, lockNow } = useAccounts();
+  const { current, list, switchTo, signOut, lockNow } = useAccounts();
   const unread = useUnread();
   const [pinSet, setPinSet] = useState(false);
   const userId = current?.userId;
@@ -192,7 +192,6 @@ function DrawerContent({ onClose, topInset, bottomInset }: { onClose: () => void
   if (!current) return null;
 
   const others = otherAccounts(list);
-  const staff = !!(profile?.is_admin || profile?.is_moderator);
   const night = scheme === "night";
   const go = (path: Parameters<typeof router.push>[0]) => {
     onClose();
@@ -284,7 +283,11 @@ function DrawerContent({ onClose, topInset, bottomInset }: { onClose: () => void
 
       <View style={{ height: 1, backgroundColor: c.rule, marginVertical: 8, marginHorizontal: 8 }} />
 
-      <DrawerLink label="Your profile" onPress={() => go(`/profile/${current.username}`)} />
+      <DrawerLink label="Your profile" onPress={() => {
+          onClose();
+          goToTab("/me");
+        }}
+      />
       <DrawerLink label="Saved" onPress={() => go("/saved")} />
       {/* No Ostracon+ here: the app doesn't name or sell it (docs/mobile/STORE.md › Selling Ostracon+). */}
       <DrawerLink label="Settings" onPress={() => go("/settings")} />
@@ -323,17 +326,6 @@ function DrawerContent({ onClose, topInset, bottomInset }: { onClose: () => void
           <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: c.sheet }} />
         </View>
       </Pressable>
-      {staff ? (
-        <DrawerLink
-          label="Admin"
-          tone="pencil"
-          accessibilityHint="Opens the website"
-          onPress={() => {
-            onClose();
-            openWebsite("/admin");
-          }}
-        />
-      ) : null}
 
       <View style={{ flex: 1, minHeight: 16 }} />
 
@@ -369,20 +361,17 @@ function DrawerLink({
   tone = "ink",
   strong,
   icon,
-  accessibilityHint,
 }: {
   label: string;
   onPress: () => void;
   tone?: "ink" | "pencil" | "coral";
   strong?: boolean;
   icon?: boolean;
-  accessibilityHint?: string;
 }) {
   const c = useColors();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityHint={accessibilityHint}
       onPress={onPress}
       style={({ pressed }) => [rowStyle(48), pressed && { backgroundColor: c.sand }]}
     >

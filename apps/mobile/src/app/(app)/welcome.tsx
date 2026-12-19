@@ -1,14 +1,14 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { communitiesApi } from "@/api/communities";
 import { friendlyError } from "@/api/http";
 import { follow, unfollow } from "@/api/people";
 import { postsApi } from "@/api/posts";
 import { welcomeApi } from "@/api/welcome";
+import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
-import { Avatar, ErrorNote, Loading, Logo, PressScale, Screen, Txt } from "@/components/ui";
+import { Avatar, ErrorNote, Loading, PressScale, Screen, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
 import { useSession } from "@/state/accounts";
 import { viewCache } from "@/state/cache";
@@ -42,7 +42,6 @@ export default function Welcome() {
   const { api, userId } = useSession();
   const c = useColors();
   const toast = useToast();
-  const insets = useSafeAreaInsets();
   const [data, setData] = useState<WelcomeData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [joins, setJoins] = useState<Record<string, JoinState>>({});
@@ -64,10 +63,14 @@ export default function Welcome() {
 
   const picked = Object.values(joins).filter((s) => s !== "none").length + Object.values(follows).filter(Boolean).length;
 
+  /** The feed was loaded before anything was followed: load it again (the bottom nav leaves this screen too). */
+  function forgetFeed() {
+    for (const k of viewCache.keys(userId)) if (k.startsWith("feed:")) viewCache.delete(userId, k);
+  }
+
   /** Back to the feed, on Following (something picked) or Discover; Skip leaves the tab alone. */
   function leave(tab: FeedTab | null) {
-    // The feed was loaded before anything was followed: load it again.
-    for (const k of viewCache.keys(userId)) if (k.startsWith("feed:")) viewCache.delete(userId, k);
+    forgetFeed();
     if (tab) {
       viewCache.set(userId, "feed-tab", tab);
       postsApi.putTab(api, tab).catch(() => {});
@@ -83,6 +86,7 @@ export default function Welcome() {
     try {
       const r = state === "none" ? await communitiesApi.join(api, name) : await communitiesApi.leave(api, name);
       haptics.selection();
+      forgetFeed();
       setJoins((j) => ({ ...j, [id]: r.status === "joined" ? "joined" : r.status === "requested" ? "requested" : "none" }));
     } catch (e) {
       toast(friendlyError(e));
@@ -98,6 +102,7 @@ export default function Welcome() {
     try {
       await (on ? unfollow(api, id) : follow(api, id));
       haptics.selection();
+      forgetFeed();
       setFollows((f) => ({ ...f, [id]: !on }));
     } catch (e) {
       toast(friendlyError(e));
@@ -107,9 +112,9 @@ export default function Welcome() {
   }
 
   return (
-    <Screen edges={["top"]}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 28, paddingBottom: 16, gap: 14 }}>
-        <Logo size={40} />
+    <Screen>
+      <TopBar title="Welcome" divider={false} />
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 14 }}>
         <Txt accessibilityRole="header" style={{ fontFamily: FONTS.serifMedium, fontSize: 30, lineHeight: 36, color: c.ink }}>
           {welcomeTitle(data?.name ?? "")}
         </Txt>
@@ -203,7 +208,7 @@ export default function Welcome() {
         style={{
           paddingHorizontal: 20,
           paddingTop: 12,
-          paddingBottom: Math.max(24, insets.bottom + 8),
+          paddingBottom: 12,
           borderTopWidth: 1,
           borderTopColor: c.rule,
           backgroundColor: c.sheet,

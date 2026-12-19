@@ -2,10 +2,10 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, View } from "react-native";
 import { useToast } from "@/components/toast";
+import { LegalSheet } from "@/components/Legal";
 import { Button, Icon, Sheet, Txt } from "@/components/ui";
 import { IconAlertTriangle } from "@/components/icons";
 import { friendlyError } from "@/api/http";
-import { openWebsite } from "@/lib/open";
 import { useSession } from "@/state/accounts";
 import { SPACE } from "@/theme/tokens";
 
@@ -37,6 +37,7 @@ export function ModerationNotices() {
   const [ageWarning, setAgeWarning] = useState<AgeWarning | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [rules, setRules] = useState(false);
 
   const load = useCallback(async () => {
     const [w, a] = await Promise.all([
@@ -106,7 +107,7 @@ export function ModerationNotices() {
             {warning.note ? <Txt variant="ui">Moderator's note: {warning.note}</Txt> : null}
             <Txt variant="meta">Issued {issued(warning.created_at)}. Repeated warnings can lead to a suspension.</Txt>
             <Button label="I understand" full loading={busy} onPress={acknowledge} />
-            <Button label="Read the rules" kind="ghost" onPress={() => openWebsite("/terms-of-service")} />
+            <Button label="Read the rules" kind="ghost" onPress={() => setRules(true)} />
           </>
         ) : ageWarning ? (
           <>
@@ -134,6 +135,8 @@ export function ModerationNotices() {
           </>
         ) : null}
       </View>
+      {/* Inside the sheet, so iOS shows it over it. */}
+      <LegalSheet doc={rules ? "terms" : null} onClose={() => setRules(false)} />
     </Sheet>
   );
 }

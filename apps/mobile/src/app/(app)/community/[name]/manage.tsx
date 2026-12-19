@@ -1,3 +1,4 @@
+import { goToTab } from "@/lib/nav";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
@@ -40,7 +41,7 @@ export default function ManageCommunity() {
                   await communityAdmin.remove(api, community.name);
                   forgetCommunity(userId, community.name);
                   toast("Community deleted");
-                  router.replace("/connect");
+                  goToTab("/connect");
                 } catch (e) {
                   toast(friendlyError(e));
                 } finally {

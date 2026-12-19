@@ -236,9 +236,12 @@ export function IconButton({
   size = 22,
   badge,
   disabled,
+  selected,
 }: {
   icon: TablerIcon;
   label: string;
+  /** The screen it opens is this one: a sand circle, as in the bottom nav. */
+  selected?: boolean;
   onPress?: () => void;
   tone?: "ink" | "pencil" | "coral";
   size?: number;
@@ -252,9 +255,9 @@ export function IconButton({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={disabled ? { disabled: true } : undefined}
+      accessibilityState={disabled ? { disabled: true } : selected !== undefined ? { selected } : undefined}
       scale={MOTION.pressReaction}
-      style={{ width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", borderRadius: RADII.pill, opacity: disabled ? 0.4 : 1 }}
+      style={{ width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", borderRadius: RADII.pill, opacity: disabled ? 0.4 : 1, backgroundColor: selected ? c.sand : undefined }}
     >
       <Icon icon={icon} size={size} tone={tone} />
       {badge ? (

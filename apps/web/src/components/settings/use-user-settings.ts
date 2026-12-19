@@ -89,7 +89,7 @@ export function useUserSettings() {
     }
   }, []);
 
-  /** The NSFW opt-in: server only (setNsfwOptIn), web only. */
+  /** The NSFW opt-in: the server saves it (setNsfwOptIn; the app uses PUT /api/me/nsfw). */
   const setNsfw = useCallback(async (on: boolean) => {
     const res = await setNsfwOptIn(on);
     if (res.success) setSettings((prev) => (prev ? { ...prev, allow_sensitive_content: on } : prev));

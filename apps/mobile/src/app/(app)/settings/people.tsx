@@ -1,3 +1,4 @@
+import { webOnly } from "@/components/WebOnly";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { unblock, unmute } from "@/api/people";
@@ -12,7 +13,7 @@ import { PEOPLE_LISTS, peopleSectionTitle } from "@ostracon/shared/account-copy"
 type P = { id: string; username: string; display_name: string | null; avatar_url: string | null };
 
 /** Blocked and muted people, with Unblock / Unmute. */
-export default function People() {
+function People() {
   const { supabase, api, userId } = useSession();
   const toast = useToast();
   const [blocked, setBlocked] = useState<P[] | null>(null);
@@ -89,3 +90,5 @@ export default function People() {
     </Screen>
   );
 }
+
+export default webOnly("people", "Blocked & muted people", People);

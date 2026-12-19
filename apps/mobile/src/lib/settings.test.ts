@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { filteredTagEntries, nsfwRow, readSettings, settingsToSave, tagError } from "./settings.ts";
+import { filteredTagEntries, nsfwControl, readSettings, settingsToSave, tagError } from "./settings.ts";
 
 test("missing settings read as the web's defaults", () => {
   const s = readSettings(null);
@@ -35,9 +35,13 @@ test("every server-only key is left out (migration 018), preferences kept", () =
   assert.deepEqual(saved, { blur_sensitive_content: false, make_profile_private: true });
 });
 
-test("NSFW is read-only in the app", () => {
-  assert.equal(nsfwRow(true).value, "On");
-  assert.equal(nsfwRow(false).hint, "Web only. Your apps follow this setting.");
+test("Show NSFW posts is a switch, unless the server or a missing date of birth says otherwise (F.37)", () => {
+  const base = { adultContent: true, webOnly: false, showNsfw: false, dateOfBirth: "1990-01-01" };
+  assert.equal(nsfwControl(base), "switch");
+  assert.equal(nsfwControl({ ...base, webOnly: true }), "website");
+  assert.equal(nsfwControl({ ...base, dateOfBirth: null }), "needs-dob");
+  assert.equal(nsfwControl({ ...base, dateOfBirth: null, showNsfw: true }), "switch");
+  assert.equal(nsfwControl({ ...base, adultContent: false, webOnly: true }), "hidden");
 });
 
 test("explicit tags can be filtered in the app, listed as hidden until tapped", () => {

@@ -6,7 +6,7 @@
  * refused by the database since migration 018). Pure.
  */
 import { withoutServerOnlySettings } from "@ostracon/shared/settings-server-only";
-import { SETTINGS, onOff, type AllowMessages, type EmailDigest } from "@ostracon/shared/account-copy";
+import { type AllowMessages, type EmailDigest } from "@ostracon/shared/account-copy";
 import { addTagError, tagSlug } from "@ostracon/shared/tag-filters";
 import { isExplicitTag } from "./tags.ts";
 
@@ -68,9 +68,17 @@ export function settingsToSave(stored: Record<string, unknown> | null | undefine
   return withoutServerOnlySettings({ ...(stored ?? {}), ...patch } as Record<string, unknown>);
 }
 
-/** The NSFW row in the app: always read-only, pointing at the website. */
-export function nsfwRow(showNsfw: boolean): { value: string; hint: string } {
-  return { value: onOff(showNsfw), hint: SETTINGS.nsfw.hint };
+/**
+ * How Settings shows "Show NSFW posts" (F.37): a switch, as on the website;
+ * opening the website when the server says so (src/state/app-config.ts);
+ * asking for the date of birth first when there isn't one; or not at all
+ * while the apps show no NSFW posts (APP_NSFW=off). Turning it off never
+ * needs a date of birth.
+ */
+export function nsfwControl(o: { adultContent: boolean; webOnly: boolean; showNsfw: boolean; dateOfBirth: string | null | undefined }): "hidden" | "website" | "needs-dob" | "switch" {
+  if (!o.adultContent) return "hidden";
+  if (o.webOnly) return "website";
+  return o.showNsfw || o.dateOfBirth ? "switch" : "needs-dob";
 }
 
 /**

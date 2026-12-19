@@ -1,10 +1,11 @@
-import * as WebBrowser from "expo-web-browser";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { WEBSITE_URL } from "@/config";
 import { haptics } from "@/lib/haptics";
 import { useColors } from "@/theme/theme";
 import { IconCheck } from "./icons";
+import { LegalSheet } from "./Legal";
 import { Icon, Txt } from "./ui";
+import type { LegalDocKey } from "@ostracon/shared/legal-docs";
 import { MIN_AGE } from "@ostracon/shared/age";
 import { SETUP } from "@ostracon/shared/account-copy";
 
@@ -23,6 +24,7 @@ export function TermsCheck({
   confirmAge?: boolean;
 }) {
   const c = useColors();
+  const [reading, setReading] = useState<LegalDocKey | null>(null);
   return (
     <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
       <Pressable
@@ -50,16 +52,17 @@ export function TermsCheck({
       </Pressable>
       <Txt variant="ui" style={{ flex: 1 }}>
         {confirmAge ? SETUP.agree.before(MIN_AGE) : "I agree to the"}{" "}
-        <Txt tone="coral" accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${WEBSITE_URL}/terms-of-service`)}>
+        <Txt tone="coral" accessibilityRole="link" onPress={() => setReading("terms")}>
           Terms of Service
         </Txt>{" "}
         and{" "}
-        <Txt tone="coral" accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`${WEBSITE_URL}/privacy-policy`)}>
+        <Txt tone="coral" accessibilityRole="link" onPress={() => setReading("privacy")}>
           Privacy Policy
         </Txt>
         . Ostracon has zero tolerance for abuse, harassment and objectionable content: reported posts are reviewed and
         accounts that break the rules are removed.
       </Txt>
+      <LegalSheet doc={reading} onClose={() => setReading(null)} />
     </View>
   );
 }

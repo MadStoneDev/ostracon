@@ -1,3 +1,4 @@
+import { webOnly } from "@/components/WebOnly";
 import * as Notifications from "expo-notifications";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
@@ -12,7 +13,7 @@ import { SPACE } from "@/theme/tokens";
 import { EMAIL_DIGEST_OPTIONS, NOTIFICATIONS } from "@ostracon/shared/account-copy";
 
 /** Which pushes this account gets, and the email digest (the same settings as the web). */
-export default function NotificationSettings() {
+function NotificationSettings() {
   const { settings, status, update } = useSettings();
   const { list } = useAccounts();
   const { profile } = useSession();
@@ -69,3 +70,5 @@ export default function NotificationSettings() {
     </Screen>
   );
 }
+
+export default webOnly("notifications", "Notifications", NotificationSettings);

@@ -1,31 +1,35 @@
 import { router, useFocusEffect } from "expo-router";
 import { APPEAL_TEXT } from "@ostracon/shared/appeals";
-import { useCallback, useState } from "react";
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import { useCallback, useState, type ComponentProps } from "react";
+import { Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import {
+  IconBook,
   IconCheck,
-  IconExternalLink,
   IconHeart,
   IconHelpCircle,
   IconMail,
   IconMoon,
+  IconShield,
   IconSun,
   IconSunMoon,
 } from "@/components/icons";
+import { NsfwSetting } from "@/components/NsfwSetting";
+import { WebOnlyRow } from "@/components/WebOnly";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
 import { Icon, Row, Screen, Section, Segmented, Sheet, ToggleRow, Txt } from "@/components/ui";
 import { APP_VERSION } from "@/config";
 import { saveLabel, useSettings } from "@/hooks/useSettings";
-import { openWebsite } from "@/lib/open";
 import { hasPin } from "@/lib/pin-store";
-import { nsfwRow, WHO_CAN_MESSAGE } from "@/lib/settings";
+import { WHO_CAN_MESSAGE } from "@/lib/settings";
 import { SETTINGS, onOff, signOutLabel, whoCanMessageLabel } from "@ostracon/shared/account-copy";
 import { SHOW_REACTED_COPY } from "@ostracon/shared/profile-tabs";
 import { personName } from "@ostracon/shared/display-name";
+import type { WebOnlySetting } from "@ostracon/shared/app-config";
 import { SUPPORT_EMAIL } from "@ostracon/shared/legal";
 import { useAccounts, useSession } from "@/state/accounts";
+import { refreshAppConfig, useAppConfig, useWebOnly } from "@/state/app-config";
 import { useColors, useTheme, type Appearance } from "@/theme/theme";
 import { RADII, SPACE } from "@/theme/tokens";
 
@@ -33,15 +37,17 @@ import { RADII, SPACE } from "@/theme/tokens";
  * Settings (Settings.dc.html): the help card first, then Appearance,
  * Privacy & content, Account and Your data, as on the web
  * (apps/web/src/components/settings/settings-home.tsx). Switches save as you
- * flip them; rows with › open a page. Ostracon+ isn't named in the app.
+ * flip them; rows with › open a page. A setting the server marks as web
+ * only (F.37) opens the website instead. Ostracon+ isn't named in the app.
  */
 export default function Settings() {
   const c = useColors();
   const { appearance, setAppearance } = useTheme();
   const { settings, status, update, showNsfw } = useSettings();
-  const nsfw = nsfwRow(showNsfw);
+  const { adultContent } = useAppConfig();
+  const [refreshing, setRefreshing] = useState(false);
   const { api, supabase, userId, account, profile } = useSession();
-  const { list, signOut } = useAccounts();
+  const { list, signOut, refresh } = useAccounts();
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
   const [whoOpen, setWhoOpen] = useState(false);
@@ -88,7 +94,19 @@ export default function Settings() {
   return (
     <Screen>
       <TopBar back title={SETTINGS.title} search={false} />
-      <ScrollView contentContainerStyle={{ padding: SPACE.screen, gap: 18, paddingBottom: 48 }}>
+      <ScrollView
+        contentContainerStyle={{ padding: SPACE.screen, gap: 18, paddingBottom: 48 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={c.pencil}
+            onRefresh={() => {
+              setRefreshing(true);
+              void Promise.allSettled([refreshAppConfig(), refresh()]).finally(() => setRefreshing(false));
+            }}
+          />
+        }
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${SETTINGS.help.title} ${SETTINGS.help.detail}`}
@@ -136,45 +154,48 @@ export default function Settings() {
         </View>
 
         <Section title={SETTINGS.privacy} footer={saveLabel(status)}>
-          <Row
+          <Setting
+            setting="who_can_message"
             link
             label={SETTINGS.whoCanMessage}
             detail={SETTINGS.whoCanMessageHint}
             value={whoCanMessageLabel(settings.allow_messages)}
             onPress={() => setWhoOpen(true)}
           />
-          <Row
-            link
-            label={SETTINGS.nsfw.label}
-            detail={nsfw.hint}
-            value={nsfw.value}
-            onPress={() => openWebsite("/settings")}
-            accessibilityHint="Opens the website"
-          />
-          {showNsfw ? (
-            <ToggleRow label={SETTINGS.blurNsfw} value={settings.blur_sensitive_content} onChange={(v) => update({ blur_sensitive_content: v })} />
+          <NsfwSetting showNsfw={showNsfw} />
+          {showNsfw && adultContent ? (
+            <Toggle
+              setting="blur_nsfw"
+              label={SETTINGS.blurNsfw}
+              value={settings.blur_sensitive_content}
+              onChange={(v) => update({ blur_sensitive_content: v })}
+            />
           ) : null}
-          <ToggleRow
+          <Toggle
+            setting="open_cws"
             label={SETTINGS.openCws.label}
             detail={SETTINGS.openCws.hint}
             value={settings.expand_content_warnings}
             onChange={(v) => update({ expand_content_warnings: v })}
           />
-          <ToggleRow
+          <Toggle
+            setting="private_profile"
             label={SETTINGS.privateProfile}
             detail={SETTINGS.privateProfileHint}
             value={settings.make_profile_private}
             onChange={(v) => update({ make_profile_private: v })}
           />
-          <ToggleRow
+          <Toggle
+            setting="show_reacted"
             label={SHOW_REACTED_COPY.label}
             detail={SHOW_REACTED_COPY.hint}
             value={settings.show_reacted_posts}
             onChange={(v) => update({ show_reacted_posts: v })}
           />
-          <Row link label={SETTINGS.tags} value={String(tagCount)} onPress={() => router.push("/settings/tags")} />
-          <Row link label={SETTINGS.mutedWords} onPress={() => router.push("/settings/muted-words")} />
-          <Row
+          <Setting setting="tags" link label={SETTINGS.tags} value={String(tagCount)} onPress={() => router.push("/settings/tags")} />
+          <Setting setting="muted_words" link label={SETTINGS.mutedWords} onPress={() => router.push("/settings/muted-words")} />
+          <Setting
+            setting="people"
             link
             label={SETTINGS.people}
             value={peopleCount === null ? undefined : String(peopleCount)}
@@ -183,13 +204,14 @@ export default function Settings() {
         </Section>
 
         <Section title={SETTINGS.account}>
-          <Row
+          <Setting
+            setting="profile"
             link
             label={SETTINGS.profile}
             value={personName(profile?.display_name ?? account.displayName ?? null, username)}
             onPress={() => router.push("/settings/profile")}
           />
-          <Row link label={SETTINGS.notifications} onPress={() => router.push("/settings/notifications")} />
+          <Setting setting="notifications" link label={SETTINGS.notifications} onPress={() => router.push("/settings/notifications")} />
           <Row
             link
             label={SETTINGS.security}
@@ -197,11 +219,12 @@ export default function Settings() {
             onPress={() => router.push("/settings/security")}
           />
           <Row link label={SETTINGS.accounts} value={String(accountCount)} onPress={() => router.push("/settings/accounts")} />
-          <Row link label={APPEAL_TEXT.title} detail="Appeal a moderator's decision" onPress={() => router.push("/appeal")} />
+          <Setting setting="appeals" link label={APPEAL_TEXT.title} detail="Appeal a moderator's decision" onPress={() => router.push("/appeals")} />
         </Section>
 
         <Section title={SETTINGS.data}>
-          <Row
+          <Setting
+            setting="download_data"
             link
             label={SETTINGS.download}
             detail={exporting ? "Sending…" : "We'll email you a download link"}
@@ -211,8 +234,8 @@ export default function Settings() {
         </Section>
 
         <Section title="About">
-          <Row icon={IconExternalLink} label="Terms of service" onPress={() => openWebsite("/terms-of-service")} />
-          <Row icon={IconExternalLink} label="Privacy policy" onPress={() => openWebsite("/privacy-policy")} />
+          <Row icon={IconBook} label="Terms of service" onPress={() => router.push("/legal/terms")} />
+          <Row icon={IconShield} label="Privacy policy" onPress={() => router.push("/legal/privacy")} />
           <Row icon={IconHelpCircle} label="Help and support" onPress={() => router.push("/support")} />
           <Row icon={IconMail} label="Contact us" detail={SUPPORT_EMAIL} onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
         </Section>
@@ -248,4 +271,14 @@ export default function Settings() {
       </Sheet>
     </Screen>
   );
+}
+
+/** A row that opens a page or a sheet, or the website while the server says so. */
+function Setting({ setting, ...row }: { setting: WebOnlySetting } & ComponentProps<typeof Row>) {
+  return useWebOnly(setting) ? <WebOnlyRow setting={setting} label={row.label} value={row.value} /> : <Row {...row} />;
+}
+
+/** The same for a switch: its row then shows On or Off. */
+function Toggle({ setting, ...row }: { setting: WebOnlySetting } & ComponentProps<typeof ToggleRow>) {
+  return useWebOnly(setting) ? <WebOnlyRow setting={setting} label={row.label} value={onOff(row.value)} /> : <ToggleRow {...row} />;
 }

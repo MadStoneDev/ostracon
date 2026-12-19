@@ -19,6 +19,7 @@ import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { RefusalPrompt } from "@/components/RefusalPrompt";
 import { ToastProvider } from "@/components/toast";
+import { AppConfigLoader } from "@/state/app-config";
 import { AccountsProvider, useAccounts } from "@/state/accounts";
 import { DeviceReporter } from "@/push/DeviceReporter";
 import { PushManager } from "@/push/PushManager";
@@ -47,6 +48,7 @@ export default function RootLayout() {
         <AccountsProvider>
           <UnreadProvider>
             <ToastProvider>
+              <AppConfigLoader />
               <PushManager />
               <DeviceReporter />
               <Shell />
@@ -106,10 +108,10 @@ function Shell() {
             <Stack.Screen name={screen} options={gate === "lock" ? { animation: "fade" } : undefined} />
           </Stack.Protected>
         ))}
-        {/* Appeals: open at the restricted gate and in the app (src/lib/root-stack.ts). */}
-        {SHARED_SCREENS.map(({ screen, gates }) => (
+        {/* Appeals and Contact us: open at some gates (src/lib/root-stack.ts). */}
+        {SHARED_SCREENS.map(({ screen, gates, modal }) => (
           <Stack.Protected key={screen} guard={gates.includes(g)} redirectTo={home}>
-            <Stack.Screen name={screen} />
+            <Stack.Screen name={screen} options={modal ? { presentation: "modal" } : undefined} />
           </Stack.Protected>
         ))}
         <Stack.Screen name="help" options={{ presentation: "modal" }} />

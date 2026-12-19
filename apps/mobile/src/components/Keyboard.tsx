@@ -59,6 +59,11 @@ function useKeyboardTop(onChange?: (e: KeyboardEvent | null) => void): number | 
   return top;
 }
 
+/** Whether the keyboard is up (the bottom nav is away while it is, F.37). */
+export function useKeyboardOpen(): boolean {
+  return useKeyboardTop() !== null;
+}
+
 /** Matches the keyboard's own movement on iOS (Android has no timing to follow). */
 function animateWith(e: KeyboardEvent | null) {
   if (!IOS || !e || !e.duration) return;
@@ -68,8 +73,12 @@ function animateWith(e: KeyboardEvent | null) {
   });
 }
 
-/** Bottom padding that keeps `ref`'s content above the keyboard. */
-function useKeyboardPadding(ref: RefObject<HostInstance | null>): number {
+/**
+ * Bottom padding that keeps `ref`'s content above the keyboard, and the
+ * view's onLayout: the bottom nav leaves as the keyboard opens, so the view
+ * grows after it was measured and is measured again.
+ */
+function useKeyboardPadding(ref: RefObject<HostInstance | null>): { pad: number; onLayout: () => void } {
   const [pad, setPad] = useState(0);
   const keyboardTop = useKeyboardTop((e) => {
     const top = e && e.endCoordinates.height > 0 ? e.endCoordinates.screenY : null;
@@ -83,14 +92,18 @@ function useKeyboardPadding(ref: RefObject<HostInstance | null>): number {
       setPad(keyboardOverlap(y + h, top));
     });
   });
-  return keyboardTop === null ? 0 : pad;
+  const onLayout = () => {
+    if (keyboardTop === null) return;
+    ref.current?.measureInWindow((_x, y, _w, h) => setPad(keyboardOverlap(y + h, keyboardTop)));
+  };
+  return { pad: keyboardTop === null ? 0 : pad, onLayout };
 }
 
 export function KeyboardAvoid({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const ref = useRef<HostInstance>(null);
-  const pad = useKeyboardPadding(ref);
+  const { pad, onLayout } = useKeyboardPadding(ref);
   return (
-    <View ref={ref} style={[{ flex: 1 }, style, { paddingBottom: pad }]}>
+    <View ref={ref} onLayout={onLayout} style={[{ flex: 1 }, style, { paddingBottom: pad }]}>
       {children}
     </View>
   );
@@ -118,7 +131,7 @@ export function KeyboardScroll({
   const scroll = scrollRef ?? own;
   const offset = useRef(0);
   const contentHeight = useRef(0);
-  const pad = useKeyboardPadding(outer);
+  const { pad, onLayout } = useKeyboardPadding(outer);
   const open = pad > 0 || keyboardIsVisible();
 
   // The focused field into the visible area (scroll is a ref: read when called).
@@ -141,7 +154,7 @@ export function KeyboardScroll({
   }, [open, pad, scroll]);
 
   return (
-    <View ref={outer} style={[containerStyle ?? { flex: 1 }, { paddingBottom: pad }]}>
+    <View ref={outer} onLayout={onLayout} style={[containerStyle ?? { flex: 1 }, { paddingBottom: pad }]}>
       <ScrollView
         ref={scroll}
         keyboardShouldPersistTaps="handled"

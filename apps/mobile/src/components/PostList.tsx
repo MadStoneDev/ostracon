@@ -4,9 +4,10 @@ import { loadPosts, type FeedPost } from "@/api/posts";
 import { NewPostsPill } from "@/components/NewPostsPill";
 import { PostCard } from "@/components/PostCard";
 import { EmptyState, ErrorNote, Loading } from "@/components/ui";
+import { useScrollSignal } from "@/hooks/useScrollSignal";
 import { friendlyError } from "@/api/http";
 import { useSession } from "@/state/accounts";
-import { forgetScroll, useCached, useScrollMemory, viewCache } from "@/state/cache";
+import { forgetScroll, useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
 import { appendPage, applyPending, receiveFirstPage, removeFromFeed, replaceWith, type FeedView } from "@ostracon/shared/feed-refresh";
 import { useColors, useTheme } from "@/theme/theme";
 
@@ -35,12 +36,15 @@ export function PostList({
   fetchIds,
   header,
   empty,
+  toTop: topSignal,
 }: {
   /** Unique per list, e.g. `profile-posts:<username>`. Null while what it needs is loading. */
   cacheKey: string | null;
   fetchIds: (cursor: string | null) => Promise<IdPage>;
   header?: ReactElement;
   empty: { title: string; body?: string; action?: ReactElement };
+  /** Going up scrolls the list to its top (your profile's avatar tapped again). */
+  toTop?: number;
 }) {
   const c = useColors();
   const { reduceMotion } = useTheme();
@@ -63,12 +67,15 @@ export function PostList({
   const feed = useCached<FeedView<FeedPost>>(userId, cacheKey, async () => replaceWith(await fetchPage(null)), {
     receive: (old, fresh) => (old ? receiveFirstPage(old, { items: fresh.items, cursor: fresh.cursor }) : fresh),
   });
+  useRevalidateOnFocus(userId, cacheKey, feed.refresh);
   const view = feed.data;
 
   const toTop = () => {
     if (cacheKey) forgetScroll(userId, `list:${cacheKey}`);
     list.current?.scrollToOffset({ offset: 0, animated: !reduceMotion });
   };
+
+  useScrollSignal(topSignal, toTop);
 
   async function pull() {
     if (!cacheKey) return;

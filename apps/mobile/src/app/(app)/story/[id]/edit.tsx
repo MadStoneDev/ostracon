@@ -1,3 +1,4 @@
+import { goToTab } from "@/lib/nav";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Alert, View } from "react-native";
@@ -37,7 +38,7 @@ type Managed = Chapter & { live: boolean };
  */
 export default function EditStory() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { api, userId, account } = useSession();
+  const { api, userId } = useSession();
   const toast = useToast();
   const [data, setData] = useState<StoryDetail | null>(null);
   const [chapters, setChapters] = useState<Managed[]>([]);
@@ -127,7 +128,7 @@ export default function EditStory() {
             .then(() => {
               for (const ch of chapters) removePostEverywhere(viewCache, userId, ch.id);
               toast("Story deleted");
-              router.dismissTo(`/profile/${account.username}`);
+              goToTab("/me");
             })
             .catch((e) => setListError(friendlyError(e))),
       },

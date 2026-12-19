@@ -6,8 +6,9 @@ import { friendlyError } from "@/api/http";
 import { search, type SearchResults } from "@/api/search";
 import { CommunityRow } from "@/components/CommunityRow";
 import { Highlight } from "@/components/Highlight";
-import { IconBook, IconChevronLeft, IconHash, IconSearch, IconX } from "@/components/icons";
+import { IconBook, IconHash, IconSearch, IconX } from "@/components/icons";
 import { PersonRow } from "@/components/PersonRow";
+import { TopBar } from "@/components/TopBar";
 import { Chip, ChipRow, ErrorNote, Icon, IconButton, Loading, Screen, Txt } from "@/components/ui";
 import { Image } from "expo-image";
 import { formatCount } from "@ostracon/shared/format-count";
@@ -99,9 +100,9 @@ export default function Search() {
 
   return (
     <Screen>
-      {/* Search.dc.html: the box (a bordered field), then the chips. Back, since search is pushed on top. */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 6, paddingRight: SPACE.screen, paddingTop: 8 }}>
-        <IconButton icon={IconChevronLeft} label="Back" onPress={() => router.back()} />
+      <TopBar back title="Search" active="search" notifications divider={false} />
+      {/* Search.dc.html: the box (a bordered field), then the chips. */}
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: SPACE.screen, paddingTop: 4 }}>
         <View
           style={{
             flex: 1,

@@ -133,6 +133,18 @@ export function wipeAccountCache(userId: string): void {
   }
 }
 
+/** What "Show NSFW posts" doesn't change: yours, or not posts. */
+const KEPT = ["gate", "feed-tab", "me-drafts", "inbox", "conversation:", "profile-photos:", "appeal"];
+
+/**
+ * Forget every list and page loaded under an old setting (Show NSFW posts),
+ * keeping who the account is, the feed's tab and the drafts. The tab
+ * screens load again when they come back into view.
+ */
+export function forgetLists(userId: string): void {
+  for (const k of viewCache.keys(userId)) if (!KEPT.some((p) => k.startsWith(p))) viewCache.delete(userId, k);
+}
+
 /** Start fetching a key (press-in on a post) unless it's fresh or already loading. */
 export function prefetch<T>(userId: string, key: string, fetcher: () => Promise<T>, maxAge = FRESH_MS): void {
   if (isFresh(viewCache.get(userId, key), Date.now(), maxAge) || viewCache.isLoading(userId, key)) return;

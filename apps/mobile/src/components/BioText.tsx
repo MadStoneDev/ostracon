@@ -1,15 +1,15 @@
-import * as WebBrowser from "expo-web-browser";
 import { Fragment, type ReactNode } from "react";
-import { Linking, Text } from "react-native";
+import { Text } from "react-native";
 import { parseBio, type BioInline } from "@ostracon/shared/bio";
 import { Txt } from "@/components/ui";
+import { openLink } from "@/lib/open";
 import { useColors } from "@/theme/theme";
 import { FONTS } from "@/theme/tokens";
 
 /**
  * A bio with its formatting (packages/shared/src/bio.ts): bold, italic,
  * strikethrough, links, line breaks and empty lines. Text only: nothing in
- * a bio becomes markup. Links open outside the app, in the browser (the
+ * a bio becomes markup. Links open in the browser, our own pages in the app (the
  * web's rel="nofollow ugc noopener" has no app equivalent: nothing is
  * passed along).
  */
@@ -17,10 +17,6 @@ export function BioText({ bio, numberOfLines }: { bio: string | null | undefined
   const c = useColors();
   const lines = parseBio(bio);
   if (!lines.length) return null;
-
-  function open(href: string) {
-    WebBrowser.openBrowserAsync(href).catch(() => Linking.openURL(href).catch(() => {}));
-  }
 
   function render(nodes: BioInline[], key: string): ReactNode[] {
     return nodes.map((n, i) => {
@@ -51,8 +47,7 @@ export function BioText({ bio, numberOfLines }: { bio: string | null | undefined
             <Text
               key={k}
               accessibilityRole="link"
-              accessibilityHint="Opens in your browser"
-              onPress={() => open(n.href)}
+              onPress={() => openLink(n.href)}
               style={{ color: c.coralInk, textDecorationLine: "underline" }}
             >
               {render(n.children, k)}

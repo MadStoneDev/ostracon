@@ -16,6 +16,11 @@ import { hasBackButton, isFullScreenPage, pageTitleFor } from "@/lib/shell";
 const iconButton =
   "press relative grid size-11 place-items-center rounded-full text-ink hover:bg-sand";
 
+/** The page you're on gets the bottom nav's sand circle (F.37). */
+function iconLink(active: boolean) {
+  return { className: cn(iconButton, active && "bg-sand"), "aria-current": active ? ("page" as const) : undefined };
+}
+
 /** Opens the command palette (it listens for Cmd/Ctrl+K). */
 export function openSearch() {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
@@ -25,7 +30,7 @@ export function openSearch() {
  * The phone top bar (DESIGN.md Layout, Feed.dc.html): the Ostracon logo as
  * a button that opens the side drawer, the page heading (Feed, Connect,
  * Notifications, Messages…), then search and Notifications with an unread
- * dot. It stays put while the page scrolls; a page's tabs sit right under
+ * dot (the one you're on has a sand circle, as in the bottom nav). It stays put while the page scrolls; a page's tabs sit right under
  * it (PageTabs, sticky at the bar's height). Pages with their own header
  * (the landing page, sign-in, the lock screen) and the full-screen pages
  * (Write, New message) hide it. The post page has Back in place of the
@@ -56,7 +61,8 @@ export default function TopBar({ signedIn, version }: { signedIn: boolean; versi
     );
   }
 
-  const onNotifications = pathname?.startsWith("/notifications");
+  const onNotifications = !!pathname?.startsWith("/notifications");
+  const onSearch = pathname === "/search";
   const unread = counts.notifications;
 
   return (
@@ -89,24 +95,25 @@ export default function TopBar({ signedIn, version }: { signedIn: boolean; versi
         <div className="flex items-center">
           {/* The Search page, as in the app (the bar shows on phones only;
               Ctrl+K still opens the command palette anywhere). */}
-          <Link href="/search" className={iconButton} aria-label="Search">
+          <Link href="/search" {...iconLink(onSearch)} aria-label="Search">
             <IconSearch size={22} stroke={1.5} aria-hidden="true" />
           </Link>
-          {!onNotifications && (
-            <Link
-              href="/notifications"
-              className={iconButton}
-              aria-label={unread > 0 ? `Notifications, ${unread} new` : "Notifications"}
-            >
-              <IconBell size={22} stroke={1.5} aria-hidden="true" />
-              {unread > 0 && (
-                <span
-                  aria-hidden="true"
-                  className={cn("absolute right-[11px] top-[10px] size-3 rounded-full border-2 border-paper bg-coral")}
-                />
-              )}
-            </Link>
-          )}
+          <Link
+            href="/notifications"
+            {...iconLink(onNotifications)}
+            aria-label={unread > 0 ? `Notifications, ${unread} new` : "Notifications"}
+          >
+            <IconBell size={22} stroke={1.5} aria-hidden="true" />
+            {unread > 0 && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "absolute right-[11px] top-[10px] size-3 rounded-full border-2 bg-coral",
+                  onNotifications ? "border-sand" : "border-paper",
+                )}
+              />
+            )}
+          </Link>
         </div>
       </div>
       <SideDrawer open={drawer} onOpenChange={setDrawer} version={version} />

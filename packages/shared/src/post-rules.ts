@@ -466,5 +466,5 @@ export const WRITE_OPTION_HINTS = {
   cwOn: "Readers tap to open it",
   cwOff: "Add one for heavy topics",
   cwPlaceholder: "e.g. grief, self-harm",
-  nsfw: "Hidden unless readers opt in on the web",
+  nsfw: "Hidden unless readers choose to see NSFW posts",
 } as const;
