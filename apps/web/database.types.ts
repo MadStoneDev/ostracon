@@ -1819,6 +1819,39 @@ export type Database = {
           },
         ]
       }
+      pinned_posts: {
+        Row: {
+          user_id: string
+          fragment_id: string
+          pinned_at: string
+        }
+        Insert: {
+          user_id: string
+          fragment_id: string
+          pinned_at?: string
+        }
+        Update: {
+          user_id?: string
+          fragment_id?: string
+          pinned_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pinned_posts_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pinned_posts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       posts_moderation: {
         Row: {
           id: string
@@ -2013,7 +2046,6 @@ export type Database = {
           username: string
           avatar_url: string | null
           cover_url: string | null
-          profile_colour: string | null
           cover_position: Json | null
           bio: string | null
           is_moderator: boolean | null
@@ -2025,13 +2057,13 @@ export type Database = {
           is_verified: boolean | null
           suspended_until: string | null
           display_name: string | null
+          profile_colour: string | null
         }
         Insert: {
           id: string
           username: string
           avatar_url?: string | null
           cover_url?: string | null
-          profile_colour?: string | null
           cover_position?: Json | null
           bio?: string | null
           is_moderator?: boolean | null
@@ -2043,13 +2075,13 @@ export type Database = {
           is_verified?: boolean | null
           suspended_until?: string | null
           display_name?: string | null
+          profile_colour?: string | null
         }
         Update: {
           id?: string
           username?: string
           avatar_url?: string | null
           cover_url?: string | null
-          profile_colour?: string | null
           cover_position?: Json | null
           bio?: string | null
           is_moderator?: boolean | null
@@ -2061,6 +2093,7 @@ export type Database = {
           is_verified?: boolean | null
           suspended_until?: string | null
           display_name?: string | null
+          profile_colour?: string | null
         }
         Relationships: [
           {
@@ -2379,39 +2412,6 @@ export type Database = {
           },
           {
             foreignKeyName: "reposts_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      pinned_posts: {
-        Row: {
-          user_id: string
-          fragment_id: string
-          pinned_at: string
-        }
-        Insert: {
-          user_id: string
-          fragment_id: string
-          pinned_at?: string
-        }
-        Update: {
-          user_id?: string
-          fragment_id?: string
-          pinned_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "pinned_posts_fragment_id_fkey"
-            columns: ["fragment_id"]
-            isOneToOne: false
-            referencedRelation: "fragments"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "pinned_posts_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
@@ -3189,6 +3189,13 @@ export type Database = {
         }
         Returns: string
       }
+      account_is_restricted: {
+        Args: {
+          p_status: string
+          p_until: string
+        }
+        Returns: boolean
+      }
       accounts_sharing_device: {
         Args: {
           p_user_id: string
@@ -3284,6 +3291,18 @@ export type Database = {
           p_comments: number
           p_published_at: string
           p_as_of: string
+        }
+        Returns: number
+      }
+      due_scheduled_posts: {
+        Args: {
+          p_limit: number
+        }
+        Returns: Json[]
+      }
+      end_plus_grants: {
+        Args: {
+          p_target_id: string
         }
         Returns: number
       }
@@ -3420,6 +3439,15 @@ export type Database = {
           p_window: string
         }
         Returns: Json[]
+      }
+      grant_plus: {
+        Args: {
+          p_actor_id: string
+          p_target_id: string
+          p_until: string
+          p_reason: string
+        }
+        Returns: undefined
       }
       has_left_conversation: {
         Args: {
@@ -3592,6 +3620,13 @@ export type Database = {
         }
         Returns: string[]
       }
+      pin_post: {
+        Args: {
+          p_user_id: string
+          p_fragment_id: string
+        }
+        Returns: string
+      }
       profile_community_roles: {
         Args: {
           p_user_id: string
@@ -3656,70 +3691,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      account_is_restricted: {
-        Args: {
-          p_status: string
-          p_until: string
-        }
-        Returns: boolean
-      }
-      due_scheduled_posts: {
-        Args: {
-          p_limit: number
-        }
-        Returns: {
-          id: string
-          user_id: string
-          title: string
-          content: string
-          revision: number
-        }[]
-      }
-      end_plus_grants: {
-        Args: {
-          p_target_id: string
-        }
-        Returns: number
-      }
-      grant_plus: {
-        Args: {
-          p_actor_id: string
-          p_target_id: string
-          p_until: string | null
-          p_reason: string | null
-        }
-        Returns: string
-      }
-      pin_post: {
-        Args: {
-          p_user_id: string
-          p_fragment_id: string
-        }
-        Returns: string
-      }
-      remove_plus: {
-        Args: {
-          p_actor_id: string
-          p_target_id: string
-          p_reason: string | null
-        }
-        Returns: boolean
-      }
-      story_stats: {
-        Args: {
-          p_story_id: string
-          p_user_id: string
-        }
-        Returns: Json
-      }
-      unschedule_posts_of: {
-        Args: {
-          p_actor_id: string
-          p_target_id: string
-          p_reason: string | null
-        }
-        Returns: number
-      }
       release_scheduled_post: {
         Args: {
           p_id: string
@@ -3735,6 +3706,14 @@ export type Database = {
           p_note: string
         }
         Returns: Json
+      }
+      remove_plus: {
+        Args: {
+          p_actor_id: string
+          p_target_id: string
+          p_reason: string
+        }
+        Returns: boolean
       }
       reorder_profile_photos: {
         Args: {
@@ -3828,6 +3807,13 @@ export type Database = {
         }
         Returns: string
       }
+      story_stats: {
+        Args: {
+          p_story_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       supporter_ids: {
         Args: {
           p_ids: string[]
@@ -3849,6 +3835,14 @@ export type Database = {
           p_actor: string
         }
         Returns: undefined
+      }
+      unschedule_posts_of: {
+        Args: {
+          p_actor_id: string
+          p_target_id: string
+          p_reason: string
+        }
+        Returns: number
       }
       viewer_blocks_either: {
         Args: {
