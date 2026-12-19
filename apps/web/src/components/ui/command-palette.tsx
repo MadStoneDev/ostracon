@@ -23,7 +23,6 @@ import {
   IconPlus,
   IconPencil,
   IconTrendingUp,
-  IconChartBar,
   IconShieldCheck,
   IconCreditCard,
 } from "@tabler/icons-react";
@@ -92,10 +91,6 @@ export default function CommandPalette({
           <CommandItem onSelect={() => runCommand(() => router.push("/explore?tab=discover"))}>
             <IconTrendingUp className="mr-2 h-4 w-4" />
             Discover
-          </CommandItem>
-          <CommandItem onSelect={() => runCommand(() => router.push("/profile/analytics"))}>
-            <IconChartBar className="mr-2 h-4 w-4" />
-            Your Analytics
           </CommandItem>
           <CommandItem onSelect={() => runCommand(() => router.push("/settings"))}>
             <IconSettings className="mr-2 h-4 w-4" />

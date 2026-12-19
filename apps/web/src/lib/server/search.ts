@@ -13,6 +13,7 @@ import { getSocialFilter } from "@/utils/social-filter";
 import { canViewByVisibility, getVisibilityContext } from "@/utils/visibility";
 import { resolveTagFilters } from "@/utils/tag-filter";
 import { isBlockedTag } from "@ostracon/shared/blocked-tags";
+import { shownProfileColour } from "@ostracon/shared/profile-colours";
 import { supporterIds } from "@/lib/server/profiles";
 import { mutedPostIds } from "@/lib/server/muted-words";
 
@@ -161,7 +162,7 @@ export async function loadSearch(
 async function searchPeople(ctx: Ctx): Promise<PersonResult[]> {
   const { data, error } = await ctx.supabase
     .from("profiles")
-    .select("id, username, display_name, avatar_url, bio")
+    .select("id, username, display_name, avatar_url, bio, profile_colour")
     .or(`username.ilike.${ctx.pattern},display_name.ilike.${ctx.pattern}`)
     .neq("id", ANONYMOUS_USER_ID)
     .order("username")
@@ -176,6 +177,7 @@ async function searchPeople(ctx: Ctx): Promise<PersonResult[]> {
     avatarUrl: p.avatar_url ?? null,
     bio: p.bio ?? null,
     supporter: supporters.has(p.id),
+    profileColour: shownProfileColour(p.profile_colour, supporters.has(p.id)),
   }));
 }
 

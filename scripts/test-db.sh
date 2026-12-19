@@ -180,6 +180,8 @@ twice migrations/033_scheduled_posts.sql
 run tests/033_scheduled_posts.test.sql
 twice migrations/034_write_lockdown.sql
 run tests/034_write_lockdown.test.sql
+twice migrations/035_plus_perks.sql
+run tests/035_plus_perks.test.sql
 # What "Photos and reactions for mutuals only" hides, from a mutual, a follower and a stranger (F.30; mutuals since 030).
 run tests/profile_privacy.test.sql
 echo "All database tests passed."

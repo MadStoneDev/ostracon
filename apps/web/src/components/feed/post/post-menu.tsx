@@ -8,9 +8,12 @@ import {
   IconBookmark,
   IconBookmarkFilled,
   IconDots,
+  IconFolderPlus,
   IconFlag,
   IconPencil,
-    IconTrash,
+  IconPin,
+  IconPinnedOff,
+  IconTrash,
   IconUserExclamation,
   IconUsersGroup,
   IconVolume3,
@@ -24,6 +27,11 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import ReportButton from "@/components/report-button";
 import { personName } from "@ostracon/shared/display-name";
 import { POST_OPTIONS_LABEL, blockConfirm, mutedToast } from "@ostracon/shared/post-rules";
+import { PIN_COPY } from "@ostracon/shared/plus-perks";
+import { COLLECTIONS_COPY } from "@ostracon/shared/collections";
+import { notePinned, usePlusMenu } from "@/hooks/use-plus-menu";
+import { CollectionSheet } from "@/components/saved/collection-sheet";
+import { sendJson } from "@/lib/send-json";
 import { COMMUNITY_MOD_TEXT } from "@ostracon/shared/community-admin";
 
 /**
@@ -31,7 +39,9 @@ import { COMMUNITY_MOD_TEXT } from "@ostracon/shared/community-admin";
  * buttons on the card, F.23); edit and delete for
  * your own posts; report the post (/post/:id/flag: the one post report,
  * with the shared reasons, as the app's), and report, mute or block its
- * author (not for anonymous posts: report the post instead).
+ * author (not for anonymous posts: report the post instead). Supporters
+ * also get Add to collection, and Pin to profile on their own public posts
+ * (G.1).
  */
 export function PostMenu({
   postId,
@@ -43,6 +53,8 @@ export function PostMenu({
   anonymous,
   isSaved,
   onToggleSave,
+  onSaved,
+  visibility = "public",
   onDelete,
   onWhoReacted,
   onRemoveFromCommunity,
@@ -57,6 +69,10 @@ export function PostMenu({
   anonymous: boolean;
   isSaved: boolean;
   onToggleSave?: () => void;
+  /** Adding it to a collection saved it. */
+  onSaved?: () => void;
+  /** Only public posts can be pinned. */
+  visibility?: string;
   /** Asks to delete (the card confirms). */
   onDelete?: () => void;
   /** Opens the people sheet (as a long press on a reaction does). */
@@ -69,6 +85,19 @@ export function PostMenu({
   const router = useRouter();
   const [reportUser, setReportUser] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [collecting, setCollecting] = useState(false);
+  const plus = usePlusMenu(currentUser?.id);
+  const isPinned = plus.pinned.has(postId);
+  const canPin = plus.supporter && isOwn && !anonymous && visibility === "public";
+
+  const togglePin = async () => {
+    const res = await sendJson(isPinned ? "DELETE" : "PUT", `/api/posts/${postId}/pin`);
+    if (res.ok) {
+      notePinned(postId, !isPinned);
+      router.refresh();
+    }
+    toast({ title: res.ok ? (isPinned ? PIN_COPY.unpinned : PIN_COPY.pinned) : res.error });
+  };
 
   return (
     <>
@@ -85,6 +114,11 @@ export function PostMenu({
               {isSaved ? "Saved" : "Save"}
             </MenuItem>
           )}
+          {plus.supporter && onToggleSave && (
+            <MenuItem icon={<IconFolderPlus />} onSelect={() => setCollecting(true)}>
+              {COLLECTIONS_COPY.add}
+            </MenuItem>
+          )}
           <MenuItem
             icon={<IconUsersGroup />}
             onSelect={() => (onWhoReacted ? onWhoReacted() : router.push(`/post/${postId}/likes`))}
@@ -95,6 +129,11 @@ export function PostMenu({
           {isOwn ? (
             <>
               <MenuSeparator />
+              {canPin && (
+                <MenuItem icon={isPinned ? <IconPinnedOff /> : <IconPin />} onSelect={togglePin}>
+                  {isPinned ? PIN_COPY.unpin : PIN_COPY.pin}
+                </MenuItem>
+              )}
               <MenuItem icon={<IconPencil />} onSelect={() => router.push(`/post/${postId}/edit`)}>
                 Edit
               </MenuItem>
@@ -142,6 +181,10 @@ export function PostMenu({
           )}
         </MenuContent>
       </Menu>
+
+      {plus.supporter && (
+        <CollectionSheet postId={postId} open={collecting} onOpenChange={setCollecting} onSaved={onSaved} />
+      )}
 
       {currentUser && !isOwn && (
         <>

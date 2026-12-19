@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { IconCheck, IconPencil } from "@tabler/icons-react";
+import { IconChartBar, IconCheck, IconPencil } from "@tabler/icons-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/utils/supabase/server";
@@ -14,6 +14,7 @@ import {
   resumeLabel,
   storyStatsLabel,
 } from "@ostracon/shared/story-rules";
+import { STORY_STATS_COPY } from "@ostracon/shared/story-stats";
 import { cn } from "@/lib/utils";
 import StoryCover from "@/components/story/story-cover";
 import FollowStoryButton from "@/components/story/follow-story-button";
@@ -109,7 +110,7 @@ export default async function StoryPage({ params }: PageProps) {
               className="inline-flex items-center gap-1.5 font-semibold hover:text-coral-ink"
             >
               <Avatar src={author.avatar_url} name={author.username} size="xs" />{personName(author.display_name, author.username)}
-              {author.supporter && <SupporterBadge />}
+              {author.supporter && <SupporterBadge colour={author.profileColour} />}
               {author.is_verified && <VerifiedBadge />}
             </Link>
           ) : (
@@ -152,6 +153,15 @@ export default async function StoryPage({ params }: PageProps) {
             >
               <IconPencil size={18} aria-hidden="true" />
               Edit story
+            </Link>
+          )}
+          {isOwner && author?.supporter && (
+            <Link
+              href={`/profile/analytics?story=${story.id}`}
+              className="press inline-flex h-12 items-center gap-2 rounded-pill border border-rule-strong px-[18px] text-ui-lg font-medium hover:bg-sand"
+            >
+              <IconChartBar size={18} aria-hidden="true" />
+              {STORY_STATS_COPY.title}
             </Link>
           )}
         </div>

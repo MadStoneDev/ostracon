@@ -17,6 +17,8 @@ import {
   IconVolume3,
 } from "@tabler/icons-react";
 
+import { STORY_STATS_COPY } from "@ostracon/shared/story-stats";
+import { profileColour } from "@ostracon/shared/profile-colours";
 import { formatCount } from "@ostracon/shared/format-count";
 import { createConversation } from "@/actions/conversation-actions";
 import { muteUser, unmuteUser } from "@/actions/mute-actions";
@@ -61,6 +63,9 @@ export default function ProfileHeader({
   const handle = `@${profile.username}`;
   const name = profile.display_name;
   const base = `/profile/${profile.username}`;
+  // Ostracon+: the cover, the ring round the photo and the badge.
+  const scheme = profile.profileColour ? profileColour(profile.profileColour) : null;
+  const ring = scheme ? { ring: scheme.main } : { className: "ring-4 ring-paper" };
 
   const message = async () => {
     setMessaging(true);
@@ -102,6 +107,11 @@ export default function ProfileHeader({
           profile.cover_url
             ? "relative -mx-gutter -mt-2 h-[150px] overflow-hidden bg-sand md:-mx-6 lg:mx-0 lg:mt-0 lg:rounded-card-lg"
             : "relative mt-1 h-[120px] overflow-hidden rounded-card-lg bg-sand"
+        }
+        style={
+          scheme && !profile.cover_url
+            ? { background: `radial-gradient(240px circle at 75% 20%, ${scheme.light}, transparent 70%), ${scheme.main}` }
+            : undefined
         }
       >
         {profile.cover_url && (
@@ -148,10 +158,10 @@ export default function ProfileHeader({
         <div className="flex items-end justify-between gap-3">
           {profile.avatar_url ? (
             <ViewableImage src={profile.avatar_url} label="Open profile photo" className="rounded-full">
-              <Avatar src={profile.avatar_url} name={profile.username} size="xl" className="ring-4 ring-paper" />
+              <Avatar src={profile.avatar_url} name={profile.username} size="xl" {...ring} />
             </ViewableImage>
           ) : (
-            <Avatar src={profile.avatar_url} name={profile.username} size="xl" className="ring-4 ring-paper" />
+            <Avatar src={profile.avatar_url} name={profile.username} size="xl" {...ring} />
           )}
           {profile.isOwn && (
             <Button asChild variant="secondary" size="icon-sm" aria-label="Edit profile" title="Edit profile" className="bg-sheet">
@@ -165,7 +175,7 @@ export default function ProfileHeader({
         <div className="flex flex-col gap-1">
           <h1 className="flex flex-wrap items-center gap-1.5 break-words font-reading text-h1 font-semibold">
             {name ?? handle}
-            {profile.supporter && <SupporterBadge size={20} />}
+            {profile.supporter && <SupporterBadge colour={profile.profileColour} size={20} />}
             {profile.is_verified && <VerifiedBadge size={20} />}
           </h1>
           <div className="flex flex-wrap items-center gap-2">
@@ -191,13 +201,16 @@ export default function ProfileHeader({
 
         {profile.isOwn ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
-            <Link
-              href="/profile/analytics"
-              className="inline-flex items-center gap-1.5 text-ui-sm text-pencil hover:text-coral-ink"
-            >
-              <IconChartBar size={16} aria-hidden="true" />
-              Your analytics
-            </Link>
+            {/* An Ostracon+ perk: only supporters see the link. */}
+            {profile.supporter && (
+              <Link
+                href="/profile/analytics"
+                className="inline-flex items-center gap-1.5 text-ui-sm text-pencil hover:text-coral-ink"
+              >
+                <IconChartBar size={16} aria-hidden="true" />
+                {STORY_STATS_COPY.title}
+              </Link>
+            )}
             <Link
               href="/profile/saved"
               className="inline-flex items-center gap-1.5 text-ui-sm text-pencil hover:text-coral-ink"

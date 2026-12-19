@@ -8,6 +8,7 @@ import { personName } from "@ostracon/shared/display-name";
 import { mutedFor } from "@/lib/server/muted-words";
 import { scheduledUnpublishedPush, type UnpublishedReason } from "@/lib/scheduled-posts";
 import {
+  SCHEDULED_COMMUNITY_DELETED_TEXT,
   SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT,
   SCHEDULED_UNPUBLISHED_SENSITIVE_TEXT,
   SCHEDULED_UNPUBLISHED_TEXT,
@@ -36,17 +37,18 @@ async function usernameOf(userId: string): Promise<string> {
   return personName(data?.display_name, data?.username);
 }
 
-const UNPUBLISHED_TEXT: Record<UnpublishedReason, string> = {
+const UNPUBLISHED_TEXT: Record<UnpublishedReason | "community_deleted", string> = {
   quote: SCHEDULED_UNPUBLISHED_TEXT,
   community: SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT,
   sensitive: SCHEDULED_UNPUBLISHED_SENSITIVE_TEXT,
+  community_deleted: SCHEDULED_COMMUNITY_DELETED_TEXT,
 };
 
 /**
  * A scheduled post went back to drafts instead of going up: tell the
  * writer. No post text, only what happened.
  */
-export async function pushScheduledUnpublished(writerId: string, postId: string, why: UnpublishedReason) {
+export async function pushScheduledUnpublished(writerId: string, postId: string, why: UnpublishedReason | "community_deleted") {
   try {
     await queuePushes([scheduledUnpublishedPush(writerId, postId, UNPUBLISHED_TEXT[why])]);
   } catch (error) {

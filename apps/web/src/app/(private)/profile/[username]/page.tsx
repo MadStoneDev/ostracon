@@ -12,10 +12,12 @@ import type { Database } from "../../../../../database.types";
 import {
   fetchCurrentUser,
   fetchPostedFeedWithInteractions,
+  fetchPostsByIdsWithInteractions,
   fetchUserSettings,
   fetchUserProfilesByIds,
 } from "@/utils/supabase/fetch-supabase";
-import { listDrafts } from "@/lib/server/profile-tabs";
+import { listDrafts, listScheduled } from "@/lib/server/profile-tabs";
+import { pinnedPostIds } from "@/lib/server/pins";
 import { listProfilePhotos } from "@/lib/server/profile-photos";
 import { loadReactedPage } from "@/actions/profile-tab-actions";
 
@@ -64,7 +66,7 @@ export default async function ProfilePage({
 
   const showNsfw = !!(settingsRow?.settings as { show_nsfw?: boolean } | undefined)?.show_nsfw;
 
-  const [postedFeed, reacted, drafts, stories, communities, { data: profileRow }] =
+  const [postedFeed, reacted, drafts, stories, communities, { data: profileRow }, pinned, scheduled] =
     await Promise.all([
       fetchPostedFeedWithInteractions(header.id, currentUser.id, 0),
       // Drafts are yours only; Reacted shows to others unless its owner
@@ -84,6 +86,16 @@ export default async function ProfilePage({
       listUserStories(supabase, header.id),
       listUserCommunities(supabase, header.id, { includeNsfw: own || showNsfw }),
       supabase.from("profiles").select("*").eq("id", header.id).maybeSingle(),
+      // Read as the viewer, so only what they can see.
+      header.supporter && !header.blocked
+        ? pinnedPostIds(header.id).then((ids) => fetchPostsByIdsWithInteractions(ids, currentUser.id))
+        : Promise.resolve([]),
+      own
+        ? listScheduled(supabase, currentUser.id, { limit: 20 }).catch((error) => {
+            console.error("[profile] scheduled:", error);
+            return null;
+          })
+        : Promise.resolve(null),
     ]);
   const photos = header.blocked
     ? []
@@ -92,7 +104,7 @@ export default async function ProfilePage({
         return [];
       });
 
-  const authorIds = [...(postedFeed ?? [])]
+  const authorIds = [...(postedFeed ?? []), ...pinned]
     .map((post) => post.user_id)
     .filter((id): id is string => !!id);
   const userProfiles = await fetchUserProfilesByIds([...new Set(authorIds)]);
@@ -105,8 +117,10 @@ export default async function ProfilePage({
       header={header}
       profile={(profileRow ?? { id: header.id, username: header.username }) as Profile}
       postedFeed={postedFeed}
+      pinned={pinned}
       reacted={reacted}
       drafts={drafts}
+      scheduled={scheduled}
       initialTab={typeof tabParam === "string" ? tabParam : null}
       settings={settingsRow}
       userProfiles={userProfiles}

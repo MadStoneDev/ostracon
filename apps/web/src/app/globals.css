@@ -92,6 +92,83 @@
     --destructive-foreground: 23 21 19;
   }
 
+  /* The chapter reader's extra themes (Ostracon+, G.1): the same tokens,
+     for what's inside the reader. The values are READER_PALETTES in
+     packages/shared/src/reader-style.ts (design-tokens.test.mjs checks).
+     Paper is the app's own day and night. */
+  [data-reader-theme="sepia"] {
+    --paper: 244 236 216;
+    --sheet: 251 245 230;
+    --sand: 234 223 198;
+    --rule: 221 207 178;
+    --rule-strong: 143 127 98;
+    --ink: 59 47 32;
+    --pencil: 102 87 63;
+    --coral-ink: 160 60 44;
+    --coral-tint: 246 217 200;
+  }
+  .dark [data-reader-theme="sepia"] {
+    --paper: 33 26 18;
+    --sheet: 44 35 26;
+    --sand: 55 44 32;
+    --rule: 67 55 42;
+    --rule-strong: 134 117 93;
+    --ink: 230 216 190;
+    --pencil: 181 164 137;
+    --coral-ink: 240 164 143;
+    --coral-tint: 69 41 31;
+  }
+  [data-reader-theme="sage"] {
+    --paper: 233 240 232;
+    --sheet: 245 249 244;
+    --sand: 218 228 216;
+    --rule: 201 214 199;
+    --rule-strong: 114 133 122;
+    --ink: 30 42 34;
+    --pencil: 76 91 80;
+    --coral-ink: 164 62 48;
+    --coral-tint: 243 218 210;
+  }
+  .dark [data-reader-theme="sage"] {
+    --paper: 18 26 22;
+    --sheet: 26 36 32;
+    --sand: 36 48 42;
+    --rule: 46 59 52;
+    --rule-strong: 103 122 110;
+    --ink: 220 230 221;
+    --pencil: 155 172 160;
+    --coral-ink: 244 164 151;
+    --coral-tint: 58 42 38;
+  }
+  [data-reader-theme="dusk"] {
+    --paper: 238 236 245;
+    --sheet: 248 247 252;
+    --sand: 224 221 236;
+    --rule: 210 206 226;
+    --rule-strong: 128 124 156;
+    --ink: 37 34 58;
+    --pencil: 88 84 111;
+    --coral-ink: 166 62 54;
+    --coral-tint: 245 218 218;
+  }
+  .dark [data-reader-theme="dusk"] {
+    --paper: 21 20 31;
+    --sheet: 30 28 43;
+    --sand: 41 39 57;
+    --rule: 52 49 71;
+    --rule-strong: 115 110 142;
+    --ink: 226 223 240;
+    --pencil: 165 160 190;
+    --coral-ink: 244 164 151;
+    --coral-tint: 58 38 48;
+  }
+  [data-reader-font="literata"] {
+    --font-newsreader: var(--font-literata);
+  }
+  [data-reader-font="geist"] {
+    --font-newsreader: var(--font-geist);
+  }
+
   html {
     -webkit-tap-highlight-color: transparent;
   }

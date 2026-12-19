@@ -213,7 +213,7 @@ export default function SettingsHome({
           href="/settings/subscription"
         />
         {/* An Ostracon+ perk: only supporters see the row (F.31). */}
-        {plus.stats && <SettingsLinkRow label="Your stats" hint="Only you can see these." href="/profile/analytics" />}
+        {plus.stats && <SettingsLinkRow label="Story stats" hint="Only you can see these." href="/profile/analytics" />}
         <SettingsLinkRow label="Signed-in accounts" value={String(accountCount)} href="/settings/accounts" />
       </SettingsSection>
 

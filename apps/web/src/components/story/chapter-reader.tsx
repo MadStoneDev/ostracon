@@ -8,6 +8,7 @@ import HtmlContent from "@/components/feed/html-content-renderer";
 import { saveStoryProgress } from "@/actions/story-actions";
 import { READ_THRESHOLD } from "@ostracon/shared/story-rules";
 import { READER_TEXT_LABELS, READER_TEXT_PX, nextReaderTextSize } from "@ostracon/shared/reader-text-size";
+import { ReaderStyleButton } from "@/components/story/reader-style";
 import { useReaderTextSize } from "@/hooks/use-reader-text-size";
 
 /** The nearest scrolling ancestor, or null for the window. */
@@ -155,6 +156,7 @@ export default function ChapterReader({
             Chapter {number} of {total}
           </span>
           <span className="flex items-center">
+            <ReaderStyleButton />
             <button
               type="button"
               onClick={textSize.cycle}

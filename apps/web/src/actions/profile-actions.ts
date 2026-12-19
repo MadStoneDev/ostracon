@@ -18,6 +18,8 @@ export async function updateProfile(data: {
   bio?: string;
   avatar_url?: string;
   cover_url?: string;
+  /** Ostracon+. Empty for none. */
+  profileColour?: string;
 }): Promise<ActionResult> {
   const caller = await actionWriter();
   if ("error" in caller) return { success: false, error: caller.error };
@@ -28,6 +30,7 @@ export async function updateProfile(data: {
     bio: data.bio,
     avatarUrl: data.avatar_url,
     coverUrl: data.cover_url,
+    profileColour: data.profileColour,
   });
   if (!result.success) return { success: false, error: result.error };
 

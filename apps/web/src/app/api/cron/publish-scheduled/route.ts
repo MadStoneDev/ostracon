@@ -34,7 +34,8 @@ const BATCH = 200;
  * read here. If the answer is no, it goes back to drafts and the writer is
  * told (the push never carries the post's text). If the step fails with an
  * error, the post stays scheduled for the next run; after three in a row,
- * staff are pushed.
+ * staff are pushed. While its writer is suspended or banned a post stays
+ * scheduled and nothing is sent; once that ends it goes up on the next run.
  *
  * Posts just released are then announced: chapter pushes, mentions, the
  * quoted post's author, and the staff flag for crisis wording. Each is sent
@@ -55,16 +56,9 @@ export async function GET(request: Request) {
   // Service role: the cron has no user session, and nobody else can see
   // these posts.
   const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("fragments")
-    .select("id, user_id, title, content, revision")
-    .not("scheduled_for", "is", null)
-    .lte("scheduled_for", new Date().toISOString())
-    .is("deleted_at", null)
-    // One that keeps failing doesn't hold the others up.
-    .order("release_failures", { ascending: true })
-    .order("scheduled_for", { ascending: true })
-    .limit(BATCH);
+  // Suspended and banned writers' posts are left out until that ends (G.1),
+  // and one that keeps failing doesn't hold the others up.
+  const { data, error } = await supabase.rpc("due_scheduled_posts", { p_limit: BATCH });
   if (error) {
     console.error("[publish-scheduled] couldn't read the scheduled posts:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -86,11 +80,11 @@ export async function GET(request: Request) {
   return NextResponse.json({ ...counts, announced });
 }
 
-/** Release one. "changed" and "not_due": nothing was done. Never throws. */
+/** Release one. "held" (the writer was just suspended), "changed" and "not_due": nothing was done. Never throws. */
 async function release(
   supabase: Admin,
   post: ScheduledPost,
-): Promise<"published" | UnpublishedReason | "changed" | "not_due" | "failed"> {
+): Promise<"published" | UnpublishedReason | "held" | "changed" | "not_due" | "failed"> {
   try {
     const { data, error } = await supabase.rpc("release_scheduled_post", {
       p_id: post.id,
@@ -98,7 +92,7 @@ async function release(
       p_crisis: containsSelfHarm(post.title, post.content),
     });
     if (error) throw error;
-    return data as "published" | UnpublishedReason | "changed" | "not_due";
+    return data as "published" | UnpublishedReason | "held" | "changed" | "not_due";
   } catch (e) {
     console.error(`[publish-scheduled] releasing ${post.id} failed:`, e);
   }

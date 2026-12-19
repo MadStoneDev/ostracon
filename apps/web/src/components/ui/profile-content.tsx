@@ -12,6 +12,8 @@ import ProfileHeader from "@/components/profile/profile-header";
 import PostedFeed from "@/components/profile/posted-feed";
 import ReactedFeed from "@/components/profile/reacted-feed";
 import DraftsFeed from "@/components/profile/drafts-feed";
+import ScheduledList from "@/components/profile/scheduled-list";
+import type { ScheduledPage } from "@ostracon/shared/scheduled";
 import type { ReactedFeedPage } from "@/actions/profile-tab-actions";
 import {
   PROFILE_TAB_LABELS,
@@ -49,8 +51,10 @@ export default function ProfileContent({
   header,
   profile,
   postedFeed,
+  pinned = [],
   reacted,
   drafts,
+  scheduled = null,
   settings,
   userProfiles,
   stories = [],
@@ -63,10 +67,14 @@ export default function ProfileContent({
   /** The profile row, for the feeds. */
   profile: Profile;
   postedFeed: Fragment[] | null;
+  /** Their pinned posts, in order (none without Ostracon+). */
+  pinned?: Fragment[];
   /** The first page of Reacted (null when the viewer doesn't get the tab). */
   reacted: ReactedFeedPage | null;
   /** Own profile only: the first page of Drafts. */
   drafts: DraftsPage | null;
+  /** Own profile only: what's waiting to go up (a section of Drafts). */
+  scheduled?: ScheduledPage | null;
   settings: unknown;
   userProfiles: Record<string, Profile>;
   stories?: ProfileStory[];
@@ -121,7 +129,16 @@ export default function ProfileContent({
           <ReactedFeed initial={reacted} blurSensitive={blurSensitive} userId={own ? null : header.id} own={own} />
         ) : null;
       case "drafts":
-        return drafts ? <DraftsFeed initial={drafts} /> : null;
+        return drafts ? (
+          <>
+            {/* Keyed by what they hold, so a post moving between the two shows
+                once the page has been read again. */}
+            {scheduled && (
+              <ScheduledList key={scheduled.scheduled.map((s) => `${s.id}:${s.revision}`).join()} initial={scheduled} />
+            )}
+            <DraftsFeed key={`${drafts.drafts[0]?.id}:${drafts.drafts[0]?.updatedAt}`} initial={drafts} />
+          </>
+        ) : null;
       case "posts":
       default:
         return (
@@ -129,6 +146,8 @@ export default function ProfileContent({
             currentUser={currentUser}
             user={profile}
             initialPostedFeed={postedFeed}
+            pinned={pinned}
+            colour={header.profileColour}
             settings={settings}
             userProfiles={userProfiles}
           />

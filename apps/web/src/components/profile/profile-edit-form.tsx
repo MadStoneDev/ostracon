@@ -8,6 +8,8 @@ import { MAX_DISPLAY_NAME_LENGTH, personName } from "@ostracon/shared/display-na
 import { BIO_FORMAT_HINT, MAX_BIO_LENGTH } from "@ostracon/shared/bio";
 import { uploadFile } from "@/utils/upload";
 import { Avatar } from "@/components/ui/avatar";
+import { ProfileColourPicker } from "@/components/profile/profile-colour-picker";
+import { isProfileColourId, type ProfileColourId } from "@ostracon/shared/profile-colours";
 import BioText from "@/components/profile/bio-text";
 import { IconCamera, IconCheck, IconTrash } from "@tabler/icons-react";
 
@@ -18,6 +20,8 @@ type Profile = {
   bio: string | null;
   avatar_url: string | null;
   cover_url: string | null;
+  /** As stored; null for none. */
+  profile_colour?: string | null;
 };
 
 const fieldClass =
@@ -32,13 +36,23 @@ const cameraClass =
  * /api/upload before they're stored; the upload error says what went wrong.
  * After saving, the profile page opens with the saved values.
  */
-export default function ProfileEditForm({ profile }: { profile: Profile }) {
+export default function ProfileEditForm({
+  profile,
+  canPickColour = false,
+}: {
+  profile: Profile;
+  /** Ostracon+ (the server checks again on save). */
+  canPickColour?: boolean;
+}) {
   const router = useRouter();
 
   const [displayName, setDisplayName] = useState(profile.display_name || "");
   const [bio, setBio] = useState(profile.bio || "");
   const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url || "");
   const [coverUrl, setCoverUrl] = useState(profile.cover_url || "");
+  const [colour, setColour] = useState<ProfileColourId | null>(
+    canPickColour && isProfileColourId(profile.profile_colour) ? profile.profile_colour : null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isUploadingCover, setIsUploadingCover] = useState(false);
@@ -82,6 +96,7 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
         bio,
         avatar_url: avatarUrl,
         cover_url: coverUrl,
+        ...(canPickColour ? { profileColour: colour ?? "" } : {}),
       });
 
       if (result.success) {
@@ -230,6 +245,8 @@ export default function ProfileEditForm({ profile }: { profile: Profile }) {
           {BIO_FORMAT_HINT}. Links open in a new tab.
         </p>
       </div>
+
+      {canPickColour && <ProfileColourPicker value={colour} onChange={setColour} />}
 
       {/* Error/Success Messages */}
       {error && (

@@ -3,6 +3,8 @@ import { requireAdminContext } from "@/utils/admin";
 import { createAdminClient } from "@/utils/supabase/admin";
 import {
   SUBSCRIBER_STATE_LABELS,
+  currentSubscription,
+  isStaffGrant,
   subscriberState,
   type SubscriberState,
 } from "@/lib/admin/subscriber-state";
@@ -12,8 +14,8 @@ import { FilterChips } from "@/components/ui/filter-chips";
 
 /**
  * Ostracon+ subscribers, read from subscriptions (kept in step by the Stripe
- * webhook). No Stripe calls. Each person's latest subscription decides
- * their list.
+ * webhook) and what staff have given (G.1). No Stripe calls. Each person's
+ * current subscription, or their latest, decides their list.
  */
 export const dynamic = "force-dynamic";
 
@@ -45,6 +47,8 @@ type Row = {
   current_period_end: string | null;
   created_at: string | null;
   updated_at: string | null;
+  stripe_subscription_id: string | null;
+  stripe_checkout_id: string | null;
   subscription_packages: { display_name: string } | { display_name: string }[] | null;
 };
 
@@ -61,18 +65,21 @@ export default async function AdminSubscribers({
   const { data, error } = await admin
     .from("subscriptions")
     .select(
-      "profile_id, status, cancel_at, cancelled_at, current_period_end, created_at, updated_at, subscription_packages(display_name)",
+      "profile_id, status, cancel_at, cancelled_at, current_period_end, created_at, updated_at, stripe_subscription_id, stripe_checkout_id, subscription_packages(display_name)",
     )
     .order("created_at", { ascending: false })
     .limit(2000);
   if (error) console.error("[admin] subscriptions:", error);
 
-  // Latest subscription per person.
-  const latest = new Map<string, Row>();
+  // One per person.
+  const byPerson = new Map<string, Row[]>();
   for (const row of (data ?? []) as Row[]) {
-    if (!latest.has(row.profile_id)) latest.set(row.profile_id, row);
+    byPerson.set(row.profile_id, [...(byPerson.get(row.profile_id) ?? []), row]);
   }
-  const rows = [...latest.values()].map((r) => ({ ...r, state: subscriberState(r) }));
+  const rows = [...byPerson.values()].map((own) => {
+    const r = currentSubscription(own)!;
+    return { ...r, state: subscriberState(r), granted: isStaffGrant(r) };
+  });
 
   const counts = {
     active: rows.filter((r) => r.state === "active" || r.state === "cancelling").length,
@@ -91,7 +98,7 @@ export default async function AdminSubscribers({
     <div className="flex min-w-0 flex-col gap-6">
       <AdminHeader
         title="Ostracon+"
-        description="Subscribers from the subscriptions table. Cancelled includes people whose plan ends at the end of the period."
+        description="Subscribers, and people staff have given Ostracon+. Cancelled includes people whose plan ends at the end of the period."
       />
 
       <FilterChips
@@ -123,7 +130,7 @@ export default async function AdminSubscribers({
                       @{names.get(r.profile_id) ?? r.profile_id.slice(0, 8)}
                     </div>
                     <div className="text-ui-sm text-pencil">
-                      {pkg?.display_name ?? "Ostracon+"} · since {when(r.created_at)}
+                      {r.granted ? "Given by staff" : (pkg?.display_name ?? "Ostracon+")} · since {when(r.created_at)}
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1 text-right">
@@ -135,7 +142,11 @@ export default async function AdminSubscribers({
                           ? `ends ${when(r.cancel_at ?? r.current_period_end)}`
                           : r.state === "failed_payment"
                             ? `since ${when(r.updated_at)}`
-                            : `renews ${when(r.current_period_end)}`}
+                            : !r.granted
+                              ? `renews ${when(r.current_period_end)}`
+                              : r.current_period_end
+                                ? `until ${when(r.current_period_end)}`
+                                : "no end"}
                     </div>
                   </div>
                   <IconChevronRight size={18} stroke={1.5} className="shrink-0 text-pencil" aria-hidden="true" />

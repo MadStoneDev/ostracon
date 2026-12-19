@@ -43,7 +43,7 @@ export function pageTitleFor(path: string | null | undefined): string {
     case "profile":
       if (second === "saved") return "Saved";
       if (second === "edit") return "Edit profile";
-      if (second === "analytics") return "Your analytics";
+      if (second === "analytics") return "Story stats";
       return parts[2] === "followers" ? "Followers" : parts[2] === "following" ? "Following" : "Profile";
     case "post":
       return "Post";

@@ -12,6 +12,8 @@ import {
   findChapter,
 } from "@ostracon/shared/story-rules";
 import { readingTimeMinutes } from "@ostracon/shared/reading";
+import { readerStyleOf } from "@/lib/server/reader-style";
+import { ReaderSurface } from "@/components/story/reader-style";
 import ChapterReader from "@/components/story/chapter-reader";
 import { SensitiveMark } from "@/components/feed/post/sensitive-mark";
 import ChapterReactions from "@/components/story/chapter-reactions";
@@ -60,7 +62,7 @@ export default async function ChapterPage({ params }: PageProps) {
     notFound();
   }
 
-  const [{ data: post }, { count: commentCount }, summaries] = await Promise.all([
+  const [{ data: post }, { count: commentCount }, summaries, readerStyle] = await Promise.all([
     supabase
       .from("fragments")
       .select("id, title, content, published_at, comments_open, reactions_open, is_nsfw, is_sensitive")
@@ -71,6 +73,7 @@ export default async function ChapterPage({ params }: PageProps) {
       .select("id", { count: "exact", head: true })
       .eq("fragment_id", current.id),
     loadReactionSummaries(client, [current.id]),
+    readerStyleOf(user?.id ?? null),
   ]);
   if (!post) notFound();
 
@@ -91,6 +94,7 @@ export default async function ChapterPage({ params }: PageProps) {
 
   return (
     <article className="mx-auto flex w-full max-w-column flex-col">
+      <ReaderSurface initial={{ theme: readerStyle.theme, font: readerStyle.font }} allowed={readerStyle.allowed}>
       <ChapterReader
         storyId={story.id}
         chapterId={current.id}
@@ -182,6 +186,7 @@ export default async function ChapterPage({ params }: PageProps) {
           </Link>
         )}
       </nav>
+      </ReaderSurface>
     </article>
   );
 }

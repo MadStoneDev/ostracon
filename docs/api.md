@@ -406,6 +406,19 @@ Each notification has the post's `fragment_id` and links to
 (`category: "post_status"`, whatever the push settings) says the same and
 never includes the post's text.
 
+**Held (G.1).** While the writer is suspended or banned, nothing of theirs
+is released: it stays scheduled, with no notification, and goes up at the
+first run after the suspension ends. Staff can move it all to the writer's
+drafts instead (`unschedule_posts_of()`, migration 035; audited as
+`posts.unschedule`, and the writer is told).
+
+**Deleting a community (G.1)** sends everything scheduled in it back to its
+writers' drafts, without the community, in the same step (a trigger,
+migration 035), with the notification `scheduled_community_deleted`. They are
+never published without it.
+
+**Your Scheduled list** is [`GET /api/me/scheduled`](#get-apimescheduled).
+
 An error isn't an answer: if a check can't be read, the post stays scheduled
 and the next run tries again. After 3 failed runs in a row, staff get a push.
 
@@ -1527,6 +1540,7 @@ clears one. Session cookie or Bearer; account rules; write rate limit.
 | `displayName` | string \| null | Up to 40 characters, text-moderated. |
 | `bio` | string \| null | Up to 500 characters as typed; see [Bios](#bios). |
 | `avatarUrl` | string \| null | Your own upload: `POST /api/upload` with `prefix: avatars`. Checked by Sightengine before it was stored. |
+| `profileColour` | string \| null | An Ostracon+ perk: `coral`, `sea_glass`, `dusk`, `moss` or `ink` (`packages/shared/src/profile-colours.ts`). Without it `403` `plus_required`; clearing it is always allowed. |
 | `coverUrl` | string \| null | The profile banner. Your own upload: `prefix: covers`. Checked by Sightengine before it was stored. |
 
 `200`: what changed, and the profile as it is now, so the client can show
@@ -1617,6 +1631,28 @@ published draft leaves the list. Drafts sync between the web and the app
 because they live on the server. A saved draft keeps its kind, story and
 community: a chapter stays in its story, and the composers change the
 community only when the writer picks another (F.35).
+
+#### `GET /api/me/scheduled`
+
+Everything you have waiting to go up (posts, threads and chapters), soonest
+first; only ever yours (G.1). Same paging as drafts. Readable without
+Ostracon+, so someone whose support ended still sees what's queued.
+
+```json
+{
+  "scheduled": [
+    { "id": "uuid", "kind": "post", "title": null, "excerpt": "…", "communityId": "uuid", "communityName": "Poetry",
+      "scheduledFor": "2026-12-24T09:00:00Z", "revision": 3 }
+  ],
+  "nextCursor": null,
+  "total": 1
+}
+```
+
+Each also has the other draft fields. With `PATCH /api/posts/:id`: change
+the time with `{ "isDraft": false, "scheduledFor": "…", "revision": 3 }` (a
+new time needs Ostracon+), cancel with `{ "isDraft": true, "scheduledFor":
+null, "revision": 3 }`. Words: `packages/shared/src/scheduled.ts`.
 
 #### `GET /api/me/reacted`
 
@@ -1805,8 +1841,9 @@ Follows, blocks and mutes can't be written directly (migration 034).
     moderators can save too (before, row-level security let only admins
     and the request failed for moderators); since migration 027 only the
     server can change a community's images.
-  - `DELETE /api/communities/:name` (admins): deletes it and everything in
-    it. `200 { "success": true }`.
+  - `DELETE /api/communities/:name` (admins): deletes it. Posts scheduled
+    in it go back to their writers' drafts first (G.1, see Scheduled posts).
+    `200 { "success": true }`.
   - Since F.28 every route under `/api/communities/:name` goes through
     `apiAuth()` (so a suspended moderator can't act from the app either)
     and those with a body need `Content-Type: application/json` (`415`
@@ -2035,22 +2072,111 @@ The caller's supporter status and perks. Session cookie or Bearer; account
 rules; 60 a minute.
 
 ```json
-{ "plus": true, "features": ["schedule", "stats"] }
+{ "plus": true, "features": ["schedule", "stats", "colours", "pins", "collections", "reader"] }
 ```
 
 `plus` is true while a subscription is active (or past due while Stripe
-retries) and its paid period hasn't ended (a row staff add by hand counts
-the same). Perks
-(`features`): `schedule`, scheduling posts and chapters for later, and
-`stats`, Your stats (the website's `/profile/analytics`, checked on the
-server; others see "Ostracon+ is coming."). Story covers are free for
-everyone and aren't a perk (F.31). Use it to hide what the account
-can't use; the server enforces each perk anyway: `scheduledFor` in the
-future from a non-supporter (web or API) is `403`:
+retries) and its period hasn't ended. Ostracon+ given by staff (below) counts
+the same. Perks (`features`):
+
+| Feature | What | Routes |
+| --- | --- | --- |
+| `schedule` | Post later | `scheduledFor` in posts and chapters |
+| `stats` | Story stats | `GET /api/stories/:id/stats` |
+| `colours` | Profile colour | `profileColour` in `PATCH /api/profile` |
+| `pins` | Pinned posts | `PUT /api/posts/:id/pin` |
+| `collections` | Collections in Saved | `/api/me/collections` |
+| `reader` | Reader themes and fonts | `PUT /api/me/reader-style` |
+
+The supporter badge comes with support itself. Story covers, text size, night
+mode and reading progress are free for everyone. Use `features` to hide what
+the account can't use (what each is called and where it is:
+`packages/shared/src/plus-perks.ts`). The server checks every perk anyway
+and refuses with `403`:
 
 ```json
 { "error": "Scheduling posts is an Ostracon+ perk.", "code": "plus_required" }
 ```
+
+**When Ostracon+ ends** nothing is deleted. Each perk is worked out when it's
+read, so it takes effect at once and comes back as it was if support resumes:
+
+| Perk | After it ends |
+| --- | --- |
+| Profile colour | Coral and the ordinary cover again (`profileColour` is `null`) |
+| Pinned posts | None pinned; unpinning still works |
+| Collections | Read-only (`readOnly: true`): still there, every change is `plus_required` |
+| Story stats | Hidden: `plus_required`, and nothing is counted |
+| Reader style | The default (`paper`, `newsreader`) |
+| Scheduled posts | Already queued still go up. They can be edited or cancelled, not given a new time |
+
+### `PUT /api/posts/:id/pin` and `DELETE /api/posts/:id/pin`
+
+Pin one of your own posts to the top of your profile, or unpin it. No body,
+idempotent: `{ "pinned": true | false }`. Up to 3 (`409` `pins_full`), and
+only published, public posts that aren't anonymous (`403`). A pinned post
+that's deleted, removed or made less than public is unpinned by the database.
+
+### `GET /api/users/:id/pinned`
+
+`{ "postIds": ["uuid", …] }`, last pinned first; empty unless they're a
+supporter. Read the posts as you read any others: one you can't see isn't
+there. Show them first, with "Pinned", and leave them out of the list below.
+You can read your own rows of `pinned_posts`.
+
+### Collections
+
+Named folders inside Saved, up to 50, private to their owner (row-level
+security; not even staff). Names are 1–40 characters, one of each whatever
+the case. Copy and checks: `packages/shared/src/collections.ts`.
+
+- `GET /api/me/collections`: `{ "collections": [{ "id", "name", "count",
+  "createdAt" }], "readOnly": false }`, oldest first. With `?post=<id>` also
+  `containing`, the ids of those the post is in.
+- `POST /api/me/collections` `{ "name": "Rainy days" }`: `201` `{ "id",
+  "name" }`. `409` for a name you already use, or too many.
+- `GET /api/me/collections/:id`: `{ "id", "name", "readOnly", "items",
+  "nextCursor", "total" }`, the items as in `GET /api/me/saved`, last added
+  first.
+- `PATCH /api/me/collections/:id` `{ "name" }` renames; `DELETE` deletes it
+  (its posts stay saved).
+- `PUT /api/me/collections/:id/posts/:postId` adds a post, saving it if it
+  isn't saved; `DELETE` takes it out (it stays saved). `{ "inCollection":
+  true | false }`. Unsaving a post takes it out of every collection.
+
+Someone else's collection is `404`.
+
+### `GET /api/stories/:id/stats`
+
+For the story's author only (`404` for anyone else):
+
+```json
+{
+  "readers": 41, "followers": 12, "finished": 9, "completion": 22,
+  "chapters": [{ "id": "uuid", "title": "One", "number": 1, "readers": 41 }]
+}
+```
+
+`null` means fewer than 5 (0 included): show "Fewer than 5". The database
+never sends the number (`story_stats()`, migration 035), and nothing says who
+read. You aren't counted. `finished` is people who read every published
+chapter; `completion` is that as a percentage of readers. There are no stats
+for posts outside stories. Words: `packages/shared/src/story-stats.ts`.
+
+### `GET /api/me/reader-style` and `PUT /api/me/reader-style`
+
+The chapter reader's theme (`paper`, `sepia`, `sage`, `dusk`) and font
+(`newsreader`, `literata`, `geist`): `{ "allowed": true, "theme": "sepia",
+"font": "literata" }`. `PUT` takes either or both. Without Ostracon+,
+`allowed` is `false` and the rest is the default. The colours, day and night,
+are `READER_PALETTES` in `packages/shared/src/reader-style.ts`.
+
+### Given by staff
+
+Admins can grant Ostracon+ from a user's page in `/admin`, with an end date or
+none, and remove it. It's a `subscriptions` row with no plan and no Stripe ids
+(`grant_plus()` and `remove_plus()`, migration 035; audited as `plus.grant`
+and `plus.remove`). A paid subscription is never touched.
 
 ### Not on sale before Phase G
 
@@ -2059,7 +2185,7 @@ client shows a price, plan, buy button or upsell; the website says only
 "Ostracon+ is coming." `POST /api/stripe/checkout` is `403`:
 `{ "error": "Ostracon+ is coming.", "code": "not_on_sale" }`. Supporter
 badges, existing subscriptions ("Manage billing") and support granted by
-staff (a `subscriptions` row added by hand) keep working.
+staff (see Given by staff) keep working.
 
 ### Supporter badges (anyone)
 
@@ -2069,6 +2195,12 @@ subscriptions is. Call the database functions (migration 014) with any key:
 - `rpc("supporter_ids", { p_ids: ["uuid", …] })`: the ids among them (up to
   200) that are supporters now.
 - `rpc("is_supporter", { p_id: "uuid" })`: `true` or `false`.
+
+The badge is in the person's profile colour, coral by default:
+`profileColour` next to `supporter` on people in search results and on story
+authors (`null` unless they're a supporter who chose one). If you read
+`profiles.profile_colour` yourself, ignore it unless they're a supporter
+(`shownProfileColour`).
 
 ## First run
 
@@ -2385,6 +2517,7 @@ What the web side has done from the app's list
 | 20 | Comment likes through the server | Done (F.14): `PUT`/`DELETE /api/comments/:id/reactions`; direct writes to `comment_reactions` refused (migration 018). The app uses the route since F.16 |
 | 21 | Server-only keys in `profile_private.settings` | Done (F.14): the database refuses adding or changing the NSFW, age, moderation, billing and Ostracon+ keys (migration 018; see Settings). The app strips the full list since F.16 |
 | — | Reposts through the server (F.23) | Done: `PUT`/`DELETE /api/posts/:id/repost`; direct writes to `reposts` are refused (migration 022). The app uses the route since F.23 |
+| — | Ostracon+ perks (G.1) | Server done; the app gets them in G.2: `GET /api/me/scheduled`, `/api/posts/:id/pin`, `/api/users/:id/pinned`, `/api/me/collections`, `/api/stories/:id/stats`, `/api/me/reader-style`, `profileColour`. New notification type `scheduled_community_deleted`: its words are in `@ostracon/shared/notifications`, so builds from before G.1 show the general text |
 | — | No direct writes at all (F.36) | Done: migration 034 refuses every insert, update and delete from a client. New for the app: `PUT /api/me/settings`, `POST /api/conversations/:id/read`, `POST /api/notifications/read`, `DELETE /api/push/subscribe` with `all` |
 
 **E.7: message reaction removals (app change needed).** Removing a

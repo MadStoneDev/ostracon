@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+import { READER_PALETTES } from "@ostracon/shared/reader-style";
 import { PROFILE_COLOURS, profileColour } from "@ostracon/shared/profile-colours";
 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -119,4 +120,41 @@ test("profile colour schemes resolve, unknown values fall back to coral", () => 
   assert.equal(profileColour("nope").id, "coral");
   assert.equal(profileColour("dusk").main, "#8E86B5");
   assert.equal(Object.keys(PROFILE_COLOURS).length, 5);
+});
+
+test("profile colours: the text colour of each can be read by day and by night", () => {
+  for (const scheme of Object.values(PROFILE_COLOURS)) {
+    for (const [name, theme] of [["day", day], ["night", night]]) {
+      for (const bg of ["paper", "sheet"]) {
+        const ratio = contrast(hex(scheme.text[name]), theme[bg]);
+        assert.ok(ratio >= 4.5, `${scheme.id} text on ${name} ${bg} is ${ratio.toFixed(2)}:1`);
+      }
+    }
+  }
+});
+
+test("reader themes: globals.css has the shared colours, and all of it can be read", () => {
+  const kebab = (k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+  for (const [id, modes] of Object.entries(READER_PALETTES)) {
+    for (const [mode, base] of [["day", day], ["night", night]]) {
+      const prefix = mode === "night" ? "\\n  \\.dark " : "\\n  ";
+      const rule = css.match(new RegExp(`${prefix}\\[data-reader-theme="${id}"\\] \\{([^}]*)\\}`));
+      assert.ok(rule, `no ${mode} rule for ${id}`);
+      const theme = { ...base };
+      for (const [, name, r, g, b] of rule[1].matchAll(/--([a-z-]+):\s*(\d+)\s+(\d+)\s+(\d+)\s*;/g)) {
+        theme[name] = [Number(r), Number(g), Number(b)];
+      }
+      for (const [key, value] of Object.entries(modes[mode])) {
+        assert.deepEqual(theme[kebab(key)], hex(value), `${id} ${mode} ${key}`);
+      }
+      for (const [fg, bg] of TEXT_PAIRS.filter(([fg, bg]) => !/amber|moss/.test(fg + bg))) {
+        const ratio = contrast(theme[fg], theme[bg]);
+        assert.ok(ratio >= 4.5, `${id} ${mode}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1`);
+      }
+      for (const bg of ["paper", "sheet"]) {
+        const ratio = contrast(theme["rule-strong"], theme[bg]);
+        assert.ok(ratio >= 3, `${id} ${mode}: rule-strong on ${bg} is ${ratio.toFixed(2)}:1`);
+      }
+    }
+  }
 });

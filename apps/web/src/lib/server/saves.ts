@@ -81,16 +81,18 @@ type SavedRow = {
  * GET /api/me/saved). Read as you: posts you can no longer see (deleted,
  * hidden by visibility, blocks or NSFW, including an app's APP_NSFW), drafts
  * and posts not yet published are left out, so a page can be short; follow
- * nextCursor until it's null. `total` counts every page. Server only.
+ * nextCursor until it's null. `total` counts every page. With
+ * `collectionId`, only what's in that collection of yours, last added
+ * first. Server only.
  */
 export async function listSaved(
   supabase: SupabaseClient,
   userId: string,
-  options: { cursor?: string | null; limit?: number } = {},
+  options: { cursor?: string | null; limit?: number; collectionId?: string } = {},
 ): Promise<SavedPage> {
   const limit = options.limit ?? 20;
   let query = supabase
-    .from("saved_fragments")
+    .from(options.collectionId ? "saved_collection_items" : "saved_fragments")
     .select(
       `fragment_id, created_at, fragments (
         id, title, content, is_nsfw, is_draft, published_at, deleted_at, content_warning, story_id,
@@ -101,11 +103,12 @@ export async function listSaved(
     .order("created_at", { ascending: false })
     .order("fragment_id", { ascending: false })
     .limit(limit + 1);
+  if (options.collectionId) query = query.eq("collection_id", options.collectionId);
   const cursor = decodeProfileCursor(options.cursor);
   if (cursor) {
     query = query.or(`created_at.lt."${cursor.at}",and(created_at.eq."${cursor.at}",fragment_id.lt.${cursor.id})`);
   }
-  const [{ data, error }, total] = await Promise.all([query, countSaved(supabase, userId)]);
+  const [{ data, error }, total] = await Promise.all([query, countSaved(supabase, userId, options.collectionId)]);
   if (error) throw new Error(`saved: ${error.message}`);
   const rows = (data ?? []) as unknown as SavedRow[];
   const page = rows.slice(0, limit);
@@ -140,13 +143,15 @@ export async function listSaved(
  * as the list (the inner join drops posts RLS hides from you; drafts,
  * scheduled and deleted posts are filtered out).
  */
-async function countSaved(supabase: SupabaseClient, userId: string): Promise<number> {
-  const { count, error } = await supabase
-    .from("saved_fragments")
+export async function countSaved(supabase: SupabaseClient, userId: string, collectionId?: string): Promise<number> {
+  let query = supabase
+    .from(collectionId ? "saved_collection_items" : "saved_fragments")
     .select("fragment_id, fragments!inner(id)", { count: "exact", head: true })
     .eq("user_id", userId)
     .not("fragments.is_draft", "is", true)
     .is("fragments.deleted_at", null);
+  if (collectionId) query = query.eq("collection_id", collectionId);
+  const { count, error } = await query;
   if (error) throw new Error(`saved count: ${error.message}`);
   return count ?? 0;
 }

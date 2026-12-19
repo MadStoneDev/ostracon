@@ -10,6 +10,7 @@ import { parseR2PublicUrl, r2PublicBases } from "@/lib/r2-url";
 import { isQueueKind, isSuspensionHours, type QueueKind } from "@/lib/admin/queue-policy";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { anonymousAuthors, anonymousCommentAuthors } from "@/lib/server/post-owner";
+import { deleteCommunity } from "@/lib/server/communities";
 import { communityRuleTitles, siteRuleTitle } from "@/lib/site-rules";
 
 /**
@@ -645,10 +646,10 @@ export async function deleteCommunityAsAdmin(
 ): Promise<ActionResult> {
   const ctx = await requireAdminContext();
   if (!ctx.isAdmin) return { success: false, error: "Admins only" };
+  if (typeof communityId !== "string" || !UUID_RE.test(communityId)) return { success: false, error: "Community not found" };
 
-  const supabase = await createClient();
-  const { error } = await createAdminClient().from("communities").delete().eq("id", communityId);
-  if (error) return { success: false, error: error.message };
+  const deleted = await deleteCommunity(communityId);
+  if (!deleted.success) return { success: false, error: deleted.error };
 
   await logAdminAction(ctx.userId, {
     action: "community.delete",
@@ -659,4 +660,79 @@ export async function deleteCommunityAsAdmin(
 
   revalidatePath("/admin/communities");
   return { success: true };
+}
+
+/**
+ * Give someone Ostracon+ (G.1): until a date, or with no end (null). Admins
+ * only. Replaces a grant they already have; a paid subscription stays as it
+ * is. grant_plus() (migration 035) writes the audit log with it.
+ */
+export async function grantPlus(userId: string, until: string | null, reason?: string): Promise<ActionResult> {
+  const ctx = await requireAdminContext();
+  if (!ctx.isAdmin) return { success: false, error: "Admins only" };
+  // (Your own account too: it's how staff try the perks.)
+  if (typeof userId !== "string" || !UUID_RE.test(userId)) return { success: false, error: "User not found" };
+  if (isAnonymousAuthor(userId)) return { success: false, error: "That's the Anonymous placeholder, not a person" };
+  let end: string | null = null;
+  if (until !== null) {
+    const at = typeof until === "string" ? Date.parse(until) : NaN;
+    if (Number.isNaN(at) || at <= Date.now()) return { success: false, error: "Choose an end date in the future" };
+    end = new Date(at).toISOString();
+  }
+  const { error } = await createAdminClient().rpc("grant_plus", {
+    p_actor_id: ctx.userId,
+    p_target_id: userId,
+    p_until: end,
+    p_reason: reason?.trim().slice(0, 1000) || null,
+  });
+  if (error) {
+    console.error("[admin] grant Ostracon+:", error);
+    return { success: false, error: error.code === "P0002" ? "User not found" : "Couldn't grant Ostracon+" };
+  }
+  revalidatePath(`/admin/users/${userId}`);
+  revalidatePath("/admin/subscribers");
+  return { success: true };
+}
+
+/** Take back Ostracon+ given by staff. Admins only; in the audit log. */
+export async function removePlus(userId: string, reason?: string): Promise<ActionResult> {
+  const ctx = await requireAdminContext();
+  if (!ctx.isAdmin) return { success: false, error: "Admins only" };
+  if (typeof userId !== "string" || !UUID_RE.test(userId)) return { success: false, error: "User not found" };
+  const { data, error } = await createAdminClient().rpc("remove_plus", {
+    p_actor_id: ctx.userId,
+    p_target_id: userId,
+    p_reason: reason?.trim().slice(0, 1000) || null,
+  });
+  if (error) {
+    console.error("[admin] remove Ostracon+:", error);
+    return { success: false, error: "Couldn't remove Ostracon+" };
+  }
+  if (!data) return { success: false, error: "They have no Ostracon+ from staff" };
+  revalidatePath(`/admin/users/${userId}`);
+  revalidatePath("/admin/subscribers");
+  return { success: true };
+}
+
+/**
+ * Move everything someone has scheduled to their drafts (G.1), for a
+ * suspended writer whose posts are being held. Audited, and they're told
+ * (unschedule_posts_of(), migration 035).
+ */
+export async function unscheduleUserPosts(userId: string, reason?: string): Promise<ActionResult & { moved?: number }> {
+  const ctx = await requireAdminContext();
+  const blocked = await checkTarget(ctx, userId);
+  if (blocked) return { success: false, error: blocked };
+  const { data, error } = await createAdminClient().rpc("unschedule_posts_of", {
+    p_actor_id: ctx.userId,
+    p_target_id: userId,
+    p_reason: reason?.trim().slice(0, 1000) || null,
+  });
+  if (error) {
+    console.error("[admin] unschedule posts:", error);
+    return { success: false, error: "Couldn't move their scheduled posts" };
+  }
+  if (!data) return { success: false, error: "They have nothing scheduled" };
+  revalidatePath(`/admin/users/${userId}`);
+  return { success: true, moved: data as number };
 }

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ScheduledPage, ScheduledPost } from "@ostracon/shared/scheduled";
 import {
   decodeProfileCursor,
   draftKind,
@@ -104,6 +105,67 @@ export async function listDrafts(
   return {
     drafts,
     nextCursor: rows.length > limit && last ? encodeProfileCursor({ at: last.updatedAt, id: last.id }) : null,
+  };
+}
+
+/**
+ * Everything you've scheduled, soonest first, keyset-paged: posts, threads
+ * and chapters (the Scheduled section of Drafts, G.1).
+ */
+export async function listScheduled(
+  supabase: SupabaseClient,
+  userId: string,
+  options: { cursor?: string | null; limit?: number } = {},
+): Promise<ScheduledPage> {
+  const limit = options.limit ?? 20;
+  const mine = (columns: string, count?: { count: "exact"; head: true }) =>
+    supabase
+      .from("fragments")
+      .select(columns, count)
+      // (An anonymous post keeps its writer's id until it's up.)
+      .eq("user_id", userId)
+      .eq("is_draft", true)
+      .not("scheduled_for", "is", null)
+      .is("deleted_at", null);
+  let query = mine(`${DRAFT_COLUMNS}, scheduled_for, revision`)
+    .order("scheduled_for", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(limit + 1);
+  const cursor = decodeProfileCursor(options.cursor);
+  if (cursor) {
+    query = query.or(`scheduled_for.gt."${cursor.at}",and(scheduled_for.eq."${cursor.at}",id.gt.${cursor.id})`);
+  }
+  const [{ data, error }, { count, error: countError }] = await Promise.all([
+    query,
+    mine("id", { count: "exact", head: true }),
+  ]);
+  if (error || countError) throw new Error(`scheduled: ${(error ?? countError)!.message}`);
+  const rows = (data ?? []) as unknown as (DraftRow & { scheduled_for: string; revision: number })[];
+  const page = rows.slice(0, limit);
+  const communityIds = [...new Set(page.map((r) => r.community_id).filter((id): id is string => !!id))];
+  const [stories, communities] = await Promise.all([
+    storyTitles(supabase, page.map((r) => r.story_id).filter((id): id is string => !!id)),
+    communityIds.length
+      ? supabase.from("communities").select("id, name, display_name").in("id", communityIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const names = new Map(
+    ((communities.data ?? []) as { id: string; name: string; display_name: string | null }[]).map((c) => [
+      c.id,
+      c.display_name || c.name,
+    ]),
+  );
+  const scheduled: ScheduledPost[] = page.map((r) => ({
+    ...summary(r, stories),
+    scheduledFor: r.scheduled_for,
+    communityName: r.community_id ? (names.get(r.community_id) ?? null) : null,
+    revision: r.revision,
+  }));
+  const last = scheduled[scheduled.length - 1];
+  return {
+    scheduled,
+    nextCursor: rows.length > limit && last ? encodeProfileCursor({ at: last.scheduledFor, id: last.id }) : null,
+    total: count ?? scheduled.length,
   };
 }
 

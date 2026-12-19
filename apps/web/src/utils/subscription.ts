@@ -9,6 +9,8 @@ export type UserSubscription = {
   package_display_name: string;
   features: Record<string, unknown> | null;
   current_period_end: string | null;
+  /** Given by staff (G.1): no plan, nothing to bill. */
+  granted: boolean;
 };
 
 /**
@@ -26,6 +28,8 @@ export async function getUserSubscription(
       id,
       status,
       current_period_end,
+      stripe_subscription_id,
+      stripe_checkout_id,
       subscription_packages (
         name,
         display_name,
@@ -35,6 +39,10 @@ export async function getUserSubscription(
     )
     .eq("profile_id", userId)
     .in("status", ["active", "past_due"])
+    // (An end that has passed isn't current.)
+    .or(`status.eq.past_due,current_period_end.is.null,current_period_end.gt.${new Date().toISOString()}`)
+    // A paid one before a staff grant.
+    .order("stripe_subscription_id", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -50,6 +58,7 @@ export async function getUserSubscription(
     package_display_name: pkg?.display_name || "",
     features: pkg?.features || null,
     current_period_end: data.current_period_end,
+    granted: !data.stripe_subscription_id && !data.stripe_checkout_id,
   };
 }
 

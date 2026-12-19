@@ -35,11 +35,11 @@ test("entitlements: signed out 401; not a supporter: no perks", async () => {
   assert.equal(res.headers.get("cache-control"), "private, no-store");
 });
 
-test("entitlements: a supporter (active or past due, period not over) gets schedule and stats", async () => {
+test("entitlements: a supporter (active or past due, period not over) gets every perk", async () => {
   fake.db.subscriptions = [supporter(ALICE), supporter(BOB, { status: "past_due" })];
   assert.deepEqual(await json(await ent.GET(req("GET", "/api/me/entitlements", { as: "bearer:alice" }))), {
     plus: true,
-    features: ["schedule", "stats"],
+    features: ["schedule", "stats", "colours", "pins", "collections", "reader"],
   });
   assert.equal((await json(await ent.GET(req("GET", "/api/me/entitlements", { as: "bearer:bob" })))).plus, true);
 });

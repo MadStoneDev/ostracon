@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { FOLLOW_LIST_LIMIT } from "@ostracon/shared/profile-copy";
+import { shownProfileColour, type ProfileColourId } from "@ostracon/shared/profile-colours";
 import { reactedShown } from "@/lib/server/profile-tabs";
 
 export { FOLLOW_LIST_LIMIT };
@@ -21,6 +22,8 @@ export type PersonSummary = {
   is_verified: boolean;
   /** Ostracon+ (an active or past-due subscription). */
   supporter: boolean;
+  /** The colour they picked; null when they haven't, or their Ostracon+ ended. */
+  profileColour: ProfileColourId | null;
 };
 
 export type ProfileHeader = PersonSummary & {
@@ -44,7 +47,7 @@ export type ProfileHeader = PersonSummary & {
   reactedVisible: boolean;
 };
 
-const PERSON_COLUMNS = "id, username, display_name, avatar_url, bio, is_verified";
+const PERSON_COLUMNS = "id, username, display_name, avatar_url, bio, is_verified, profile_colour";
 
 /** Which of these users are Ostracon+ supporters. */
 export async function supporterIds(ids: string[]): Promise<Set<string>> {
@@ -68,6 +71,7 @@ export async function supporterIds(ids: string[]): Promise<Set<string>> {
 }
 
 function toPerson(row: Record<string, unknown>, supporters: Set<string>): PersonSummary {
+  const supporter = supporters.has(row.id as string);
   return {
     id: row.id as string,
     username: row.username as string,
@@ -75,7 +79,8 @@ function toPerson(row: Record<string, unknown>, supporters: Set<string>): Person
     avatar_url: (row.avatar_url as string | null) ?? null,
     bio: (row.bio as string | null) ?? null,
     is_verified: !!row.is_verified,
-    supporter: supporters.has(row.id as string),
+    supporter,
+    profileColour: shownProfileColour(row.profile_colour, supporter),
   };
 }
 

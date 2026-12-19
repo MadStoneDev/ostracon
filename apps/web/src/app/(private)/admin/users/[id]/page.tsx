@@ -6,6 +6,7 @@ import { loadUserHistory } from "@/lib/admin/context";
 import UserHistoryPanel from "@/components/admin/user-history-panel";
 import ModerationActions from "@/components/admin/moderation-actions";
 import RemoveContentButton from "@/components/admin/remove-content-button";
+import { PlusControls, UnscheduleButton } from "@/components/admin/plus-controls";
 import { SUBSCRIBER_STATE_LABELS } from "@/lib/admin/subscriber-state";
 import { accountsOnSameDevice } from "@/lib/server/device-links";
 import { AdminCard, AdminHeader, AdminLink, AdminRow, AdminSection, Meta } from "@/components/admin/admin-ui";
@@ -50,20 +51,41 @@ export default async function AdminUserPage({
       <UserHistoryPanel history={history} showEmail linkToUser={false} />
 
       <AdminSection title="Ostracon+">
-        <AdminRow className="justify-center">
+        <AdminRow className="justify-center gap-3">
           {history.subscription ? (
             <p className="text-ui text-ink">
               {SUBSCRIBER_STATE_LABELS[history.subscription.state]}
-              {history.subscription.packageName ? ` · ${history.subscription.packageName}` : ""}
+              {history.subscription.granted
+                ? " · given by staff"
+                : history.subscription.packageName
+                  ? ` · ${history.subscription.packageName}`
+                  : ""}
               {history.subscription.periodEnd
-                ? ` · period ends ${when(history.subscription.periodEnd)}`
-                : ""}
+                ? ` · ${history.subscription.granted ? "until" : "period ends"} ${when(history.subscription.periodEnd)}`
+                : history.subscription.granted && history.subscription.state === "active"
+                  ? " · no end"
+                  : ""}
             </p>
           ) : (
-            <p className="text-ui text-pencil">Not a subscriber.</p>
+            <p className="text-ui text-pencil">Not a supporter.</p>
           )}
+          {ctx.isAdmin && <PlusControls userId={p.id} username={p.username} hasGrant={history.hasGrant} />}
         </AdminRow>
       </AdminSection>
+
+      {history.scheduledPosts > 0 && (
+        <AdminSection title="Scheduled posts">
+          <AdminRow className="justify-center gap-3">
+            <p className="text-ui text-ink">
+              {history.scheduledPosts === 1 ? "1 post waiting." : `${history.scheduledPosts} posts waiting.`}{" "}
+              {p.status === "active"
+                ? "They go up at their times."
+                : "Held until the suspension ends, or until you move them to drafts."}
+            </p>
+            {canAct && <UnscheduleButton userId={p.id} username={p.username} />}
+          </AdminRow>
+        </AdminSection>
+      )}
 
       <AdminSection
         title="Recent posts"

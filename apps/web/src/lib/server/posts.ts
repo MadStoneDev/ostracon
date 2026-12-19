@@ -24,8 +24,8 @@ import {
 import { postTypeFor, wordCount } from "@ostracon/shared/story-rules";
 import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@ostracon/shared/blocked-tags";
 import { postOwner } from "@/lib/server/post-owner";
-import { isSupporter } from "@/lib/server/entitlements";
-import { PLUS_REQUIRED_MESSAGE, schedulesPost } from "@/lib/entitlements";
+import { perkRefusal } from "@/lib/server/entitlements";
+import { schedulesPost } from "@/lib/entitlements";
 import { notifyQuote, repostableOriginal } from "@/lib/server/reposts";
 import { notifyMentions } from "@/lib/server/mentions";
 
@@ -198,8 +198,7 @@ async function scheduleRefusal(
   alreadyScheduledFor: string | null = null,
 ): Promise<(WriteFailure & { code: string }) | null> {
   if (!schedulesPost(scheduledFor, alreadyScheduledFor)) return null;
-  if (await isSupporter(ctx.userId)) return null;
-  return { ...failure(PLUS_REQUIRED_MESSAGE, 403), code: "plus_required" };
+  return perkRefusal(ctx.userId, "schedule");
 }
 
 /** A live post, a draft, or one waiting for its time (migration 033). */

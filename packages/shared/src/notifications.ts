@@ -197,6 +197,10 @@ export const SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT =
 export const SCHEDULED_UNPUBLISHED_SENSITIVE_TEXT =
   "Your scheduled post wasn't published yet: check whether it should be marked sensitive";
 
+/** Its community was deleted, so it's back in drafts, however far off its time was (G.1). */
+export const SCHEDULED_COMMUNITY_DELETED_TEXT =
+  "Your scheduled post is back in your drafts because its community was deleted";
+
 /** Notifications from the site, not a person: the whole line. */
 export function systemNotificationText(type: string): string | null {
   switch (type) {
@@ -206,6 +210,8 @@ export function systemNotificationText(type: string): string | null {
       return SCHEDULED_UNPUBLISHED_COMMUNITY_TEXT;
     case "scheduled_unpublished_sensitive":
       return SCHEDULED_UNPUBLISHED_SENSITIVE_TEXT;
+    case "scheduled_community_deleted":
+      return SCHEDULED_COMMUNITY_DELETED_TEXT;
     case "appeal_approved":
       return "Your appeal was approved";
     case "appeal_rejected":
@@ -242,6 +248,7 @@ export function notificationHref(n: NotificationItem): string {
     case "scheduled_unpublished":
     case "scheduled_unpublished_community":
     case "scheduled_unpublished_sensitive":
+    case "scheduled_community_deleted":
       // Back in drafts: open it to edit (the app opens the draft).
       return n.fragment_id ? `/post/${n.fragment_id}/edit` : "/notifications";
   }
@@ -301,6 +308,7 @@ export function notificationIconName(type: string): NotificationIconName {
     case "community_join_approved":
     case "community_join_rejected":
     case "scheduled_unpublished_community":
+    case "scheduled_community_deleted":
       return "users";
     case "appeal_approved":
     case "appeal_rejected":

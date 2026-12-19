@@ -54,6 +54,68 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase G.1: Ostracon+ perks (2026-12-19)
+
+The server and the website; the app gets them in G.2. Nothing is for sale
+(`PLUS_ON_SALE` is off). One migration. The G.1 commit is local.
+
+Deploy:
+- [ ] **1. Migration 035** (`035_plus_perks.sql`, after 034), **before**
+      deploying: the new site needs it, the old one keeps working. Safe to
+      run twice. If you ever run 033 again, run 034 and 035 again after it.
+- [ ] **2. Push and deploy.**
+- [ ] **3. Types**: `npm run types` (I edited `database.types.ts` by hand).
+
+Admin (as an admin):
+- [ ] `/admin` › a user › Grant Ostracon+ with an end date: the badge shows,
+      and `/admin/subscribers` says "Given by staff · until …".
+- [ ] Change end date to No end, then Remove: the badge goes.
+- [ ] All three are in the audit log. A moderator doesn't see the buttons.
+
+Profile (grant yourself Ostracon+ first):
+- [ ] Edit profile › Profile colour: try each by day and night; the cover,
+      ring and badge change, for another account too.
+- [ ] Pin 3 posts from their menus; a 4th is refused; a followers-only or
+      anonymous post has no Pin. Another account sees them first.
+- [ ] Make a pinned post followers-only: it's unpinned.
+
+Saved:
+- [ ] Make a collection, add a post from its menu, rename it, take the post
+      out, delete the collection: the post is still in Saved.
+- [ ] Another account opening the collection's link gets "not found".
+
+Stories:
+- [ ] Your profile › Story stats, and the button on your story: small numbers
+      say "Fewer than 5". Open the same link from another account: it isn't
+      your story there.
+- [ ] In a chapter, the palette button: each theme and font, by day and
+      night, on a phone and a computer. Reload: it stuck.
+- [ ] From an account without Ostracon+: no palette button; text size, night
+      and progress still work.
+
+Scheduled posts:
+- [ ] Schedule a post, a thread and a chapter: all three are under Drafts ›
+      Scheduled. Change one's time, edit one, cancel one.
+- [ ] Schedule a post in a test community and delete the community: it's in
+      Drafts, with a notification.
+- [ ] Suspend a test account with a post due: it doesn't go up. Lift it: it
+      goes up on the next run. Again, with "Move to drafts" on its admin page.
+
+When it ends:
+- [ ] Remove a test account's Ostracon+ while it has a colour, pins, a
+      collection and a scheduled post: plain profile, nothing pinned, the
+      collection opens but can't be changed, no stats, and the scheduled post
+      still goes up.
+
+Settings › Ostracon+:
+- [ ] A supporter sees the perks, and each link opens the right place.
+      Anyone else sees "Coming soon" and no perks.
+
+To decide:
+- [ ] A story's public page shows its exact reader and follower counts to
+      everyone, small ones too (as before G.1). Story stats hide anything
+      under 5. Should the public page as well?
+
 ### Phase F.36: robustness fixes (2026-12-18)
 
 From `docs/audits/f30-f33-review.md`, after F.35's steps below (031 and 032

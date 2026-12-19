@@ -34,6 +34,9 @@ export async function buildAccountExport(
     notifications,
     communities,
     communityMemberships,
+    pins,
+    collections,
+    collectionItems,
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
     supabase.from("profile_private").select("*").eq("user_id", userId).maybeSingle(),
@@ -78,6 +81,9 @@ export async function buildAccountExport(
     supabase.from("notifications").select("*").eq("user_id", userId),
     supabase.from("communities").select("*").eq("created_by", userId),
     supabase.from("community_members").select("*").eq("user_id", userId),
+    supabase.from("pinned_posts").select("*").eq("user_id", userId),
+    supabase.from("saved_collections").select("*").eq("user_id", userId),
+    supabase.from("saved_collection_items").select("*").eq("user_id", userId),
   ]);
 
   return {
@@ -99,6 +105,9 @@ export async function buildAccountExport(
     notifications: notifications.data ?? [],
     communities_owned: communities.data ?? [],
     community_memberships: communityMemberships.data ?? [],
+    pinned_posts: pins.data ?? [],
+    saved_collections: collections.data ?? [],
+    saved_collection_items: collectionItems.data ?? [],
   };
 }
 

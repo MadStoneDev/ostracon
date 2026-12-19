@@ -9,6 +9,10 @@ import Post from "@/components/feed/single-post";
 import { IconSquareRoundedPlus } from "@tabler/icons-react";
 import Link from "next/link";
 import { PostSkeleton } from "@/components/ui/skeleton-loaders";
+import { IconPinFilled } from "@tabler/icons-react";
+import { PIN_COPY } from "@ostracon/shared/plus-perks";
+import { profileColour, type ProfileColourId } from "@ostracon/shared/profile-colours";
+import { accentText } from "@/lib/accent-text";
 import { postsEmpty } from "@ostracon/shared/profile-copy";
 
 // Types
@@ -23,17 +27,22 @@ export default function PostedFeed({
   currentUser,
   user,
   initialPostedFeed,
+  pinned = [],
+  colour = null,
   settings,
   userProfiles,
 }: {
   currentUser: User;
   user: Profile;
   initialPostedFeed: Fragment[] | null;
+  /** Pinned posts (Ostracon+): first, labelled, and left out of the list below. */
+  pinned?: Fragment[];
+  colour?: ProfileColourId | null;
   settings: any;
   userProfiles: Record<string, Profile>;
 }) {
   const {
-    data: posts,
+    data: loaded,
     loadMore,
     isLoading,
     hasMore,
@@ -42,6 +51,10 @@ export default function PostedFeed({
     fetchMoreData: async (page) =>
       await fetchPostedFeedWithInteractions(user.id, currentUser.id, page),
   });
+
+  const pinnedIds = new Set(pinned.map((p) => p.id));
+  const posts = [...pinned, ...loaded.filter((p) => !pinnedIds.has(p.id))];
+  const accent = accentText(profileColour(colour));
 
   // Check if current user is the profile owner
   const isViewingOwnProfile = currentUser.id === user.id;
@@ -89,6 +102,12 @@ export default function PostedFeed({
           <article
             key={`feed-post-${post.id}`}
           >
+            {pinnedIds.has(post.id) && (
+              <p className={`mb-1.5 flex items-center gap-1.5 px-1 text-ui-xs font-semibold ${accent.className}`} style={accent.style}>
+                <IconPinFilled size={14} aria-hidden="true" />
+                {PIN_COPY.label}
+              </p>
+            )}
             <Post
               postId={post.id}
               avatar_url={postUser?.avatar_url || ""}

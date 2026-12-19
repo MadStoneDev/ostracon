@@ -2,24 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { IconCalendarClock, IconX } from "@tabler/icons-react";
+import { fromLocalInput, toLocalInput } from "@/lib/local-time";
 
 interface SchedulePickerProps {
   scheduledFor: string | null;
   onChange: (iso: string | null) => void;
-}
-
-function toLocalInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function fromLocalInput(value: string): string | null {
-  if (!value) return null;
-  const d = new Date(value);
-  return isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 function formatShort(iso: string): string {

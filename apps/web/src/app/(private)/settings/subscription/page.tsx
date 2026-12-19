@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import { getUserSubscription } from "@/utils/subscription";
+import { isSupporter } from "@/lib/server/entitlements";
+import { PlusPerksList } from "@/components/subscription/plus-perks-list";
 import SubscriptionManager from "./subscription-manager";
 import { SettingsPage, SettingsPageHeader } from "@/components/settings/settings-ui";
 
@@ -27,7 +29,7 @@ export default async function SubscriptionPage() {
     .order("display_order", { ascending: true });
 
   // Get current subscription
-  const currentSubscription = await getUserSubscription(user.id);
+  const [currentSubscription, supporter] = await Promise.all([getUserSubscription(user.id), isSupporter(user.id)]);
 
   // Check for Stripe customer ID (owner-only profile_private table)
   const { data: profile } = await supabase
@@ -40,7 +42,9 @@ export default async function SubscriptionPage() {
     <SettingsPage>
       <SettingsPageHeader
         title="Ostracon+"
-        description={currentSubscription ? "Manage your subscription and billing." : undefined}
+        description={
+          currentSubscription && !currentSubscription.granted ? "Manage your subscription and billing." : undefined
+        }
       />
 
       <SubscriptionManager
@@ -48,6 +52,9 @@ export default async function SubscriptionPage() {
         currentSubscription={currentSubscription}
         hasStripeCustomer={!!profile?.stripe_customer_id}
       />
+
+      {/* Only for supporters: nothing here sells them to anyone else. */}
+      {supporter && <PlusPerksList />}
     </SettingsPage>
   );
 }

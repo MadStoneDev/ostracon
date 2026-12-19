@@ -1966,6 +1966,8 @@ export type Database = {
           show_nsfw_changed_at: string | null
           feed_tab: string | null
           welcomed_at: string | null
+          reader_theme: string | null
+          reader_font: string | null
         }
         Insert: {
           user_id: string
@@ -1978,6 +1980,8 @@ export type Database = {
           show_nsfw_changed_at?: string | null
           feed_tab?: string | null
           welcomed_at?: string | null
+          reader_theme?: string | null
+          reader_font?: string | null
         }
         Update: {
           user_id?: string
@@ -1990,6 +1994,8 @@ export type Database = {
           show_nsfw_changed_at?: string | null
           feed_tab?: string | null
           welcomed_at?: string | null
+          reader_theme?: string | null
+          reader_font?: string | null
         }
         Relationships: [
           {
@@ -2007,6 +2013,7 @@ export type Database = {
           username: string
           avatar_url: string | null
           cover_url: string | null
+          profile_colour: string | null
           cover_position: Json | null
           bio: string | null
           is_moderator: boolean | null
@@ -2024,6 +2031,7 @@ export type Database = {
           username: string
           avatar_url?: string | null
           cover_url?: string | null
+          profile_colour?: string | null
           cover_position?: Json | null
           bio?: string | null
           is_moderator?: boolean | null
@@ -2041,6 +2049,7 @@ export type Database = {
           username?: string
           avatar_url?: string | null
           cover_url?: string | null
+          profile_colour?: string | null
           cover_position?: Json | null
           bio?: string | null
           is_moderator?: boolean | null
@@ -2377,6 +2386,111 @@ export type Database = {
           },
         ]
       }
+      pinned_posts: {
+        Row: {
+          user_id: string
+          fragment_id: string
+          pinned_at: string
+        }
+        Insert: {
+          user_id: string
+          fragment_id: string
+          pinned_at?: string
+        }
+        Update: {
+          user_id?: string
+          fragment_id?: string
+          pinned_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pinned_posts_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pinned_posts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      saved_collection_items: {
+        Row: {
+          collection_id: string
+          user_id: string
+          fragment_id: string
+          created_at: string
+        }
+        Insert: {
+          collection_id: string
+          user_id: string
+          fragment_id: string
+          created_at?: string
+        }
+        Update: {
+          collection_id?: string
+          user_id?: string
+          fragment_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_collection_items_collection_fkey"
+            columns: ["collection_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "saved_collections"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "saved_collection_items_fragment_id_fkey"
+            columns: ["fragment_id"]
+            isOneToOne: false
+            referencedRelation: "fragments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saved_collection_items_saved_fkey"
+            columns: ["user_id", "fragment_id"]
+            isOneToOne: false
+            referencedRelation: "saved_fragments"
+            referencedColumns: ["user_id", "fragment_id"]
+          },
+        ]
+      }
+      saved_collections: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          name?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_collections_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       saved_fragments: {
         Row: {
           user_id: string
@@ -2701,7 +2815,7 @@ export type Database = {
         Row: {
           id: string
           profile_id: string
-          package_id: string
+          package_id: string | null
           status: string | null
           current_period_start: string | null
           current_period_end: string | null
@@ -2715,7 +2829,7 @@ export type Database = {
         Insert: {
           id?: string
           profile_id: string
-          package_id: string
+          package_id?: string | null
           status?: string | null
           current_period_start?: string | null
           current_period_end?: string | null
@@ -2729,7 +2843,7 @@ export type Database = {
         Update: {
           id?: string
           profile_id?: string
-          package_id?: string
+          package_id?: string | null
           status?: string | null
           current_period_start?: string | null
           current_period_end?: string | null
@@ -3541,6 +3655,70 @@ export type Database = {
           p_user_id: string
         }
         Returns: undefined
+      }
+      account_is_restricted: {
+        Args: {
+          p_status: string
+          p_until: string
+        }
+        Returns: boolean
+      }
+      due_scheduled_posts: {
+        Args: {
+          p_limit: number
+        }
+        Returns: {
+          id: string
+          user_id: string
+          title: string
+          content: string
+          revision: number
+        }[]
+      }
+      end_plus_grants: {
+        Args: {
+          p_target_id: string
+        }
+        Returns: number
+      }
+      grant_plus: {
+        Args: {
+          p_actor_id: string
+          p_target_id: string
+          p_until: string | null
+          p_reason: string | null
+        }
+        Returns: string
+      }
+      pin_post: {
+        Args: {
+          p_user_id: string
+          p_fragment_id: string
+        }
+        Returns: string
+      }
+      remove_plus: {
+        Args: {
+          p_actor_id: string
+          p_target_id: string
+          p_reason: string | null
+        }
+        Returns: boolean
+      }
+      story_stats: {
+        Args: {
+          p_story_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      unschedule_posts_of: {
+        Args: {
+          p_actor_id: string
+          p_target_id: string
+          p_reason: string | null
+        }
+        Returns: number
       }
       release_scheduled_post: {
         Args: {

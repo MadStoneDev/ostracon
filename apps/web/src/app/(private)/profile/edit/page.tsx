@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
+import { hasPerk } from "@/lib/server/entitlements";
 import ProfileEditForm from "@/components/profile/profile-edit-form";
 
 export default async function EditProfilePage() {
@@ -15,7 +16,7 @@ export default async function EditProfilePage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, username, display_name, bio, avatar_url, cover_url")
+    .select("id, username, display_name, bio, avatar_url, cover_url, profile_colour")
     .eq("id", user.id)
     .single();
 
@@ -30,7 +31,7 @@ export default async function EditProfilePage() {
       </section>
 
       <section className="pt-4">
-        <ProfileEditForm profile={profile} />
+        <ProfileEditForm profile={profile} canPickColour={await hasPerk(user.id, "colours")} />
       </section>
     </div>
   );

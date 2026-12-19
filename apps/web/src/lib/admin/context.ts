@@ -4,7 +4,7 @@ import { anonymousCommentLabel, isAnonymousAuthor } from "@ostracon/shared/anony
 import { communityRuleTitles } from "@/lib/site-rules";
 import { anonymousAuthors } from "@/lib/server/post-owner";
 import { htmlToPlainText } from "@/lib/content-safety";
-import { subscriberState, type SubscriberState } from "@/lib/admin/subscriber-state";
+import { currentSubscription, isStaffGrant, subscriberState, type SubscriberState } from "@/lib/admin/subscriber-state";
 
 /**
  * Context for the admin item view and user lookup: the content, the thread or
@@ -214,7 +214,13 @@ export type UserHistory = {
     status: string | null;
     packageName: string | null;
     periodEnd: string | null;
+    /** Given by staff, not paid for. */
+    granted: boolean;
   } | null;
+  /** There's a live staff grant to remove (they may also pay). */
+  hasGrant: boolean;
+  /** Posts waiting to go up: held while they're suspended or banned. */
+  scheduledPosts: number;
   recentPosts: {
     id: string;
     title: string | null;
@@ -274,6 +280,7 @@ export async function loadUserHistory(userId: string): Promise<UserHistory | nul
     { data: subscriptions },
     { data: posts },
     { data: authoredPosts },
+    { count: scheduledPosts },
   ] = await Promise.all([
     admin.auth.admin.getUserById(userId).catch(() => ({ data: { user: null } })),
     admin
@@ -297,10 +304,10 @@ export async function loadUserHistory(userId: string): Promise<UserHistory | nul
       .limit(15),
     admin
       .from("subscriptions")
-      .select("status, cancel_at, cancelled_at, current_period_end, created_at, subscription_packages(display_name)")
+      .select("status, cancel_at, cancelled_at, current_period_end, created_at, stripe_subscription_id, stripe_checkout_id, subscription_packages(display_name)")
       .eq("profile_id", userId)
       .order("created_at", { ascending: false })
-      .limit(1),
+      .limit(50),
     admin
       .from("fragments")
       .select("id, title, content, created_at, deleted_at")
@@ -310,6 +317,13 @@ export async function loadUserHistory(userId: string): Promise<UserHistory | nul
       .limit(10),
     // Reports on their posts (flags and posts_moderation) count against them.
     admin.from("fragments").select("id").or(ownPosts).limit(2000),
+    // (An anonymous one is still theirs until it goes up.)
+    admin
+      .from("fragments")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .not("scheduled_for", "is", null)
+      .is("deleted_at", null),
   ]);
 
   const postIds = (authoredPosts ?? []).map((p) => p.id as string);
@@ -337,7 +351,8 @@ export async function loadUserHistory(userId: string): Promise<UserHistory | nul
     ...(warnings ?? []).map((w) => w.issued_by),
   ]);
 
-  const sub = subscriptions?.[0] as Record<string, any> | undefined;
+  const subRows = (subscriptions ?? []) as (Record<string, any> & { status: string | null })[];
+  const sub = currentSubscription(subRows);
   const pkg = sub?.subscription_packages;
   const p = profile as Record<string, any>;
 
@@ -372,12 +387,15 @@ export async function loadUserHistory(userId: string): Promise<UserHistory | nul
     })),
     subscription: sub
       ? {
-          state: subscriberState(sub as { status: string | null }),
+          state: subscriberState(sub),
           status: sub.status ?? null,
           packageName: (Array.isArray(pkg) ? pkg[0]?.display_name : pkg?.display_name) ?? null,
           periodEnd: sub.current_period_end ?? null,
+          granted: isStaffGrant(sub),
         }
       : null,
+    hasGrant: subRows.some((r) => isStaffGrant(r) && ["active", "cancelling"].includes(subscriberState(r))),
+    scheduledPosts: scheduledPosts ?? 0,
     recentPosts: (posts ?? []).map((post) => ({
       id: post.id,
       title: post.title || null,

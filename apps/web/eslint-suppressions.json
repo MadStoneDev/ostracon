@@ -9,14 +9,6 @@
       "count": 5
     }
   },
-  "src/app/(private)/profile/analytics/page.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
   "src/app/api/cron/email-digest/route.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1

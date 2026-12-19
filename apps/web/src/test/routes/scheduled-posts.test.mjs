@@ -246,6 +246,56 @@ test("crisis wording: asked when scheduled, the answer kept, and checked again a
   assert.equal((await run()).published, 1);
 });
 
+test("G.1: a suspended or banned writer's posts are held, then go up once it's over", async () => {
+  const alice = fake.db.profiles.find((p) => p.id === ALICE);
+  for (const [status, until] of [["suspended", inMs(864e5)], ["suspended", null], ["banned", null]]) {
+    reset();
+    const before = { ...row() };
+    Object.assign(alice, { account_status: status, suspended_until: until });
+    const body = await run();
+    assert.deepEqual([body.published, body.unpublished, body.failed], [0, 0, 0], status);
+    assert.deepEqual(row(), before, "nothing about it changes");
+    assert.deepEqual([fake.db.notifications, fake.pushes], [[], []]);
+  }
+  Object.assign(alice, { account_status: "suspended", suspended_until: ago(1e3) });
+  assert.equal((await run()).published, 1, "a suspension that has run out");
+});
+
+test("G.1: deleting a community sends what's scheduled in it to drafts and tells the writers", async () => {
+  const community = await import("../../app/api/communities/[name]/route.ts");
+  reset({ community_id: K, scheduled_for: inMs(36e5) });
+  fake.db.community_members = [{ community_id: K, user_id: BOB, role: "admin" }, { community_id: K, user_id: ALICE, role: "member" }];
+  const del = (as) => community.DELETE(req("DELETE", "/api/communities/k", { as }), params({ name: "k" }));
+  assert.notEqual((await del("bearer:alice")).status, 200, "admins only");
+  assert.ok(row().scheduled_for);
+  assert.equal((await del("bearer:bob")).status, 200);
+  await settled();
+  assert.deepEqual([row().is_draft, row().scheduled_for, row().community_id], [true, null, null]);
+  assert.deepEqual(fake.db.notifications.map((n) => [n.user_id, n.type, n.fragment_id]), [[ALICE, "scheduled_community_deleted", POST]]);
+  assert.deepEqual(fake.pushes, [{ kind: "scheduled_unpublished", args: [ALICE, POST, "community_deleted"] }]);
+  assert.equal((await run()).published, 0);
+});
+
+test("G.1: the Scheduled list is the writer's own, and works after Ostracon+ ends", async () => {
+  const list = await import("../../app/api/me/scheduled/route.ts");
+  const get = async (as) => json(await list.GET(req("GET", "/api/me/scheduled", { as })));
+  reset({ scheduled_for: inMs(36e5), community_id: K });
+  fake.db.subscriptions = [];
+  const mine = await get("bearer:alice");
+  assert.equal(mine.total, 1);
+  assert.deepEqual([mine.scheduled[0].id, mine.scheduled[0].scheduledFor, mine.scheduled[0].communityName, mine.scheduled[0].revision], [POST, row().scheduled_for, "k", 2]);
+  assert.deepEqual((await get("bearer:bob")).scheduled, []);
+  assert.equal((await list.GET(req("GET", "/api/me/scheduled"))).status, 401);
+  // Lapsed: a new time is refused, cancelling isn't, and what's queued still goes up.
+  assert.equal((await patch({ isDraft: false, scheduledFor: inMs(72e5), revision: 2 })).status, 403);
+  row().scheduled_for = ago(1e3);
+  assert.equal((await run()).published, 1);
+  reset({ scheduled_for: inMs(36e5) });
+  fake.db.subscriptions = [];
+  assert.equal((await patch({ isDraft: true, scheduledFor: null, revision: 2 })).status, 200);
+  assert.deepEqual([row().is_draft, row().scheduled_for], [true, null]);
+});
+
 // --------------------------------------------------------------- the errors
 
 test("an error never takes a post back: it stays scheduled and goes up on the next run", async () => {

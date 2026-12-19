@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { after } from "next/server";
 import { createAdminClient } from "@/utils/supabase/admin";
+import { pushScheduledUnpublished } from "@/lib/push/events";
 import { r2PublicBases } from "@/lib/r2-url";
 import { failure, type WriteFailure } from "@/lib/server/write-auth";
 import { isOwnProfileImageUpload } from "@ostracon/shared/message-rules";
@@ -246,4 +248,34 @@ export async function updateCommunity(
     return failure("Failed to update community", 500);
   }
   return { success: true, community: data as CommunityRow };
+}
+
+/**
+ * Deletes a community (its members and requests go with it). What's
+ * scheduled in it goes back to drafts and the writers get a notification, in
+ * the same transaction (a trigger, migration 035); the pushes are sent here.
+ * Callers check who's asking.
+ */
+export async function deleteCommunity(communityId: string): Promise<{ success: true } | WriteFailure> {
+  const admin = createAdminClient();
+  const { data: scheduled, error: readError } = await admin
+    .from("fragments")
+    .select("id, user_id")
+    .eq("community_id", communityId)
+    .not("scheduled_for", "is", null)
+    .is("deleted_at", null);
+  // Only the pushes depend on it.
+  if (readError) console.error("[communities] scheduled posts:", readError);
+
+  const { error } = await admin.from("communities").delete().eq("id", communityId);
+  if (error) {
+    console.error("[communities] delete:", error);
+    return failure("Failed to delete community", 500);
+  }
+  after(async () => {
+    for (const post of (scheduled ?? []) as { id: string; user_id: string }[]) {
+      await pushScheduledUnpublished(post.user_id, post.id, "community_deleted");
+    }
+  });
+  return { success: true };
 }

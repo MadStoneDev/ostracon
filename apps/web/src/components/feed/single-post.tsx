@@ -477,6 +477,8 @@ export default function Post({
             anonymous={anonymous}
             isSaved={isSaved}
             onToggleSave={currentUser ? handleToggleSave : undefined}
+            onSaved={() => setIsSaved(true)}
+            visibility={visibility}
             onDelete={() => setShowDeleteConfirm(true)}
             onWhoReacted={currentUser ? () => setPeopleTab(REACTIONS_TAB) : undefined}
             onRemoveFromCommunity={moderateCommunity ? () => setShowModRemove(true) : undefined}

@@ -64,7 +64,7 @@ export default function FollowList({
                 <Link href={`/profile/${p.username}`} className="flex min-w-0 flex-1 flex-col gap-0.5 hover:text-coral-ink">
                   <span className="flex min-w-0 items-center gap-1.5 text-ui-lg font-medium">
                     <span className="truncate">{personName(p.display_name, p.username)}</span>
-                    {p.supporter && <SupporterBadge size={18} />}
+                    {p.supporter && <SupporterBadge colour={p.profileColour} size={18} />}
                     {p.is_verified && <VerifiedBadge size={18} />}
                   </span>
                   <span className="truncate text-ui-sm text-pencil">{personSubtitle(p.username, bioPlainText(p.bio))}</span>

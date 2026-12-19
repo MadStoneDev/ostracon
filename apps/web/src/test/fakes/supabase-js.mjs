@@ -22,9 +22,13 @@ const OWNER = {
   muted_conversations: "user_id",
   muted_words: "user_id",
   profile_photos: "user_id",
+  pinned_posts: "user_id",
+  saved_collections: "user_id",
+  saved_collection_items: "user_id",
+  subscriptions: "profile_id",
 };
 /** Tables only the owner can read. */
-const PRIVATE = new Set(["muted_conversations", "push_tokens", "profile_private", "blocked_users", "muted_users", "notifications", "saved_fragments", "muted_words"]);
+const PRIVATE = new Set(["muted_conversations", "push_tokens", "profile_private", "blocked_users", "muted_users", "notifications", "saved_fragments", "muted_words", "pinned_posts", "saved_collections", "saved_collection_items", "subscriptions"]);
 /** Migration 032: clients can't touch this table at all. */
 const CLOSED = new Set(["fragment_reactions"]);
 /** Migration 032: the rows a signed-in caller can read. */
@@ -58,12 +62,29 @@ function scheduleState(row, wasDraft) {
   else Object.assign(row, { sensitive_confirmed: false, release_failures: 0 });
 }
 const MODS = ["admin", "moderator"];
+/** Suspended (and it isn't over) or banned: their scheduled posts are held (035). */
+function restricted(userId) {
+  const p = table("profiles").find((x) => x.id === userId);
+  return p?.account_status === "banned" || (p?.account_status === "suspended" && (!p.suspended_until || Date.parse(p.suspended_until) > Date.now()));
+}
+const supports = (userId) =>
+  table("subscriptions").some((s) => s.profile_id === userId && ["active", "past_due"].includes(s.status) && (!s.current_period_end || Date.parse(s.current_period_end) > Date.now()));
+/** Back to drafts, as the database does it: the post, and a notification. */
+function unschedule(post, type) {
+  post.scheduled_for = null;
+  post.revision++;
+  scheduleState(post, true);
+  if (type) table("notifications").push({ id: randomUUID(), user_id: post.user_id, type, fragment_id: post.id });
+}
+const grants = (userId) => table("subscriptions").filter((s) => s.profile_id === userId && !s.stripe_subscription_id && !s.stripe_checkout_id && supports(userId) && s.status === "active");
+const audit = (actor_id, action, target_id, reason) => table("moderation_audit_log").push({ id: randomUUID(), actor_id, action, target_id, reason });
 /** Functions only the scheduled job calls (033), for nobody in particular. */
 const SERVICE_RPCS = {
   release_scheduled_post: ({ p_id, p_revision, p_crisis }) => {
     const post = table("fragments").find((f) => f.id === p_id);
     if (!post?.scheduled_for || post.deleted_at || post.revision !== p_revision) return { data: "changed", error: null };
     if (Date.parse(post.scheduled_for) > Date.now()) return { data: "not_due", error: null };
+    if (restricted(post.user_id)) return { data: "held", error: null };
     const writer = post.user_id;
     let why = null;
     if (post.community_id) {
@@ -97,6 +118,48 @@ const SERVICE_RPCS = {
       post.user_id = "00000000-0000-4000-a000-00000000a404";
     }
     return { data: "published", error: null };
+  },
+  // Migration 035.
+  due_scheduled_posts: ({ p_limit }) => ({
+    data: table("fragments")
+      .filter((f) => f.scheduled_for && Date.parse(f.scheduled_for) <= Date.now() && !f.deleted_at && !restricted(f.user_id))
+      .slice(0, p_limit)
+      .map(({ id, user_id, title, content, revision }) => ({ id, user_id, title, content, revision })),
+    error: null,
+  }),
+  pin_post: ({ p_user_id, p_fragment_id }) => {
+    if (!supports(p_user_id)) return { data: "plus_required", error: null };
+    const f = table("fragments").find((x) => x.id === p_fragment_id);
+    if (!f || f.user_id !== p_user_id || f.visibility !== "public" || f.is_draft || f.deleted_at || f.is_anonymous) return { data: "not_allowed", error: null };
+    const mine = table("pinned_posts").filter((p) => p.user_id === p_user_id);
+    if (mine.some((p) => p.fragment_id === p_fragment_id)) return { data: "pinned", error: null };
+    if (mine.length >= 3) return { data: "full", error: null };
+    table("pinned_posts").push({ user_id: p_user_id, fragment_id: p_fragment_id, pinned_at: new Date().toISOString() });
+    return { data: "pinned", error: null };
+  },
+  story_stats: ({ p_story_id, p_user_id }) => {
+    const story = table("stories").find((s) => s.id === p_story_id && s.user_id === p_user_id);
+    return { data: story ? { readers: 6, followers: null, finished: null, completion: null, chapters: [] } : null, error: null };
+  },
+  grant_plus: ({ p_actor_id, p_target_id, p_until, p_reason }) => {
+    if (!table("profiles").some((p) => p.id === p_target_id)) return { data: null, error: { code: "P0002", message: "not found" } };
+    grants(p_target_id).forEach((s) => (s.status = "cancelled"));
+    const id = randomUUID();
+    table("subscriptions").push({ id, profile_id: p_target_id, status: "active", current_period_end: p_until });
+    audit(p_actor_id, "plus.grant", p_target_id, p_reason);
+    return { data: id, error: null };
+  },
+  remove_plus: ({ p_actor_id, p_target_id, p_reason }) => {
+    const live = grants(p_target_id);
+    live.forEach((s) => (s.status = "cancelled"));
+    if (live.length) audit(p_actor_id, "plus.remove", p_target_id, p_reason);
+    return { data: live.length > 0, error: null };
+  },
+  unschedule_posts_of: ({ p_actor_id, p_target_id, p_reason }) => {
+    const posts = table("fragments").filter((f) => f.user_id === p_target_id && f.scheduled_for && !f.deleted_at);
+    posts.forEach((f) => unschedule(f, null));
+    if (posts.length) audit(p_actor_id, "posts.unschedule", p_target_id, p_reason);
+    return { data: posts.length, error: null };
   },
   note_release_failure: ({ p_id, p_revision }) => {
     const post = table("fragments").find((f) => f.id === p_id && f.scheduled_for && f.revision === p_revision);
@@ -159,6 +222,9 @@ const UNIQUE = {
   profiles: ["id"],
   profile_private: ["user_id"],
   community_members: ["community_id", "user_id"],
+  saved_fragments: ["user_id", "fragment_id"],
+  saved_collection_items: ["collection_id", "fragment_id"],
+  saved_collections: ["user_id", "name"],
 };
 
 const table = (name) => (fake.db[name] ??= []);
@@ -275,7 +341,7 @@ class Query {
           out.push(existing);
         } else {
           if (this.name === "fragments") scheduleState(row, true);
-          if (!("id" in row) && !["follows", "blocked_users", "muted_users", "muted_conversations", "profile_private", "community_members"].includes(this.name)) row.id = randomUUID();
+          if (!("id" in row) && !["follows", "blocked_users", "muted_users", "muted_conversations", "profile_private", "community_members", "saved_fragments", "saved_collection_items", "pinned_posts"].includes(this.name)) row.id = randomUUID();
           rows.push(row);
           out.push(row);
         }
@@ -295,6 +361,15 @@ class Query {
       return this.returning ? this.finish(targets) : { data: null, error: null };
     }
     // delete
+    if (this.name === "communities") {
+      // trg_communities_unschedule_posts (035): never published without it.
+      const gone = new Set(targets.map((c) => c.id));
+      for (const f of table("fragments")) {
+        if (!gone.has(f.community_id)) continue;
+        if (f.scheduled_for) unschedule(f, "scheduled_community_deleted");
+        f.community_id = null;
+      }
+    }
     fake.db[this.name] = rows.filter((r) => !targets.includes(r));
     return this.returning ? this.finish(targets) : { data: null, error: null };
   }

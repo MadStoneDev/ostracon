@@ -5,6 +5,7 @@ import { readingRateLimiter, writeRateLimiter } from "@/utils/rate-limit";
 import { moderateText } from "@/utils/text-moderation";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import { checkCommunityPosting } from "@/lib/server/posts";
+import { shownProfileColour, type ProfileColourId } from "@ostracon/shared/profile-colours";
 import { supporterIds } from "@/lib/server/profiles";
 import { isOwnUpload, STORY_COVER_PREFIX } from "@ostracon/shared/message-rules";
 import { r2PublicBases } from "@/lib/r2-url";
@@ -446,6 +447,8 @@ export type StoryView = {
     is_verified: boolean | null;
     /** An Ostracon+ supporter (the rosette after their name). */
     supporter: boolean;
+    /** Their profile colour, while they're a supporter. */
+    profileColour: ProfileColourId | null;
   } | null;
   community: { id: string; name: string; display_name: string | null } | null;
   isOwner: boolean;
@@ -479,7 +482,7 @@ export async function getStoryView(
     await Promise.all([
       supabase
         .from("profiles")
-        .select("id, username, display_name, avatar_url, is_verified")
+        .select("id, username, display_name, avatar_url, is_verified, profile_colour")
         .eq("id", row.user_id)
         .maybeSingle(),
       row.community_id
@@ -527,7 +530,15 @@ export async function getStoryView(
   return {
     story: row,
     author: author
-      ? { ...(author as Omit<NonNullable<StoryView["author"]>, "supporter">), supporter: supporters.has(row.user_id) }
+      ? {
+          id: author.id as string,
+          username: author.username as string,
+          display_name: (author.display_name as string | null) ?? null,
+          avatar_url: (author.avatar_url as string | null) ?? null,
+          is_verified: (author.is_verified as boolean | null) ?? null,
+          supporter: supporters.has(row.user_id),
+          profileColour: shownProfileColour(author.profile_colour, supporters.has(row.user_id)),
+        }
       : null,
     community: (community as StoryView["community"]) ?? null,
     isOwner: viewerId === row.user_id,

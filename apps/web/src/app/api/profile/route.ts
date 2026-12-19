@@ -4,7 +4,8 @@ import { readJsonBody, respond } from "@/lib/server/api";
 import { editProfile } from "@/lib/server/profile";
 
 /**
- * PATCH /api/profile: change your display name, bio, avatar or cover
+ * PATCH /api/profile: change your display name, bio, avatar, cover or
+ * (Ostracon+) profile colour
  * (docs/api.md). Send only the fields to change; null or "" clears one.
  * Same checks as the web's Edit profile (src/lib/server/profile.ts).
  */
@@ -22,6 +23,7 @@ export async function PATCH(request: Request) {
       bio: body.bio,
       avatarUrl: body.avatarUrl,
       coverUrl: body.coverUrl,
+      profileColour: body.profileColour,
     }),
   );
 }

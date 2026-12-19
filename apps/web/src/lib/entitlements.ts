@@ -6,10 +6,13 @@
 
 /**
  * Perks an Ostracon+ supporter gets. The server enforces each one:
- * "schedule" (posting later) and "stats" (Your stats, /profile/analytics).
- * Story covers are free for everyone (F.31) and aren't a perk.
+ * "schedule" (posting later), "stats" (story stats, /profile/analytics),
+ * "colours" (a profile colour), "pins" (pinned posts), "collections"
+ * (folders in Saved) and "reader" (reader themes and fonts) (G.1). Story
+ * covers are free for everyone (F.31) and aren't a perk. Where each one is:
+ * packages/shared/src/plus-perks.ts.
  */
-export const PLUS_FEATURES = ["schedule", "stats"] as const;
+export const PLUS_FEATURES = ["schedule", "stats", "colours", "pins", "collections", "reader"] as const;
 export type PlusFeature = (typeof PLUS_FEATURES)[number];
 
 export type SubscriptionRow = {
@@ -38,7 +41,15 @@ export function entitlementsFor(plus: boolean): Entitlements {
   return { plus, features: plus ? [...PLUS_FEATURES] : [] };
 }
 
-export const PLUS_REQUIRED_MESSAGE = "Scheduling posts is an Ostracon+ perk.";
+/** What a refusal says (403, code "plus_required"). */
+export const PLUS_REQUIRED_MESSAGES: Record<PlusFeature, string> = {
+  schedule: "Scheduling posts is an Ostracon+ perk.",
+  stats: "Story stats are an Ostracon+ perk.",
+  colours: "Profile colours are an Ostracon+ perk.",
+  pins: "Pinning posts is an Ostracon+ perk.",
+  collections: "Collections are an Ostracon+ perk.",
+  reader: "Reader themes and fonts are an Ostracon+ perk.",
+};
 
 /**
  * Does this save schedule a post for later? A time in the future (a minute's

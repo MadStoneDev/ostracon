@@ -15,6 +15,8 @@ import { likeExactly, usernameMessage } from "@ostracon/shared/usernames";
 import { isOwnProfileImageUpload } from "@ostracon/shared/message-rules";
 import { checkBio, MAX_BIO_LENGTH } from "@ostracon/shared/bio";
 import { r2PublicBases } from "@/lib/r2-url";
+import { isSupporter, perkRefusal } from "@/lib/server/entitlements";
+import { isProfileColourId, shownProfileColour, type ProfileColourId } from "@ostracon/shared/profile-colours";
 import { setDateOfBirth } from "@/lib/server/date-of-birth";
 import { failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 
@@ -142,6 +144,8 @@ export type ProfileEditInput = {
   avatarUrl?: unknown;
   /** One of your own uploads through /api/upload (covers), or null/"" to clear. */
   coverUrl?: unknown;
+  /** Ostracon+: a colour (packages/shared/src/profile-colours.ts). null or "" for none. */
+  profileColour?: unknown;
 };
 
 /**
@@ -174,12 +178,13 @@ export type SavedProfile = {
   bio: string | null;
   avatarUrl: string | null;
   coverUrl: string | null;
+  profileColour: ProfileColourId | null;
 };
 
 export async function editProfile(
   ctx: WriteContext,
   input: ProfileEditInput,
-): Promise<{ success: true; updated: string[]; profile: SavedProfile } | WriteFailure> {
+): Promise<{ success: true; updated: string[]; profile: SavedProfile } | (WriteFailure & { code?: string })> {
   const updateData: Record<string, string | null> = {};
 
   if (input.bio !== undefined) {
@@ -211,6 +216,15 @@ export async function editProfile(
     updateData.cover_url = checked.value;
   }
 
+  if (input.profileColour !== undefined) {
+    const colour = input.profileColour || null;
+    if (colour !== null && !isProfileColourId(colour)) return failure("That isn't one of the colours", 400);
+    // Before anything is written. Going back to none is always fine.
+    const refused = colour === null ? null : await perkRefusal(ctx.userId, "colours");
+    if (refused) return refused;
+    updateData.profile_colour = colour;
+  }
+
   if (Object.keys(updateData).length === 0 && input.displayName === undefined) {
     return failure("No fields to update", 400);
   }
@@ -233,13 +247,14 @@ export async function editProfile(
     if ("bio" in updateData) updated.push("bio");
     if ("avatar_url" in updateData) updated.push("avatarUrl");
     if ("cover_url" in updateData) updated.push("coverUrl");
+    if ("profile_colour" in updateData) updated.push("profileColour");
   }
 
   // Read back what's stored now, so clients can show it without another
   // round trip (and without a cached copy getting in the way).
   const { data: row } = await ctx.supabase
     .from("profiles")
-    .select("id, username, display_name, bio, avatar_url, cover_url")
+    .select("id, username, display_name, bio, avatar_url, cover_url, profile_colour")
     .eq("id", ctx.userId)
     .maybeSingle();
   const r = (row ?? {}) as Record<string, string | null>;
@@ -253,6 +268,7 @@ export async function editProfile(
       bio: r.bio ?? null,
       avatarUrl: r.avatar_url ?? null,
       coverUrl: r.cover_url ?? null,
+      profileColour: shownProfileColour(r.profile_colour, await isSupporter(ctx.userId)),
     },
   };
 }

@@ -78,26 +78,32 @@ export default function SubscriptionManager({
       {currentSubscription && (
         <div className="p-4 rounded-card border border-rule bg-sheet text-ink">
           <h2 className="font-reading text-lg font-semibold">
-            Current Plan: {currentSubscription.package_display_name}
+            {currentSubscription.granted
+              ? "You have Ostracon+"
+              : `Current Plan: ${currentSubscription.package_display_name || "Ostracon+"}`}
           </h2>
-          <p className="text-ui text-pencil mt-1">
-            Status:{" "}
-            <span className="capitalize font-medium">
-              {currentSubscription.status}
-            </span>
-          </p>
-          {currentSubscription.current_period_end && (
-            <p className="text-ui text-pencil">
-              {currentSubscription.status === "active"
-                ? "Renews"
-                : "Expires"}:{" "}
-              {new Date(
-                currentSubscription.current_period_end,
-              ).toLocaleDateString()}
+          {currentSubscription.granted ? (
+            <p className="text-ui text-pencil mt-1">
+              Given to you by the Ostracon team
+              {currentSubscription.current_period_end
+                ? `, until ${new Date(currentSubscription.current_period_end).toLocaleDateString()}.`
+                : "."}
             </p>
+          ) : (
+            <>
+              <p className="text-ui text-pencil mt-1">
+                Status: <span className="capitalize font-medium">{currentSubscription.status}</span>
+              </p>
+              {currentSubscription.current_period_end && (
+                <p className="text-ui text-pencil">
+                  {currentSubscription.status === "active" ? "Renews" : "Expires"}:{" "}
+                  {new Date(currentSubscription.current_period_end).toLocaleDateString()}
+                </p>
+              )}
+            </>
           )}
 
-          {hasStripeCustomer && (
+          {hasStripeCustomer && !currentSubscription.granted && (
             <button
               onClick={handleManageBilling}
               className={cn(buttonVariants({ variant: "secondary" }), "mt-3")}

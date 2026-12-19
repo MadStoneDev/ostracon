@@ -1,7 +1,13 @@
 ﻿import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 
-export default async function ProfileRedirect() {
+/** Your own profile, on the tab asked for (/profile?tab=drafts). */
+export default async function ProfileRedirect({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
+  const { tab } = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -26,5 +32,5 @@ export default async function ProfileRedirect() {
 
   const username = checkUser.data!.username;
 
-  redirect(`/profile/${username}`);
+  redirect(`/profile/${username}${typeof tab === "string" ? `?tab=${encodeURIComponent(tab)}` : ""}`);
 }

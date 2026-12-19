@@ -118,10 +118,9 @@ The writer can mark any post, thread post or story chapter **sensitive**, when p
 plan, a buy button or an upsell; where Ostracon+ would be sold the website
 says only "Ostracon+ is coming." (Settings › Ostracon+ reads "Coming soon"
 unless you're a supporter). The drawer and account menu don't list it. The
-supporter badge, existing subscriptions and support staff grant by hand
-keep working. **Story covers are free for everyone.** **Your stats** is a
-perk: the Settings row shows only to supporters, and the page checks on
-the server.
+supporter badge, existing subscriptions and Ostracon+ granted by staff in
+`/admin` keep working. **Story covers are free for everyone.** Perks and the
+ways into them show only to supporters, and the server checks each one.
 
 - Profile colour schemes:
 
@@ -133,7 +132,14 @@ the server.
   | Moss | #9AAE7E | #CCD8B8 |
   | Ink | #3A3632 | #6E665E |
 
-- Pinned post, scheduled posts (split Post button → schedule sheet), Your stats and story stats, bookmark collections, reading mode and offline stories. (Story covers are free: F.31.)
+  The colour is the profile's cover (when there's no banner photo), the ring round the photo, the badge everywhere and the "Pinned" label. The main and light colours are never text: each scheme also has a day and a night text colour that holds 4.5:1 (`packages/shared/src/profile-colours.ts`, tested). Picked in Edit profile: 44px round swatches, half light and half main, the chosen one ringed in ink; "None" is the ordinary profile.
+- **Pinned posts:** up to 3, first on the profile, each under a small filled pin and "Pinned" in the profile's text colour. Pinned and unpinned from the post's menu.
+- **Scheduled posts:** the split Post button opens the schedule sheet. Drafts starts with its own section, "Scheduled · 2": title, time, then kind and community, with Edit, Change time and Cancel schedule in the row's menu. It isn't there when nothing is scheduled.
+- **Story stats** (it replaces Your stats; posts outside stories have none, and nothing suggests a "best time to post"): three figures, Readers, Following and Read every chapter, then a coral bar per chapter. Anything under 5 is "Fewer than 5" with no bar. Never who.
+- **Collections:** at the top of Saved, a row each (44px bookmark tile in a profile colour, name, count) and a dashed "New collection" button. "Add to collection" in a post's menu opens a checklist sheet. When Ostracon+ has ended they stay, with "Read-only" wording and no controls.
+- **Reader style:** a palette button in the chapter header opens a sheet with the themes (Paper, Sepia, Sage, Dusk) and fonts (Newsreader, Literata, Geist). Each theme has a day and a night set, so the night button works in all of them; contrast is tested like the main tokens. The theme covers the chapter page only. Text size, night and progress stay free.
+- **Settings › Ostracon+** lists a supporter's perks and where each one is, linked where there's a page. Everyone else sees "Coming soon".
+- Not built yet: offline stories.
 
 ## Screens
 | Screen | File | Status |

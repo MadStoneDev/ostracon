@@ -38,6 +38,7 @@ export function storyViewJson(v: StoryView) {
           avatarUrl: v.author.avatar_url,
           verified: !!v.author.is_verified,
           supporter: v.author.supporter,
+          profileColour: v.author.profileColour,
         }
       : null,
     community: v.community

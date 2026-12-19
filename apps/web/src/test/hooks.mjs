@@ -19,6 +19,7 @@ const FAKED = {
   "next/server": "next-server.mjs",
   "next/headers": "next-headers.mjs",
   "next/cache": "next-cache.mjs",
+  "next/navigation": "next-navigation.mjs",
 };
 
 function firstExisting(base) {
