@@ -24,7 +24,7 @@ import { useUnread } from "@/state/unread";
 import { useColors, useTheme } from "@/theme/theme";
 import { FONTS, MOTION, RADII } from "@/theme/tokens";
 import { IconLock, IconPlus } from "./icons";
-import { Avatar, Icon, Txt } from "./ui";
+import { Avatar, Icon, Switch, Txt } from "./ui";
 
 /** The drawer's width (Drawer.dc.html), never wider than most of the screen. */
 const WIDTH = 304;
@@ -313,18 +313,8 @@ function DrawerContent({ onClose, topInset, bottomInset }: { onClose: () => void
         style={({ pressed }) => [rowStyle(48), { justifyContent: "space-between" }, pressed && { backgroundColor: c.sand }]}
       >
         <Txt variant="ui">Night</Txt>
-        <View
-          style={{
-            width: 44,
-            height: 26,
-            borderRadius: RADII.pill,
-            padding: 3,
-            backgroundColor: night ? c.coral : c.rule,
-            alignItems: night ? "flex-end" : "flex-start",
-          }}
-        >
-          <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: c.sheet }} />
-        </View>
+        {/* The app's one switch (ui.tsx), as on Write and in Settings. */}
+        <Switch on={night} />
       </Pressable>
 
       <View style={{ flex: 1, minHeight: 16 }} />

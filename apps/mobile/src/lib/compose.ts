@@ -8,17 +8,35 @@ import {
   VISIBILITY_OPTIONS as SHARED_VISIBILITY_OPTIONS,
   anonymousConflict,
   anonymousNeedsAudience,
+  audienceLabel,
   chapterAllowReposts,
   normaliseContentWarning,
   type PostVisibility,
 } from "@ostracon/shared/post-rules";
 import { checkCustomTag } from "@ostracon/shared/blocked-tags";
+import { postingAsLine } from "@ostracon/shared/posting-as";
 import { WRITE_MODES, type WriteMode } from "@ostracon/shared/story-rules";
 
 export type Visibility = PostVisibility;
 
 /** Who can see it: the same list and words as the website (F.30). */
 export const VISIBILITY_OPTIONS = SHARED_VISIBILITY_OPTIONS;
+
+/**
+ * The composer's one chip (F.38): who it's from and who can see it,
+ * "MadStone · Public" ("Anonymous · Link only"). The name is the display
+ * name, or the @handle without one. Tapping it opens the account and the
+ * audience together.
+ */
+export function postingChipLabel(opts: {
+  username: string | null | undefined;
+  displayName?: string | null;
+  anonymous: boolean;
+  visibility: string | null | undefined;
+}): string {
+  const { name } = postingAsLine(opts.username, opts.anonymous, false, opts.displayName);
+  return `${name} · ${audienceLabel(opts.visibility)}`;
+}
 
 export const MAX_POST_TITLE = 300;
 export const MAX_POST_TEXT = 50_000;

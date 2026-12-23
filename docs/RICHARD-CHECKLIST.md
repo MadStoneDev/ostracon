@@ -54,6 +54,35 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.38: reactions repaired on production, design fixes (2026-12-24)
+
+Reactions failed with 42P10 because the one-reaction-per-post index from
+migration 019 was never on production. 029 relies on it, and when 029 dropped
+`reaction_set` it took 010's old index with it, so nothing was unique per
+person and post any more. 036 adds it back. The F.32-then-F.33 run of 029
+didn't cause it. One migration; the commit is local.
+
+Database (Supabase Studio, SQL editor):
+- [ ] **1. Check first**: run `supabase/sql/check-migrations.sql` (read-only).
+      Expect 019 "partly" (missing: the unique index and the people-sheet
+      index), 028–035 "applied", 036 "missing". If any of 028–035 shows
+      partly or missing, run that file again before 036 (each is safe to
+      run twice; after 033, run 034 and 035 again too).
+- [ ] **2. Migration 036** (`036_repair_reactions.sql`), with the site that's
+      live now. Safe to run twice.
+- [ ] **3. Check again**: every row "applied", 036 included.
+
+Then push and deploy (website: the CSP and menu/toast fix):
+- [ ] On the website and in the app: react to a post, switch to another
+      reaction, remove it. Reload: it stuck. Who reacted lists you.
+- [ ] Turn on reduced motion (Windows: Settings › Accessibility › Visual
+      effects › Animation effects off; macOS: Reduce motion), reload: the
+      account menu, a toast (save a setting), a sheet (a post's Who reacted)
+      and the phone-width side drawer open and stay. Turn it back on and
+      check them again.
+- [ ] The browser console no longer warns "img-src contains an invalid
+      source". Send a GIF in a message: it shows.
+
 ### Phase F.37: the app stands on its own (2026-12-19)
 
 No migration. The commit is local. Deploy the site before the new app build:
@@ -1384,6 +1413,39 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### Phase F.38: design fixes (2026-12-24)
+
+Needs a new build (no new native module) and migration 036 for reactions.
+On iOS and Android, at 320px wide (an iPhone SE, or Android's smallest
+display size) and at the largest text size:
+
+Notifications:
+- [ ] The filter chips sit on their own row and scroll sideways; the
+      two-ticks button in the top bar says "Mark all read" to VoiceOver /
+      TalkBack, is dimmed with nothing unread, and marks all read with a
+      toast. The heading isn't cut off, and nothing overlaps.
+
+Write:
+- [ ] Every switch (Allow comments, reposts, reactions, Content warning,
+      Sensitive, NSFW, Post anonymously) looks like Night in the drawer:
+      coral when on, a knob that moves across. Tapping the row's words
+      toggles it too; a disabled one is dimmed.
+- [ ] One chip above the text, "<your name> · Public ▾", and no line under
+      Send. It opens "Post as" (switch account, Add another account) and
+      "Who can see it" together; picking an audience changes the chip.
+      Anonymous: "Anonymous · Public ▾", no other accounts, Followers and
+      Mutuals unavailable.
+- [ ] Settings switches (notifications, privacy) and the drawer's Night
+      switch look the same.
+
+Elsewhere:
+- [ ] Bottom nav: the current tab's highlight is a circle, not a rounded
+      square (Android especially). The main button is unchanged.
+- [ ] Start a community: the picture spot is a dashed tile with a photo
+      icon (no "?"); tapping it or "Add a picture" picks one.
+- [ ] Your profile with no photos: the dashed Add photo tile shows. Another
+      account with no photos: nothing at all between the bio and the tabs.
 
 ### Phase F.37: the app stands on its own (2026-12-19)
 

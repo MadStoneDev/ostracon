@@ -7,7 +7,9 @@ import {
   MAX_PROFILE_PHOTOS,
   PROFILE_PHOTOS_COPY as COPY,
   PROFILE_PHOTO_POLICY,
+  canAddPhoto,
   movePhoto,
+  photoStripShown,
   type ProfilePhoto,
 } from "@ostracon/shared/profile-photos";
 import { MAX_ALT_TEXT_LENGTH } from "@ostracon/shared/uploads";
@@ -49,7 +51,7 @@ export function ProfilePhotos({
   const [picked, setPicked] = useState<{ uri: string; mime: string | null } | null>(null);
   const [editing, setEditing] = useState(false);
 
-  if (!own && photos.length === 0) return null;
+  if (!photoStripShown(own, photos.length)) return null;
   const current = viewing !== null ? photos[viewing] : null;
 
   async function pick() {
@@ -81,7 +83,7 @@ export function ProfilePhotos({
             {p.alt ? <AltBadge /> : null}
           </Pressable>
         ))}
-        {own && photos.length < MAX_PROFILE_PHOTOS ? (
+        {canAddPhoto(own, photos.length) ? (
           <Pressable
             onPress={pick}
             accessibilityRole="button"

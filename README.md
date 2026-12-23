@@ -71,7 +71,9 @@ imports. Its tests: `npm test --workspace packages/shared`.
   `packages/shared/**`, `package.json`, `package-lock.json`, `.npmrc`, so
   app-only commits don't redeploy the site.
 - **Database**: run new files in `supabase/migrations/` in order in Supabase
-  Studio (see `docs/RICHARD-CHECKLIST.md`).
+  Studio (see `docs/RICHARD-CHECKLIST.md`). First run
+  `supabase/sql/check-migrations.sql` (read-only): it shows which migrations
+  the database really has (applied / partly / missing).
 - **App**: EAS, from `apps/mobile` (see `apps/mobile/README.md`).
 
 ## Docs

@@ -3,7 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { uploadFile } from "@/api/upload";
-import { IconArrowDown, IconArrowUp, IconCheck, IconPlus, IconTrash } from "@/components/icons";
+import { IconArrowDown, IconArrowUp, IconCheck, IconPhotoPlus, IconPlus, IconTrash } from "@/components/icons";
 import { Avatar, Button, Field, Icon, IconButton, Txt } from "@/components/ui";
 import { UploadError } from "@/lib/upload";
 import { useSession } from "@/state/accounts";
@@ -101,7 +101,31 @@ export function CommunityImagesField({
         </View>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <Avatar uri={value.avatarUrl} name={name || "?"} size={56} square />
+        {value.avatarUrl ? (
+          <Avatar uri={value.avatarUrl} name={name || value.avatarUrl} size={56} square />
+        ) : (
+          // No picture yet: a dashed tile with the photo icon, like Add photo
+          // on a profile (F.38; was a "?" letter). The button beside it says
+          // the same for screen readers.
+          <Pressable
+            onPress={uploading === null ? () => pick("avatar") : undefined}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            style={({ pressed }) => ({
+              width: 56,
+              height: 56,
+              borderRadius: RADII.community,
+              borderWidth: 1,
+              borderStyle: "dashed",
+              borderColor: c.ruleStrong,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: pressed ? c.sand : "transparent",
+            })}
+          >
+            <Icon icon={IconPhotoPlus} size={22} tone="pencil" />
+          </Pressable>
+        )}
         <Button
           label={value.avatarUrl ? "Change picture" : "Add a picture"}
           kind="secondary"

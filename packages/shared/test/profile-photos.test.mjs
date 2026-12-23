@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 
 import {
   MAX_PROFILE_PHOTOS,
+  canAddPhoto,
   isPhotoOrder,
   isProfilePhotoReportReason,
   movePhoto,
+  photoStripShown,
   profilePhotoRefusal,
   profilePhotoReportRisk,
 } from "../src/profile-photos.ts";
@@ -61,4 +63,14 @@ test("leaving a group: the notice, the preview and who's still in it", () => {
     currentMembers([{ user_id: "a", status: "accepted" }, { user_id: "b", status: "left" }]).map((r) => r.user_id),
     ["a"],
   );
+});
+
+test("the photo strip: yours always, anyone else's only with photos (F.38)", () => {
+  assert.equal(photoStripShown(true, 0), true);
+  assert.equal(photoStripShown(false, 0), false);
+  assert.equal(photoStripShown(false, 1), true);
+  assert.equal(canAddPhoto(true, 0), true);
+  assert.equal(canAddPhoto(true, MAX_PROFILE_PHOTOS), false);
+  assert.equal(canAddPhoto(false, 0), false);
+  assert.equal(canAddPhoto(false, 2), false);
 });

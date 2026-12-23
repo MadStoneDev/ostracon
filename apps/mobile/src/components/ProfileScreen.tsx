@@ -20,7 +20,7 @@ import { ActionMenu, Avatar, Button, EmptyState, ErrorNote, Icon, IconButton, Lo
 import { CommunityRow } from "@/components/CommunityRow";
 import { ProfilePhotos } from "@/components/ProfilePhotos";
 import { photosApi } from "@/api/photos";
-import type { ProfilePhoto } from "@ostracon/shared/profile-photos";
+import { photoStripShown, type ProfilePhoto } from "@ostracon/shared/profile-photos";
 import { userCommunities, type ProfileCommunity } from "@/api/communities";
 import { haptics } from "@/lib/haptics";
 import { formatCount } from "@ostracon/shared/format-count";
@@ -334,7 +334,8 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
           </View>
         ) : null}
       </View>
-      {!rel?.blocked && (self || (photosQ.data?.length ?? 0) > 0) ? (
+      {/* Visitors see nothing until there are photos (F.38). */}
+      {!rel?.blocked && photoStripShown(self, photosQ.data?.length ?? 0) ? (
         <View style={{ paddingBottom: 14 }}>
           <ProfilePhotos
             api={api}

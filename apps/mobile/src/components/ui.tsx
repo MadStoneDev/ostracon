@@ -11,7 +11,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Switch as RNSwitch,
   Text,
   TextInput,
   View,
@@ -257,7 +256,7 @@ export function IconButton({
       accessibilityLabel={label}
       accessibilityState={disabled ? { disabled: true } : selected !== undefined ? { selected } : undefined}
       scale={MOTION.pressReaction}
-      style={{ width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", borderRadius: RADII.pill, opacity: disabled ? 0.4 : 1, backgroundColor: selected ? c.sand : undefined }}
+      style={{ width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", borderRadius: TOUCH / 2, opacity: disabled ? 0.4 : 1, backgroundColor: selected ? c.sand : undefined }}
     >
       <Icon icon={icon} size={size} tone={tone} />
       {badge ? (
@@ -601,6 +600,35 @@ export function Row({
 }
 
 /** A switch row; selection haptic on change (DESIGN.md). */
+/**
+ * The switch (F.38): the drawer's Night switch, used everywhere. A 44 × 26
+ * track, coral when on and rule-strong when off (3:1 against paper), with a
+ * 20px knob in the sheet colour. Drawn rather than the platform's, so it looks
+ * the same on iOS and Android. It's only the picture: the row around it is
+ * the control (accessibilityRole "switch").
+ */
+export function Switch({ on, disabled }: { on: boolean; disabled?: boolean }) {
+  const c = useColors();
+  return (
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        width: 44,
+        height: 26,
+        borderRadius: 13,
+        padding: 3,
+        backgroundColor: on ? c.coral : c.ruleStrong,
+        alignItems: on ? "flex-end" : "flex-start",
+        opacity: disabled ? 0.4 : 1,
+      }}
+    >
+      <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: c.sheet }} />
+    </View>
+  );
+}
+
+/** A label (and a line under it) with a Switch; the whole row toggles. */
 export function ToggleRow({
   label,
   detail,
@@ -616,26 +644,34 @@ export function ToggleRow({
 }) {
   const c = useColors();
   return (
-    <View
-      style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 10 }}
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={detail}
+      accessibilityState={{ checked: value, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={() => {
+        haptics.selection();
+        onChange(!value);
+      }}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        minHeight: 56,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        backgroundColor: pressed ? c.sand : undefined,
+      })}
     >
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt variant="ui">{label}</Txt>
+        <Txt variant="ui" style={disabled ? { color: c.pencil } : undefined}>
+          {label}
+        </Txt>
         {detail ? <Txt variant="meta">{detail}</Txt> : null}
       </View>
-      <RNSwitch
-        value={value}
-        disabled={disabled}
-        accessibilityLabel={label}
-        onValueChange={(v) => {
-          haptics.selection();
-          onChange(v);
-        }}
-        trackColor={{ false: c.ruleStrong, true: c.coral }}
-        thumbColor={c.sheet}
-        ios_backgroundColor={c.ruleStrong}
-      />
-    </View>
+      <Switch on={value} disabled={disabled} />
+    </Pressable>
   );
 }
 

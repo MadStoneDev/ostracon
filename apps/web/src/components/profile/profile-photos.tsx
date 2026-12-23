@@ -21,8 +21,10 @@ import {
   MAX_PROFILE_PHOTOS,
   PROFILE_PHOTOS_COPY as COPY,
   PROFILE_PHOTO_POLICY,
+  canAddPhoto,
   PROFILE_PHOTO_REPORT_REASONS,
   movePhoto,
+  photoStripShown,
   type ProfilePhoto,
 } from "@ostracon/shared/profile-photos";
 import { ALT_BADGE, IMAGE_UPLOAD_TYPES, MAX_ALT_TEXT_LENGTH, uploadFailureMessage, uploadProblem } from "@ostracon/shared/uploads";
@@ -52,8 +54,8 @@ export default function ProfilePhotos({
   const [reporting, setReporting] = React.useState<ProfilePhoto | null>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
 
-  if (!own && photos.length === 0) return null;
-  const canAdd = own && photos.length < MAX_PROFILE_PHOTOS;
+  if (!photoStripShown(own, photos.length)) return null;
+  const canAdd = canAddPhoto(own, photos.length);
   const current = viewing !== null ? photos[viewing] : null;
 
   const pick = (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -12,7 +12,7 @@ import { tabPressedAgain } from "@/lib/tab-press";
 import { useAccounts } from "@/state/accounts";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
-import { FONTS, MOTION, RADII } from "@/theme/tokens";
+import { FONTS, MOTION } from "@/theme/tokens";
 
 /** The main button's size, and how far it rises above the bar (DESIGN.md Layout). */
 const MAIN = 64;
@@ -165,7 +165,7 @@ export function BottomNav() {
   );
 }
 
-/** The sand circle behind the current tab. */
+/** The soft sand circle behind the current tab (DESIGN.md Layout › Bottom nav). */
 function Circle({ on, children }: { on: boolean; children: React.ReactNode }) {
   const c = useColors();
   return (
@@ -173,7 +173,9 @@ function Circle({ on, children }: { on: boolean; children: React.ReactNode }) {
       style={{
         width: 48,
         height: 48,
-        borderRadius: RADII.pill,
+        // Exactly half: a circle on every platform (a 999 radius drew a
+        // rounded square on some Android builds; F.38).
+        borderRadius: 24,
         backgroundColor: on ? c.sand : "transparent",
         alignItems: "center",
         justifyContent: "center",

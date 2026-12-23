@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, communityAfterLoading, draftFromPost, modesFor, canBeAnonymous, draftFromServer, checkDraft, parsePart, parseTags, repostsPossible, schedulePresets, tagSuggestions, threadsFrom, withTagSuggestion, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, communityAfterLoading, draftFromPost, modesFor, canBeAnonymous, postingChipLabel, draftFromServer, checkDraft, parsePart, parseTags, repostsPossible, schedulePresets, tagSuggestions, threadsFrom, withTagSuggestion, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -313,4 +313,11 @@ test("edits and drafts send the version they started from; new posts don't (F.35
     tags: [], revision: 3,
   });
   assert.equal(buildPostEdit(post, "p1").body.revision, 3);
+});
+
+test("the composer chip: name and audience in one (F.38)", () => {
+  assert.equal(postingChipLabel({ username: "madstone", displayName: "MadStone", anonymous: false, visibility: "public" }), "MadStone · Public");
+  assert.equal(postingChipLabel({ username: "madstone", displayName: "  ", anonymous: false, visibility: "followers" }), "@madstone · Followers");
+  assert.equal(postingChipLabel({ username: "madstone", displayName: "MadStone", anonymous: true, visibility: "ghost" }), "Anonymous · Link only");
+  assert.equal(postingChipLabel({ username: "madstone", anonymous: false, visibility: null }), "@madstone · Public");
 });

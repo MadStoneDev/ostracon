@@ -8,6 +8,20 @@
 
 export const MAX_PROFILE_PHOTOS = 6;
 
+/**
+ * Whether a profile shows its photo strip (F.38): always on your own (it has
+ * the dashed Add photo tile), and for anyone else only once there are
+ * photos; until then visitors see nothing, not an empty tile.
+ */
+export function photoStripShown(own: boolean, count: number): boolean {
+  return own || count > 0;
+}
+
+/** The dashed Add photo tile at the end of the strip: your own profile only, while there's room. */
+export function canAddPhoto(own: boolean, count: number): boolean {
+  return own && count < MAX_PROFILE_PHOTOS;
+}
+
 /** The rules a profile photo is checked against, in the order they're told. */
 export const PROFILE_PHOTO_RULES = ["minor", "nudity", "sexual", "gore", "self_harm", "weapon", "hate"] as const;
 export type ProfilePhotoRule = (typeof PROFILE_PHOTO_RULES)[number];

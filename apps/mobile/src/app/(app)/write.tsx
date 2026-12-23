@@ -10,7 +10,7 @@ import { applyFormat } from "@/lib/rich-text";
 import { canPostInCommunity } from "@ostracon/shared/community-rules";
 import type { PostFormat } from "@ostracon/shared/rich-text";
 import { IconCalendarTime, IconChevronRight, IconLifebuoy, IconX } from "@/components/icons";
-import { PostingAsChip } from "@/components/PostingAsChip";
+import { PostingAsChip, VisibilityRows } from "@/components/PostingAsChip";
 import { MentionSuggestions, useMentions } from "@/components/MentionSuggestions";
 import { useToast } from "@/components/toast";
 import {
@@ -56,7 +56,6 @@ import {
   type Draft,
   type SensitiveAnswer,
   type EditablePost,
-  type Visibility,
 } from "@/lib/compose";
 import { appSafeTags } from "@/lib/tags";
 import { useEntitlements } from "@/hooks/useEntitlements";
@@ -79,7 +78,6 @@ import {
   anonymousAudienceBody,
   anonymousNeedsAudience,
   modeRevealsName,
-  postingSummary,
   revealNamePrompt,
 } from "@ostracon/shared/post-rules";
 import { patchPostEverywhere, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
@@ -632,18 +630,6 @@ export default function Write() {
           onPress={() => submit()}
         />
       </View>
-      {/* Who it's from and who can see it, beside Send (F.30). Tap to change the audience. */}
-      <Pressable
-        onPress={() => setSheet("visibility")}
-        accessibilityRole="button"
-        accessibilityLabel={`${postingSummary({ username: account.username, anonymous, visibility: draft.visibility })}. Change who can see it`}
-        hitSlop={{ top: 6, bottom: 6 }}
-        style={{ alignSelf: "flex-end", paddingHorizontal: 16, paddingVertical: 6 }}
-      >
-        <Txt variant="meta" style={{ fontFamily: FONTS.sansMedium }}>
-          {postingSummary({ username: account.username, anonymous, visibility: draft.visibility })}
-        </Txt>
-      </Pressable>
       <KeyboardScroll
         contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}
         footer={bodyFocused ? <FormatBar onFormat={format} /> : null}
@@ -665,7 +651,13 @@ export default function Write() {
             </Section>
           ) : null}
 
-          <PostingAsChip anonymous={anonymous} onBeforeSwitch={() => draftStore.markReopen()} />
+          {/* Who it's from and who can see it, in one chip (F.38). */}
+          <PostingAsChip
+            anonymous={anonymous}
+            visibility={draft.visibility}
+            onVisibility={(v) => setDraft({ ...draft, visibility: v })}
+            onBeforeSwitch={() => draftStore.markReopen()}
+          />
 
           {draft.mode === "thread" ? (
             <View style={{ gap: 8 }}>
@@ -904,26 +896,14 @@ export default function Write() {
       </Sheet>
 
       <Sheet open={sheet === "visibility"} onClose={() => setSheet(null)} title="Who can see it">
-        {VISIBILITY_OPTIONS.map((v) => {
-          const off = draft.anonymous && v.value !== "public" && v.value !== "ghost";
-          return (
-            <Row
-              key={v.value}
-              label={v.label}
-              detail={off ? "Not for anonymous posts" : v.value === "ghost" ? `${v.detail}. ${LINK_ONLY_NOTE}` : v.detail}
-              tone={draft.visibility === v.value ? "coral" : "ink"}
-              onPress={
-                off
-                  ? undefined
-                  : () => {
-                      haptics.selection();
-                      setDraft({ ...draft, visibility: v.value as Visibility });
-                      setSheet(null);
-                    }
-              }
-            />
-          );
-        })}
+        <VisibilityRows
+          anonymous={draft.anonymous}
+          value={draft.visibility}
+          onPick={(v) => {
+            setDraft({ ...draft, visibility: v });
+            setSheet(null);
+          }}
+        />
       </Sheet>
 
       {/* Anonymous from Followers or Mutuals: nothing changes until they pick (F.30). */}

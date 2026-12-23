@@ -85,6 +85,10 @@ export function TopBar({
             <Txt
               variant="heading"
               numberOfLines={1}
+              // Shrinks a little rather than cut a word on a 320px phone with
+              // an extra button (Notifications' Mark all read, F.38).
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
               accessibilityRole="header"
               style={{ fontFamily: FONTS.serifSemibold, fontSize: 22, lineHeight: 28 }}
             >

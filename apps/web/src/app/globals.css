@@ -448,16 +448,20 @@ svg.tabler-icon {
   }
 
   /* Our keyframes: anything that moves becomes a fade. */
-  /* (Attribute selectors so data-[state=open]:animate-… variants match.) */
-  [class*="animate-sheet-in"],
-  [class*="animate-drawer-in"],
-  [class*="animate-pop-in"],
+  /* (Attribute selectors so data-[state=open]:animate-… variants match.)
+     Menus, toasts, sheets and the drawer carry both the -in and the -out
+     class at once, so each rule also checks Radix's data-state: without it
+     both matched, the fade-out won, and anything open faded away as soon
+     as it appeared (F.38). */
+  [class*="animate-sheet-in"]:not([data-state="closed"]),
+  [class*="animate-drawer-in"]:not([data-state="closed"]),
+  [class*="animate-pop-in"]:not([data-state="closed"]),
   .tick {
     animation-name: ost-fade-in !important;
   }
-  [class*="animate-sheet-out"],
-  [class*="animate-drawer-out"],
-  [class*="animate-pop-out"] {
+  [data-state="closed"][class*="animate-sheet-out"],
+  [data-state="closed"][class*="animate-drawer-out"],
+  [data-state="closed"][class*="animate-pop-out"] {
     animation-name: ost-fade-out !important;
   }
 

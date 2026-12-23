@@ -7,6 +7,11 @@
 # instead (CI's Postgres service container, .github/workflows/ci.yml; the
 # same image, POSTGRES_PASSWORD=postgres): supabase/ is copied into it, and
 # it's left running.
+#
+# A second database, replay, gets production's actual history (F.38): no
+# 019, and 029's F.32 copy then its F.33 copy. It shows the 42P10 reactions
+# failure, then 036 must repair it. supabase/sql/check-migrations.sql is
+# checked on both.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -33,10 +38,41 @@ for _ in $(seq 1 90); do
 done
 sleep 2
 
-run() {
-  echo "== $1"
+# The replay database: a copy of the fresh one (auth schema and all), made
+# before anything else runs. The image's background workers hold the
+# template open, so they're stopped first (they reconnect by themselves).
+for attempt in 1 2 3 4 5; do
+  if docker exec -e PGPASSWORD=postgres "$NAME" psql -U supabase_admin -h localhost -d template1 -q \
+       -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'postgres' AND pid <> pg_backend_pid()" \
+       -c "CREATE DATABASE replay TEMPLATE postgres OWNER postgres" >/dev/null 2>&1; then
+    break
+  fi
+  [ "$attempt" = 5 ] && { echo "Couldn't make the replay database"; exit 1; }
+  sleep 1
+done
+
+run_in() {
+  echo "== [$1] $2"
   docker exec -e PGPASSWORD=postgres "$NAME" \
-    psql -U postgres -h localhost -d postgres -v ON_ERROR_STOP=1 -q -f "/work/$1"
+    psql -U postgres -h localhost -d "$1" -v ON_ERROR_STOP=1 -q -f "/work/$2"
+}
+run() { run_in postgres "$1"; }
+
+# check_migrations <database> <expected>: supabase/sql/check-migrations.sql's
+# "migration status" rows, one per line, must be exactly <expected>.
+check_migrations() {
+  local got
+  got="$(docker exec -e PGPASSWORD=postgres "$NAME" \
+    psql -U postgres -h localhost -d "$1" -v ON_ERROR_STOP=1 -qAt -F ' ' -f /work/sql/check-migrations.sql \
+    | awk '{print $1, $2}')"
+  if [ "$got" != "$2" ]; then
+    echo "FAIL: check-migrations.sql on $1:"
+    docker exec -e PGPASSWORD=postgres "$NAME" \
+      psql -U postgres -h localhost -d "$1" -q -f /work/sql/check-migrations.sql
+    echo "expected:"; echo "$2"
+    exit 1
+  fi
+  echo "ok - check-migrations.sql on $1"
 }
 
 # Runs a migration, adds data (posts, reactions, notifications...), runs it
@@ -167,6 +203,8 @@ run migrations/027_community_tools_appeals.sql
 run tests/027_community_tools_appeals.test.sql
 twice migrations/028_scheduled_quote_unpublished.sql
 run tests/028_scheduled_quote_unpublished.test.sql
+# As production ran it (F.38): the F.32 copy first, then the F.33 copy.
+run tests/history/029_reactions_sensitive.f32.sql
 twice migrations/029_reactions_sensitive.sql
 run tests/029_reactions_sensitive.test.sql
 twice migrations/030_mutuals_only_profile_extras.sql
@@ -182,6 +220,50 @@ twice migrations/034_write_lockdown.sql
 run tests/034_write_lockdown.test.sql
 twice migrations/035_plus_perks.sql
 run tests/035_plus_perks.test.sql
+twice migrations/036_repair_reactions.sql
+run tests/036_repair_reactions.test.sql
 # What "Photos and reactions for mutuals only" hides, from a mutual, a follower and a stranger (F.30; mutuals since 030).
 run tests/profile_privacy.test.sql
+ALL_APPLIED="019 applied
+028 applied
+029 applied
+030 applied
+031 applied
+032 applied
+033 applied
+034 applied
+035 applied
+036 applied"
+check_migrations postgres "$ALL_APPLIED"
+
+# Production's history (F.38): every migration but 019, and 029's F.32 copy
+# before its F.33 copy. Migrations only (no per-migration tests).
+echo "== replay: production's history"
+run_in replay baseline/000_baseline.sql
+for f in "$ROOT"/supabase/migrations/0*.sql; do
+  b="$(basename "$f")"
+  case "$b" in
+    019_*) continue ;;
+    029_*) run_in replay tests/history/029_reactions_sensitive.f32.sql ;;
+    036_*) continue ;;
+  esac
+  run_in replay "migrations/$b"
+done
+check_migrations replay "019 partly
+028 applied
+029 applied
+030 applied
+031 applied
+032 applied
+033 applied
+034 applied
+035 applied
+036 missing"
+run_in replay tests/036_repair_reactions.replay.pre.sql
+run_in replay migrations/036_repair_reactions.sql
+echo "== [replay] re-running 036 (must be a no-op)"
+run_in replay migrations/036_repair_reactions.sql
+run_in replay tests/036_repair_reactions.test.sql
+check_migrations replay "$ALL_APPLIED"
+
 echo "All database tests passed."

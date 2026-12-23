@@ -111,7 +111,11 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval' js.stripe.com challenges.cloudflare.com",
               "style-src 'self' 'unsafe-inline'",
-              `img-src 'self' *.supabase.co *.supabase.in *.ostracon.app data: blob: *.stripe.com media*.giphy.com i.giphy.com ${r2Sources}`.trim(),
+              // Giphy GIFs (media.giphy.com, media0-4.giphy.com, i.giphy.com): the
+              // same hosts the server accepts (isGiphyUrl in
+              // packages/shared/src/message-rules.ts). A CSP wildcard can only
+              // be a whole leftmost label, so "media*.giphy.com" was invalid.
+              `img-src 'self' *.supabase.co *.supabase.in *.ostracon.app data: blob: *.stripe.com https://*.giphy.com ${r2Sources}`.trim(),
               `media-src 'self' blob: *.ostracon.app ${r2Sources}`.trim(),
               "font-src 'self'",
               "connect-src 'self' *.supabase.co *.supabase.in *.ostracon.app wss://*.supabase.co wss://*.ostracon.app api.stripe.com api.giphy.com",

@@ -89,6 +89,7 @@ export { default as IconBellCheck } from "@tabler/icons-react-native/IconBellChe
 export { default as IconArrowUp } from "@tabler/icons-react-native/IconArrowUp";
 export { default as IconArrowDown } from "@tabler/icons-react-native/IconArrowDown";
 export { default as IconPhotoPlus } from "@tabler/icons-react-native/IconPhotoPlus";
+export { default as IconChecks } from "@tabler/icons-react-native/IconChecks";
 export { default as IconDoorExit } from "@tabler/icons-react-native/IconDoorExit";
 export { default as IconBold } from "@tabler/icons-react-native/IconBold";
 export { default as IconItalic } from "@tabler/icons-react-native/IconItalic";

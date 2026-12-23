@@ -4,6 +4,7 @@ import { loadNotifications, markAllRead, markRead } from "@/api/notifications";
 import {
   IconAt,
   IconBell,
+  IconChecks,
   IconHeart,
   IconMail,
   IconMessage,
@@ -14,7 +15,8 @@ import {
   IconUsers,
 } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
-import { Chip, ChipRow, EmptyState, Icon, Loading, Screen, Txt, type TablerIcon } from "@/components/ui";
+import { useToast } from "@/components/toast";
+import { Chip, ChipRow, EmptyState, Icon, IconButton, Loading, Screen, Txt, type TablerIcon } from "@/components/ui";
 import { openPath } from "@/lib/open";
 import {
   NOTIFICATIONS_EMPTY_BODY,
@@ -38,7 +40,7 @@ import { useSession } from "@/state/accounts";
 import { useCached, useRevalidateOnFocus, useScrollMemory } from "@/state/cache";
 import { useUnread } from "@/state/unread";
 import { useColors } from "@/theme/theme";
-import { FONTS, SPACE } from "@/theme/tokens";
+import { SPACE } from "@/theme/tokens";
 
 const ICONS: Record<NotificationIconName, TablerIcon> = {
   message: IconMessage,
@@ -62,6 +64,7 @@ export default function Notifications() {
   const c = useColors();
   const { supabase, api, userId } = useSession();
   const unread = useUnread();
+  const toast = useToast();
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const [refreshing, setRefreshing] = useState(false);
   // From the cache at once, then quietly again each time the tab comes into view (F.20).
@@ -91,6 +94,7 @@ export default function Notifications() {
     setItems((list) => list?.map((n) => ({ ...n, read: true })) ?? null);
     await markAllRead(api);
     unread.refresh();
+    toast("All marked as read");
   }
 
   function line(g: NotificationGroup): { who: string | null; what: string } {
@@ -102,35 +106,28 @@ export default function Notifications() {
 
   return (
     <Screen edges={["top"]}>
-      <TopBar title="Notifications" active="notifications" divider={false} />
-      {/* Notifications.dc.html: the filters, then Mark all read, under the top bar. */}
-      <View style={{ flexDirection: "row", alignItems: "center", paddingTop: 4, paddingBottom: 10 }}>
-        <View style={{ flex: 1 }}>
-          <ChipRow>
-            {NOTIFICATION_FILTERS.map((f) => (
-              <Chip
-                key={f.value}
-                label={f.label}
-                selected={filter === f.value}
-                onPress={() => {
-                  setFilter(f.value);
-                }}
-              />
-            ))}
-          </ChipRow>
-        </View>
-        {/* Always there, as on the web; disabled while nothing is unread. */}
-        <Pressable
-          onPress={anyUnread ? readAll : undefined}
-          disabled={!anyUnread}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !anyUnread }}
-          style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, marginRight: SPACE.screen - 12, opacity: anyUnread ? 1 : 0.6 }}
-        >
-          <Txt variant="small" tone={anyUnread ? "coral" : "pencil"} style={{ fontFamily: FONTS.sansMedium }}>
-            Mark all read
-          </Txt>
-        </Pressable>
+      {/* Mark all read is in the top bar (F.38), so the filters have their
+          own row and nothing is cut off or overlaps at 320px. Always there,
+          as on the web; dimmed while nothing is unread. */}
+      <TopBar
+        title="Notifications"
+        active="notifications"
+        divider={false}
+        right={<IconButton icon={IconChecks} label="Mark all read" disabled={!anyUnread} onPress={readAll} />}
+      />
+      <View style={{ paddingTop: 4, paddingBottom: 10 }}>
+        <ChipRow>
+          {NOTIFICATION_FILTERS.map((f) => (
+            <Chip
+              key={f.value}
+              label={f.label}
+              selected={filter === f.value}
+              onPress={() => {
+                setFilter(f.value);
+              }}
+            />
+          ))}
+        </ChipRow>
       </View>
       {items === null ? (
         <Loading />
