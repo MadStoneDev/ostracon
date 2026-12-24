@@ -27,6 +27,7 @@ export function Tabs<T extends string>({
   ariaLabel,
   idBase = "tabs",
   className,
+  fill = false,
 }: {
   items: TabItem<T>[];
   value: T;
@@ -34,15 +35,25 @@ export function Tabs<T extends string>({
   ariaLabel: string;
   idBase?: string;
   className?: string;
+  /**
+   * Equal widths across the row, never scrolling (F.39, the profile's
+   * tabs): at 320px and the largest text size a label wraps instead of
+   * being cut off.
+   */
+  fill?: boolean;
 }) {
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
   const asLinks = items.some((i) => i.href);
 
   const tabClass = (on: boolean) =>
     cn(
-      "relative -mb-px inline-flex h-11 shrink-0 items-center gap-1.5 border-b-2 font-sans text-ui-lg font-medium transition-colors duration-160 ease-out",
+      "relative -mb-px inline-flex items-center gap-1.5 border-b-2 font-sans font-medium transition-colors duration-160 ease-out",
+      fill
+        ? "min-h-11 min-w-0 flex-1 justify-center px-1 py-2 text-center text-ui-lg leading-tight [overflow-wrap:anywhere]"
+        : "h-11 shrink-0 text-ui-lg",
       on ? "border-coral text-ink" : "border-transparent text-pencil hover:text-ink",
     );
+  const rowClass = fill ? "flex border-b border-rule" : "flex gap-6 overflow-x-auto border-b border-rule";
 
   const content = (item: TabItem<T>) => (
     <>
@@ -55,7 +66,7 @@ export function Tabs<T extends string>({
 
   if (asLinks) {
     return (
-      <nav aria-label={ariaLabel} className={cn("flex gap-6 overflow-x-auto border-b border-rule", className)}>
+      <nav aria-label={ariaLabel} className={cn(rowClass, className)}>
         {items.map((item) => {
           const on = item.value === value;
           return (
@@ -89,7 +100,7 @@ export function Tabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={cn("flex gap-6 overflow-x-auto border-b border-rule", className)}
+      className={cn(rowClass, className)}
     >
       {items.map((item, index) => {
         const on = item.value === value;

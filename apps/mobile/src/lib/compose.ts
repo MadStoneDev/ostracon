@@ -54,9 +54,15 @@ export type Draft = {
   isNsfw: boolean;
   visibility: Visibility;
   communityId: string | null;
-  /** Thread mode: the thread's name. */
+  /**
+   * The thread it goes in (F.39: "Add to a thread"; there's no Thread
+   * mode). Empty: not in one. With threadSlug it joins that thread of
+   * yours; without, it starts a new thread with this name.
+   */
   threadTitle: string;
-  /** Thread mode: "Part #" (optional; F.34, as on the web). */
+  /** One of your threads, picked (null: a new thread, or none). */
+  threadSlug: string | null;
+  /** Its part number ("More options"; filled in with the thread's next part). */
   threadPosition: number | null;
   /** Story mode: the story the chapter goes in. */
   storyId: string | null;
@@ -94,6 +100,7 @@ export const EMPTY_DRAFT: Draft = {
   visibility: "public",
   communityId: null,
   threadTitle: "",
+  threadSlug: null,
   threadPosition: null,
   storyId: null,
   tags: [],
@@ -105,7 +112,7 @@ export const EMPTY_DRAFT: Draft = {
 
 export type DraftCheck = { ok: true } | { ok: false; error: string; field?: keyof Draft };
 
-/** Anonymous is only for vents (not threads or stories), public or link-only. */
+/** Anonymous is only for posts (not in a thread, not chapters), public or link-only. */
 export function canBeAnonymous(draft: Pick<Draft, "mode" | "visibility">): boolean {
   return draft.mode === "vent" && (draft.visibility === "public" || draft.visibility === "ghost");
 }
@@ -118,21 +125,50 @@ export function repostsPossible(draft: Pick<Draft, "visibility" | "anonymous" | 
   return draft.visibility === "public" && !(draft.mode === "vent" && draft.anonymous);
 }
 
+/** Whether a thread is picked. */
+export function inThread(draft: Pick<Draft, "mode" | "threadTitle">): boolean {
+  return draft.mode === "vent" && !!draft.threadTitle.trim();
+}
+
 /**
  * Switching mode clears what the new mode can't have. Anonymity is one of
- * them: the Write screen asks before an anonymous vent becomes a thread or
- * a chapter (modeRevealsName, packages/shared/src/post-rules.ts).
+ * them: the Write screen asks before an anonymous post becomes a chapter
+ * (modeRevealsName, packages/shared/src/post-rules.ts). A chapter isn't in
+ * a thread.
  */
 export function withMode(draft: Draft, mode: WriteMode): Draft {
   return {
     ...draft,
     mode,
     anonymous: mode === "vent" ? draft.anonymous : false,
-    threadTitle: mode === "thread" ? draft.threadTitle : "",
-    threadPosition: mode === "thread" ? draft.threadPosition : null,
+    threadTitle: mode === "vent" ? draft.threadTitle : "",
+    threadSlug: mode === "vent" ? draft.threadSlug : null,
+    threadPosition: mode === "vent" ? draft.threadPosition : null,
     storyId: mode === "story" ? draft.storyId : null,
     // A chapter can't quote a post.
     quoteOf: mode === "story" ? null : draft.quoteOf,
+  };
+}
+
+/**
+ * Picking in "Add to a thread" (F.39): one of yours (with its slug and
+ * next part), a new one (slug null, part 1), or null for Not in a thread.
+ * Back to its own thread keeps its part number. A thread shows your name,
+ * so it's never anonymous: the Write screen asks first
+ * (threadRevealsName).
+ */
+export function withThread(
+  draft: Draft,
+  thread: { slug: string | null; title: string; nextPart?: number | null } | null,
+): Draft {
+  if (!thread) return { ...draft, threadTitle: "", threadSlug: null, threadPosition: null };
+  const same = !!thread.slug && thread.slug === draft.threadSlug;
+  return {
+    ...draft,
+    anonymous: false,
+    threadTitle: thread.title,
+    threadSlug: thread.slug,
+    threadPosition: same ? draft.threadPosition : (thread.nextPart ?? (thread.slug ? null : 1)),
   };
 }
 
@@ -178,9 +214,11 @@ export function withStory(draft: Draft, story: { id: string; lastChapterAllowsRe
 export function withAnonymous(draft: Draft, anonymous: boolean, audience?: "public" | "ghost"): Draft {
   if (!anonymous) return { ...draft, anonymous };
   if (draft.mode !== "vent") return draft;
-  if (audience) return { ...draft, anonymous: true, visibility: audience };
+  // Anonymous posts aren't in a thread (threads show your name).
+  const off = withThread(draft, null);
+  if (audience) return { ...off, anonymous: true, visibility: audience };
   if (anonymousNeedsAudience(draft.visibility)) return draft;
-  return { ...draft, anonymous: true };
+  return { ...off, anonymous: true };
 }
 
 export function checkDraft(draft: Draft, now: Date = new Date()): DraftCheck {
@@ -189,12 +227,11 @@ export function checkDraft(draft: Draft, now: Date = new Date()): DraftCheck {
   if ([...draft.title].length > MAX_POST_TITLE) return { ok: false, error: `Titles are up to ${MAX_POST_TITLE} characters.`, field: "title" };
   const cw = normaliseContentWarning(draft.contentWarning);
   if (!cw.ok) return { ok: false, error: cw.error, field: "contentWarning" };
-  if (draft.mode === "thread" && !draft.threadTitle.trim()) return { ok: false, error: "Name the thread.", field: "threadTitle" };
   if (draft.mode === "story" && !draft.storyId) return { ok: false, error: "Pick a story for this chapter.", field: "storyId" };
   const conflict = anonymousConflict({
     isAnonymous: draft.anonymous,
     visibility: draft.visibility,
-    seriesTitle: draft.mode === "thread" ? draft.threadTitle : null,
+    seriesTitle: inThread(draft) ? draft.threadTitle : null,
     storyId: draft.mode === "story" ? draft.storyId : null,
   });
   if (conflict) return { ok: false, error: conflict, field: "anonymous" };
@@ -256,8 +293,10 @@ export function buildRequest(draft: Draft): { path: string; body: Record<string,
   body.allowReposts = draft.allowReposts;
   if (draft.quoteOf) body.quoteOf = draft.quoteOf;
   if (draft.communityId) body.communityId = draft.communityId;
-  if (draft.mode === "thread") {
-    body.seriesTitle = draft.threadTitle.trim();
+  // A thread (F.39): one of yours by its slug, or a new one by its name.
+  if (inThread(draft)) {
+    if (draft.threadSlug) body.seriesSlug = draft.threadSlug;
+    else body.seriesTitle = draft.threadTitle.trim();
     if (draft.threadPosition) body.seriesPosition = draft.threadPosition;
   }
   if (draft.mode === "vent" && draft.anonymous) body.isAnonymous = true;
@@ -279,8 +318,10 @@ export function buildDraftUpdate(draft: Draft, id: string, isDraft: boolean): { 
   if (!draft.quoteOf && draft.dropQuote) out.quoteOf = null;
   if (draft.mode !== "story") {
     out.communityId = draft.communityId ?? null;
-    out.seriesTitle = draft.mode === "thread" ? draft.threadTitle.trim() : null;
-    out.seriesPosition = draft.mode === "thread" ? draft.threadPosition : null;
+    const threaded = inThread(draft);
+    out.seriesSlug = threaded && draft.threadSlug ? draft.threadSlug : null;
+    out.seriesTitle = threaded && !draft.threadSlug ? draft.threadTitle.trim() : null;
+    out.seriesPosition = threaded ? draft.threadPosition : null;
     out.isAnonymous = draft.mode === "vent" && draft.anonymous;
   }
   if (draft.revision !== undefined) out.revision = draft.revision;
@@ -293,9 +334,13 @@ export function buildDraftCreate(draft: Draft): { path: string; body: Record<str
   return { path, body: { ...body, isDraft: true } };
 }
 
-/** A saved draft (GET /api/me/drafts/:id) back in the Write screen. */
+/**
+ * A saved draft (GET /api/me/drafts/:id) back in the Write screen. One saved
+ * in the old Thread mode opens as a Post with its thread picked (F.39).
+ */
 export function draftFromServer(d: DraftDetail): Draft {
-  const mode: WriteMode = d.kind === "chapter" ? "story" : d.kind === "thread" ? "thread" : "vent";
+  const mode: WriteMode = d.kind === "chapter" ? "story" : "vent";
+  const threaded = d.kind === "thread" && !!(d.seriesTitle || d.seriesSlug);
   return {
     ...EMPTY_DRAFT,
     mode,
@@ -308,8 +353,9 @@ export function draftFromServer(d: DraftDetail): Draft {
     isNsfw: d.isNsfw,
     visibility: d.visibility,
     communityId: mode === "story" ? null : d.communityId,
-    threadTitle: mode === "thread" ? (d.seriesTitle ?? "") : "",
-    threadPosition: mode === "thread" ? (d.seriesPosition ?? null) : null,
+    threadTitle: threaded ? (d.seriesTitle || d.seriesSlug || "") : "",
+    threadSlug: threaded ? (d.seriesSlug ?? null) : null,
+    threadPosition: threaded ? (d.seriesPosition ?? null) : null,
     storyId: mode === "story" ? d.storyId : null,
     tags: d.tags,
     scheduledFor: null,
@@ -334,6 +380,7 @@ export type EditablePost = {
   content_warning: string | null;
   community_id: string | null;
   series_title: string | null;
+  series_slug?: string | null;
   series_position?: number | null;
   story_id: string | null;
   allow_reposts: boolean | null;
@@ -345,7 +392,8 @@ export type EditablePost = {
 
 /** Your published post back in the Write screen, to edit (PATCH /api/posts/:id). */
 export function draftFromPost(p: EditablePost): Draft {
-  const mode: WriteMode = p.story_id ? "story" : p.series_title ? "thread" : "vent";
+  const mode: WriteMode = p.story_id ? "story" : "vent";
+  const threaded = mode === "vent" && !!p.series_slug;
   return {
     ...EMPTY_DRAFT,
     mode,
@@ -358,8 +406,9 @@ export function draftFromPost(p: EditablePost): Draft {
     isNsfw: !!p.is_nsfw,
     visibility: p.visibility ?? "public",
     communityId: mode === "story" ? null : p.community_id,
-    threadTitle: mode === "thread" ? (p.series_title ?? "") : "",
-    threadPosition: mode === "thread" ? (p.series_position ?? null) : null,
+    threadTitle: threaded ? (p.series_title || p.series_slug || "") : "",
+    threadSlug: threaded ? (p.series_slug ?? null) : null,
+    threadPosition: threaded ? (p.series_position ?? null) : null,
     storyId: mode === "story" ? p.story_id : null,
     tags: p.tags,
     scheduledFor: null,
@@ -409,19 +458,13 @@ export function withSensitiveAnswer(body: Record<string, unknown>, answer: Sensi
   return body;
 }
 
-/** "Part #" as typed: a whole number from 1, or null when empty. */
+/** "Part number" as typed: a whole number from 1, or null when empty. */
 export function parsePart(input: string): number | null {
   const digits = input.replace(/\D/g, "");
   if (!digits) return null;
   return Math.max(1, Math.min(9999, parseInt(digits, 10)));
 }
 
-/** The writer's threads, newest first, with how many posts each has (for "Part #": the next one). */
-export function threadsFrom(rows: readonly { series_title: string }[], max = 8): { title: string; count: number }[] {
-  const counts = new Map<string, number>();
-  for (const r of rows) counts.set(r.series_title, (counts.get(r.series_title) ?? 0) + 1);
-  return [...counts.entries()].slice(0, max).map(([title, count]) => ({ title, count }));
-}
 
 /**
  * Tag suggestions as you type (F.34, like the web's tag selector): existing

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { threadsApi } from "@/api/appeals";
 import { friendlyError } from "@/api/http";
-import { IconChevronLeft, IconChevronRight } from "@/components/icons";
+import { IconChevronLeft, IconChevronRight, IconPlus } from "@/components/icons";
 import { useToast } from "@/components/toast";
 import { Button, Icon, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
@@ -11,12 +11,13 @@ import { useSession } from "@/state/accounts";
 import { useCached } from "@/state/cache";
 import { useColors } from "@/theme/theme";
 import { RADII, SPACE } from "@/theme/tokens";
-import { SERIES_TEXT, seriesNavHeading, type SeriesThread } from "@ostracon/shared/series";
+import { SERIES_TEXT, addPartLabel, seriesNavHeading, showsAddPart, type SeriesThread } from "@ostracon/shared/series";
 
 /**
  * The thread around a post (the website's SeriesNav, F.28): "Part 2 · 5
  * posts", the thread's title opening its page, Follow thread, and the
- * previous and next parts. Nothing for posts that aren't part of a thread.
+ * previous and next parts. On your own latest part, a coral "Add part N"
+ * (F.39), only for you. Nothing for posts that aren't part of a thread.
  */
 export function SeriesNav({ postId, authorId, authorUsername }: { postId: string; authorId: string; authorUsername: string }) {
   const c = useColors();
@@ -40,6 +41,9 @@ export function SeriesNav({ postId, authorId, authorUsername }: { postId: string
   const prev = i > 0 ? thread.parts[i - 1] : null;
   const next = i >= 0 && i < thread.parts.length - 1 ? thread.parts[i + 1] : null;
   const partTitle = (p: { title: string | null; position: number }) => p.title || `Part ${p.position}`;
+  const addPart = showsAddPart({ viewerId: userId, authorId: thread.authorId, postId, orderedIds: thread.parts.map((p) => p.id) })
+    ? thread.nextPart
+    : null;
 
   async function toggleFollow() {
     if (!thread || thread.following === null) return;
@@ -74,6 +78,17 @@ export function SeriesNav({ postId, authorId, authorUsername }: { postId: string
           {SERIES_TEXT.view} →
         </Txt>
       </Pressable>
+      {addPart ? (
+        <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.rule }}>
+          <Button
+            label={addPartLabel(addPart)}
+            icon={IconPlus}
+            kind="coral"
+            size="sm"
+            onPress={() => router.push(`/write?thread=${encodeURIComponent(thread.slug)}&part=${addPart}`)}
+          />
+        </View>
+      ) : null}
       {thread.following !== null ? (
         <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.rule }}>
           <Button

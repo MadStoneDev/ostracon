@@ -9,7 +9,10 @@ import { FormatBar } from "@/components/FormatBar";
 import { applyFormat } from "@/lib/rich-text";
 import { canPostInCommunity } from "@ostracon/shared/community-rules";
 import type { PostFormat } from "@ostracon/shared/rich-text";
-import { IconCalendarTime, IconChevronRight, IconLifebuoy, IconX } from "@/components/icons";
+import { IconCalendarTime, IconChevronDown, IconChevronRight, IconLifebuoy, IconListDetails, IconPencil, IconPlus, IconX } from "@/components/icons";
+import { threadsApi } from "@/api/appeals";
+import { THREAD_PICKER_TEXT, threadChipLabel, threadPickerLine, type ThreadSummary } from "@ostracon/shared/series";
+import { DRAFTS_LINK, type DraftDetail, type DraftsPage } from "@ostracon/shared/profile-tabs";
 import { PostingAsChip, VisibilityRows } from "@/components/PostingAsChip";
 import { MentionSuggestions, useMentions } from "@/components/MentionSuggestions";
 import { useToast } from "@/components/toast";
@@ -46,8 +49,9 @@ import {
   repostsPossible,
   schedulePresets,
   tagSuggestions,
-  threadsFrom,
+  inThread,
   withTagSuggestion,
+  withThread,
   withAnonymous,
   withMode,
   withSensitiveAnswer,
@@ -79,12 +83,12 @@ import {
   anonymousNeedsAudience,
   modeRevealsName,
   revealNamePrompt,
+  threadRevealsName,
 } from "@ostracon/shared/post-rules";
 import { patchPostEverywhere, postKey, removePostEverywhere } from "@ostracon/shared/view-cache";
 import { evictFromEveryHot, viewCache } from "@/state/cache";
 import { WRITE_MODES, WRITE_MODE_HINTS, WRITE_MODE_LABELS, type WriteMode } from "@ostracon/shared/story-rules";
 import { wordCount } from "@ostracon/shared/reading";
-import type { DraftDetail } from "@ostracon/shared/profile-tabs";
 import { useSession } from "@/state/accounts";
 import { loadPosts, type FeedPost } from "@/api/posts";
 import { quoteCardText } from "@/lib/post-view";
@@ -99,22 +103,34 @@ import { useSwipeDown } from "@/components/useSwipeDown";
 type Community = { id: string; name: string; display_name: string | null; post_permission?: string | null };
 
 /**
- * Write: Post, Thread or Story; anonymous, comments, content warning, NSFW,
+ * Write: Post or Story (F.39: no Thread mode; a post joins a thread with
+ * "Add to a thread" under the text, and "More options" holds its title and
+ * part number); anonymous, comments, content warning, NSFW,
  * who can see it, a community, tags and scheduling. Posting as the current
  * account (the chip at the top), or anonymously.
  *
- * The header (Write.dc.html): X, the Post / Thread / Story switcher, and the
- * coral send icon, named "Post as @handle" or "Post anonymously". Closing
- * with unsaved words (X, Android's back, a swipe down) asks: Save draft,
- * Discard or Keep writing. A draft is kept on the server (your profile's
- * Drafts tab, here and on the website). `?draft=<id>` carries on with a
+ * The header (Write.dc.html): X, the Post / Story switcher, and the coral
+ * send icon, named "Post as @handle" or "Post anonymously"; under it,
+ * Drafts with how many. Closing with unsaved words (X, Android's back, a
+ * swipe down, Drafts) asks: Save draft, Discard or Keep writing. A draft is
+ * kept on the server (Drafts, here and on the website). `?thread=<slug>&part=N`
+ * (Add part N) opens with that thread picked. `?draft=<id>` carries on with a
  * saved draft: saving updates it (tags included), posting publishes it (so
  * it leaves Drafts), and it can be deleted from here. Its story stays as
  * it was saved, and its community does until you pick another (F.35).
  */
 export default function Write() {
   const c = useColors();
-  const params = useLocalSearchParams<{ community?: string; story?: string; mode?: string; draft?: string; quote?: string; edit?: string }>();
+  const params = useLocalSearchParams<{
+    community?: string;
+    story?: string;
+    mode?: string;
+    draft?: string;
+    quote?: string;
+    edit?: string;
+    thread?: string;
+    part?: string;
+  }>();
   // Editing one of your published posts (the post menu's Edit): PATCH in place.
   const editId = params.edit ?? null;
   const { api, supabase, userId, account } = useSession();
@@ -135,7 +151,8 @@ export default function Write() {
       if (params.community) return { ...(kept.mode === "story" ? withMode(kept, "vent") : kept), communityId: params.community };
       return kept;
     }
-    const mode: WriteMode = params.story ? "story" : params.mode === "thread" ? "thread" : "vent";
+    // (An old ?mode=thread opens a Post.)
+    const mode: WriteMode = params.story ? "story" : "vent";
     return {
       ...EMPTY_DRAFT,
       mode: params.quote ? "vent" : mode,
@@ -152,7 +169,11 @@ export default function Write() {
   // Mutuals (Public / Link only / Cancel). A mode: an anonymous vent becoming
   // a thread or chapter (Switch / Cancel).
   const [ask, setAsk] = useState<
-    null | { kind: "audience" } | { kind: "published" } | { kind: "mode"; mode: WriteMode; storyId?: string }
+    | null
+    | { kind: "audience" }
+    | { kind: "published" }
+    | { kind: "mode"; mode: WriteMode; storyId?: string }
+    | { kind: "thread"; thread: { slug: string | null; title: string; nextPart?: number | null } }
   >(() =>
     draft.anonymous && draft.mode === "vent" && params.story && !params.edit
       ? { kind: "mode", mode: "story", storyId: params.story }
@@ -164,13 +185,21 @@ export default function Write() {
   const [quoteGone, setQuoteGone] = useState(false);
   const [communities, setCommunities] = useState<Community[]>([]);
   const [stories, setStories] = useState<StoryListItem[]>([]);
-  const [threads, setThreads] = useState<{ title: string; count: number }[]>([]);
+  const [threads, setThreads] = useState<ThreadSummary[] | null>(null);
+  // "Add to a thread": the sheet, and naming a new thread in it.
+  const [naming, setNaming] = useState<string | null>(null);
+  // "More options" under the thread chip (open when a title is already there).
+  const [moreOpen, setMoreOpen] = useState(false);
+  // Drafts in the header: how many there are.
+  const [draftCount, setDraftCount] = useState<number | null>(null);
+  // Leaving for Drafts (the header link) rather than closing.
+  const toDrafts = useRef(false);
   const [communitiesLoaded, setCommunitiesLoaded] = useState(false);
   // The draft's or post's own community, when it isn't in that list.
   const [otherCommunity, setOtherCommunity] = useState<Community | null>(null);
   // The formatting bar shows while the post's text has focus.
   const [bodyFocused, setBodyFocused] = useState(false);
-  const [sheet, setSheet] = useState<null | "visibility" | "community" | "story" | "schedule">(null);
+  const [sheet, setSheet] = useState<null | "visibility" | "community" | "story" | "schedule" | "thread">(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Crisis wording going up unmarked: the server asked (409
@@ -310,17 +339,14 @@ export default function Write() {
       .mine(api)
       .then((r) => setStories(r.stories))
       .catch(() => {});
-    supabase
-      .from("fragments")
-      .select("series_title")
-      .eq("user_id", userId)
-      .eq("post_type", "thread")
-      .not("series_title", "is", null)
-      .order("created_at", { ascending: false })
-      .limit(200)
-      .then(({ data }) => {
-        setThreads(threadsFrom((data ?? []) as { series_title: string }[]));
-      });
+    threadsApi
+      .mine(api)
+      .then((r) => setThreads(r.threads))
+      .catch(() => setThreads([]));
+    api
+      .get<DraftsPage>("/api/me/drafts?limit=1")
+      .then((r) => setDraftCount(typeof r.total === "number" ? r.total : null))
+      .catch(() => {});
     supabase
       .from("tags")
       .select("tag, category")
@@ -330,6 +356,25 @@ export default function Write() {
         setKnownTags(appSafeTags((data ?? []) as { tag: string; category: string | null }[]).map((t) => t.tag));
       });
   }, [api, supabase, userId]);
+
+  // "Add part N" (F.39): ?thread=<slug>&part=N, once your threads are in.
+  const threadFromUrl = useRef(false);
+  useEffect(() => {
+    if (threadFromUrl.current || !threads || !params.thread || editId || params.draft) return;
+    threadFromUrl.current = true;
+    const t = threads.find((x) => x.slug === params.thread);
+    if (!t) return;
+    const part = parsePart(params.part ?? "");
+    setDraft({ ...withThread(withMode(draft, "vent"), { slug: t.slug, title: t.title, nextPart: t.nextPart }), ...(part ? { threadPosition: part } : {}) });
+    // Once, when the list arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threads]);
+  // A post with a title opens with More options showing it.
+  useEffect(() => {
+    if (draft.title.trim()) setMoreOpen(true);
+    // Only when a saved post or draft loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadingDraft]);
 
   // On the server already: its mode, story and community are its own (F.35).
   const saved = !!editId || !!serverDraftId || (loadingDraft && !!params.draft);
@@ -415,19 +460,34 @@ export default function Write() {
     else leave(() => navigation.dispatch(data.action));
   });
 
+  /** Out of Write: closed, or on to Drafts (the header link). */
+  const away = () => (toDrafts.current ? router.replace("/drafts") : closeScreen());
+
   function close() {
+    toDrafts.current = false;
     if (unsaved) {
       setCloseAsk(true);
       return;
     }
     if (!editId) draftStore.clear();
-    leave(() => closeScreen());
+    leave(away);
+  }
+
+  /** The header's Drafts link: unsaved words ask first, as closing does. */
+  function openDrafts() {
+    toDrafts.current = true;
+    if (unsaved) {
+      setCloseAsk(true);
+      return;
+    }
+    if (!editId) draftStore.clear();
+    leave(away);
   }
 
   function discard() {
     setCloseAsk(false);
     if (!editId) draftStore.clear();
-    leave(() => closeScreen());
+    leave(away);
   }
 
   /** Edit: save the post in place, update every cached copy, and go back to it. */
@@ -488,6 +548,16 @@ export default function Write() {
       return;
     }
     setDraft(withAnonymous(draft, on));
+  }
+  /** A pick in "Add to a thread". Anonymous asks first: threads show your name (F.30). */
+  function pickThread(thread: { slug: string | null; title: string; nextPart?: number | null } | null) {
+    setSheet(null);
+    setNaming(null);
+    if (thread && threadRevealsName(anonymous, true)) {
+      setAsk({ kind: "thread", thread });
+      return;
+    }
+    setDraft(withThread(draft, thread));
   }
   function setMode(m: WriteMode) {
     if (modeRevealsName(draft.anonymous, draft.mode, m)) {
@@ -568,7 +638,7 @@ export default function Write() {
       draftStore.clear();
       setCloseAsk(false);
       toast("Saved to your drafts");
-      leave(() => closeScreen());
+      leave(away);
     } catch (e) {
       noteSavedVersion(e);
       setCloseAsk(false);
@@ -604,7 +674,7 @@ export default function Write() {
 
   return (
     <Screen edges={["top", "bottom"]}>
-      {/* Write.dc.html: X, the switcher in the middle, the send icon. No title, no words. */}
+      {/* Write.dc.html: X, the Post / Story switcher in the middle, the send icon. No title, no words. */}
       <View
         {...swipe.panHandlers}
         style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, height: 60, borderBottomWidth: 1, borderBottomColor: c.rule }}
@@ -629,6 +699,36 @@ export default function Write() {
           busy={busy}
           onPress={() => submit()}
         />
+      </View>
+      {/* Drafts, with how many (F.39): the header area, under the bar. */}
+      <View style={{ flexDirection: "row", paddingHorizontal: 8, paddingVertical: 2, borderBottomWidth: 1, borderBottomColor: c.rule }}>
+        <Pressable
+          onPress={openDrafts}
+          accessibilityRole="link"
+          accessibilityLabel={draftCount ? `${DRAFTS_LINK}, ${draftCount}` : DRAFTS_LINK}
+          hitSlop={4}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+            minHeight: 40,
+            paddingHorizontal: 8,
+            borderRadius: RADII.pill,
+            backgroundColor: pressed ? c.sand : "transparent",
+          })}
+        >
+          <Icon icon={IconPencil} size={16} tone="pencil" />
+          <Txt variant="small" style={{ fontFamily: FONTS.sansMedium }}>
+            {DRAFTS_LINK}
+          </Txt>
+          {draftCount ? (
+            <View style={{ minWidth: 22, paddingHorizontal: 6, borderRadius: RADII.pill, backgroundColor: c.sand, alignItems: "center" }}>
+              <Txt variant="meta" style={{ fontVariant: ["tabular-nums"] }}>
+                {draftCount}
+              </Txt>
+            </View>
+          ) : null}
+        </Pressable>
       </View>
       <KeyboardScroll
         contentContainerStyle={{ padding: SPACE.screen, gap: 16 }}
@@ -659,51 +759,19 @@ export default function Write() {
             onBeforeSwitch={() => draftStore.markReopen()}
           />
 
-          {draft.mode === "thread" ? (
-            <View style={{ gap: 8 }}>
-              <Field
-                label="Thread"
-                value={draft.threadTitle}
-                onChangeText={(t) => setDraft({ ...draft, threadTitle: t })}
-                placeholder="Name the thread: posts with the same name join it"
-                maxLength={120}
-              />
-              {threads.length ? (
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                  {threads.map((t) => (
-                    <Chip
-                      key={t.title}
-                      label={t.title}
-                      selected={draft.threadTitle === t.title}
-                      // As on the web: picking one fills in the next part.
-                      onPress={() => setDraft({ ...draft, threadTitle: t.title, threadPosition: draft.threadPosition ?? t.count + 1 })}
-                    />
-                  ))}
-                </View>
-              ) : null}
-              <Field
-                label="Part # (optional)"
-                value={draft.threadPosition ? String(draft.threadPosition) : ""}
-                onChangeText={(t) => setDraft({ ...draft, threadPosition: parsePart(t) })}
-                placeholder="1, 2, 3…"
-                keyboardType="number-pad"
-                maxLength={4}
-              />
-            </View>
+          {/* A chapter's title sits above its text; a post's is in More options (F.39). */}
+          {draft.mode === "story" ? (
+            <TextInput
+              value={draft.title}
+              onChangeText={(t) => setDraft({ ...draft, title: t })}
+              placeholder="Chapter title"
+              placeholderTextColor={c.pencil}
+              selectionColor={c.coral}
+              maxLength={300}
+              accessibilityLabel="Chapter title"
+              style={{ fontFamily: FONTS.serifMedium, fontSize: 24, color: c.ink, paddingVertical: 4 }}
+            />
           ) : null}
-
-
-
-          <TextInput
-            value={draft.title}
-            onChangeText={(t) => setDraft({ ...draft, title: t })}
-            placeholder={draft.mode === "story" ? "Chapter title" : "Title (optional)"}
-            placeholderTextColor={c.pencil}
-            selectionColor={c.coral}
-            maxLength={300}
-            accessibilityLabel="Title"
-            style={{ fontFamily: FONTS.serifMedium, fontSize: 24, color: c.ink, paddingVertical: 4 }}
-          />
           <TextInput
             value={draft.text}
             onChangeText={(t) => setDraft({ ...draft, text: t })}
@@ -712,13 +780,7 @@ export default function Write() {
               setSelection(e.nativeEvent.selection);
               setForced(undefined);
             }}
-            placeholder={
-              draft.mode === "vent"
-                ? "What's on your mind?"
-                : draft.mode === "thread"
-                  ? "Start the thread. Add the next part after posting."
-                  : "Begin the chapter…"
-            }
+            placeholder={draft.mode === "vent" ? "What's on your mind?" : "Begin the chapter…"}
             placeholderTextColor={c.pencil}
             selectionColor={c.coral}
             multiline
@@ -744,6 +806,50 @@ export default function Write() {
           <Txt variant="meta" style={{ alignSelf: "flex-end", fontVariant: ["tabular-nums"] }}>
             {words} {words === 1 ? "word" : "words"}
           </Txt>
+
+          {/* Under the text (F.39): Add to a thread, then More options (collapsed). */}
+          {draft.mode === "vent" ? (
+            <View style={{ gap: 10 }}>
+              <ThreadChip
+                label={inThread(draft) ? threadChipLabel(draft.threadTitle, draft.threadPosition) : THREAD_PICKER_TEXT.add}
+                picked={inThread(draft)}
+                onPress={() => setSheet("thread")}
+              />
+              <Pressable
+                onPress={() => setMoreOpen((o) => !o)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: moreOpen }}
+                hitSlop={4}
+                style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: 40 }}
+              >
+                <Txt variant="small" tone="pencil" style={{ fontFamily: FONTS.sansMedium }}>
+                  {THREAD_PICKER_TEXT.moreOptions}
+                </Txt>
+                <View style={{ transform: [{ rotate: moreOpen ? "180deg" : "0deg" }] }}>
+                  <Icon icon={IconChevronDown} size={16} tone="pencil" />
+                </View>
+              </Pressable>
+              {moreOpen ? (
+                <View style={{ gap: 12, padding: 12, borderRadius: RADII.card, borderWidth: 1, borderColor: c.rule, backgroundColor: c.paper }}>
+                  <Field
+                    label={THREAD_PICKER_TEXT.postTitle}
+                    value={draft.title}
+                    onChangeText={(t) => setDraft({ ...draft, title: t })}
+                    maxLength={300}
+                  />
+                  {inThread(draft) ? (
+                    <Field
+                      label={THREAD_PICKER_TEXT.part}
+                      value={draft.threadPosition ? String(draft.threadPosition) : ""}
+                      onChangeText={(t) => setDraft({ ...draft, threadPosition: parsePart(t) })}
+                      keyboardType="number-pad"
+                      maxLength={4}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
           {error ? (
             <Txt variant="small" tone="danger" accessibilityRole="alert">
@@ -954,7 +1060,7 @@ export default function Write() {
 
       {/* An anonymous vent becoming a thread or chapter: the name never comes back silently. */}
       <Sheet
-        open={ask?.kind === "mode"}
+        open={ask?.kind === "mode" || ask?.kind === "thread"}
         onClose={() => setAsk(null)}
         title={revealNamePrompt(account.username).title}
       >
@@ -970,6 +1076,8 @@ export default function Write() {
                 const next = withMode(draft, ask.mode);
                 setDraft(ask.storyId ? { ...next, storyId: ask.storyId } : next);
               }
+              // withThread takes anonymity off: the name shows, as asked.
+              if (ask?.kind === "thread") setDraft(withThread(draft, ask.thread));
               setAsk(null);
             }}
           />
@@ -1077,6 +1185,73 @@ export default function Write() {
         ))}
       </Sheet>
 
+      {/* Add to a thread (F.39): start one (just a name), one of yours, or none. */}
+      <Sheet
+        open={sheet === "thread"}
+        onClose={() => {
+          setSheet(null);
+          setNaming(null);
+        }}
+        title={THREAD_PICKER_TEXT.sheetTitle}
+      >
+        {naming !== null ? (
+          <View style={{ paddingHorizontal: SPACE.screen, paddingTop: 4, gap: 12 }}>
+            <Field
+              label={THREAD_PICKER_TEXT.nameLabel}
+              value={naming}
+              onChangeText={setNaming}
+              placeholder={THREAD_PICKER_TEXT.namePlaceholder}
+              maxLength={120}
+              autoFocus
+              onSubmitEditing={() => naming.trim() && pickThread({ slug: null, title: naming.trim() })}
+            />
+            <Button label={THREAD_PICKER_TEXT.create} full disabled={!naming.trim()} onPress={() => pickThread({ slug: null, title: naming.trim() })} />
+            <Button label="Back" kind="ghost" full onPress={() => setNaming(null)} />
+          </View>
+        ) : (
+          <>
+            <Row
+              icon={IconPlus}
+              label={THREAD_PICKER_TEXT.startNew}
+              detail={THREAD_PICKER_TEXT.startNewHint}
+              tone="coral"
+              right={<Icon icon={IconChevronRight} tone="pencil" />}
+              onPress={() => setNaming("")}
+            />
+            <Divider />
+            <Txt variant="label" style={{ paddingHorizontal: SPACE.screen, paddingTop: 12, paddingBottom: 4 }}>
+              {THREAD_PICKER_TEXT.yours}
+            </Txt>
+            {threads === null ? (
+              <Txt variant="small" tone="pencil" style={{ paddingHorizontal: SPACE.screen, paddingVertical: 10 }}>
+                Loading…
+              </Txt>
+            ) : threads.length === 0 ? (
+              <Txt variant="small" tone="pencil" style={{ paddingHorizontal: SPACE.screen, paddingVertical: 10 }}>
+                {THREAD_PICKER_TEXT.empty}
+              </Txt>
+            ) : (
+              threads.map((t) => (
+                <Row
+                  key={t.slug}
+                  label={t.title}
+                  detail={threadPickerLine(t)}
+                  tone={draft.threadSlug === t.slug ? "coral" : "ink"}
+                  onPress={() => pickThread({ slug: t.slug, title: t.title, nextPart: t.nextPart })}
+                />
+              ))
+            )}
+            <Divider />
+            <Row
+              label={THREAD_PICKER_TEXT.none}
+              detail={THREAD_PICKER_TEXT.noneHint}
+              tone={!inThread(draft) ? "coral" : "ink"}
+              onPress={() => pickThread(null)}
+            />
+          </>
+        )}
+      </Sheet>
+
       <Sheet open={sheet === "story"} onClose={() => setSheet(null)} title="Add a chapter to">
         {stories.map((s) => (
           <Row
@@ -1174,7 +1349,7 @@ function ScheduleSheet({
 }
 
 /**
- * The header's Post / Thread / Story switcher (Write.dc.html): small pills,
+ * The header's Post / Story switcher (Write.dc.html): small pills,
  * the picked one in ink.
  */
 function ModeSwitch({
@@ -1291,4 +1466,42 @@ function QuoteBox({
 function htmlExcerpt(html: string): string {
   const text = htmlToPlainText(html);
   return text.length > 280 ? `${text.slice(0, 279).trimEnd()}…` : text;
+}
+
+/**
+ * "Add to a thread" (F.39): dashed while empty; coral once a thread is
+ * picked, reading "<Thread name> · Part N". Opens the picker sheet.
+ */
+function ThreadChip({ label, picked, onPress }: { label: string; picked: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={() => {
+        haptics.selection();
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityHint="Opens the thread picker"
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        alignSelf: "flex-start",
+        maxWidth: "100%",
+        minHeight: 44,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: RADII.pill,
+        borderWidth: 1,
+        borderStyle: picked ? "solid" : "dashed",
+        borderColor: picked ? c.coral : c.ruleStrong,
+        backgroundColor: picked ? c.coralTint : pressed ? c.sand : "transparent",
+      })}
+    >
+      <Icon icon={IconListDetails} size={16} color={picked ? c.coralInk : c.pencil} />
+      <Txt variant="small" style={{ fontFamily: FONTS.sansMedium, flexShrink: 1, color: c.ink }}>
+        {label}
+      </Txt>
+    </Pressable>
+  );
 }

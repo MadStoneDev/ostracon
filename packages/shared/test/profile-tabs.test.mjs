@@ -6,16 +6,31 @@ import {
   draftContext,
   draftKind,
   encodeProfileCursor,
+  communitiesLinkLabel,
+  isProfileTab,
+  movedProfileTab,
   profileListLimit,
   profileTabs,
   showsReactedPosts,
 } from "../src/profile-tabs.ts";
 
-test("Drafts is yours only; Reacted shows to visitors unless its owner hid it", () => {
-  assert.deepEqual(profileTabs(false), ["posts", "stories", "communities", "reacted"]);
-  assert.deepEqual(profileTabs(false, false), ["posts", "stories", "communities"]);
-  assert.deepEqual(profileTabs(true), ["posts", "stories", "communities", "drafts", "reacted"]);
-  assert.deepEqual(profileTabs(true, false), ["posts", "stories", "communities", "drafts", "reacted"]);
+test("three tabs (F.39); Reacted shows to visitors unless its owner hid it", () => {
+  assert.deepEqual(profileTabs(false), ["posts", "stories", "reacted"]);
+  assert.deepEqual(profileTabs(false, false), ["posts", "stories"]);
+  assert.deepEqual(profileTabs(true), ["posts", "stories", "reacted"]);
+  assert.deepEqual(profileTabs(true, false), ["posts", "stories", "reacted"], "your own Reacted is always yours to see");
+  assert.equal(isProfileTab("drafts"), false);
+  assert.equal(isProfileTab("communities"), false);
+});
+
+test("Drafts and Communities are pages now; old ?tab= links go there", () => {
+  assert.equal(movedProfileTab("drafts", "sal"), "/profile/drafts");
+  assert.equal(movedProfileTab("communities", "sal"), "/profile/sal/communities");
+  assert.equal(movedProfileTab("reacted", "sal"), null);
+  assert.equal(movedProfileTab(undefined, "sal"), null);
+  assert.equal(communitiesLinkLabel(1), "1 community");
+  assert.equal(communitiesLinkLabel(3), "3 communities");
+  assert.equal(communitiesLinkLabel(0), "0 communities");
 });
 
 test("Show posts I've reacted to is on unless set to false", () => {

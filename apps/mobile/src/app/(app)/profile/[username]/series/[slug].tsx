@@ -13,14 +13,16 @@ import { useCached } from "@/state/cache";
 import { useColors } from "@/theme/theme";
 import { SPACE } from "@/theme/tokens";
 import { personName } from "@ostracon/shared/display-name";
-import { SERIES_TEXT, seriesPartsLabel, type SeriesThread } from "@ostracon/shared/series";
+import { SERIES_TEXT, addPartLabel, seriesPartsLabel, showsAddPart, type SeriesThread } from "@ostracon/shared/series";
+import { IconPlus } from "@/components/icons";
 
 type Loaded = { author: { id: string; username: string; display_name: string | null; avatar_url: string | null }; thread: SeriesThread } | null;
 
 /**
  * A profile's quick thread (GET /api/users/:id/series/:slug, F.28), as the
  * website's /profile/:username/series/:slug: its title, who wrote it,
- * Follow thread, and its parts in order.
+ * Follow thread, and its parts in order. Your own thread ends with a coral
+ * "Add part N" under its latest part (F.39), only for you.
  */
 export default function ThreadScreen() {
   const c = useColors();
@@ -54,6 +56,12 @@ export default function ThreadScreen() {
   }
 
   const data = q.data;
+  const parts = data?.thread.parts ?? [];
+  const latest = parts[parts.length - 1];
+  const addPart =
+    data && latest && showsAddPart({ viewerId: userId, authorId: data.thread.authorId, postId: latest.id, orderedIds: parts.map((p) => p.id) })
+      ? data.thread.nextPart
+      : null;
   return (
     <Screen>
       <TopBar back title={SERIES_TEXT.kicker} search={false} />
@@ -133,6 +141,19 @@ export default function ThreadScreen() {
             </Pressable>
           )}
           ListEmptyComponent={<EmptyState title={SERIES_TEXT.missing} />}
+          ListFooterComponent={
+            addPart ? (
+              <View style={{ alignItems: "flex-end", paddingTop: 4 }}>
+                <Button
+                  label={addPartLabel(addPart)}
+                  icon={IconPlus}
+                  kind="coral"
+                  size="sm"
+                  onPress={() => router.push(`/write?thread=${encodeURIComponent(data!.thread.slug)}&part=${addPart}`)}
+                />
+              </View>
+            ) : undefined
+          }
         />
       )}
     </Screen>

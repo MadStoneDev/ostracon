@@ -2,6 +2,7 @@ import Link from "next/link";
 import { IconBookmarks, IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { SeriesContext } from "@/actions/series-actions";
 import FollowThreadButton from "@/components/feed/post/follow-thread-button";
+import AddPartButton from "@/components/feed/post/add-part-button";
 
 interface SeriesNavProps {
   context: SeriesContext;
@@ -30,6 +31,13 @@ export default function SeriesNav({ context, authorUsername }: SeriesNavProps) {
           View thread →
         </span>
       </Link>
+
+      {/* Your own latest part: carry the thread on (F.39). */}
+      {context.addPart !== null && (
+        <div className="px-4 py-2.5 border-t border-rule">
+          <AddPartButton slug={slug} next={context.addPart} />
+        </div>
+      )}
 
       {context.following !== null && (
         <div className="px-4 py-2 border-t border-rule">

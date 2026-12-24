@@ -12,7 +12,8 @@ const PostEditor = dynamic(() => import("@/components/feed/post-editor"), {
   loading: () => <div className="h-[200px] animate-pulse bg-sand rounded-card motion-reduce:animate-none" />,
 });
 
-import { IconChevronDown, IconMask, IconTrash, IconX } from "@tabler/icons-react";
+import { IconChevronDown, IconMask, IconNotes, IconTrash, IconX } from "@tabler/icons-react";
+import Link from "next/link";
 import { SendButton } from "@/components/ui/send-button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
@@ -21,7 +22,10 @@ import CommunitySelector from "@/components/ui/community-selector";
 import type { User } from "@supabase/supabase-js";
 import type { Database } from "../../../../database.types";
 import TagSelector from "@/components/ui/tag-selector";
-import SeriesPicker from "@/components/feed/post/series-picker";
+import ThreadPicker, { type PickedThread } from "@/components/feed/post/thread-picker";
+import { listMyThreadsAction } from "@/actions/series-actions";
+import { THREAD_PICKER_TEXT } from "@ostracon/shared/series";
+import { DRAFTS_LINK, DRAFTS_PATH } from "@ostracon/shared/profile-tabs";
 import StoryPicker, { type PickedStory } from "@/components/feed/post/story-picker";
 import SchedulePicker from "@/components/feed/post/schedule-picker";
 import VisibilityPicker, { type Visibility } from "@/components/feed/post/visibility-picker";
@@ -44,6 +48,7 @@ import {
   normaliseContentWarning,
   postingSummary,
   revealNamePrompt,
+  threadRevealsName,
   WRITE_OPTION_HINTS,
 } from "@ostracon/shared/post-rules";
 import { WRITE_MODES, WRITE_MODE_HINTS, WRITE_MODE_LABELS, isWriteMode, type WriteMode } from "@ostracon/shared/story-rules";
@@ -124,11 +129,13 @@ export default function PostForm({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // Post (post_type "vent"), Thread (a quick thread) or Story (a chapter). A chapter
-  // being edited stays a chapter; other posts can't become one.
+  // Post (post_type "vent", or "thread" in a thread) or Story (a chapter).
+  // There's no Thread mode (F.39): a post joins a thread with "Add to a
+  // thread". A chapter being edited stays a chapter; other posts can't
+  // become one. An old ?mode=thread link opens a Post.
   const editingChapter = isEditing && !!post?.story_id;
   const [mode, setMode] = useState<WriteMode>(() => {
-    if (isEditing) return post?.story_id ? "story" : post?.series_slug ? "thread" : "vent";
+    if (isEditing) return post?.story_id ? "story" : "vent";
     const fromUrl = searchParams.get("mode");
     return isWriteMode(fromUrl) ? fromUrl : "vent";
   });
@@ -173,7 +180,11 @@ export default function PostForm({
   // on it waits for an answer ("audience": Anonymous from Followers or
   // Mutuals; a mode: an anonymous vent becoming a thread or chapter).
   const [ask, setAsk] = useState<
-    null | { kind: "audience" } | { kind: "published" } | { kind: "mode"; mode: WriteMode }
+    | null
+    | { kind: "audience" }
+    | { kind: "published" }
+    | { kind: "mode"; mode: WriteMode }
+    | { kind: "thread"; thread: PickedThread; part: number | null }
   >(null);
   // Already up with your name on it: going anonymous asks first (F.35).
   const [wasNamed] = useState(() =>
@@ -193,9 +204,7 @@ export default function PostForm({
   // The content warning switch: off sends none (the text is kept while editing).
   const [cwOn, setCwOn] = useState(!!post?.content_warning);
   const accountCtx = useCurrentAccount();
-  const draftsHref = accountCtx.account?.username
-    ? `/profile/${accountCtx.account.username}?tab=drafts`
-    : "/profile";
+  const draftsHref = DRAFTS_PATH;
   const [customTags, setCustomTags] = useState<string[]>([]);
 
   // Editing starts from the post's own community, not the membership list
@@ -212,10 +221,20 @@ export default function PostForm({
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [seriesTitle, setSeriesTitle] = useState(post?.series_title || "");
+  // The thread it goes in (F.39): one of yours by slug, or a new one (slug
+  // null). A draft from the old Thread mode opens with its thread picked.
+  const [thread, setThread] = useState<PickedThread | null>(() =>
+    post?.series_slug && !post.story_id
+      ? { slug: post.series_slug, title: post.series_title || post.series_slug }
+      : null,
+  );
   const [seriesPosition, setSeriesPosition] = useState<number | null>(
     post?.series_position ?? null,
   );
+  // "More options" under the thread chip: the title and the part number.
+  const [moreOpen, setMoreOpen] = useState(() => !!post?.title);
+  // Write's "Drafts" link and how many there are.
+  const [draftCount, setDraftCount] = useState<number | null>(null);
   const [scheduledFor, setScheduledFor] = useState<string | null>(post?.scheduled_for ?? null);
   const [visibility, setVisibility] = useState<Visibility>(
     ((post as { visibility?: Visibility } | undefined)?.visibility ?? "public"),
@@ -257,7 +276,7 @@ export default function PostForm({
         }
         setAnonymous(next);
         if (next) {
-          setSeriesTitle("");
+          setThread(null);
           setSeriesPosition(null);
         }
         break;
@@ -292,8 +311,25 @@ export default function PostForm({
   };
 
   /**
+   * Picking a thread in the sheet. While Anonymous is on, it asks first:
+   * threads show your name (F.30's question, never a silent change).
+   */
+  const pickThread = (next: PickedThread | null, nextPart: number | null) => {
+    const sameThread = !!next?.slug && next.slug === thread?.slug;
+    // Back to its own thread: keeps its own part number.
+    const part = next ? (sameThread ? seriesPosition : nextPart) : null;
+    if (next && threadRevealsName(anonymous && mode === "vent", true)) {
+      setAsk({ kind: "thread", thread: next, part });
+      return;
+    }
+    setThread(next);
+    setSeriesPosition(part);
+    setError(null);
+  };
+
+  /**
    * Publish (or save the edit), or with `asDraft` keep it as a draft on the
-   * server: it shows in your profile's Drafts tab on the web and in the app.
+   * server: it shows in Drafts on the web and in the app.
    * Publishing a draft takes it off that list. `answer` is the writer's
    * choice in the "heavy one" sheet (409 confirm_sensitive).
    */
@@ -317,19 +353,21 @@ export default function PostForm({
       return;
     }
     const isStory = mode === "story";
-    const threadTitle = mode === "thread" ? seriesTitle : "";
+    // A post's thread: one of yours by slug, or a new one by its name.
+    const inThread = !isStory && thread ? thread : null;
+    const seriesFields = {
+      seriesSlug: inThread?.slug ?? null,
+      seriesTitle: inThread && !inThread.slug ? inThread.title : null,
+      seriesPosition: inThread ? seriesPosition : null,
+    };
     if (isStory && !storyId) {
       setError("Pick a story for this chapter, or start a new one");
-      return;
-    }
-    if (mode === "thread" && !seriesTitle.trim()) {
-      setError(`Name the thread (or switch to ${WRITE_MODE_LABELS.vent})`);
       return;
     }
     const conflict = anonymousConflict({
       isAnonymous: anonymous && mode === "vent",
       visibility,
-      seriesTitle: threadTitle,
+      seriesTitle: inThread?.title ?? null,
     });
     if (conflict) {
       setError(conflict);
@@ -354,8 +392,7 @@ export default function PostForm({
           isDraft: editingDraft && asDraft,
           communityId,
           revision,
-          seriesTitle: threadTitle,
-          seriesPosition: mode === "thread" ? seriesPosition : null,
+          ...seriesFields,
           // Its own time keeps it scheduled; none puts it up now.
           scheduledFor: editingLive ? undefined : scheduledFor,
           visibility,
@@ -422,8 +459,7 @@ export default function PostForm({
           communityId,
           tagIds: selectedTags.map((tag) => tag.id),
           customTags,
-          seriesTitle: threadTitle,
-          seriesPosition: mode === "thread" ? seriesPosition : null,
+          ...seriesFields,
           storyId: isStory ? storyId : null,
           scheduledFor,
           visibility,
@@ -498,7 +534,7 @@ export default function PostForm({
         throw new Error(result.error || "Failed to delete post");
       }
 
-      // A deleted draft: back to the Drafts tab; a post: to Explore.
+      // A deleted draft: back to Drafts; a post: to Explore.
       router.push(editingDraft ? draftsHref : "/explore");
       router.refresh();
     } catch (error) {
@@ -538,6 +574,44 @@ export default function PostForm({
       }
       /* eslint-enable react-hooks/set-state-in-effect */
     }
+  }, [isEditing]);
+
+  // Write's "Drafts" link: how many you have (posts and chapters, not scheduled).
+  useEffect(() => {
+    let live = true;
+    supabase
+      .from("fragments")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", currentUser.id)
+      .eq("is_draft", true)
+      .is("scheduled_for", null)
+      .is("deleted_at", null)
+      .then(({ count, error }) => {
+        if (live && !error && typeof count === "number") setDraftCount(count);
+      });
+    return () => {
+      live = false;
+    };
+  }, [supabase, currentUser.id]);
+
+  // "Add part N" (F.39): /post/new?thread=<slug>&part=N opens with that
+  // thread picked and the part set.
+  useEffect(() => {
+    if (isEditing) return;
+    const slug = searchParams.get("thread");
+    if (!slug) return;
+    const fromUrl = Number.parseInt(searchParams.get("part") ?? "", 10);
+    let live = true;
+    listMyThreadsAction().then((list) => {
+      const t = list.find((x) => x.slug === slug);
+      if (!live || !t) return;
+      setThread({ slug: t.slug, title: t.title });
+      setSeriesPosition(Number.isFinite(fromUrl) && fromUrl > 0 ? Math.min(fromUrl, 9999) : t.nextPart);
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once on load
   }, [isEditing]);
 
   // The post being quoted, shown under the text as readers will see it.
@@ -652,18 +726,23 @@ export default function PostForm({
   const words = wordCount(postContent);
   const ready =
     postContent.trim().length > 0 && !isSubmitting && !isDeleting;
-  // Unsaved words: closing asks first (Save draft / Discard / Keep writing).
+  // Unsaved words: closing (or opening Drafts) asks first (Save draft /
+  // Discard / Keep writing).
   const dirty =
     !isSubmitting &&
     (postContent !== (post?.content || "") || postTitle !== (post?.title || "")) &&
     (postContent.replace(/<[^>]*>/g, "").trim().length > 0 || postTitle.trim().length > 0 || isEditing);
   const [closeAsk, setCloseAsk] = useState(false);
+  // Where Discard goes: back, or to Drafts (the header's link).
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   function leave() {
     setCloseAsk(false);
-    if (window.history.length > 1) router.back();
+    if (leaveTo) router.push(leaveTo);
+    else if (window.history.length > 1) router.back();
     else router.push("/explore");
   }
   function requestClose() {
+    setLeaveTo(null);
     if (dirty) setCloseAsk(true);
     else leave();
   }
@@ -680,7 +759,7 @@ export default function PostForm({
         data-full-screen
         className="-mx-gutter -mt-2 flex flex-grow flex-col overflow-clip bg-sheet md:-mx-6 lg:mx-0 lg:mt-0 lg:rounded-card-lg lg:border lg:border-rule lg:shadow-raised"
       >
-        {/* Header (Write.dc.html): close, Post / Thread / Story, and the send
+        {/* Header (Write.dc.html): close, Post / Story, and the send
             icon. On phones Write is full screen (no TopBar or bottom nav:
             src/lib/shell.ts), so the header sits at the very top. */}
         <header className="sticky top-0 z-20 grid grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 border-b border-sand bg-sheet px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] lg:pt-2.5">
@@ -725,10 +804,29 @@ export default function PostForm({
             aria-label={postLabel}
             title={postLabel}
           />
-          {/* Who it's from and who can see it, beside Send (F.30). */}
-          <p className="col-span-3 -mt-1 text-right text-ui-xs font-medium text-pencil" aria-live="polite">
-            {postingSummary({ username: accountCtx.account?.username, anonymous: postsAnonymously, visibility })}
-          </p>
+          <div className="col-span-3 -mt-1 flex min-w-0 items-center justify-between gap-3">
+            {/* Your drafts, with how many (F.39). Unsaved words ask first. */}
+            <Link
+              href={DRAFTS_PATH}
+              onClick={(e) => {
+                if (!dirty) return;
+                e.preventDefault();
+                setLeaveTo(DRAFTS_PATH);
+                setCloseAsk(true);
+              }}
+              className="press tap-extend inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-pill px-2 text-ui-sm font-medium text-ink hover:bg-sand"
+            >
+              <IconNotes size={16} aria-hidden="true" className="text-pencil" />
+              {DRAFTS_LINK}
+              {draftCount ? (
+                <span className="rounded-pill bg-sand px-1.5 text-ui-xs tabular-nums text-pencil">{draftCount}</span>
+              ) : null}
+            </Link>
+            {/* Who it's from and who can see it, beside Send (F.30). */}
+            <p className="min-w-0 truncate text-right text-ui-xs font-medium text-pencil" aria-live="polite">
+              {postingSummary({ username: accountCtx.account?.username, anonymous: postsAnonymously, visibility })}
+            </p>
+          </div>
         </header>
 
         <div className="flex flex-grow flex-col gap-3.5 px-gutter pb-3 pt-5 sm:px-[22px]">
@@ -758,28 +856,24 @@ export default function PostForm({
 
           <PostingAsChip ctx={accountCtx} anonymous={postsAnonymously} />
 
-          <label className="flex flex-col">
-            <span className="sr-only">{mode === "story" ? "Chapter title" : "Title (optional)"}</span>
-            <input
-              type="text"
-              value={postTitle || ""}
-              onChange={(e) => setPostTitle(e.target.value)}
-              placeholder={mode === "story" ? "Chapter title" : "Title (optional)"}
-              className="border-0 bg-transparent p-0 font-reading text-h2 font-medium text-ink placeholder:text-pencil/70 focus-visible:outline-none"
-            />
-          </label>
+          {mode === "story" && (
+            <label className="flex flex-col">
+              <span className="sr-only">Chapter title</span>
+              <input
+                type="text"
+                value={postTitle || ""}
+                onChange={(e) => setPostTitle(e.target.value)}
+                placeholder="Chapter title"
+                className="border-0 bg-transparent p-0 font-reading text-h2 font-medium text-ink placeholder:text-pencil/70 focus-visible:outline-none"
+              />
+            </label>
+          )}
 
           <div className="relative flex min-h-[280px] grow flex-col">
             <PostEditor
               onChange={handleEditorContentChange}
               initialContent={postContent}
-              placeholder={
-                mode === "vent"
-                  ? "What's on your mind?"
-                  : mode === "thread"
-                    ? "Start the thread. Add the next part after posting."
-                    : "Begin the chapter…"
-              }
+              placeholder={mode === "vent" ? "What's on your mind?" : "Begin the chapter…"}
             />
           </div>
           {quoteOf && mode !== "story" && quoted && (
@@ -806,6 +900,58 @@ export default function PostForm({
             {words} {words === 1 ? "word" : "words"}
           </span>
 
+          {/* Under the text (F.39): Add to a thread, then More options
+              (the title and the part number), collapsed. */}
+          {mode === "vent" && (
+            <section aria-label="Thread and title" className="flex flex-col gap-2">
+              <ThreadPicker value={thread} part={seriesPosition} onPick={pickThread} />
+              <button
+                type="button"
+                onClick={() => setMoreOpen((o) => !o)}
+                aria-expanded={moreOpen}
+                aria-controls="write-more-options"
+                className="press tap-extend inline-flex min-h-9 items-center gap-1 self-start rounded-pill px-1 text-ui-sm font-medium text-pencil hover:text-ink"
+              >
+                {THREAD_PICKER_TEXT.moreOptions}
+                <IconChevronDown
+                  size={16}
+                  aria-hidden="true"
+                  className={cn("transition-transform duration-180", moreOpen && "rotate-180")}
+                />
+              </button>
+              {moreOpen && (
+                <div id="write-more-options" className="flex flex-col gap-3 rounded-card border border-rule bg-paper p-3">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-ui-sm font-medium">{THREAD_PICKER_TEXT.postTitle}</span>
+                    <Input
+                      type="text"
+                      value={postTitle || ""}
+                      onChange={(e) => setPostTitle(e.target.value)}
+                      maxLength={300}
+                    />
+                  </label>
+                  {thread && (
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-ui-sm font-medium">{THREAD_PICKER_TEXT.part}</span>
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={9999}
+                        value={seriesPosition ?? ""}
+                        onChange={(e) => {
+                          const v = Number.parseInt(e.target.value, 10);
+                          setSeriesPosition(Number.isFinite(v) && v > 0 ? Math.min(v, 9999) : null);
+                        }}
+                        className="w-28"
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Where it goes and when */}
           <section aria-label="Where and when" className="flex flex-wrap items-center gap-2">
             {mode !== "story" && (
@@ -820,16 +966,6 @@ export default function PostForm({
               onChange={setVisibility}
               only={postsAnonymously ? ANONYMOUS_VISIBILITIES : undefined}
             />
-            {mode === "thread" && (
-              <SeriesPicker
-                seriesTitle={seriesTitle}
-                seriesPosition={seriesPosition}
-                onChange={(title, pos) => {
-                  setSeriesTitle(title);
-                  setSeriesPosition(pos);
-                }}
-              />
-            )}
             {/* A post scheduled while supporting keeps its picker when edited. */}
             {!editingLive && (canSchedule || editingScheduled || scheduledFor) && (
               <SchedulePicker scheduledFor={scheduledFor} onChange={setScheduledFor} />
@@ -959,7 +1095,7 @@ export default function PostForm({
             editingDraft
               ? "Your draft keeps what it had unless you save."
               : canSaveDraft
-                ? "Drafts are on your profile, here and in the app."
+                ? "Find it under Drafts, here and in the app."
                 : "Your post stays as it was."
           }
         >
@@ -1005,7 +1141,7 @@ export default function PostForm({
                   setAsk(null);
                   setVisibility(value);
                   setAnonymous(true);
-                  setSeriesTitle("");
+                  setThread(null);
                   setSeriesPosition(null);
                 }}
               >
@@ -1032,7 +1168,7 @@ export default function PostForm({
               onClick={() => {
                 setAsk(null);
                 setAnonymous(true);
-                setSeriesTitle("");
+                setThread(null);
                 setSeriesPosition(null);
               }}
             >
@@ -1045,8 +1181,8 @@ export default function PostForm({
         </SheetContent>
       </Sheet>
 
-      {/* An anonymous vent becoming a thread or chapter: the name never comes back silently. */}
-      <Sheet open={ask?.kind === "mode"} onOpenChange={(open) => !open && setAsk(null)}>
+      {/* An anonymous post becoming a chapter, or picking a thread: the name never comes back silently. */}
+      <Sheet open={ask?.kind === "mode" || ask?.kind === "thread"} onOpenChange={(open) => !open && setAsk(null)}>
         <SheetContent
           title={revealNamePrompt(accountCtx.account?.username).title}
           description={revealNamePrompt(accountCtx.account?.username).body}
@@ -1057,6 +1193,12 @@ export default function PostForm({
               onClick={() => {
                 if (ask?.kind === "mode") {
                   setMode(ask.mode);
+                  setAnonymous(false);
+                  setError(null);
+                }
+                if (ask?.kind === "thread") {
+                  setThread(ask.thread);
+                  setSeriesPosition(ask.part);
                   setAnonymous(false);
                   setError(null);
                 }

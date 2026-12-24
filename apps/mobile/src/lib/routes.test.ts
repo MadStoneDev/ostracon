@@ -56,6 +56,13 @@ test("Help, Saved and the story editor open in the app (F.27)", () => {
   assert.deepEqual(destinationFor("/support"), { kind: "app", href: "/support" });
   assert.deepEqual(destinationFor("/support/contact?reason=age"), { kind: "app", href: "/support" });
   assert.deepEqual(destinationFor("/profile/saved"), { kind: "app", href: "/saved" });
+  // F.39: Drafts and a profile's communities are pages, not profile tabs.
+  assert.deepEqual(destinationFor("/profile/drafts"), { kind: "app", href: "/drafts" });
+  assert.deepEqual(destinationFor("/profile/sal_marin/communities"), { kind: "app", href: "/profile/sal_marin/communities" });
+  assert.deepEqual(destinationFor("/profile/sal_marin?tab=communities"), { kind: "app", href: "/profile/sal_marin/communities" });
+  assert.deepEqual(destinationFor("/profile/sal_marin?tab=drafts"), { kind: "app", href: "/drafts" });
+  assert.deepEqual(destinationFor("/post/new?thread=night-shifts&part=4"), { kind: "app", href: "/write?thread=night-shifts&part=4" });
+  assert.deepEqual(destinationFor("/post/new"), { kind: "app", href: "/write" });
   assert.deepEqual(destinationFor("/story/new"), { kind: "app", href: "/story/new" });
   assert.deepEqual(destinationFor(`/story/${id}/edit`), { kind: "app", href: `/story/${id}/edit` });
 });

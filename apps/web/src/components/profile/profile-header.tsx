@@ -20,6 +20,7 @@ import {
 import { STORY_STATS_COPY } from "@ostracon/shared/story-stats";
 import { profileColour } from "@ostracon/shared/profile-colours";
 import { formatCount } from "@ostracon/shared/format-count";
+import { profileCommunitiesPath } from "@ostracon/shared/profile-tabs";
 import { createConversation } from "@/actions/conversation-actions";
 import { muteUser, unmuteUser } from "@/actions/mute-actions";
 import { blockUser, unblockUser } from "@/actions/block-actions";
@@ -40,8 +41,8 @@ import type { ProfileHeader as ProfileHeaderData } from "@/lib/server/profiles";
 /**
  * A profile's header (Profile.dc.html, PlusProfile.dc.html): optional
  * cover, avatar, display name and @handle with the supporter and verified
- * badges, "Follows you", bio, follower and following counts (links to the
- * lists), Follow / Message, and the "more" menu (mute, block or unblock,
+ * badges, "Follows you", bio, follower, following and communities counts
+ * (links to the lists), Follow / Message, and the "more" menu (mute, block or unblock,
  * report). On your own profile: an Edit profile (pencil) button instead.
  * A cover is 150px edge to edge (PlusProfile.dc.html); without one, a sand
  * 120px banner (Profile.dc.html). The photo overlaps either.
@@ -49,9 +50,12 @@ import type { ProfileHeader as ProfileHeaderData } from "@/lib/server/profiles";
 export default function ProfileHeader({
   profile,
   currentUser,
+  communitiesCount = null,
 }: {
   profile: ProfileHeaderData;
   currentUser: User;
+  /** "3 communities" beside the counts (F.39), opening the list. null: not shown. */
+  communitiesCount?: number | null;
 }) {
   const router = useRouter();
   const [followers, setFollowers] = useState(profile.followersCount);
@@ -188,7 +192,7 @@ export default function ProfileHeader({
 
         <BioText bio={profile.bio} />
 
-        <div className="flex gap-[18px] text-ui">
+        <div className="flex flex-wrap gap-x-[18px] gap-y-1 text-ui">
           <Link href={`${base}/followers`} className="hover:text-coral-ink">
             <strong className="font-semibold tabular-nums">{formatCount(followers)}</strong>{" "}
             <span className="text-pencil">{followers === 1 ? "follower" : "followers"}</span>
@@ -197,6 +201,12 @@ export default function ProfileHeader({
             <strong className="font-semibold tabular-nums">{formatCount(profile.followingCount)}</strong>{" "}
             <span className="text-pencil">following</span>
           </Link>
+          {communitiesCount !== null && !blocked && (
+            <Link href={profileCommunitiesPath(profile.username)} className="hover:text-coral-ink">
+              <strong className="font-semibold tabular-nums">{formatCount(communitiesCount)}</strong>{" "}
+              <span className="text-pencil">{communitiesCount === 1 ? "community" : "communities"}</span>
+            </Link>
+          )}
         </div>
 
         {profile.isOwn ? (

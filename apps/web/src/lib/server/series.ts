@@ -2,11 +2,20 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { failure, type WriteFailure } from "@/lib/server/write-auth";
 import { readingTimeMinutes, stripHtml } from "@ostracon/shared/reading";
-import { isSeriesSlug, orderSeriesParts, type SeriesThread } from "@ostracon/shared/series";
+import {
+  isSeriesSlug,
+  nextSeriesPart,
+  orderSeriesParts,
+  summariseThreads,
+  type SeriesThread,
+  type ThreadRow,
+  type ThreadSummary,
+} from "@ostracon/shared/series";
 
 /**
  * Quick threads (a profile's series, F.28): one thread's parts and whether
- * you follow it, and following it. The website's
+ * you follow it, following it, and your own threads for Write's picker
+ * (F.39). The website's
  * /profile/:username/series/:slug and post pages (src/actions/series-actions.ts)
  * and the app (GET /api/users/:id/series/:slug, PUT/DELETE …/follow) run
  * this. Reads go through the caller's client, so a post's own row-level
@@ -69,7 +78,44 @@ export async function getThread(ctx: SeriesCaller, authorId: unknown, slug: unkn
     following: await threadFollowState(ctx, authorId, slug),
     parts: mapped,
     totalMinutes: mapped.reduce((sum, p) => sum + p.minutes, 0),
+    nextPart:
+      ctx.userId === authorId
+        ? ((await ownNextPart({ userId: ctx.userId, supabase: ctx.supabase }, slug)) ?? nextSeriesPart(parts.map((p) => p.series_position)))
+        : nextSeriesPart(parts.map((p) => p.series_position)),
   };
+}
+
+/**
+ * The next part number of one of your threads, counting parts that are
+ * scheduled (as Write's picker does). null if it has none.
+ */
+export async function ownNextPart(ctx: { userId: string; supabase: SupabaseClient }, slug: string): Promise<number | null> {
+  const { data } = await ctx.supabase
+    .from("fragments")
+    .select("series_slug, series_title, series_position, is_draft, scheduled_for, published_at, created_at")
+    .eq("user_id", ctx.userId)
+    .eq("series_slug", slug)
+    .is("deleted_at", null)
+    .limit(2000);
+  return summariseThreads((data ?? []) as ThreadRow[])[0]?.nextPart ?? null;
+}
+
+/**
+ * Your threads for Write's "Add to a thread" (GET /api/me/threads and the
+ * web's picker), newest first: each with its parts, when the last went up
+ * and the next part number. Read as you (your own rows, any state).
+ */
+export async function listMyThreads(ctx: { userId: string; supabase: SupabaseClient }): Promise<ThreadSummary[]> {
+  const { data, error } = await ctx.supabase
+    .from("fragments")
+    .select("series_slug, series_title, series_position, is_draft, scheduled_for, published_at, created_at")
+    .eq("user_id", ctx.userId)
+    .not("series_slug", "is", null)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(2000);
+  if (error) throw new Error(`threads: ${error.message}`);
+  return summariseThreads((data ?? []) as ThreadRow[]);
 }
 
 /**

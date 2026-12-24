@@ -45,10 +45,19 @@ export function destinationFor(webPath: string | null | undefined): Destination 
   }
   if ((r = new RegExp(`^/story/(${UUID})/edit$`, "i").exec(clean))) return { kind: "app", href: `/story/${r[1]}/edit` };
   if (clean === "/profile/saved") return { kind: "app", href: "/saved" };
+  // Drafts and a profile's communities are pages, not profile tabs (F.39).
+  if (clean === "/profile/drafts") return { kind: "app", href: "/drafts" };
   // The web's own pages under /profile, before the username pattern.
   if (clean === "/profile/edit") return { kind: "app", href: "/settings/profile" };
   if (clean === "/profile/analytics") return UNAVAILABLE;
-  if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})$/.exec(clean))) return { kind: "app", href: `/profile/${r[1]}` };
+  if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})$/.exec(clean))) {
+    // Old ?tab= links to tabs that are pages now.
+    const tab = /[?&]tab=([a-z]+)/.exec(pathname)?.[1];
+    if (tab === "communities") return { kind: "app", href: `/profile/${r[1]}/communities` };
+    if (tab === "drafts") return { kind: "app", href: "/drafts" };
+    return { kind: "app", href: `/profile/${r[1]}` };
+  }
+  if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})\/communities$/.exec(clean))) return { kind: "app", href: `/profile/${r[1]}/communities` };
   if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})\/(followers|following)$/.exec(clean))) {
     return { kind: "app", href: `/profile/${r[1]}/followers?tab=${r[2]}` };
   }
@@ -90,8 +99,12 @@ export function destinationFor(webPath: string | null | undefined): Destination 
       return { kind: "app", href: clean };
     case "/settings/content":
       return { kind: "app", href: "/settings/tags" };
-    case "/post/new":
-      return { kind: "app", href: "/write" };
+    case "/post/new": {
+      // "Add part N" (F.39): the thread and part come along.
+      const thread = /[?&]thread=([a-z0-9-]{1,200})(?:&|$)/.exec(pathname)?.[1];
+      const part = /[?&]part=(\d{1,4})(?:&|$)/.exec(pathname)?.[1];
+      return { kind: "app", href: thread ? `/write?thread=${thread}${part ? `&part=${part}` : ""}` : "/write" };
+    }
     case "/messages/new":
       return { kind: "app", href: "/messages/new" };
     case "/welcome":

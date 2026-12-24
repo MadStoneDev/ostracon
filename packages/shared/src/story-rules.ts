@@ -20,24 +20,23 @@ export const MAX_STORY_BLURB_LENGTH = 300;
 export const MAX_STORY_CONTENT_WARNING_LENGTH = 60;
 
 /**
- * The Write screen's modes, and the post type each saves as. The values
- * are database values (fragments.post_type): a plain post is still "vent"
- * there; only the labels say Post (F.31).
+ * The Write screen's modes: Post and Story (F.39: there's no Thread mode;
+ * a post joins a thread with "Add to a thread"). The values are database
+ * values (fragments.post_type): a plain post is still "vent" there; only
+ * the labels say Post (F.31). A post in a thread saves as "thread".
  */
-export const WRITE_MODES = ["vent", "thread", "story"] as const;
+export const WRITE_MODES = ["vent", "story"] as const;
 export type WriteMode = (typeof WRITE_MODES)[number];
-export type PostType = WriteMode;
+export type PostType = "vent" | "thread" | "story";
 
 export const WRITE_MODE_LABELS: Record<WriteMode, string> = {
   vent: "Post",
-  thread: "Thread",
   story: "Story",
 };
 
 /** The line under the switcher: what the picked mode is for. */
 export const WRITE_MODE_HINTS: Record<WriteMode, string> = {
   vent: "Share an update or vent",
-  thread: "A post continued in parts. Add the next part after posting.",
   story: "A chapter of one of your stories",
 };
 

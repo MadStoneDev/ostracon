@@ -170,6 +170,13 @@ export function SideDrawer({
             <button type="button" className={row} onClick={() => go("/profile")}>
               Your profile
             </button>
+            <button type="button" className={row} onClick={() => go("/profile/saved")}>
+              Saved
+            </button>
+            {/* Drafts left the profile's tabs (F.39). */}
+            <button type="button" className={row} onClick={() => go("/profile/drafts")}>
+              Drafts
+            </button>
             <button type="button" className={row} onClick={() => go("/settings")}>
               Settings
             </button>

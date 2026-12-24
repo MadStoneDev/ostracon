@@ -146,12 +146,21 @@ export const POST_CHANGED_CODE = "post_changed";
 export const POST_CHANGED_MESSAGE = "This post changed. Reload to see the latest.";
 
 /**
- * Switching an anonymous post to Thread or Story puts your name on it:
- * ask first. (Back to a single post, or anything without anonymity, needs
- * no question.)
+ * Switching an anonymous post to Story puts your name on it: ask first.
+ * (Back to a single post, or anything without anonymity, needs no
+ * question.)
  */
 export function modeRevealsName(anonymous: boolean, from: string, to: string): boolean {
   return anonymous && from === "vent" && to !== "vent";
+}
+
+/**
+ * Picking a thread for an anonymous post puts your name on it (F.39):
+ * the same question (revealNamePrompt), never a silent change. "Not in a
+ * thread" reveals nothing.
+ */
+export function threadRevealsName(anonymous: boolean, pickingThread: boolean): boolean {
+  return anonymous && pickingThread;
 }
 
 export function revealNamePrompt(username: string | null | undefined): {

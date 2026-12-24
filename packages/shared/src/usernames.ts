@@ -23,6 +23,7 @@ export const RESERVED_NAMES: readonly string[] = [
   "connect",
   "create",
   "delete",
+  "drafts",
   "edit",
   "explore",
   "help",

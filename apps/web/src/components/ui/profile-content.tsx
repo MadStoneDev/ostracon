@@ -11,19 +11,14 @@ import { Tabs, tabId, tabPanelId, type TabItem } from "@/components/ui/tabs";
 import ProfileHeader from "@/components/profile/profile-header";
 import PostedFeed from "@/components/profile/posted-feed";
 import ReactedFeed from "@/components/profile/reacted-feed";
-import DraftsFeed from "@/components/profile/drafts-feed";
-import ScheduledList from "@/components/profile/scheduled-list";
-import type { ScheduledPage } from "@ostracon/shared/scheduled";
 import type { ReactedFeedPage } from "@/actions/profile-tab-actions";
 import {
   PROFILE_TAB_LABELS,
   isProfileTab,
   profileTabs,
-  type DraftsPage,
   type ProfileTab,
 } from "@ostracon/shared/profile-tabs";
 import StoriesFeed, { type ProfileStory } from "@/components/profile/stories-feed";
-import CommunitiesList from "@/components/profile/communities-list";
 import { blockedNotice } from "@ostracon/shared/profile-copy";
 import ProfilePhotos from "@/components/profile/profile-photos";
 import type { ProfilePhoto } from "@ostracon/shared/profile-photos";
@@ -39,12 +34,12 @@ type Fragment = Database["public"]["Tables"]["fragments"]["Row"] & {
 type Tab = ProfileTab;
 
 /**
- * A profile (Profile.dc.html): the header, the photos strip
- * (ProfilePhotos.dc.html), then tabs for Posts, Stories, Communities and
- * Reacted (unless its owner hid it); on your own profile also Drafts (only
- * you see it). Tabs switch instantly: each tab, once opened, stays mounted (just
- * hidden), so what it loaded and how far it paged are kept. `?tab=` opens
- * one (the composer's "Save draft" lands on Drafts).
+ * A profile (Profile.dc.html): the header (with "3 communities" beside
+ * followers and following), the photos strip (ProfilePhotos.dc.html), then
+ * tabs for Posts, Stories and Reacted (unless its owner hid it; F.39:
+ * Drafts and Communities are pages now). Tabs switch instantly: each tab,
+ * once opened, stays mounted (just hidden), so what it loaded and how far
+ * it paged are kept. `?tab=` opens one.
  */
 export default function ProfileContent({
   currentUser,
@@ -53,8 +48,6 @@ export default function ProfileContent({
   postedFeed,
   pinned = [],
   reacted,
-  drafts,
-  scheduled = null,
   settings,
   userProfiles,
   stories = [],
@@ -71,13 +64,10 @@ export default function ProfileContent({
   pinned?: Fragment[];
   /** The first page of Reacted (null when the viewer doesn't get the tab). */
   reacted: ReactedFeedPage | null;
-  /** Own profile only: the first page of Drafts. */
-  drafts: DraftsPage | null;
-  /** Own profile only: what's waiting to go up (a section of Drafts). */
-  scheduled?: ScheduledPage | null;
   settings: unknown;
   userProfiles: Record<string, Profile>;
   stories?: ProfileStory[];
+  /** What the header's "N communities" counts (the list is its own page). */
   communities?: ProfileCommunity[];
   photos?: ProfilePhoto[];
   /** From `?tab=`; ignored unless it's a tab this viewer has. */
@@ -122,22 +112,9 @@ export default function ProfileContent({
     switch (which) {
       case "stories":
         return <StoriesFeed stories={stories} isOwnProfile={own} username={header.username} />;
-      case "communities":
-        return <CommunitiesList communities={communities} isOwnProfile={own} username={header.username} />;
       case "reacted":
         return reacted ? (
           <ReactedFeed initial={reacted} blurSensitive={blurSensitive} userId={own ? null : header.id} own={own} />
-        ) : null;
-      case "drafts":
-        return drafts ? (
-          <>
-            {/* Keyed by what they hold, so a post moving between the two shows
-                once the page has been read again. */}
-            {scheduled && (
-              <ScheduledList key={scheduled.scheduled.map((s) => `${s.id}:${s.revision}`).join()} initial={scheduled} />
-            )}
-            <DraftsFeed key={`${drafts.drafts[0]?.id}:${drafts.drafts[0]?.updatedAt}`} initial={drafts} />
-          </>
         ) : null;
       case "posts":
       default:
@@ -157,7 +134,7 @@ export default function ProfileContent({
 
   return (
     <div className="mx-auto flex w-full max-w-column flex-col">
-      <ProfileHeader profile={header} currentUser={currentUser} />
+      <ProfileHeader profile={header} currentUser={currentUser} communitiesCount={communities.length} />
       {header.blocked ? (
         <div className="py-10 text-center">
           <p className="text-ui-lg font-medium">{blockedNotice(header.username).title}</p>
@@ -176,6 +153,7 @@ export default function ProfileContent({
         onChange={choose}
         ariaLabel="Profile sections"
         idBase="profile"
+        fill
         className="-mx-gutter mt-4 px-gutter md:-mx-6 md:px-6 lg:mx-0 lg:px-1"
       />
       {available

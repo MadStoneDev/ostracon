@@ -80,7 +80,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 ### 2.2 Draft Posts
 - [ ] Create a post and select "Draft" instead of a community
 - [ ] Verify it does NOT appear in the feed
-- [ ] Navigate to profile → Drafts tab
+- [ ] Open Drafts (drawer, or Write's header)
 - [ ] Verify draft appears
 - [ ] Edit and publish — verify it now appears in feed
 
@@ -107,7 +107,7 @@ Manual testing checklist for every feature and flow. Work through each section t
 - [ ] Try a title > 300 chars — verify error
 
 ### 2.7 Stories, threads and the Write modes
-- [ ] Write screen shows Post / Thread / Story ("Share an update or vent" under Post). Thread needs a name; Story needs a story (or "New story")
+- [ ] Write screen shows Post / Story ("Share an update or vent" under Post). "Add to a thread" picks a thread (or starts one by name); Story needs a story (or "New story")
 - [ ] Anonymous is offered only in Post; NSFW and content warning are hidden in Story (they come from the story)
 - [ ] `/story/new`: title, blurb (max 300), cover (Sightengine-checked), status, NSFW, content warning, community
 - [ ] `/story/[id]`: cover or typographic cover, author (never Anonymous), blurb, status, chapters with read ticks, Follow story, total reads, Start/Continue reading
@@ -355,7 +355,7 @@ Test each by performing the triggering action from a second account:
 - [ ] Posts tab — verify user's published posts load
 - [ ] Likes tab — verify posts you've reacted to load
 - [ ] Saved tab — verify bookmarked posts
-- [ ] Drafts tab (own profile only) — verify draft posts
+- [ ] Drafts page (/profile/drafts, only yours) — verify draft posts
 - [ ] Listeners tab — verify follower/following lists
 
 ### 9.3 Editing Profile

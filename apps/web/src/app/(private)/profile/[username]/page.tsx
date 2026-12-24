@@ -1,4 +1,5 @@
-﻿import { notFound } from "next/navigation";
+﻿import { notFound, redirect } from "next/navigation";
+import { movedProfileTab } from "@ostracon/shared/profile-tabs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import ProfileContent from "@/components/ui/profile-content";
@@ -16,7 +17,6 @@ import {
   fetchUserSettings,
   fetchUserProfilesByIds,
 } from "@/utils/supabase/fetch-supabase";
-import { listDrafts, listScheduled } from "@/lib/server/profile-tabs";
 import { pinnedPostIds } from "@/lib/server/pins";
 import { listProfilePhotos } from "@/lib/server/profile-photos";
 import { loadReactedPage } from "@/actions/profile-tab-actions";
@@ -51,6 +51,9 @@ export default async function ProfilePage({
 }) {
   const username = (await params).username;
   const tabParam = (await searchParams).tab;
+  // Drafts and Communities are pages now (F.39): old links go there.
+  const moved = movedProfileTab(tabParam, username);
+  if (moved) redirect(moved);
   const currentUser = await fetchCurrentUser();
   if (!currentUser) notFound();
 
@@ -66,21 +69,14 @@ export default async function ProfilePage({
 
   const showNsfw = !!(settingsRow?.settings as { show_nsfw?: boolean } | undefined)?.show_nsfw;
 
-  const [postedFeed, reacted, drafts, stories, communities, { data: profileRow }, pinned, scheduled] =
+  const [postedFeed, reacted, stories, communities, { data: profileRow }, pinned] =
     await Promise.all([
       fetchPostedFeedWithInteractions(header.id, currentUser.id, 0),
-      // Drafts are yours only; Reacted shows to others unless its owner
-      // hid it (migration 024).
+      // Reacted shows to others unless its owner hid it (migration 024).
       own || header.reactedVisible
         ? loadReactedPage(null, 20, own ? null : header.id).catch((error) => {
             console.error("[profile] reacted:", error);
             return { posts: [], userProfiles: {}, nextCursor: null };
-          })
-        : Promise.resolve(null),
-      own
-        ? listDrafts(supabase, currentUser.id, { limit: 20 }).catch((error) => {
-            console.error("[profile] drafts:", error);
-            return { drafts: [], nextCursor: null };
           })
         : Promise.resolve(null),
       listUserStories(supabase, header.id),
@@ -90,12 +86,6 @@ export default async function ProfilePage({
       header.supporter && !header.blocked
         ? pinnedPostIds(header.id).then((ids) => fetchPostsByIdsWithInteractions(ids, currentUser.id))
         : Promise.resolve([]),
-      own
-        ? listScheduled(supabase, currentUser.id, { limit: 20 }).catch((error) => {
-            console.error("[profile] scheduled:", error);
-            return null;
-          })
-        : Promise.resolve(null),
     ]);
   const photos = header.blocked
     ? []
@@ -119,8 +109,6 @@ export default async function ProfilePage({
       postedFeed={postedFeed}
       pinned={pinned}
       reacted={reacted}
-      drafts={drafts}
-      scheduled={scheduled}
       initialTab={typeof tabParam === "string" ? tabParam : null}
       settings={settingsRow}
       userProfiles={userProfiles}

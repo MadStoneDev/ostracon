@@ -23,7 +23,7 @@ export const PLUS_PERKS: readonly PlusPerk[] = [
   { feature: "collections", title: "Collections", where: "Your profile › Saved. Private to you.", href: "/profile/saved" },
   { feature: "stats", title: "Story stats", where: "Your profile › Story stats. Private to you.", href: "/profile/analytics" },
   { feature: "reader", title: "Reader themes and fonts", where: "The palette button at the top of any chapter.", href: null },
-  { feature: "schedule", title: "Scheduled posts", where: "The clock when you write. See them under Drafts.", href: "/profile?tab=drafts" },
+  { feature: "schedule", title: "Scheduled posts", where: "The clock when you write. See them under Drafts.", href: "/profile/drafts" },
 ];
 
 export const MAX_PINNED_POSTS = 3;

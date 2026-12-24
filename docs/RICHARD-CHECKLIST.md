@@ -54,6 +54,60 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase F.39: profile tabs and threads (2026-12-24)
+
+No migration (threads are still `fragments.series_slug`; nothing in the data
+model changed). The commit is local. Deploy the site before the new app
+build: the app needs `GET /api/me/threads` and `seriesSlug`. Old app builds
+keep working, except that picking one of "your threads" in an old build
+now starts a new thread with the same name instead of joining it.
+
+Then push and deploy, and check on the website:
+
+Profile:
+- [ ] Your profile and someone else's: tabs Posts · Stories · Reacted, no
+      Drafts, no Communities. Someone who turned off "Show posts I've
+      reacted to": Posts · Stories only.
+- [ ] The counts read "N followers · N following · N communities"; the
+      communities count opens their list (`/profile/<handle>/communities`),
+      the same list the tab showed.
+- [ ] At 320px wide (DevTools) with the browser's largest text size, the
+      tab row and the followers/following tabs don't scroll or cut a label
+      off.
+- [ ] Old links: `/profile?tab=drafts` opens Drafts;
+      `/profile/<handle>?tab=communities` opens the communities list.
+
+Drafts:
+- [ ] The phone-width drawer and the account menu list Saved, then Drafts.
+      Drafts shows Scheduled first (if any), then your drafts.
+- [ ] Write's header shows "Drafts" with your count. With words typed,
+      tapping it asks Save draft / Discard / Keep writing first.
+
+Write and threads:
+- [ ] The switcher is Post / Story. Under the text, a dashed "Add to a
+      thread" chip, then a collapsed "More options" (Title, and Part number
+      once a thread is picked).
+- [ ] The sheet: Start a new thread (asks only a name), Your threads
+      newest first ("N parts · last … · Part N next"), Not in a thread.
+- [ ] Pick a thread: the chip turns coral, "<name> · Part N", and Part
+      number is filled in. Post it: it's that part of that thread, and its
+      followers get the push.
+- [ ] Start a new thread with the same name as an old one: the post starts
+      a new thread (its own page), the old thread is unchanged.
+- [ ] With Post anonymously on, pick a thread: "Threads and stories show
+      your name. Post as @you?". Cancel keeps it anonymous and not in a
+      thread; Switch picks the thread and turns Anonymous off.
+- [ ] A draft saved before F.39 in Thread mode opens as a Post with its
+      thread picked; publishing it adds it to that thread.
+- [ ] Edit a post in a thread: its thread is picked. "Not in a thread"
+      and Save takes it out.
+
+Add part N:
+- [ ] On your latest part of a thread (post page, and the thread page
+      under the last part): coral "Add part N". It opens Write with the
+      thread picked and the part set. Signed in as someone else: no button,
+      on either page. On an earlier part: no button.
+
 ### Phase F.38: reactions repaired on production, design fixes (2026-12-24)
 
 Reactions failed with 42P10 because the one-reaction-per-post index from
@@ -1413,6 +1467,35 @@ Decide:
 
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
+
+### Phase F.39: profile tabs and threads (2026-12-24)
+
+Needs a new build (no new native module) and the F.39 website deploy
+first. On iOS and Android, at 320px wide and at the largest text size:
+
+Profile:
+- [ ] Tabs Posts · Stories · Reacted, equal widths, no sideways scrolling,
+      no label cut off (a long one shrinks a little). Followers/Following
+      tabs the same.
+- [ ] "N communities" beside followers and following opens the list.
+- [ ] The drawer has Drafts under Saved; it lists your drafts, and tapping
+      one opens it in Write.
+
+Write:
+- [ ] Post / Story in the header; "Drafts" with your count under it (with
+      words typed it asks first, and Save draft goes on to Drafts).
+- [ ] "Add to a thread" (dashed) opens the sheet: Start a new thread, Your
+      threads ("N parts · last … · Part N next"), Not in a thread. Picked,
+      the chip is coral "<name> · Part N".
+- [ ] More options: Title, and Part number (the next number, editable).
+- [ ] Anonymous on, pick a thread: the same "Post as @you?" question.
+- [ ] A Thread-mode draft from before F.39 opens as a Post with its thread
+      picked.
+- [ ] On your latest part (post screen, and the thread screen's last
+      row): coral "Add part N" opens Write with the thread and part set.
+      Not shown to others, or on earlier parts.
+- [ ] A link to `/post/new?thread=…&part=…` (e.g. from the website) opens
+      Write the same way.
 
 ### Phase F.38: design fixes (2026-12-24)
 

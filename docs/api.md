@@ -314,8 +314,9 @@ Create a post.
 | `customTags` | string[] | New tags by name: 2–30 characters, letters, numbers, spaces, `-` and `_`. Blocked terms (`packages/shared/src/blocked-tags.ts`) are refused with `400` and a message naming the tag. |
 | `isAnonymous` | boolean | Default `false`. Shown as "Anonymous" to everyone else. Only with `public` or `ghost` visibility, not in a thread or story, whatever else is sent: `400` "Anonymous posts can be Public or Link only, not Followers or Mutuals.", "Threads show your name, so an anonymous post can't be part of one." or "Stories show your name, so a chapter can't be anonymous." (the database refuses them too). Clients ask before a change that would widen the audience or show the name (F.30); the server never changes visibility or anonymity to make a request fit. |
 | `contentWarning` | string | Optional, up to 60 characters (trimmed; empty means none). Readers see the post collapsed behind it. |
-| `seriesTitle` | string | A quick thread's name (the Write screen's Thread mode): posts with the same name form the thread. |
-| `seriesPosition` | number | Part number in the thread. |
+| `seriesSlug` | string | Join one of your threads (F.39: picked in Write's "Add to a thread"; its `slug` from `GET /api/me/threads`). `404` if you have no thread with that slug. The thread's name comes from the thread. |
+| `seriesTitle` | string | Without `seriesSlug`: start a **new** thread with this name. It gets a slug none of your threads has (`night-shifts`, then `night-shifts-2`…), so a post never joins an old thread because its name matches (F.39). |
+| `seriesPosition` | number | Part number in the thread (1–9999). Left out: the thread's next part (1 for a new thread). |
 | `storyId` | uuid | A chapter of your story (Story mode). Same as `POST /api/stories/:id/chapters`; see Stories. |
 | `scheduledFor` | ISO time | Publish later: an Ostracon+ perk (see Ostracon+). A time in the past publishes now. |
 | `allowReposts` | boolean | Default `true` (a new chapter: the previous chapter's setting). Off: nobody can repost it (quotes too). Only matters for public posts with a name. Kept through drafts. |
@@ -363,6 +364,12 @@ to change (same fields as above, except `storyId`: a chapter stays in its
 story, and a post can't become a chapter, and `quoteOf`, which can only be
 taken off with `quoteOf: null`); the rest keep their values.
 Removed posts can't be edited.
+
+**Threads (F.39).** Leaving out both `seriesSlug` and `seriesTitle` keeps
+the post in its thread (`seriesPosition` alone changes its part number).
+Sending the post's own thread back (its slug, or its name) keeps it there.
+`seriesSlug` set to another of your threads moves it there; `seriesTitle`
+alone starts a new thread; both `null` (or `""`) take it out of its thread.
 
 **Versions (F.35).** Send `revision`, the version you started from:
 `fragments.revision`, also in `GET /api/me/drafts/:id` and in this route's
@@ -500,11 +507,12 @@ text.
 ### Post rules (all clients)
 
 - **Post types.** `fragments.post_type` is `vent` (a single post, labelled
-  **Post** in every client since F.31: the composer's Post / Thread / Story,
-  "Share an update or vent"; the database value stays `vent`), `thread`
-  (a quick thread: `series_slug`/`series_title` set) or `story` (a chapter:
-  `story_id` and `chapter_position` set). The server sets it from
-  `seriesTitle`/`storyId`. Every type takes the same reactions (see
+  **Post** in every client since F.31: the composer's Post / Story (F.39:
+  there's no Thread mode), "Share an update or vent"; the database value
+  stays `vent`), `thread` (a post in a thread: `series_slug`/`series_title`
+  set) or `story` (a chapter: `story_id` and `chapter_position` set). The
+  server sets it from the thread picked (`seriesSlug`/`seriesTitle`) and
+  `storyId`. Every type takes the same reactions (see
   Reactions).
 - **Anonymous.** A published anonymous post's `fragments.user_id` is the
   Anonymous placeholder, `00000000-0000-4000-a000-00000000a404` (a profile with
@@ -981,8 +989,9 @@ scrolling and when the app goes to the background; 60 a minute at most.
 
 ## Threads
 
-A quick thread is a profile's series of posts (`fragments.series_slug`,
-written with `seriesTitle` on `POST /api/posts`). The website's
+A quick thread is a profile's series of posts (`fragments.series_slug`).
+A post joins one only when the writer picks it (`seriesSlug` on `POST` or
+`PATCH /api/posts`); `seriesTitle` alone starts a new thread (F.39). The website's
 `/profile/:username/series/:slug` and the app's thread screen show the
 same (`apps/web/src/lib/server/series.ts`; ordering and labels in
 `packages/shared/src/series.ts`).
@@ -991,9 +1000,30 @@ same (`apps/web/src/lib/server/series.ts`; ordering and labels in
 
 `{ "authorId", "slug", "title", "following": true | false | null,
 "parts": [{ "id", "title", "preview", "minutes", "position",
-"publishedAt", "isNsfw" }], "totalMinutes" }`: the parts you can see, in
-order (scheduled ones left out). `following` is null for your own. `404`
-when there's nothing you can see.
+"publishedAt", "isNsfw" }], "totalMinutes", "nextPart" }`: the parts you
+can see, in order (scheduled ones left out). `following` is null for your
+own. `nextPart` (F.39) is the number the next part takes: for your own
+thread it also steps past parts you've scheduled ("Add part N" on your
+latest part). `404` when there's nothing you can see.
+
+### `GET /api/me/threads`
+
+Your threads for Write's "Add to a thread" (F.39), newest first (by their
+latest part). Session cookie or Bearer; account rules; reading rate limit.
+`Cache-Control: private, no-store`.
+
+```json
+{
+  "threads": [
+    { "slug": "night-shifts", "title": "Night shifts", "parts": 2, "lastAt": "2026-12-05T00:00:00+00:00", "nextPart": 4 }
+  ]
+}
+```
+
+`parts` counts what's up; `nextPart` steps past scheduled parts too; a
+thread with only a draft so far has `parts: 0` and `lastAt` when the draft
+was written. Show each as "N parts · last <time> · Part N next"
+(`threadPickerLine`, `packages/shared/src/series.ts`).
 
 ### `PUT /api/users/:id/series/:slug/follow` and `DELETE …/follow`
 
@@ -1633,7 +1663,8 @@ the parsed tree as text, never as HTML. The table also refuses a bio over
 
 ### Your drafts and reactions
 
-Your Drafts and Reacted tabs. Drafts are only ever yours; your Reacted tab
+Drafts (its own page since F.39: the drawer and Write's header) and your
+Reacted tab. Drafts are only ever yours; your Reacted tab
 also shows to others unless you turn off "Show posts I've reacted to"
 (below). Session cookie or Bearer; account rules; reading
 rate limit (60 a minute). Both lists are keyset-paged: pass the response's
@@ -1650,15 +1681,20 @@ most recently changed first.
   "drafts": [
     {
       "id": "uuid", "kind": "chapter", "title": "Chapter 3", "excerpt": "The lighthouse…",
-      "storyId": "uuid", "storyTitle": "Salt Letters", "seriesTitle": null, "communityId": null,
-      "createdAt": "…", "updatedAt": "…"
+      "storyId": "uuid", "storyTitle": "Salt Letters", "seriesTitle": null, "seriesSlug": null,
+      "communityId": null, "createdAt": "…", "updatedAt": "…"
     }
   ],
-  "nextCursor": null
+  "nextCursor": null,
+  "total": 3
 }
 ```
 
-`kind` is `post`, `thread` or `chapter`.
+`kind` is `post`, `thread` (a post in a thread) or `chapter`. `seriesSlug`
+(F.39) is the thread's slug: a draft saved in the old Thread mode opens as a
+Post with that thread picked (send it back as `seriesSlug`). `total`
+(F.39, first page only) is how many drafts you have, for Write's "Drafts"
+link; scheduled posts aren't counted.
 
 #### `GET /api/me/drafts/:id` and `DELETE /api/me/drafts/:id`
 
@@ -1775,7 +1811,8 @@ reported photos from the admin image queue.
 
 #### `GET /api/users/:handle/communities`
 
-The communities someone is in: a profile's Communities tab. `:handle` is
+The communities someone is in: the profile header's "3 communities" and the
+list it opens (F.39; it was the Communities tab). `:handle` is
 their username (with or without `@`). Session cookie or Bearer; account
 rules; the reading limit (shared with the other profile lists). Read as the
 caller through `profile_community_roles()` (since migration 032

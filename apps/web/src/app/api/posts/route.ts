@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     isDraft: bool(b.isDraft),
     communityId: str(b.communityId) ?? null,
     tagIds: Array.isArray(b.tagIds) ? b.tagIds.filter((t): t is string => typeof t === "string") : [],
+    seriesSlug: str(b.seriesSlug) ?? null,
     seriesTitle: str(b.seriesTitle) ?? null,
     seriesPosition: typeof b.seriesPosition === "number" ? b.seriesPosition : null,
     storyId: str(b.storyId) ?? null,

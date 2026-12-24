@@ -1,13 +1,15 @@
 ﻿import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
+import { DRAFTS_PATH } from "@ostracon/shared/profile-tabs";
 
-/** Your own profile, on the tab asked for (/profile?tab=drafts). */
+/** Your own profile, on the tab asked for (/profile?tab=reacted); ?tab=drafts opens Drafts (F.39). */
 export default async function ProfileRedirect({
   searchParams,
 }: {
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const { tab } = await searchParams;
+  if (tab === "drafts") redirect(DRAFTS_PATH);
   const supabase = await createClient();
   const {
     data: { user },

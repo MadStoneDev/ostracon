@@ -14,6 +14,8 @@ import {
   IconSettings,
   IconShieldLock,
   IconUser,
+  IconBookmark,
+  IconNotes,
   IconUserPlus,
 } from "@tabler/icons-react";
 
@@ -185,6 +187,12 @@ export function AccountMenuItems({
       {/* The same items as the phone's side drawer (DESIGN.md Layout). */}
       <MenuItem icon={<IconUser />} onSelect={() => actions.go("/profile")}>
         {account ? `Your profile` : "Profile"}
+      </MenuItem>
+      <MenuItem icon={<IconBookmark />} onSelect={() => actions.go("/profile/saved")}>
+        Saved
+      </MenuItem>
+      <MenuItem icon={<IconNotes />} onSelect={() => actions.go("/profile/drafts")}>
+        Drafts
       </MenuItem>
       <MenuItem icon={<IconSettings />} onSelect={() => actions.go("/settings")}>
         Settings

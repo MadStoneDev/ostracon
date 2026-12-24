@@ -6,7 +6,7 @@ import { communitiesEmpty } from "@ostracon/shared/profile-copy";
 import { Avatar } from "@/components/ui/avatar";
 import { NsfwChip } from "@/components/ui/chip";
 
-/** The Communities tab on a profile: the communities they're in. */
+/** A profile's communities (/profile/:username/communities, F.39): the ones they're in. */
 export default function CommunitiesList({
   communities,
   isOwnProfile,

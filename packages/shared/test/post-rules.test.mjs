@@ -113,7 +113,7 @@ test("the line beside Send: who and who can see it", async () => {
 });
 
 test("asking before a change that widens the audience or shows the name", async () => {
-  const { anonymousNeedsAudience, modeRevealsName, revealNamePrompt, ANONYMOUS_AUDIENCE_PROMPT } = await import("../src/post-rules.ts");
+  const { anonymousNeedsAudience, modeRevealsName, threadRevealsName, revealNamePrompt, ANONYMOUS_AUDIENCE_PROMPT } = await import("../src/post-rules.ts");
   // Anonymous from Followers or Mutuals: pick Public or Link only first.
   assert.equal(anonymousNeedsAudience("followers"), true);
   assert.equal(anonymousNeedsAudience("mutuals"), true);
@@ -132,6 +132,10 @@ test("asking before a change that widens the audience or shows the name", async 
   assert.equal(modeRevealsName(false, "vent", "thread"), false);
   assert.equal(modeRevealsName(true, "vent", "vent"), false);
   assert.equal(modeRevealsName(true, "thread", "vent"), false);
+  // Picking a thread while anonymous asks the same question (F.39).
+  assert.equal(threadRevealsName(true, true), true);
+  assert.equal(threadRevealsName(true, false), false, "Not in a thread reveals nothing");
+  assert.equal(threadRevealsName(false, true), false);
   const ask = revealNamePrompt("sal");
   assert.equal(ask.title, "Threads and stories show your name. Post as @sal?");
   assert.deepEqual([ask.confirm, ask.cancel], ["Switch", "Cancel"]);

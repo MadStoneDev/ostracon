@@ -2,37 +2,28 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { actionWriter } from "@/lib/server/action-auth";
-import { getThread, setThreadFollow, threadFollowState } from "@/lib/server/series";
-import { orderSeriesParts, seriesNeighbours, type SeriesNeighbour, type SeriesThread } from "@ostracon/shared/series";
+import { getThread, listMyThreads, ownNextPart, setThreadFollow, threadFollowState } from "@/lib/server/series";
+import {
+  nextSeriesPart,
+  orderSeriesParts,
+  seriesNeighbours,
+  showsAddPart,
+  type SeriesNeighbour,
+  type SeriesThread,
+  type ThreadSummary,
+} from "@ostracon/shared/series";
 
-export type SeriesSummary = {
-  slug: string;
-  title: string;
-  count: number;
-};
-
-export async function listMySeries(): Promise<SeriesSummary[]> {
+/** Your threads for Write's "Add to a thread", newest first (F.39). */
+export async function listMyThreadsAction(): Promise<ThreadSummary[]> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return [];
-
-  const { data } = await supabase
-    .from("fragments")
-    .select("series_slug, series_title")
-    .eq("user_id", user.id)
-    .not("series_slug", "is", null)
-    .is("deleted_at", null);
-
-  if (!data) return [];
-
-  const map = new Map<string, SeriesSummary>();
-  for (const row of data) {
-    if (!row.series_slug || !row.series_title) continue;
-    const existing = map.get(row.series_slug);
-    if (existing) existing.count += 1;
-    else map.set(row.series_slug, { slug: row.series_slug, title: row.series_title, count: 1 });
+  try {
+    return await listMyThreads({ userId: user.id, supabase });
+  } catch (error) {
+    console.error("[series] threads:", error);
+    return [];
   }
-  return Array.from(map.values()).sort((a, b) => a.title.localeCompare(b.title));
 }
 
 export type SeriesSibling = SeriesNeighbour;
@@ -47,6 +38,8 @@ export type SeriesContext = {
   position: number | null;
   prev: SeriesSibling | null;
   next: SeriesSibling | null;
+  /** Your own latest part: "Add part N" shows, with this N (F.39). Else null. */
+  addPart: number | null;
 };
 
 /** The thread around a post (the post page's "Part 2 · 5 posts" box). */
@@ -71,6 +64,12 @@ export async function getSeriesContext(fragmentId: string): Promise<SeriesContex
   const ordered = orderSeriesParts(siblings);
   const { prev, next } = seriesNeighbours(ordered, fragmentId);
   const { data: { user } } = await supabase.auth.getUser();
+  const latestMine = showsAddPart({
+    viewerId: user?.id,
+    authorId: current.user_id,
+    postId: fragmentId,
+    orderedIds: ordered.map((p) => p.id),
+  });
 
   return {
     slug: current.series_slug,
@@ -81,6 +80,9 @@ export async function getSeriesContext(fragmentId: string): Promise<SeriesContex
     position: current.series_position,
     prev,
     next,
+    addPart: latestMine
+      ? ((await ownNextPart({ userId: user!.id, supabase }, current.series_slug)) ?? nextSeriesPart(ordered.map((p) => p.series_position)))
+      : null,
   };
 }
 

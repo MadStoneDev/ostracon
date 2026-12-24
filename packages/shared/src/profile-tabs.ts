@@ -1,18 +1,16 @@
 /**
- * Profile tabs and the lists behind the last two (docs/api.md › Profiles):
- * Drafts (GET /api/me/drafts), only ever yours, and Reacted (GET
- * /api/me/reacted for yours, GET /api/users/:id/reacted for someone
- * else's). Reacted shows to everyone who can see the profile unless its
- * owner turned off "Show posts I've reacted to" (Settings › Privacy, on by
- * default; the database enforces it, migration 024). Pure, for both apps
- * and `node --test`.
+ * Profile tabs and the lists behind them (docs/api.md › Profiles): Posts,
+ * Stories and Reacted (GET /api/me/reacted for yours, GET
+ * /api/users/:id/reacted for someone else's). Reacted shows to everyone
+ * who can see the profile unless its owner turned off "Show posts I've
+ * reacted to" (Settings › Privacy, on by default; the database enforces
+ * it, migration 024). Since F.39 Drafts (GET /api/me/drafts) has its own
+ * page (the drawer, and Write's header), and Communities is a link in the
+ * profile header ("3 communities"). Pure, for both apps and `node --test`.
  */
 
-export const PROFILE_TABS = ["posts", "stories", "communities", "drafts", "reacted"] as const;
+export const PROFILE_TABS = ["posts", "stories", "reacted"] as const;
 export type ProfileTab = (typeof PROFILE_TABS)[number];
-
-/** Tabs only the profile's owner sees. */
-export const OWN_PROFILE_TABS: readonly ProfileTab[] = ["drafts"];
 
 /**
  * The privacy setting (profile_private.settings) behind other people's view
@@ -34,9 +32,7 @@ export function showsReactedPosts(settings: Record<string, unknown> | null | und
 export const PROFILE_TAB_LABELS: Record<ProfileTab, string> = {
   posts: "Posts",
   stories: "Stories",
-  communities: "Communities",
   reacted: "Reacted",
-  drafts: "Drafts",
 };
 
 /**
@@ -44,16 +40,37 @@ export const PROFILE_TAB_LABELS: Record<ProfileTab, string> = {
  * its owner shows it (`reactedVisible`, from the profile's API).
  */
 export function profileTabs(own: boolean, reactedVisible = true): ProfileTab[] {
-  return PROFILE_TABS.filter((t) => {
-    if (own) return true;
-    if (OWN_PROFILE_TABS.includes(t)) return false;
-    return t !== "reacted" || reactedVisible;
-  });
+  return PROFILE_TABS.filter((t) => own || t !== "reacted" || reactedVisible);
 }
 
 export function isProfileTab(value: unknown): value is ProfileTab {
   return typeof value === "string" && (PROFILE_TABS as readonly string[]).includes(value);
 }
+
+/**
+ * Old `?tab=` values that are pages now (F.39): /profile?tab=drafts opens
+ * Drafts, ?tab=communities the profile's communities.
+ */
+export function movedProfileTab(tab: unknown, username: string): string | null {
+  if (tab === "drafts") return DRAFTS_PATH;
+  if (tab === "communities") return profileCommunitiesPath(username);
+  return null;
+}
+
+/** The website's Drafts page (and the app's /drafts). */
+export const DRAFTS_PATH = "/profile/drafts";
+
+export function profileCommunitiesPath(username: string): string {
+  return `/profile/${username}/communities`;
+}
+
+/** The profile header's link beside followers and following: "3 communities". */
+export function communitiesLinkLabel(n: number): string {
+  return `${n} ${n === 1 ? "community" : "communities"}`;
+}
+
+/** Write's header link: "Drafts 3" (just "Drafts" with none or unknown). */
+export const DRAFTS_LINK = "Drafts";
 
 export const PROFILE_LIST_PAGE_SIZE = 20;
 /** Below the database's cap of 50, so one more row can show there's a next page. */
@@ -90,7 +107,7 @@ export function decodeProfileCursor(raw: string | null | undefined): ProfileList
   return { at, id: id.toLowerCase() };
 }
 
-/** What a draft becomes when published. */
+/** What a draft becomes when published: a post, a post in a thread, or a chapter. */
 export type DraftKind = "post" | "thread" | "chapter";
 
 /** A row of the Drafts tab. */
@@ -103,6 +120,8 @@ export type DraftSummary = {
   storyId: string | null;
   storyTitle: string | null;
   seriesTitle: string | null;
+  /** The thread it's in (F.39: a draft from the old Thread mode opens as a Post with it picked). */
+  seriesSlug?: string | null;
   communityId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -129,7 +148,12 @@ export type DraftDetail = DraftSummary & {
   tags: string[];
 };
 
-export type DraftsPage = { drafts: DraftSummary[]; nextCursor: string | null };
+export type DraftsPage = {
+  drafts: DraftSummary[];
+  nextCursor: string | null;
+  /** How many drafts you have in all (Write's "Drafts" link, F.39). */
+  total?: number;
+};
 
 /** A row of the Reacted tab: the post id, your reaction, and when. */
 export type ReactedItem = { postId: string; reaction: string; reactedAt: string };

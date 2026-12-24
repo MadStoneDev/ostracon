@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { TappableImage } from "@/components/ImageViewer";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, View, type ScrollViewInstance } from "react-native";
 import { friendlyError } from "@/api/http";
@@ -12,12 +12,10 @@ import { SAVED_COPY } from "@ostracon/shared/saved";
 import { startConversation } from "@/api/messages";
 import { NameBadges } from "@/components/Badges";
 import { BioText } from "@/components/BioText";
-import { DraftsList } from "@/components/DraftsList";
 import { PostList, byPageNumber, type IdPage } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
-import { ActionMenu, Avatar, Button, EmptyState, ErrorNote, Icon, IconButton, Loading, Screen, TabStrip, Txt } from "@/components/ui";
-import { CommunityRow } from "@/components/CommunityRow";
+import { ActionMenu, Avatar, Button, EmptyState, Icon, IconButton, Loading, Screen, TabStrip, Txt } from "@/components/ui";
 import { ProfilePhotos } from "@/components/ProfilePhotos";
 import { photosApi } from "@/api/photos";
 import { photoStripShown, type ProfilePhoto } from "@ostracon/shared/profile-photos";
@@ -25,8 +23,8 @@ import { userCommunities, type ProfileCommunity } from "@/api/communities";
 import { haptics } from "@/lib/haptics";
 import { formatCount } from "@ostracon/shared/format-count";
 import { STORY_STATUS_LABELS, isStoryStatus } from "@ostracon/shared/story-rules";
-import { PROFILE_TAB_LABELS, profileTabs, type ProfileTab, type ReactedPage } from "@ostracon/shared/profile-tabs";
-import { BLOCK_CONFIRM, REACTED_EMPTY, REACTED_EMPTY_OTHER, blockedNotice, communitiesEmpty, muteToast, NEW_STORY_LABEL, postsEmpty, storiesEmpty } from "@ostracon/shared/profile-copy";
+import { PROFILE_TAB_LABELS, communitiesLinkLabel, profileCommunitiesPath, profileTabs, type ProfileTab, type ReactedPage } from "@ostracon/shared/profile-tabs";
+import { BLOCK_CONFIRM, REACTED_EMPTY, REACTED_EMPTY_OTHER, blockedNotice, muteToast, NEW_STORY_LABEL, postsEmpty, storiesEmpty } from "@ostracon/shared/profile-copy";
 import { useSession } from "@/state/accounts";
 import { useCached, useRevalidateOnFocus, useScrollMemory, viewCache } from "@/state/cache";
 import { profileUpdates } from "@/state/profile-updates";
@@ -35,7 +33,10 @@ import { goToTab } from "@/lib/nav";
 import { useTabPressedAgain } from "@/lib/tab-press";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
 
-/** Posts, Stories, Communities, Reacted (unless its owner hid it), and on your own profile Drafts (as on the web). */
+/**
+ * Posts, Stories and Reacted (unless its owner hid it), as on the web (F.39:
+ * Drafts is in the drawer and Write; Communities is a link in the header).
+ */
 type Tab = ProfileTab;
 
 const PAGE = 20;
@@ -44,8 +45,8 @@ const PAGE = 20;
 const lastTab = new Map<string, Tab>();
 
 /**
- * A profile (PlusProfile.dc.html): banner, avatar, name, bio, counts,
- * follow, and tabs. Each tab keeps what it loaded while you switch (every
+ * A profile (PlusProfile.dc.html): banner, avatar, name, bio, counts
+ * (followers, following, communities), follow, and tabs. Each tab keeps what it loaded while you switch (every
  * visited tab stays mounted, the others hidden), so switching back is
  * instant. Reloads when the screen comes back into view, and shows your
  * own edits as soon as they're saved (src/state/profile-updates.ts).
@@ -66,19 +67,15 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
   const rel = head.data?.rel ?? null;
   const setRel = (r: Relationship) => head.mutate((h) => (h ? { ...h, rel: r } : h));
   // The tab you were on, when you come back to this profile.
-  const [tab, setTab] = useState<Tab>(() => lastTab.get(`${userId}|${username}`) ?? "posts");
+  const [tab, setTab] = useState<Tab>(() => {
+    const last = lastTab.get(`${userId}|${username}`);
+    return last && profileTabs(true).includes(last) ? last : "posts";
+  });
   const [visited, setVisited] = useState<Tab[]>(() => [tab]);
   const [menu, setMenu] = useState(false);
   const [messaging, setMessaging] = useState(false);
-  const [focusCount, setFocusCount] = useState(0);
   const storiesRef = useRef<ScrollViewInstance>(null);
   const storiesScroll = useScrollMemory(userId, `profile:${username}:stories`, storiesRef);
-
-  useFocusEffect(
-    useCallback(() => {
-      setFocusCount((n) => n + 1);
-    }, []),
-  );
 
   // Your own edits, the moment they're saved (in the cached copy too).
   useEffect(
@@ -136,24 +133,18 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
   );
   const stories = storiesQ.data ? storiesQ.data.filter((s) => showNsfw || !s.isNsfw) : storiesQ.error ? [] : null;
 
-  // Communities: what the server lets this viewer see (GET /api/users/:handle/communities).
-  const communitiesQ = useCached<ProfileCommunity[]>(
-    userId,
-    visited.includes("communities") && profileId ? `profile-communities:${username}` : null,
-    () => userCommunities(api, username),
-  );
-  const communities = communitiesQ.data ?? (communitiesQ.error ? [] : null);
-  const communitiesRef = useRef<ScrollViewInstance>(null);
-  const communitiesScroll = useScrollMemory(userId, `profile:${username}:communities`, communitiesRef);
+  // Communities (GET /api/users/:handle/communities, what this viewer may
+  // see): the header's "3 communities", opening the list (F.39).
+  const communitiesKey = profileId ? `profile-communities:${username}` : null;
+  const communitiesQ = useCached<ProfileCommunity[]>(userId, communitiesKey, () => userCommunities(api, username));
 
   useRevalidateOnFocus(userId, visited.includes("stories") && profileId ? `stories:${profileId}` : null, storiesQ.refresh);
-  useRevalidateOnFocus(userId, visited.includes("communities") && profileId ? `profile-communities:${username}` : null, communitiesQ.refresh);
+  useRevalidateOnFocus(userId, communitiesKey, communitiesQ.refresh);
 
   // Tapping the avatar again, on your profile: the list showing goes to its top.
   const [toTop, setToTop] = useState(0);
   useTabPressedAgain(asTab ? "me" : null, () => {
     if (tab === "stories") storiesRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
-    else if (tab === "communities") communitiesRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
     else setToTop((n) => n + 1);
   });
   const bar = asTab ? { title: "Profile" } : { back: true, title: `@${username}`, search: false };
@@ -293,7 +284,7 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
         </View>
         <BioText bio={profile.bio} />
         {rel ? (
-          <View style={{ flexDirection: "row", gap: 18 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 18, rowGap: 4 }}>
             <Pressable onPress={() => router.push(`/profile/${profile.username}/followers?tab=followers`)} accessibilityRole="link" hitSlop={8}>
               <Txt variant="small">
                 <Txt variant="uiStrong">{formatCount(rel.followers)}</Txt> {rel.followers === 1 ? "follower" : "followers"}
@@ -304,6 +295,19 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
                 <Txt variant="uiStrong">{formatCount(rel.followingCount)}</Txt> following
               </Txt>
             </Pressable>
+            {communitiesQ.data && !rel.blocked ? (
+              <Pressable
+                onPress={() => router.push(profileCommunitiesPath(profile.username))}
+                accessibilityRole="link"
+                accessibilityLabel={communitiesLinkLabel(communitiesQ.data.length)}
+                hitSlop={8}
+              >
+                <Txt variant="small">
+                  <Txt variant="uiStrong">{formatCount(communitiesQ.data.length)}</Txt>{" "}
+                  {communitiesQ.data.length === 1 ? "community" : "communities"}
+                </Txt>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
         {/* Your own profile: Saved, as on the website (F.27). */}
@@ -346,44 +350,9 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
           />
         </View>
       ) : null}
-      {/* Profile.dc.html: underline tabs; they scroll sideways when there are five. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ flexGrow: 1 }}>
-        <TabStrip options={tabs.map((t) => ({ value: t, label: PROFILE_TAB_LABELS[t] }))} value={tab} onChange={switchTab} style={{ flexGrow: 1 }} />
-      </ScrollView>
+      {/* Profile.dc.html: underline tabs, equal widths; never scrolling (F.39). */}
+      <TabStrip fill options={tabs.map((t) => ({ value: t, label: PROFILE_TAB_LABELS[t] }))} value={tab} onChange={switchTab} />
     </View>
-  );
-
-  const communitiesTab = (
-    <ScrollView ref={communitiesRef} {...communitiesScroll} contentContainerStyle={{ paddingBottom: 40 }}>
-      {header}
-      {communities === null ? (
-        <Loading />
-      ) : communitiesQ.error && !communitiesQ.data ? (
-        <ErrorNote message="Couldn't load their communities." onRetry={() => void communitiesQ.refresh()} />
-      ) : communities.length === 0 ? (
-        <EmptyState
-          title={communitiesEmpty(self, profile.username).title}
-          action={
-            self ? <Button label={communitiesEmpty(true, profile.username).action!} kind="secondary" onPress={() => goToTab("/connect?tab=discover")} /> : undefined
-          }
-        />
-      ) : (
-        communities.map((cm) => (
-          <View key={cm.id} style={{ borderTopWidth: 1, borderTopColor: c.rule }}>
-            <CommunityRow
-              community={{
-                name: cm.name,
-                displayName: cm.displayName,
-                description: cm.description,
-                avatarUrl: cm.avatarUrl,
-                memberCount: cm.memberCount,
-                detail: cm.role === "admin" ? "admin" : cm.role === "moderator" ? "moderator" : undefined,
-              }}
-            />
-          </View>
-        ))
-      )}
-    </ScrollView>
   );
 
   const storiesTab = (
@@ -458,10 +427,6 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
                       : { title: REACTED_EMPTY_OTHER.title, body: REACTED_EMPTY_OTHER.body }
                   }
                 />
-              ) : t === "drafts" ? (
-                <DraftsList toTop={t === tab ? toTop : undefined} header={header} reloadKey={focusCount} />
-              ) : t === "communities" ? (
-                communitiesTab
               ) : (
                 storiesTab
               )}

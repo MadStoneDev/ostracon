@@ -1,5 +1,5 @@
 import type { AppealDecision, AppealDetail, AppealType } from "@ostracon/shared/appeals";
-import type { SeriesThread } from "@ostracon/shared/series";
+import type { SeriesThread, ThreadSummary } from "@ostracon/shared/series";
 import type { Api } from "./http";
 
 /** Appeals (docs/api.md › Appeals, F.28): open to suspended and banned accounts. */
@@ -11,6 +11,8 @@ export const appealsApi = {
 
 /** A profile's quick thread (docs/api.md › Threads, F.28). */
 export const threadsApi = {
+  /** Your threads for Write's "Add to a thread", newest first (F.39). */
+  mine: (api: Api) => api.get<{ threads: ThreadSummary[] }>("/api/me/threads"),
   get: (api: Api, authorId: string, slug: string) => api.get<SeriesThread>(`/api/users/${authorId}/series/${encodeURIComponent(slug)}`),
   follow: (api: Api, authorId: string, slug: string, on: boolean) =>
     on

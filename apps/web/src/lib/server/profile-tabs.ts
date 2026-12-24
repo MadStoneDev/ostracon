@@ -17,7 +17,7 @@ import {
  * ever yours) and Reacted (posts someone reacted to, newest reaction
  * first: my_reacted_posts for yours, profile_reacted_posts for anyone's,
  * which is empty unless they show it and their profile is visible to you).
- * Used by the web's profile page and GET /api/me/drafts, /api/me/drafts/:id,
+ * Used by the web's profile and Drafts pages and GET /api/me/drafts, /api/me/drafts/:id,
  * /api/me/reacted and /api/users/:id/reacted (docs/api.md). Server only.
  */
 
@@ -67,6 +67,7 @@ function summary(row: DraftRow, stories: Map<string, string>): DraftSummary {
     storyId: row.story_id,
     storyTitle: row.story_id ? (stories.get(row.story_id) ?? null) : null,
     seriesTitle: row.series_title,
+    seriesSlug: row.series_slug,
     communityId: row.community_id,
     createdAt: created,
     updatedAt: row.updated_at ?? created,
@@ -80,14 +81,16 @@ export async function listDrafts(
   options: { cursor?: string | null; limit?: number } = {},
 ): Promise<DraftsPage> {
   const limit = options.limit ?? 20;
-  let query = supabase
-    .from("fragments")
-    .select(DRAFT_COLUMNS)
-    .eq("user_id", userId)
-    .eq("is_draft", true)
-    // Scheduled posts aren't drafts.
-    .is("scheduled_for", null)
-    .is("deleted_at", null)
+  const mine = (columns: string, count?: { count: "exact"; head: true }) =>
+    supabase
+      .from("fragments")
+      .select(columns, count)
+      .eq("user_id", userId)
+      .eq("is_draft", true)
+      // Scheduled posts aren't drafts.
+      .is("scheduled_for", null)
+      .is("deleted_at", null);
+  let query = mine(DRAFT_COLUMNS)
     .order("updated_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(limit + 1);
@@ -95,9 +98,13 @@ export async function listDrafts(
   if (cursor) {
     query = query.or(`updated_at.lt."${cursor.at}",and(updated_at.eq."${cursor.at}",id.lt.${cursor.id})`);
   }
-  const { data, error } = await query;
+  // How many in all (Write's "Drafts" link): only with the first page.
+  const [{ data, error }, counted] = await Promise.all([
+    query,
+    cursor ? Promise.resolve(null) : mine("id", { count: "exact", head: true }),
+  ]);
   if (error) throw new Error(`drafts: ${error.message}`);
-  const rows = (data ?? []) as DraftRow[];
+  const rows = (data ?? []) as unknown as DraftRow[];
   const page = rows.slice(0, limit);
   const stories = await storyTitles(supabase, page.map((r) => r.story_id).filter((id): id is string => !!id));
   const drafts = page.map((r) => summary(r, stories));
@@ -105,6 +112,7 @@ export async function listDrafts(
   return {
     drafts,
     nextCursor: rows.length > limit && last ? encodeProfileCursor({ at: last.updatedAt, id: last.id }) : null,
+    ...(counted && !counted.error && typeof counted.count === "number" ? { total: counted.count } : {}),
   };
 }
 

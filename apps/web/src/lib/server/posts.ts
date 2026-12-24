@@ -22,6 +22,7 @@ import {
   quoteNeedsRecheck,
 } from "@ostracon/shared/post-rules";
 import { postTypeFor, wordCount } from "@ostracon/shared/story-rules";
+import { isSeriesSlug, summariseThreads, uniqueSeriesSlug, type ThreadRow } from "@ostracon/shared/series";
 import { blockedTagMessage, checkCustomTag, isBlockedTag } from "@ostracon/shared/blocked-tags";
 import { postOwner } from "@/lib/server/post-owner";
 import { perkRefusal } from "@/lib/server/entitlements";
@@ -61,8 +62,14 @@ export type PostInput = {
   communityId?: string | null;
   /** Chosen tag ids. */
   tagIds?: string[];
-  /** A quick thread (the Write screen's Thread mode). */
+  /**
+   * A thread (F.39): `seriesSlug` joins one of yours (picked in Write's
+   * "Add to a thread"); `seriesTitle` alone starts a new one. A post never
+   * joins a thread because its name matches.
+   */
+  seriesSlug?: string | null;
   seriesTitle?: string | null;
+  /** Its part number; left out, the thread's next part. */
   seriesPosition?: number | null;
   /**
    * A chapter of this story (yours). Chapters take the story's NSFW flag, content warning and
@@ -172,19 +179,70 @@ async function previousChapterAllowsReposts(storyId: string): Promise<boolean | 
   return typeof value === "boolean" ? value : null;
 }
 
-function resolveSeries(seriesTitle?: string | null, seriesPosition?: number | null) {
-  const trimmed = seriesTitle?.trim();
-  if (!trimmed) return { series_slug: null, series_title: null, series_position: null };
-  const slug = slugify(trimmed);
-  if (!slug) return { series_slug: null, series_title: null, series_position: null };
-  return {
-    series_slug: slug,
-    series_title: trimmed,
-    series_position:
-      Number.isFinite(seriesPosition) && (seriesPosition as number) > 0
-        ? Math.floor(seriesPosition as number)
-        : null,
-  };
+type SeriesColumns = { series_slug: string | null; series_title: string | null; series_position: number | null };
+const NO_SERIES: SeriesColumns = { series_slug: null, series_title: null, series_position: null };
+
+function partNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.min(Math.floor(value), 9999) : null;
+}
+
+/** Your threads' rows (any state, not deleted): for joining one, and for a new one's slug. */
+async function threadRows(userId: string, slug?: string): Promise<ThreadRow[]> {
+  let query = createAdminClient()
+    .from("fragments")
+    .select("series_slug, series_title, series_position, is_draft, scheduled_for, published_at, created_at")
+    .eq("user_id", userId)
+    .not("series_slug", "is", null)
+    .is("deleted_at", null);
+  if (slug) query = query.eq("series_slug", slug);
+  const { data } = await query.limit(2000);
+  return (data ?? []) as ThreadRow[];
+}
+
+/**
+ * Which thread a post goes in (F.39). Joining one is always an explicit
+ * pick: `seriesSlug` names one of your threads. `seriesTitle` alone starts
+ * a new thread, with a slug none of your threads has, so a post never joins
+ * an old thread because its name matches. On an edit, the post's own
+ * thread sent back (by slug, or by its name) keeps it where it is; null or
+ * "" for both takes it out; leaving both out keeps it. Part number: as
+ * sent, else the thread's next part (1 for a new thread).
+ */
+async function resolveThread(
+  userId: string,
+  input: { seriesSlug?: string | null; seriesTitle?: string | null; seriesPosition?: number | null },
+  current: SeriesColumns | null = null,
+): Promise<{ ok: true; series: SeriesColumns } | { ok: false; failure: WriteFailure }> {
+  const slugSent = input.seriesSlug !== undefined;
+  const titleSent = input.seriesTitle !== undefined;
+  const slug = typeof input.seriesSlug === "string" ? input.seriesSlug.trim() : "";
+  const title = typeof input.seriesTitle === "string" ? input.seriesTitle.trim().slice(0, 200) : "";
+  const sentPart = input.seriesPosition === undefined ? undefined : partNumber(input.seriesPosition);
+
+  // Left out (an edit): stays where it is; the part number can still change.
+  if (current && !slugSent && !titleSent) {
+    if (!current.series_slug) return { ok: true, series: NO_SERIES };
+    return { ok: true, series: { ...current, series_position: sentPart === undefined ? current.series_position : sentPart } };
+  }
+  // Its own thread sent back: stays (and keeps the thread's name).
+  const own =
+    !!current?.series_slug &&
+    (slug ? slug === current.series_slug : !!title && (title === current.series_title || slugify(title) === current.series_slug));
+  if (own && current) {
+    return { ok: true, series: { ...current, series_position: sentPart === undefined ? current.series_position : sentPart } };
+  }
+  if (slug) {
+    if (!isSeriesSlug(slug)) return { ok: false, failure: failure("Thread not found", 404) };
+    const [thread] = summariseThreads(await threadRows(userId, slug));
+    if (!thread) return { ok: false, failure: failure("Thread not found", 404) };
+    return { ok: true, series: { series_slug: thread.slug, series_title: thread.title, series_position: sentPart ?? thread.nextPart } };
+  }
+  if (title) {
+    const taken = new Set((await threadRows(userId)).map((r) => r.series_slug!).filter(Boolean));
+    const fresh = uniqueSeriesSlug(slugify(title), taken);
+    return { ok: true, series: { series_slug: fresh, series_title: title, series_position: sentPart ?? 1 } };
+  }
+  return { ok: true, series: NO_SERIES };
 }
 
 /**
@@ -260,14 +318,15 @@ function prepare(input: PostInput):
   }
   const cw = normaliseContentWarning(input.contentWarning);
   if (!cw.ok) return { ok: false, failure: failure(cw.error, 400) };
+  const threadName = input.seriesTitle?.trim() || input.seriesSlug?.trim() || null;
   const conflict = anonymousConflict({
     isAnonymous: !!input.isAnonymous,
     visibility: input.visibility,
-    seriesTitle: input.seriesTitle,
+    seriesTitle: threadName,
     storyId: input.storyId,
   });
   if (conflict) return { ok: false, failure: failure(conflict, 400) };
-  if (input.storyId && input.seriesTitle && input.seriesTitle.trim()) {
+  if (input.storyId && threadName) {
     return { ok: false, failure: failure("A story chapter can't also be part of a thread", 400) };
   }
   return {
@@ -529,9 +588,12 @@ export async function createPost(
 
   const textMod = moderateText(`${title} ${content}`);
   const isNsfw = story ? story.is_nsfw || textMod.nsfw : !!input.isNsfw || textMod.nsfw;
-  const series = story
-    ? resolveSeries(null, null)
-    : resolveSeries(input.seriesTitle, input.seriesPosition);
+  let series = NO_SERIES;
+  if (!story) {
+    const picked = await resolveThread(ctx.userId, input);
+    if (!picked.ok) return picked.failure;
+    series = picked.series;
+  }
   const postType = postTypeFor({ storyId: story?.id, seriesTitle: series.series_title });
 
   const { data: fragment, error } = await createAdminClient()
@@ -608,7 +670,7 @@ export async function createPost(
 
 /** The stored post an edit starts from: read once, saved only if unchanged. */
 const EDIT_COLUMNS =
-  "revision, story_id, title, content, comments_open, reactions_open, is_nsfw, is_draft, community_id, published_at, series_title, series_position, visibility, is_anonymous, content_warning, allow_reposts, quote_of, is_sensitive, scheduled_for, sensitive_confirmed";
+  "revision, story_id, title, content, comments_open, reactions_open, is_nsfw, is_draft, community_id, published_at, series_slug, series_title, series_position, visibility, is_anonymous, content_warning, allow_reposts, quote_of, is_sensitive, scheduled_for, sensitive_confirmed";
 
 type StoredPost = {
   revision: number;
@@ -621,6 +683,7 @@ type StoredPost = {
   is_draft: boolean | null;
   community_id: string | null;
   published_at: string | null;
+  series_slug: string | null;
   series_title: string | null;
   series_position: number | null;
   visibility: PostVisibility | null;
@@ -718,7 +781,11 @@ export async function updatePost(
     if (!quoted.ok) return quoteFailure(quoted.failure);
   }
 
-  const seriesTitle = keep(input.seriesTitle, current.series_title);
+  // The thread as it will be: what the edit picked, or the post's own.
+  const seriesTitle =
+    input.seriesSlug === undefined && input.seriesTitle === undefined
+      ? current.series_title
+      : input.seriesSlug?.trim() || input.seriesTitle?.trim() || null;
   const prepared = prepare({
     title: keep(input.title, current.title),
     content: keep(input.content, current.content ?? ""),
@@ -772,9 +839,16 @@ export async function updatePost(
 
   const textMod = moderateText(`${title} ${content}`);
   const isNsfw = story ? story.is_nsfw || textMod.nsfw : keepFlag(input.isNsfw, !!current.is_nsfw) || textMod.nsfw;
-  const series = story
-    ? resolveSeries(null, null)
-    : resolveSeries(seriesTitle, keep(input.seriesPosition, current.series_position));
+  let series = NO_SERIES;
+  if (!story) {
+    const picked = await resolveThread(ctx.userId, input, {
+      series_slug: current.series_slug,
+      series_title: current.series_title,
+      series_position: current.series_position,
+    });
+    if (!picked.ok) return picked.failure;
+    series = picked.series;
+  }
   const postType = postTypeFor({ storyId: story?.id, seriesTitle: series.series_title });
 
   const { data: saved, error } = await createAdminClient()

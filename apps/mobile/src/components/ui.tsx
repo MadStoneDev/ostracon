@@ -426,17 +426,33 @@ export function TabStrip<T extends string>({
   value,
   onChange,
   style,
+  fill = false,
 }: {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   style?: StyleProp<ViewStyle>;
+  /**
+   * Equal widths across the row, never scrolling (F.39, the profile's
+   * tabs): at 320pt and the largest text size a label shrinks to fit
+   * rather than being cut off.
+   */
+  fill?: boolean;
 }) {
   const c = useColors();
   return (
     <View
       accessibilityRole="tablist"
-      style={[{ flexDirection: "row", gap: 24, borderBottomWidth: 1, borderBottomColor: c.rule, paddingHorizontal: SPACE.screen }, style]}
+      style={[
+        {
+          flexDirection: "row",
+          gap: fill ? 0 : 24,
+          borderBottomWidth: 1,
+          borderBottomColor: c.rule,
+          paddingHorizontal: fill ? 8 : SPACE.screen,
+        },
+        style,
+      ]}
     >
       {options.map((o) => {
         const on = o.value === value;
@@ -452,14 +468,24 @@ export function TabStrip<T extends string>({
               }
             }}
             style={{
-              height: TOUCH,
+              height: fill ? undefined : TOUCH,
+              minHeight: TOUCH,
+              flex: fill ? 1 : undefined,
+              minWidth: 0,
+              paddingHorizontal: fill ? 4 : 0,
+              alignItems: fill ? "center" : undefined,
               justifyContent: "center",
               marginBottom: -1,
               borderBottomWidth: 2,
               borderBottomColor: on ? c.coral : "transparent",
             }}
           >
-            <Txt variant="ui" tone={on ? "ink" : "pencil"} style={{ fontFamily: FONTS.sansMedium, fontSize: 15 }}>
+            <Txt
+              variant="ui"
+              tone={on ? "ink" : "pencil"}
+              style={{ fontFamily: FONTS.sansMedium, fontSize: 15, textAlign: fill ? "center" : undefined }}
+              {...(fill ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 } : {})}
+            >
               {o.label}
             </Txt>
           </Pressable>

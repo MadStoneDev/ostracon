@@ -33,6 +33,9 @@ type PostFormData = {
   isNsfw: boolean;
   isDraft: boolean;
   communityId: string;
+  /** One of your threads, picked (F.39). */
+  seriesSlug?: string | null;
+  /** A new thread's name (without seriesSlug). */
   seriesTitle?: string | null;
   seriesPosition?: number | null;
   /** Story mode: the chapter's story (creates only). */

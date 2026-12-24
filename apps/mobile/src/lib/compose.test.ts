@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, communityAfterLoading, draftFromPost, modesFor, canBeAnonymous, postingChipLabel, draftFromServer, checkDraft, parsePart, parseTags, repostsPossible, schedulePresets, tagSuggestions, threadsFrom, withTagSuggestion, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, communityAfterLoading, draftFromPost, modesFor, canBeAnonymous, postingChipLabel, draftFromServer, checkDraft, parsePart, parseTags, repostsPossible, schedulePresets, tagSuggestions, withTagSuggestion, withThread, inThread, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -23,7 +23,7 @@ test("a vent goes to /api/posts as escaped HTML", () => {
 test("anonymous is only for vents, public or link-only", () => {
   assert.equal(canBeAnonymous({ mode: "vent", visibility: "public" }), true);
   assert.equal(canBeAnonymous({ mode: "vent", visibility: "followers" }), false);
-  assert.equal(canBeAnonymous({ mode: "thread", visibility: "public" }), false);
+  assert.equal(canBeAnonymous({ mode: "story", visibility: "public" }), false);
   // From Mutuals nothing changes until the writer picks an audience (F.30).
   const mutuals = { ...draft, visibility: "mutuals" as const };
   assert.deepEqual(withAnonymous(mutuals, true), mutuals);
@@ -36,15 +36,38 @@ test("anonymous is only for vents, public or link-only", () => {
   assert.equal(withAnonymous(draft, true).anonymous, true);
   assert.equal(buildRequest(anon).body.isAnonymous, true);
   assert.equal(checkDraft({ ...draft, anonymous: true, visibility: "followers" }).ok, false);
-  assert.equal(withMode(anon, "thread").anonymous, false);
+  assert.equal(withMode(anon, "story").anonymous, false);
+  // Going anonymous takes the post out of its thread (threads show your name).
+  const threaded = withThread(draft, { slug: "nights", title: "Nights", nextPart: 3 });
+  const anonThread = withAnonymous(threaded, true);
+  assert.equal(anonThread.anonymous, true);
+  assert.equal(inThread(anonThread), false);
 });
 
-test("threads need a name; chapters need a story and go to the story", () => {
-  const thread = withMode(draft, "thread");
-  assert.equal(checkDraft(thread).ok, false);
-  const named = { ...thread, threadTitle: " Night shifts " };
-  assert.equal(checkDraft(named).ok, true);
-  assert.equal(buildRequest(named).body.seriesTitle, "Night shifts");
+test("threads (F.39): picked by slug, or a new one by name; chapters need a story", () => {
+  // Joining one of yours: its slug and next part, never by its name.
+  const joined = withThread(draft, { slug: "night-shifts", title: "Night shifts", nextPart: 4 });
+  assert.equal(checkDraft(joined).ok, true);
+  let body = buildRequest(joined).body;
+  assert.equal(body.seriesSlug, "night-shifts");
+  assert.equal(body.seriesTitle, undefined);
+  assert.equal(body.seriesPosition, 4);
+  // A new thread: just a name; part 1.
+  const fresh = withThread(draft, { slug: null, title: " Night shifts " });
+  body = buildRequest(fresh).body;
+  assert.equal(body.seriesSlug, undefined);
+  assert.equal(body.seriesTitle, "Night shifts");
+  assert.equal(body.seriesPosition, 1);
+  // Not in a thread: nothing sent; picking a thread takes anonymity off.
+  const none = withThread(joined, null);
+  assert.equal(inThread(none), false);
+  assert.equal(buildRequest(none).body.seriesSlug, undefined);
+  assert.equal(withThread({ ...draft, anonymous: true }, { slug: "x", title: "X", nextPart: 2 }).anonymous, false);
+  // Back to its own thread keeps its part number.
+  const edited = { ...joined, threadPosition: 9 };
+  assert.equal(withThread(edited, { slug: "night-shifts", title: "Night shifts", nextPart: 4 }).threadPosition, 9);
+  // A chapter isn't in a thread.
+  assert.equal(inThread(withMode(joined, "story")), false);
   const chapter = withMode(draft, "story");
   assert.equal(checkDraft(chapter).ok, false);
   const req = buildRequest({ ...chapter, storyId: "s1", isNsfw: true, contentWarning: "x", title: "Ch 1" });
@@ -94,9 +117,14 @@ test("drafts: continuing one PATCHes it, clearing what was cleared", () => {
   assert.deepEqual(save.body.customTags, [], "no tags left: the draft's are cleared");
   const retagged = buildDraftUpdate({ ...draft, tags: ["grief", "night shift"] }, "p1", true);
   assert.deepEqual(retagged.body.customTags, ["grief", "night shift"], "the tags replace the draft's");
-  const publish = buildDraftUpdate({ ...draft, mode: "thread", threadTitle: " Nights " }, "p1", false);
+  assert.equal(save.body.seriesSlug, null);
+  const publish = buildDraftUpdate({ ...draft, threadTitle: " Nights ", threadSlug: "nights" }, "p1", false);
   assert.equal(publish.body.isDraft, false);
-  assert.equal(publish.body.seriesTitle, "Nights");
+  assert.equal(publish.body.seriesSlug, "nights");
+  assert.equal(publish.body.seriesTitle, null);
+  const freshThread = buildDraftUpdate({ ...draft, threadTitle: " Nights ", threadSlug: null }, "p1", false);
+  assert.equal(freshThread.body.seriesTitle, "Nights");
+  assert.equal(freshThread.body.seriesSlug, null);
 });
 
 test("drafts: a saved one comes back into the form", () => {
@@ -114,9 +142,12 @@ test("drafts: a saved one comes back into the form", () => {
   assert.equal(ch.commentsOpen, false);
   assert.match(ch.text, /One\n+Two/);
   assert.deepEqual(ch.tags, ["sea"]);
-  const thread = draftFromServer({ ...base, kind: "thread", storyId: null, seriesTitle: "Nights" });
-  assert.equal(thread.mode, "thread");
+  // Saved in the old Thread mode: a Post with its thread picked (F.39).
+  const thread = draftFromServer({ ...base, kind: "thread", storyId: null, seriesTitle: "Nights", seriesSlug: "nights", isAnonymous: false });
+  assert.equal(thread.mode, "vent");
   assert.equal(thread.threadTitle, "Nights");
+  assert.equal(thread.threadSlug, "nights");
+  assert.equal(buildDraftUpdate(thread, "p1", false).body.seriesSlug, "nights");
   assert.equal(draftFromServer({ ...base, kind: "post", storyId: null }).anonymous, true);
 });
 
@@ -248,22 +279,26 @@ test("a new chapter's reposts switch starts at the previous chapter's (F.31)", (
   assert.equal(withStory({ ...chapter, allowReposts: false }, { id: "s4" }).allowReposts, true);
 });
 
-test("thread Part #: typed, sent, edited and pre-filled from the thread (F.34)", () => {
+test("thread part number: typed, sent, edited and pre-filled from the thread (F.34, F.39)", () => {
   assert.equal(parsePart(""), null);
   assert.equal(parsePart("3"), 3);
   assert.equal(parsePart("0"), 1);
   assert.equal(parsePart("12a"), 12);
-  const thread = { ...EMPTY_DRAFT, mode: "thread" as const, text: "Hi", threadTitle: "Nights", threadPosition: 4 };
+  const thread = { ...EMPTY_DRAFT, text: "Hi", threadTitle: "Nights", threadSlug: "nights", threadPosition: 4 };
   assert.equal(buildRequest(thread).body.seriesPosition, 4);
   assert.equal(buildRequest({ ...thread, threadPosition: null }).body.seriesPosition, undefined);
   assert.equal(buildDraftUpdate(thread, "p1", false).body.seriesPosition, 4);
-  assert.equal(buildDraftUpdate(withMode(thread, "vent"), "p1", false).body.seriesPosition, null);
-  assert.equal(withMode(thread, "vent").threadPosition, null);
-  assert.equal(draftFromServer({ ...savedDraft, kind: "thread", seriesTitle: "Nights", seriesPosition: 2 }).threadPosition, 2);
-  assert.deepEqual(
-    threadsFrom([{ series_title: "Nights" }, { series_title: "Days" }, { series_title: "Nights" }]),
-    [{ title: "Nights", count: 2 }, { title: "Days", count: 1 }],
-  );
+  assert.equal(buildDraftUpdate(withThread(thread, null), "p1", false).body.seriesPosition, null);
+  assert.equal(withMode(thread, "story").threadPosition, null);
+  assert.equal(draftFromServer({ ...savedDraft, kind: "thread", seriesTitle: "Nights", seriesSlug: "nights", seriesPosition: 2 }).threadPosition, 2);
+  // An edit opens with its thread picked.
+  const edit = draftFromPost({
+    title: null, content: "<p>x</p>", comments_open: true, reactions_open: true, is_nsfw: false, is_anonymous: false,
+    visibility: "public", content_warning: null, community_id: null, story_id: null, allow_reposts: true, tags: [],
+    series_slug: "nights", series_title: "Nights", series_position: 3,
+  });
+  assert.equal(edit.mode, "vent");
+  assert.deepEqual([edit.threadSlug, edit.threadTitle, edit.threadPosition], ["nights", "Nights", 3]);
 });
 
 test("tag suggestions: the part after the last comma, starts-with first, none repeated (F.34)", () => {
@@ -280,9 +315,8 @@ test("tag suggestions: the part after the last comma, starts-with first, none re
 
 test("a saved draft or post keeps its kind: a chapter stays one, others can't become one (F.35)", () => {
   assert.deepEqual(modesFor({ saved: true, mode: "story" }), ["story"]);
-  assert.deepEqual(modesFor({ saved: true, mode: "vent" }), ["vent", "thread"]);
-  assert.deepEqual(modesFor({ saved: true, mode: "thread" }), ["vent", "thread"]);
-  assert.deepEqual(modesFor({ saved: false, mode: "vent" }), ["vent", "thread", "story"]);
+  assert.deepEqual(modesFor({ saved: true, mode: "vent" }), ["vent"]);
+  assert.deepEqual(modesFor({ saved: false, mode: "vent" }), ["vent", "story"], "Post / Story: no Thread mode (F.39)");
   // A chapter's update never names another story (the server keeps its own).
   const chapter = draftFromServer({ ...savedDraft, kind: "chapter", storyId: "s1" });
   const { path, body } = buildDraftUpdate(chapter, "c1", false);

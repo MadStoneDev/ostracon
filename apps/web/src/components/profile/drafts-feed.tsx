@@ -16,7 +16,7 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { toast } from "@/hooks/use-toast";
 
 /**
- * The Drafts tab (your own profile only): posts and story chapters you
+ * Drafts (/profile/drafts, only ever yours; F.39): posts and story chapters you
  * saved as drafts, kept on the server so they're the same on the web and in
  * the app. Opening one carries on with it in the composer; publishing or
  * deleting it takes it off this list.

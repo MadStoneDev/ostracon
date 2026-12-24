@@ -80,6 +80,7 @@ export default function Followers() {
     <Screen>
       <TopBar back title={`@${params.username}`} search={false} divider={false} />
       <TabStrip
+        fill
         options={[
           { value: "followers" as const, label: label("followers") },
           { value: "following" as const, label: label("following") },

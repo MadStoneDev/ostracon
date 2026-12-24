@@ -53,6 +53,7 @@ export default async function FollowListPage({
         </div>
         <Tabs
           ariaLabel="Followers and following"
+          fill
           value={which}
           items={[
             {

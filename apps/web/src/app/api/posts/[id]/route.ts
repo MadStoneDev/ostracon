@@ -33,6 +33,7 @@ export async function PATCH(request: Request, { params }: Params) {
     isNsfw: bool(b.isNsfw),
     isDraft: bool(b.isDraft),
     communityId: "communityId" in b ? (str(b.communityId) ?? null) : undefined,
+    seriesSlug: "seriesSlug" in b ? (str(b.seriesSlug) ?? null) : undefined,
     seriesTitle: "seriesTitle" in b ? (str(b.seriesTitle) ?? null) : undefined,
     seriesPosition:
       "seriesPosition" in b ? (typeof b.seriesPosition === "number" ? b.seriesPosition : null) : undefined,

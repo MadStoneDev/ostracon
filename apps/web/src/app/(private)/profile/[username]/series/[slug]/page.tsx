@@ -4,7 +4,8 @@ import { IconBookmarks, IconArrowLeft, IconBook2 } from "@tabler/icons-react";
 import { createClient } from "@/utils/supabase/server";
 import { getThreadByUser } from "@/actions/series-actions";
 import FollowThreadButton from "@/components/feed/post/follow-thread-button";
-import { SERIES_TEXT, seriesPartsLabel } from "@ostracon/shared/series";
+import AddPartButton from "@/components/feed/post/add-part-button";
+import { SERIES_TEXT, seriesPartsLabel, showsAddPart } from "@ostracon/shared/series";
 
 interface PageProps {
   params: Promise<{ username: string; slug: string }>;
@@ -34,6 +35,16 @@ export default async function SeriesPage({ params }: PageProps) {
   if (!series) notFound();
   const following = series.following;
   const totalMinutes = series.totalMinutes;
+  // "Add part N" on your own latest part (F.39): only you see it.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const latest = series.parts[series.parts.length - 1];
+  const addPart =
+    latest &&
+    showsAddPart({ viewerId: user?.id, authorId: profile.id, postId: latest.id, orderedIds: series.parts.map((p) => p.id) })
+      ? series.nextPart
+      : null;
 
   return (
     <div className="pb-[70px]">
@@ -136,6 +147,11 @@ export default async function SeriesPage({ params }: PageProps) {
           );
         })}
       </ol>
+      {addPart !== null && (
+        <div className="mt-3 flex justify-end">
+          <AddPartButton slug={slug} next={addPart} />
+        </div>
+      )}
     </div>
   );
 }
