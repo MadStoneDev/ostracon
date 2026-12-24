@@ -3,7 +3,8 @@
  * (apps/web/src/lib/server/stories.ts, migration 009). Import-free for `node --test`.
  */
 
-import { formatCount } from "./format-count.ts";
+import { ARCHIVED_LABEL } from "./post-rules.ts";
+import { publicCount } from "./story-stats.ts";
 import { normaliseAltText } from "./uploads.ts";
 
 export const STORY_STATUSES = ["ongoing", "complete", "hiatus"] as const;
@@ -299,12 +300,16 @@ export function chapterTitle(title: string | null | undefined, number: number | 
   return typeof number === "number" ? `Chapter ${number}` : "Untitled chapter";
 }
 
-/** "9 chapters · 1.3k reads · 214 followers". */
-export function storyStatsLabel(chapters: number, reads: number, followers: number): string {
+/**
+ * "9 chapters · 1.3k reads · 214 followers". Reads and followers under 5
+ * show as "Fewer than 5", for everyone and as in Story stats (G.2); the
+ * API sends those as null.
+ */
+export function storyStatsLabel(chapters: number, reads: number | null, followers: number | null): string {
   return [
     `${chapters} ${chapters === 1 ? "chapter" : "chapters"}`,
-    `${formatCount(reads)} ${reads === 1 ? "read" : "reads"}`,
-    `${formatCount(followers)} ${followers === 1 ? "follower" : "followers"}`,
+    `${publicCount(reads)} reads`,
+    `${publicCount(followers)} followers`,
   ].join(" · ");
 }
 
@@ -330,16 +335,20 @@ export function chapterDate(iso: string | null | undefined): string {
 /**
  * A chapter row's second line on the contents page: "12 Dec 2026 · 9 min
  * read" when it's live; for the author, "Draft · only you can see it",
- * "Scheduled · 20 Dec 2026" or "Removed". A scheduled chapter isn't
+ * "Scheduled · 20 Dec 2026", "Removed" or "Archived · community deleted".
+ * A scheduled chapter isn't
  * `isDraft`, and its `publishedAt` is when it's due (GET /api/stories/:id).
  */
 export function chapterRowMeta(c: {
   live: boolean;
   isRemoved: boolean;
   isDraft: boolean;
+  /** Its community was deleted (G.2): only the author sees it. */
+  isArchived?: boolean;
   publishedAt: string | null;
   readTime: string | null;
 }): string {
+  if (c.isArchived && !c.isRemoved) return ARCHIVED_LABEL;
   if (c.live) return [chapterDate(c.publishedAt), c.readTime].filter(Boolean).join(" · ");
   if (c.isRemoved) return "Removed";
   if (c.isDraft) return "Draft · only you can see it";
@@ -384,9 +393,10 @@ export const STORY_FORM_COPY = {
 
 /** The author's chapter list: "Draft", "Scheduled for 20 Dec, 9:00 am", "Removed by moderators", "Published". */
 export function managedChapterState(
-  c: { isDraft: boolean; scheduledFor?: string | null; isRemoved: boolean },
+  c: { isDraft: boolean; scheduledFor?: string | null; isRemoved: boolean; isArchived?: boolean },
 ): string {
   if (c.isRemoved) return "Removed by moderators";
+  if (c.isArchived) return ARCHIVED_LABEL;
   if (c.scheduledFor) {
     return `Scheduled for ${new Date(c.scheduledFor).toLocaleString(undefined, {
       day: "numeric",

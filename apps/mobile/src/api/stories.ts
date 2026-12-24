@@ -1,3 +1,4 @@
+import type { StoryStats } from "@ostracon/shared/story-stats";
 import type { Api } from "./http";
 
 /** Stories (api.md › Stories). */
@@ -14,7 +15,8 @@ export type Story = {
   isNsfw: boolean;
   contentWarning: string | null;
   communityId: string | null;
-  reads: number;
+  /** Null: fewer than 5 (publicCount in @ostracon/shared/story-stats). */
+  reads: number | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -35,6 +37,8 @@ export type Chapter = {
   /** When a scheduled chapter is due (yours only; publishedAt says the same). */
   scheduledFor?: string | null;
   isRemoved: boolean;
+  /** Its community was deleted: only you, its writer, get it (G.2). */
+  isArchived?: boolean;
   read: boolean;
   wordCount: number | null;
   minutesToRead: number | null;
@@ -52,11 +56,14 @@ export type StoryDetail = {
     /** Badges after the name (older servers leave them out). */
     verified?: boolean;
     supporter?: boolean;
+    /** Their profile colour, while they're a supporter. */
+    profileColour?: string | null;
   };
   community: { id: string; name: string; displayName?: string | null } | null;
   isOwner: boolean;
   following: boolean;
-  followerCount: number;
+  /** Null: fewer than 5. */
+  followerCount: number | null;
   chapters: Chapter[];
   progress: Progress;
   resume: { chapterId: string; number: number; position: number; started: boolean } | null;
@@ -76,6 +83,8 @@ export const storiesApi = {
     api.put<{ chapterIds: string[] }>(`/api/stories/${id}/chapters/order`, { chapterIds }),
   follow: (api: Api, id: string) => api.put<{ following: boolean }>(`/api/stories/${id}/follow`),
   unfollow: (api: Api, id: string) => api.del<{ following: boolean }>(`/api/stories/${id}/follow`),
+  /** GET /api/stories/:id/stats: your own story's (Ostracon+). */
+  stats: (api: Api, id: string) => api.get<StoryStats>(`/api/stories/${id}/stats`),
   progress: (api: Api, id: string) => api.get<Progress>(`/api/stories/${id}/progress`),
   saveProgress: (api: Api, id: string, chapterId: string, position: number, read = false) =>
     api.put<{ read: boolean }>(`/api/stories/${id}/progress`, { chapterId, position: Math.max(0, Math.min(1, position)), read }),

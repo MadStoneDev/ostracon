@@ -53,7 +53,7 @@ export const SETTINGS = {
     label: "Show NSFW posts",
     hint: "For adults 21 and over. The website and the app share this setting.",
     hintNeedsDob: "Add your date of birth (Display name & profile) first.",
-    // Turning it on in the app asks first (F.37); turning it off never does.
+    // Turning it on asks first, on the website and in the app (G.2); turning it off never does.
     confirmTitle: "Show NSFW posts?",
     confirmBody:
       "You'll see posts, stories and communities marked NSFW, including adult content, on the website and in the app. You can turn this off at any time.",

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { IconPlus } from "@tabler/icons-react";
 import StoryCover from "@/components/story/story-cover";
 import { STORY_STATUS_LABELS, type StoryStatus } from "@ostracon/shared/story-rules";
+import { publicCount } from "@ostracon/shared/story-stats";
 import { NEW_STORY_LABEL, storiesEmpty } from "@ostracon/shared/profile-copy";
 
 export type ProfileStory = {
@@ -11,7 +12,8 @@ export type ProfileStory = {
   cover_url: string | null;
   status: StoryStatus;
   is_nsfw: boolean;
-  read_count: number;
+  /** Null under 5. */
+  read_count: number | null;
   chapterCount: number;
 };
 
@@ -53,8 +55,7 @@ export default function StoriesFeed({
                   <h3 className="truncate font-reading text-title font-medium">{s.title}</h3>
                   <p className="text-ui-xs text-pencil">
                     {STORY_STATUS_LABELS[s.status]} · {s.chapterCount}{" "}
-                    {s.chapterCount === 1 ? "chapter" : "chapters"} · {Number(s.read_count)}{" "}
-                    {Number(s.read_count) === 1 ? "read" : "reads"}
+                    {s.chapterCount === 1 ? "chapter" : "chapters"} · {publicCount(s.read_count)} reads
                     {s.is_nsfw && " · NSFW"}
                     {isOwnProfile && s.chapterCount === 0 && " · not published yet"}
                   </p>

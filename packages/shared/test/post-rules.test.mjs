@@ -200,3 +200,12 @@ test("going anonymous after publishing: asked once it's up with your name, and s
   assert.equal(r.anonymousAudienceBody(false), r.ANONYMOUS_AUDIENCE_PROMPT.body);
   assert.equal(r.POST_CHANGED_MESSAGE, "This post changed. Reload to see the latest.");
 });
+
+test("a deleted community's posts: archived, and nobody can pick that audience (G.2)", async () => {
+  const { ARCHIVED_VISIBILITY, VISIBILITY_OPTIONS, isArchived, visibilityLabel } = await import("../src/post-rules.ts");
+  const { COMMUNITY_MOD_TEXT } = await import("../src/community-admin.ts");
+  assert.equal(visibilityLabel(ARCHIVED_VISIBILITY), "Archived · community deleted");
+  assert.ok(isArchived("archived") && !isArchived("members") && !isArchived(null));
+  assert.ok(!VISIBILITY_OPTIONS.some((o) => o.value === ARCHIVED_VISIBILITY));
+  assert.ok(COMMUNITY_MOD_TEXT.deleteBody.startsWith("Posts in this community will only be visible to the people who wrote them."));
+});

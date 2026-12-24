@@ -5,6 +5,7 @@ import { useTransition } from "react";
 import { IconTrash, IconExternalLink, IconSettings } from "@tabler/icons-react";
 import { deleteCommunityAsAdmin } from "@/actions/admin-actions";
 import { toast } from "@/hooks/use-toast";
+import { COMMUNITY_MOD_TEXT } from "@ostracon/shared/community-admin";
 import { Pill } from "@/components/admin/admin-ui";
 
 interface Community {
@@ -28,7 +29,7 @@ export default function AdminCommunityRow({
 
   const del = () => {
     const reason = prompt(
-      `Delete community "${community.display_name}"?\n\nEnter a reason (logged):`,
+      `Delete community "${community.display_name}"?\n\n${COMMUNITY_MOD_TEXT.deleteBody}\n\nEnter a reason (logged):`,
     );
     if (!reason) return;
     start(async () => {

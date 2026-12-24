@@ -10,7 +10,7 @@ import { useViewerSettings } from "@/hooks/useViewer";
 import { parseHtml, previewBlocks } from "@/lib/html";
 import { authorLine, coversFor, kickerFor, metaParts, quoteCardText, repostChoices, withReposted } from "@/lib/post-view";
 import { haptics } from "@/lib/haptics";
-import { POST_OPTIONS_LABEL, canRepost, commentsLine, postShareUrl, repostActionLabel, repostedByLine } from "@ostracon/shared/post-rules";
+import { POST_OPTIONS_LABEL, canRepost, commentsLine, isArchived, postShareUrl, repostActionLabel, repostedByLine } from "@ostracon/shared/post-rules";
 import { personName } from "@ostracon/shared/display-name";
 import { REACTIONS_TAB, REPOSTS_TAB } from "@ostracon/shared/post-people";
 import { formatPostTime } from "@ostracon/shared/format-time";
@@ -302,7 +302,8 @@ export const PostCard = memo(function PostCard({
               {post.repostCount}
             </Txt>
           ) : null}
-          <IconButton icon={IconShare2} label="Share" tone="pencil" size={20} onPress={share} />
+          {/* Nobody else can open an archived post: nothing to share (G.2). */}
+          {isArchived(post.visibility) ? null : <IconButton icon={IconShare2} label="Share" tone="pencil" size={20} onPress={share} />}
         </View>
       </View>
       <ActionMenu open={repostSheet} onClose={() => setRepostSheet(false)} items={repostItems} />

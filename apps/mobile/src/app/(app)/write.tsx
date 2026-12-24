@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Alert, Platform, Pressable, TextInput, View } from "react-native";
 import { ApiError, friendlyError } from "@/api/http";
 import { postsApi } from "@/api/posts";
 import { storiesApi, type StoryListItem } from "@/api/stories";
@@ -47,7 +47,6 @@ import {
   parsePart,
   parseTags,
   repostsPossible,
-  schedulePresets,
   tagSuggestions,
   inThread,
   withTagSuggestion,
@@ -62,6 +61,7 @@ import {
   type EditablePost,
 } from "@/lib/compose";
 import { appSafeTags } from "@/lib/tags";
+import { ScheduleSheet } from "@/components/ScheduleSheet";
 import { useEntitlements } from "@/hooks/useEntitlements";
 import { canUse } from "@/lib/entitlements";
 import { haptics } from "@/lib/haptics";
@@ -246,7 +246,7 @@ export default function Write() {
       supabase
         .from("fragments")
         .select(
-          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, series_position, story_id, allow_reposts, quote_of, is_sensitive, revision, is_draft",
+          "title, content, comments_open, reactions_open, is_nsfw, is_anonymous, visibility, content_warning, community_id, series_title, series_slug, series_position, story_id, allow_reposts, quote_of, is_sensitive, revision, is_draft",
         )
         .eq("id", editId)
         .maybeSingle(),
@@ -1284,67 +1284,15 @@ export default function Write() {
         value={scheduled}
         onClose={() => setSheet(null)}
         onPick={(at) => {
-          setDraft({ ...draft, scheduledFor: at ? at.toISOString() : null });
+          setDraft({ ...draft, scheduledFor: at.toISOString() });
+          setSheet(null);
+        }}
+        onClear={() => {
+          setDraft({ ...draft, scheduledFor: null });
           setSheet(null);
         }}
       />
     </Screen>
-  );
-}
-
-function ScheduleSheet({
-  open,
-  value,
-  onClose,
-  onPick,
-}: {
-  open: boolean;
-  value: Date | null;
-  onClose: () => void;
-  onPick: (at: Date | null) => void;
-}) {
-  const [dayOffset, setDayOffset] = useState(1);
-  const [time, setTime] = useState("09:00");
-  const [error, setError] = useState<string | null>(null);
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    return { i, label: i === 0 ? "Today" : i === 1 ? "Tomorrow" : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" }) };
-  });
-  function custom() {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
-    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) {
-      setError("Use 24-hour time, like 21:30.");
-      return;
-    }
-    const at = new Date();
-    at.setDate(at.getDate() + dayOffset);
-    at.setHours(Number(m[1]), Number(m[2]), 0, 0);
-    if (at.getTime() < Date.now() + 60_000) {
-      setError("That time has passed. Pick a later one.");
-      return;
-    }
-    setError(null);
-    onPick(at);
-  }
-  return (
-    <Sheet open={open} onClose={onClose} title="Schedule">
-      {schedulePresets().map((p) => (
-        <Row key={p.label} label={p.label} detail={p.at.toLocaleString()} onPress={() => onPick(p.at)} />
-      ))}
-      <Divider />
-      <View style={{ padding: SPACE.screen, gap: 12 }}>
-        <Txt variant="label">Pick a day and time</Txt>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {days.map((d) => (
-            <Chip key={d.i} label={d.label} selected={dayOffset === d.i} onPress={() => setDayOffset(d.i)} />
-          ))}
-        </ScrollView>
-        <Field label="Time" value={time} onChangeText={setTime} keyboardType="numbers-and-punctuation" maxLength={5} error={error} />
-        <Button label="Schedule for then" full onPress={custom} />
-        {value ? <Button label="Post now instead" kind="ghost" onPress={() => onPick(null)} /> : null}
-      </View>
-    </Sheet>
   );
 }
 

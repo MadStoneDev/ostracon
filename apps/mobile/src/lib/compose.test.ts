@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, communityAfterLoading, draftFromPost, modesFor, canBeAnonymous, postingChipLabel, draftFromServer, checkDraft, parsePart, parseTags, repostsPossible, schedulePresets, tagSuggestions, withTagSuggestion, withThread, inThread, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
+import { EMPTY_DRAFT, buildDraftCreate, buildDraftUpdate, buildPostEdit, buildRequest, communityAfterLoading, draftFromPost, modesFor, canBeAnonymous, postingChipLabel, draftFromServer, checkDraft, parsePart, parseTags, repostsPossible, schedulePresets,
+  scheduleStart, tagSuggestions, withTagSuggestion, withThread, inThread, withAnonymous, withMode, withSensitiveAnswer, withStory, withoutQuote } from "./compose.ts";
 
 const draft = { ...EMPTY_DRAFT, text: "Not angry. Just noting it here." };
 
@@ -354,4 +355,15 @@ test("the composer chip: name and audience in one (F.38)", () => {
   assert.equal(postingChipLabel({ username: "madstone", displayName: "  ", anonymous: false, visibility: "followers" }), "@madstone · Followers");
   assert.equal(postingChipLabel({ username: "madstone", displayName: "MadStone", anonymous: true, visibility: "ghost" }), "Anonymous · Link only");
   assert.equal(postingChipLabel({ username: "madstone", anonymous: false, visibility: null }), "@madstone · Public");
+});
+
+test("the schedule sheet starts from the post's own time, however far off (G.2)", () => {
+  const now = new Date(2026, 11, 24, 12, 0);
+  assert.deepEqual(scheduleStart(null, now), { dayOffset: 1, time: "09:00", days: [0, 1, 2, 3, 4, 5, 6] });
+  assert.deepEqual(scheduleStart(new Date(2026, 11, 24, 21, 5), now), { dayOffset: 0, time: "21:05", days: [0, 1, 2, 3, 4, 5, 6] });
+  const far = scheduleStart(new Date(2027, 0, 14, 8, 30), now);
+  assert.equal(far.dayOffset, 21);
+  assert.deepEqual(far.days.slice(-2), [6, 21]);
+  // One that's already due starts afresh.
+  assert.equal(scheduleStart(new Date(2026, 11, 24, 11, 0), now).dayOffset, 1);
 });

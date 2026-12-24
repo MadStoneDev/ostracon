@@ -232,7 +232,7 @@ export default function Search() {
               : null}
             {show("people") ? heading("people", "People", results.people.length) : null}
             {show("people")
-              ? results.people.map((p) => <PersonRow key={p.id} person={{ id: p.id, username: p.username, displayName: p.displayName, avatarUrl: p.avatarUrl, bio: p.bio, supporter: p.supporter }} showFollow={false} />)
+              ? results.people.map((p) => <PersonRow key={p.id} person={{ id: p.id, username: p.username, displayName: p.displayName, avatarUrl: p.avatarUrl, bio: p.bio, supporter: p.supporter, profileColour: p.profileColour }} showFollow={false} />)
               : null}
             {show("communities") ? heading("communities", "Communities", results.communities.length) : null}
             {show("communities")

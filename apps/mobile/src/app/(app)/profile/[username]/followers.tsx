@@ -50,6 +50,7 @@ export default function Followers() {
           iFollow: r.iFollow,
           followsMe: r.followsMe,
           supporter: r.supporter,
+          profileColour: r.profileColour,
           verified: !!r.is_verified,
         })),
       );

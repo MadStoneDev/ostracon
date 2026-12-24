@@ -12,6 +12,7 @@ import {
 } from "@tabler/icons-react";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import { deleteStory, reorderStoryChapters } from "@/actions/story-actions";
+import { isArchived } from "@ostracon/shared/post-rules";
 import { deleteStoryConfirm, isChapterLive, managedChapterState, moveItem } from "@ostracon/shared/story-rules";
 
 export type ManagedChapter = {
@@ -22,11 +23,12 @@ export type ManagedChapter = {
   scheduled_for: string | null;
   published_at: string | null;
   deleted_at: string | null;
+  visibility?: string | null;
 };
 
 /** The same states as the app's chapter list (packages/shared/src/story-rules.ts). */
 function chapterState(c: ManagedChapter): string {
-  return managedChapterState({ isRemoved: !!c.deleted_at, isDraft: c.is_draft, scheduledFor: c.scheduled_for });
+  return managedChapterState({ isRemoved: !!c.deleted_at, isDraft: c.is_draft, scheduledFor: c.scheduled_for, isArchived: isArchived(c.visibility) });
 }
 
 /**
@@ -147,7 +149,7 @@ export default function ChapterManager({
                   >
                     <IconArrowDown size={18} stroke={1.5} aria-hidden="true" />
                   </button>
-                  {!c.deleted_at && (
+                  {!c.deleted_at && !isArchived(c.visibility) && (
                     <Link
                       href={`/post/${c.id}/edit`}
                       aria-label={`Edit "${c.title || "chapter"}"`}

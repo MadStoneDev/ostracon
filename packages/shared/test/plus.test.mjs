@@ -7,7 +7,7 @@ import { PLUS_PERKS } from "../src/plus-perks.ts";
 import { shownProfileColour } from "../src/profile-colours.ts";
 import { DEFAULT_READER_STYLE, shownReaderStyle } from "../src/reader-style.ts";
 import { scheduledTimeLabel } from "../src/scheduled.ts";
-import { chapterBar, completionLabel, statLabel } from "../src/story-stats.ts";
+import { chapterBar, completionLabel, countOrNull, publicCount, statLabel } from "../src/story-stats.ts";
 import { notificationHref, notificationIconName, systemNotificationText } from "../src/notifications.ts";
 
 test("colours and reader styles only show for supporters, and only ones we know", () => {
@@ -58,4 +58,13 @@ test("perks: each one is listed once and says where it is; covers aren't a perk"
   assert.equal(new Set(features).size, features.length);
   assert.ok(PLUS_PERKS.every((p) => p.title && p.where));
   assert.ok(!PLUS_PERKS.some((p) => /cover/i.test(p.title)));
+});
+
+test("public counts: under 5 is never sent or shown (G.2)", () => {
+  for (const n of [null, undefined, 0, 4]) {
+    assert.equal(countOrNull(n), null);
+    assert.equal(publicCount(n), "Fewer than 5");
+  }
+  assert.equal(countOrNull(5), 5);
+  assert.equal(publicCount(5), "5");
 });

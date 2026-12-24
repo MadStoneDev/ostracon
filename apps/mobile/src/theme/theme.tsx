@@ -49,6 +49,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+/**
+ * Other colours for what's inside (the chapter reader's themes, Ostracon+);
+ * day and night, and everything else, stay the app's.
+ */
+export function PaletteProvider({ colors, children }: { colors: Palette; children: ReactNode }) {
+  const theme = useTheme();
+  const value = useMemo<ThemeState>(() => ({ ...theme, colors }), [theme, colors]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
 export function useTheme(): ThemeState {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useTheme outside ThemeProvider");

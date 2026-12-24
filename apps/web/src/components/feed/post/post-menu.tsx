@@ -26,7 +26,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import ReportButton from "@/components/report-button";
 import { personName } from "@ostracon/shared/display-name";
-import { POST_OPTIONS_LABEL, blockConfirm, mutedToast } from "@ostracon/shared/post-rules";
+import { POST_OPTIONS_LABEL, blockConfirm, isArchived, mutedToast } from "@ostracon/shared/post-rules";
 import { PIN_COPY } from "@ostracon/shared/plus-perks";
 import { COLLECTIONS_COPY } from "@ostracon/shared/collections";
 import { notePinned, usePlusMenu } from "@/hooks/use-plus-menu";
@@ -71,7 +71,7 @@ export function PostMenu({
   onToggleSave?: () => void;
   /** Adding it to a collection saved it. */
   onSaved?: () => void;
-  /** Only public posts can be pinned. */
+  /** Only public posts can be pinned; an archived one can't be edited. */
   visibility?: string;
   /** Asks to delete (the card confirms). */
   onDelete?: () => void;
@@ -134,9 +134,11 @@ export function PostMenu({
                   {isPinned ? PIN_COPY.unpin : PIN_COPY.pin}
                 </MenuItem>
               )}
-              <MenuItem icon={<IconPencil />} onSelect={() => router.push(`/post/${postId}/edit`)}>
-                Edit
-              </MenuItem>
+              {!isArchived(visibility) && (
+                <MenuItem icon={<IconPencil />} onSelect={() => router.push(`/post/${postId}/edit`)}>
+                  Edit
+                </MenuItem>
+              )}
               {onDelete && (
                 <MenuItem icon={<IconTrash />} danger onSelect={onDelete}>
                   Delete

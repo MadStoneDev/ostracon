@@ -1,3 +1,5 @@
+import type { ProfileColourId } from "@ostracon/shared/profile-colours";
+
 /**
  * Profile edits, announced to screens that show the profile. PATCH
  * /api/profile answers with the profile as saved; the edit screen publishes
@@ -13,6 +15,8 @@ export type SavedProfile = {
   bio: string | null;
   avatarUrl: string | null;
   coverUrl: string | null;
+  /** Null: none picked, or not a supporter. */
+  profileColour: ProfileColourId | null;
 };
 
 type Listener = (p: SavedProfile) => void;

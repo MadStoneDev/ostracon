@@ -13,23 +13,37 @@ import {
   IconBookmark,
   IconBookmarkFilled,
   IconFlag,
+  IconFolderPlus,
   IconPencil,
+  IconPin,
+  IconPinnedOff,
   IconTrash,
   IconUserExclamation,
   IconUsersGroup,
   IconVolume3,
 } from "./icons";
+import { CollectionSheet } from "./CollectionSheet";
 import { useToast } from "./toast";
+import { pinsApi } from "@/api/plus";
+import { useEntitlements } from "@/hooks/useEntitlements";
+import { canUse } from "@/lib/entitlements";
+import { pinnedKey, withPin } from "@/lib/pins";
+import { viewCache } from "@/state/cache";
+import { COLLECTIONS_COPY } from "@ostracon/shared/collections";
+import type { FeedView } from "@ostracon/shared/feed-refresh";
+import { PIN_COPY } from "@ostracon/shared/plus-perks";
 import { ActionMenu, type MenuItem } from "./ui";
 import { personName } from "@ostracon/shared/display-name";
-import { DELETE_POST_CONFIRM, blockConfirm, mutedToast, savedToast } from "@ostracon/shared/post-rules";
+import { DELETE_POST_CONFIRM, blockConfirm, isArchived, mutedToast, savedToast } from "@ostracon/shared/post-rules";
 
 /**
  * "…" on a post (the web's order and icons): Save / Saved, Who reacted
  * (the people sheet), then Edit and Delete for your own post, or Report
  * post, Report, Mute and Block its author (not for anonymous posts), and
- * Remove from community for the community's moderators (F.28). Repost
- * and share are buttons on the card.
+ * Remove from community for the community's moderators (F.28). Ostracon+
+ * supporters also get Add to collection, and Pin to profile on their own
+ * public posts (G.2). A post whose community was deleted can't be edited.
+ * Repost and share are buttons on the card.
  */
 export function PostMenu({
   post,
@@ -51,6 +65,27 @@ export function PostMenu({
   const toast = useToast();
   const [saved, setSaved] = useState<boolean | null>(null);
   const userId = current?.userId ?? null;
+
+  // Ostracon+ (G.2): these only decide what's offered; the server checks.
+  const entitlements = useEntitlements();
+  const canCollect = canUse(entitlements, "collections");
+  const canPin = canUse(entitlements, "pins") && post.isOwn && !post.isAnonymous && post.visibility === "public";
+  const [collecting, setCollecting] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => {
+    if (!open || !supabase || !userId || !canPin) return;
+    let live = true;
+    supabase
+      .from("pinned_posts")
+      .select("fragment_id")
+      .eq("user_id", userId)
+      .eq("fragment_id", post.id)
+      .maybeSingle()
+      .then(({ data }) => live && setPinned(!!data));
+    return () => {
+      live = false;
+    };
+  }, [open, supabase, userId, post.id, canPin]);
 
   // You run the post's community: "Remove from community" (F.28). Read when the menu opens.
   const [moderates, setModerates] = useState(false);
@@ -97,18 +132,37 @@ export function PostMenu({
     }
   }
 
+  async function togglePin() {
+    if (!userId) return;
+    const next = !pinned;
+    try {
+      await (next ? pinsApi.pin(api, post.id) : pinsApi.unpin(api, post.id));
+      setPinned(next);
+      viewCache.update<FeedView<FeedPost>>(userId, pinnedKey(userId), (v) => (v ? withPin(v, post, next) : v));
+      toast(next ? PIN_COPY.pinned : PIN_COPY.unpinned);
+    } catch (e) {
+      toast(friendlyError(e));
+    }
+  }
+
   const items: MenuItem[] = [
     { label: saved ? "Saved" : "Save", icon: saved ? IconBookmarkFilled : IconBookmark, onPress: () => void toggleSave() },
   ];
+  if (canCollect) items.push({ label: COLLECTIONS_COPY.add, icon: IconFolderPlus, onPress: () => setCollecting(true) });
   if (onWhoReacted) items.push({ label: "Who reacted", icon: IconUsersGroup, onPress: onWhoReacted });
 
   if (post.isOwn) {
-    items.push(
-      {
+    if (canPin) {
+      items.push({ label: pinned ? PIN_COPY.unpin : PIN_COPY.pin, icon: pinned ? IconPinnedOff : IconPin, onPress: () => void togglePin() });
+    }
+    if (!isArchived(post.visibility)) {
+      items.push({
         label: "Edit",
         icon: IconPencil,
         onPress: () => router.push({ pathname: "/write", params: { edit: post.id } }),
-      },
+      });
+    }
+    items.push(
       {
         label: "Delete",
         icon: IconTrash,
@@ -212,5 +266,10 @@ export function PostMenu({
       );
     }
   }
-  return <ActionMenu open={open} onClose={onClose} items={items} />;
+  return (
+    <>
+      <ActionMenu open={open} onClose={onClose} items={items} />
+      {canCollect ? <CollectionSheet postId={post.id} open={collecting} onClose={() => setCollecting(false)} onSaved={() => setSaved(true)} /> : null}
+    </>
+  );
 }

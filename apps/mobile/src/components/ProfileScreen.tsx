@@ -7,15 +7,22 @@ import { friendlyError } from "@/api/http";
 import { block, follow, mute, unblock, unfollow, unmute } from "@/api/people";
 import { profilePostIds, profileWithRelationship, type PublicProfile, type Relationship } from "@/api/profiles";
 import { storiesApi, type StoryListItem } from "@/api/stories";
-import { IconBan, IconBookmark, IconDots, IconFlag, IconPencil, IconPlus, IconVolume, IconVolume3 } from "@/components/icons";
+import { IconBan, IconBookmark, IconChartBar, IconDots, IconFlag, IconPencil, IconPlus, IconVolume, IconVolume3 } from "@/components/icons";
 import { SAVED_COPY } from "@ostracon/shared/saved";
 import { startConversation } from "@/api/messages";
 import { NameBadges } from "@/components/Badges";
+import { ProfileBanner } from "@/components/ProfileBanner";
+import { pinsApi } from "@/api/plus";
+import { useEntitlements } from "@/hooks/useEntitlements";
+import { canUse } from "@/lib/entitlements";
+import { pinnedKey } from "@/lib/pins";
+import { profileColour } from "@ostracon/shared/profile-colours";
+import { STORY_STATS_COPY } from "@ostracon/shared/story-stats";
 import { BioText } from "@/components/BioText";
 import { PostList, byPageNumber, type IdPage } from "@/components/PostList";
 import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
-import { ActionMenu, Avatar, Button, EmptyState, Icon, IconButton, Loading, Screen, TabStrip, Txt } from "@/components/ui";
+import { ActionMenu, Avatar, Button, EmptyState, Icon, IconButton, Loading, Screen, TabStrip, Txt, type TablerIcon } from "@/components/ui";
 import { ProfilePhotos } from "@/components/ProfilePhotos";
 import { photosApi } from "@/api/photos";
 import { photoStripShown, type ProfilePhoto } from "@ostracon/shared/profile-photos";
@@ -50,10 +57,13 @@ const lastTab = new Map<string, Tab>();
  * visited tab stays mounted, the others hidden), so switching back is
  * instant. Reloads when the screen comes back into view, and shows your
  * own edits as soon as they're saved (src/state/profile-updates.ts).
+ * A supporter's colour is the banner (without a photo), the ring round the
+ * picture, the badge and "Pinned" over the posts they keep first (G.2).
  */
 export function ProfileScreen({ username, asTab }: { username: string; /** Your own profile, opened from the avatar in the bottom nav: no Back (F.37). */ asTab?: boolean }) {
   const c = useColors();
-  const { reduceMotion } = useTheme();
+  const { reduceMotion, scheme: mode } = useTheme();
+  const hasStats = canUse(useEntitlements(), "stats");
   const { supabase, api, userId, privateProfile } = useSession();
   const toast = useToast();
   // The profile and your relationship to it: from the cache at once, and
@@ -85,7 +95,7 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
           h?.profile && h.profile.id === saved.id
             ? {
                 ...h,
-                profile: { ...h.profile, display_name: saved.displayName, bio: saved.bio, avatar_url: saved.avatarUrl, cover_url: saved.coverUrl },
+                profile: { ...h.profile, display_name: saved.displayName, bio: saved.bio, avatar_url: saved.avatarUrl, cover_url: saved.coverUrl, profileColour: saved.profileColour },
               }
             : h,
         ),
@@ -150,8 +160,8 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
   const bar = asTab ? { title: "Profile" } : { back: true, title: `@${username}`, search: false };
 
   const fetchIds = useMemo(
-    () => byPageNumber((page) => (profileId ? profilePostIds(supabase, profileId, page) : Promise.resolve([]))),
-    [supabase, profileId],
+    () => byPageNumber((page) => (profileId ? profilePostIds(supabase, profileId, page, isSelf) : Promise.resolve([]))),
+    [supabase, profileId, isSelf],
   );
 
   if (profile === undefined) {
@@ -173,6 +183,7 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
 
   const self = profile.id === userId;
   const tabs = profileTabs(self, self || reactedShownQ.data === true);
+  const scheme = profile.profileColour ? profileColour(profile.profileColour) : null;
   const name = profile.display_name?.trim() || `@${profile.username}`;
 
   async function toggleFollow() {
@@ -249,11 +260,13 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
         <TappableImage uri={profile.cover_url} label={`@${profile.username}'s banner`} style={{ height: 150, backgroundColor: c.sand }} />
       ) : (
         // Profile.dc.html: without a cover, a sand banner inset from the edges.
-        <View style={{ height: 120, marginHorizontal: 12, marginTop: 4, borderRadius: 16, backgroundColor: c.sand }} />
+        <View style={{ height: 120, marginHorizontal: 12, marginTop: 4, borderRadius: 16, overflow: "hidden", backgroundColor: c.sand }}>
+          {scheme ? <ProfileBanner scheme={scheme} /> : null}
+        </View>
       )}
       <View style={{ paddingHorizontal: SPACE.screen, gap: 10, marginTop: -40, paddingBottom: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
-          <View style={{ borderWidth: 4, borderColor: c.paper, borderRadius: 999 }}>
+          <View style={{ borderWidth: 4, borderColor: scheme ? scheme.main : c.paper, borderRadius: 999 }}>
             {profile.avatar_url ? (
               <TappableImage
                 uri={profile.avatar_url}
@@ -274,7 +287,7 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
           <Txt variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>
             {name}
           </Txt>
-          <NameBadges supporter={profile.supporter} verified={profile.is_verified} size={20} />
+          <NameBadges supporter={profile.supporter} colour={profile.profileColour} verified={profile.is_verified} size={20} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
           <Txt variant="meta">@{profile.username}</Txt>
@@ -312,17 +325,11 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
         ) : null}
         {/* Your own profile: Saved, as on the website (F.27). */}
         {self ? (
-          <Pressable
-            onPress={() => router.push("/saved")}
-            accessibilityRole="link"
-            hitSlop={8}
-            style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: 32 }}
-          >
-            <Icon icon={IconBookmark} size={16} tone="pencil" />
-            <Txt variant="small" tone="pencil">
-              {SAVED_COPY.link}
-            </Txt>
-          </Pressable>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16 }}>
+            {/* An Ostracon+ perk: only supporters see the link (G.2). */}
+            {hasStats ? <HeaderLink icon={IconChartBar} label={STORY_STATS_COPY.title} href="/story-stats" /> : null}
+            <HeaderLink icon={IconBookmark} label={SAVED_COPY.link} href="/saved" />
+          </View>
         ) : null}
         {/* Profile.dc.html: Follow and Message side by side under the counts. */}
         {!self && rel && !rel.blocked ? (
@@ -411,7 +418,14 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
           .map((t) => (
             <View key={t} style={{ flex: 1, display: t === tab ? "flex" : "none" }}>
               {t === "posts" ? (
-                <PostList toTop={t === tab ? toTop : undefined} cacheKey={`profile-posts:${profile.id}`} fetchIds={fetchIds} header={header} empty={{
+                <PostList toTop={t === tab ? toTop : undefined} cacheKey={`profile-posts:${profile.id}`} fetchIds={fetchIds} header={header}
+                  // None unless they're a supporter; hidden, not lost, when that ends.
+                  pinned={
+                    profile.supporter
+                      ? { cacheKey: pinnedKey(profile.id), fetchIds: () => pinsApi.of(api, profile.id), accent: profileColour(profile.profileColour).text[mode] }
+                      : undefined
+                  }
+                  empty={{
                     title: postsEmpty(self, profile.username).title,
                     action: self ? <Button label={postsEmpty(true, profile.username).action!} kind="secondary" onPress={() => router.push("/write")} /> : undefined,
                   }}
@@ -449,6 +463,23 @@ export function ProfileScreen({ username, asTab }: { username: string; /** Your 
         ]}
       />
     </Screen>
+  );
+}
+
+/** Story stats, Saved: an icon and a word under the counts, on your own profile. */
+function HeaderLink({ icon, label, href }: { icon: TablerIcon; label: string; href: "/story-stats" | "/saved" }) {
+  return (
+    <Pressable
+      onPress={() => router.push(href)}
+      accessibilityRole="link"
+      hitSlop={8}
+      style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 }}
+    >
+      <Icon icon={icon} size={16} tone="pencil" />
+      <Txt variant="small" tone="pencil">
+        {label}
+      </Txt>
+    </Pressable>
   );
 }
 

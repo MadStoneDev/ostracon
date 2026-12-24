@@ -222,6 +222,8 @@ twice migrations/035_plus_perks.sql
 run tests/035_plus_perks.test.sql
 twice migrations/036_repair_reactions.sql
 run tests/036_repair_reactions.test.sql
+twice migrations/037_archive_deleted_community_posts.sql
+run tests/037_archive_deleted_community_posts.test.sql
 # What "Photos and reactions for mutuals only" hides, from a mutual, a follower and a stranger (F.30; mutuals since 030).
 run tests/profile_privacy.test.sql
 ALL_APPLIED="019 applied
@@ -233,7 +235,8 @@ ALL_APPLIED="019 applied
 033 applied
 034 applied
 035 applied
-036 applied"
+036 applied
+037 applied"
 check_migrations postgres "$ALL_APPLIED"
 
 # Production's history (F.38): every migration but 019, and 029's F.32 copy
@@ -245,7 +248,7 @@ for f in "$ROOT"/supabase/migrations/0*.sql; do
   case "$b" in
     019_*) continue ;;
     029_*) run_in replay tests/history/029_reactions_sensitive.f32.sql ;;
-    036_*) continue ;;
+    036_* | 037_*) continue ;;
   esac
   run_in replay "migrations/$b"
 done
@@ -258,12 +261,15 @@ check_migrations replay "019 partly
 033 applied
 034 applied
 035 applied
-036 missing"
+036 missing
+037 missing"
 run_in replay tests/036_repair_reactions.replay.pre.sql
 run_in replay migrations/036_repair_reactions.sql
 echo "== [replay] re-running 036 (must be a no-op)"
 run_in replay migrations/036_repair_reactions.sql
 run_in replay tests/036_repair_reactions.test.sql
+run_in replay migrations/037_archive_deleted_community_posts.sql
+run_in replay tests/037_archive_deleted_community_posts.test.sql
 check_migrations replay "$ALL_APPLIED"
 
 echo "All database tests passed."

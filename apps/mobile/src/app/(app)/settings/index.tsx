@@ -20,6 +20,9 @@ import { TopBar } from "@/components/TopBar";
 import { useToast } from "@/components/toast";
 import { Icon, Row, Screen, Section, Segmented, Sheet, ToggleRow, Txt } from "@/components/ui";
 import { APP_VERSION } from "@/config";
+import { useEntitlements } from "@/hooks/useEntitlements";
+import { canUse } from "@/lib/entitlements";
+import { STORY_STATS_COPY } from "@ostracon/shared/story-stats";
 import { saveLabel, useSettings } from "@/hooks/useSettings";
 import { hasPin } from "@/lib/pin-store";
 import { WHO_CAN_MESSAGE } from "@/lib/settings";
@@ -38,7 +41,8 @@ import { RADII, SPACE } from "@/theme/tokens";
  * Privacy & content, Account and Your data, as on the web
  * (apps/web/src/components/settings/settings-home.tsx). Switches save as you
  * flip them; rows with › open a page. A setting the server marks as web
- * only (F.37) opens the website instead. Ostracon+ isn't named in the app.
+ * only (F.37) opens the website instead. Ostracon+ lists a supporter's perks;
+ * for everyone else it says "Coming soon" (G.2).
  */
 export default function Settings() {
   const c = useColors();
@@ -49,6 +53,7 @@ export default function Settings() {
   const { api, supabase, userId, account, profile } = useSession();
   const { list, signOut, refresh } = useAccounts();
   const toast = useToast();
+  const plus = useEntitlements();
   const [exporting, setExporting] = useState(false);
   const [whoOpen, setWhoOpen] = useState(false);
   const [peopleCount, setPeopleCount] = useState<number | null>(null);
@@ -218,6 +223,11 @@ export default function Settings() {
             value={securityOn === null ? undefined : onOff(securityOn)}
             onPress={() => router.push("/settings/security")}
           />
+          <Row link label="Ostracon+" value={plus.loaded ? (plus.plus ? "Active" : "Coming soon") : undefined} onPress={() => router.push("/settings/plus")} />
+          {/* An Ostracon+ perk: only supporters see the row. */}
+          {canUse(plus, "stats") ? (
+            <Row link label={STORY_STATS_COPY.title} detail={STORY_STATS_COPY.private} onPress={() => router.push("/story-stats")} />
+          ) : null}
           <Row link label={SETTINGS.accounts} value={String(accountCount)} onPress={() => router.push("/settings/accounts")} />
           <Setting setting="appeals" link label={APPEAL_TEXT.title} detail="Appeal a moderator's decision" onPress={() => router.push("/appeals")} />
         </Section>

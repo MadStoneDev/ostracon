@@ -20,6 +20,7 @@ import {
 import { gateFor, type Gate } from "@/lib/gate";
 import { hasPin } from "@/lib/pin-store";
 import { shouldLockOnResume } from "@/lib/pin";
+import { isStaffAccount, staffStatus } from "@/lib/staff";
 import { isPrompt, PromptQueue, type Prompt, type Refusal } from "@/lib/refusal";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@ostracon/shared/legal";
 import { hydrateAccount, viewCache, wipeAccountCache } from "./cache";
@@ -42,6 +43,8 @@ export type Profile = {
   avatar_url: string | null;
   /** The profile banner (F.19). */
   cover_url?: string | null;
+  /** What they picked (Ostracon+); shown only while they're a supporter. */
+  profile_colour?: string | null;
   display_name: string | null;
   bio: string | null;
   account_status: string | null;
@@ -269,6 +272,10 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
     }
     loadGate().catch(() => setGateState({ userId: currentId, gate: currentId ? "app" : "sign-in" }));
   }, [ready, currentId, loadGate]);
+
+  // Where Admin links go (src/lib/open.ts).
+  const staff = isStaffAccount(profile, currentId);
+  useEffect(() => staffStatus.set(staff), [staff]);
 
   // The gate for the current account; "loading" while it's being worked out
   // (after a switch). The PIN lock comes after sign-in and two-step.

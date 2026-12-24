@@ -98,3 +98,9 @@ export { default as IconHelpCircle } from "@tabler/icons-react-native/IconHelpCi
 export { default as IconChartBar } from "@tabler/icons-react-native/IconChartBar";
 export { default as IconCrown } from "@tabler/icons-react-native/IconCrown";
 export { default as IconGavel } from "@tabler/icons-react-native/IconGavel";
+export { default as IconPin } from "@tabler/icons-react-native/IconPin";
+export { default as IconPinnedOff } from "@tabler/icons-react-native/IconPinnedOff";
+export { default as IconPinFilled } from "@tabler/icons-react-native/IconPinFilled";
+export { default as IconPalette } from "@tabler/icons-react-native/IconPalette";
+export { default as IconCalendarClock } from "@tabler/icons-react-native/IconCalendarClock";
+export { default as IconFolderPlus } from "@tabler/icons-react-native/IconFolderPlus";

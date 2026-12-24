@@ -5,16 +5,17 @@ import { WEBSITE_URL } from "@/config";
 import { WEB_ONLY_SETTINGS, type WebOnlySetting } from "@ostracon/shared/app-config";
 import { openHref } from "./nav";
 import { destinationFor, ownSitePath } from "./routes";
+import { staffStatus } from "./staff";
 
 /**
  * The only file that may open the Ostracon website (F.37; checked by
- * standalone.test.ts): buying Ostracon+ until the app sells it (G.4), and
- * the settings the server marks as web only.
+ * standalone.test.ts): Admin, for staff only (G.2), and the settings the
+ * server marks as web only.
  */
 
 /** Open a website path (a notification, a push, a link in a post) on the app's own screen. */
 export function openPath(webPath: string | null | undefined) {
-  const d = destinationFor(webPath);
+  const d = destinationFor(webPath, { staff: staffStatus.get() });
   if (d.kind === "app") openHref(d.href);
   else void openWebsite(d.path);
 }

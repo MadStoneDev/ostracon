@@ -12,6 +12,10 @@ import { Avatar, Button, ErrorNote, Field, Screen, Txt } from "@/components/ui";
 import { haptics } from "@/lib/haptics";
 import { profilePatch, MAX_BIO, MAX_DISPLAY_NAME } from "@/lib/profile-form";
 import { useAccounts, useSession } from "@/state/accounts";
+import { useEntitlements } from "@/hooks/useEntitlements";
+import { canUse } from "@/lib/entitlements";
+import { ProfileColourPicker } from "@/components/ProfileColourPicker";
+import { isProfileColourId, type ProfileColourId } from "@ostracon/shared/profile-colours";
 import { profileUpdates, type SavedProfile } from "@/state/profile-updates";
 import { useColors } from "@/theme/theme";
 import { RADII, SPACE } from "@/theme/tokens";
@@ -29,6 +33,7 @@ type PatchResult = { updated: string[]; profile?: SavedProfile };
  * Sightengine before storing). The saved profile comes back and is shown
  * at once wherever it's open (src/state/profile-updates.ts). Usernames
  * can't be changed; a date of birth is set once (below, as on the web).
+ * Supporters also pick their profile colour, saved as they tap (G.2).
  */
 function EditProfile() {
   const c = useColors();
@@ -43,6 +48,24 @@ function EditProfile() {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState<null | "avatar" | "cover">(null);
   const [error, setError] = useState<string | null>(null);
+  const canPickColour = canUse(useEntitlements(), "colours");
+  const [colour, setColour] = useState<ProfileColourId | null>(isProfileColourId(profile?.profile_colour) ? profile.profile_colour : null);
+  const [savingColour, setSavingColour] = useState(false);
+
+  async function pickColour(next: ProfileColourId | null) {
+    const before = colour;
+    setColour(next);
+    setSavingColour(true);
+    setError(null);
+    try {
+      await saved(await api.patch<PatchResult>("/api/profile", { profileColour: next }));
+    } catch (e) {
+      setColour(before);
+      setError(friendlyError(e));
+    } finally {
+      setSavingColour(false);
+    }
+  }
 
   /** After any saved change: show it everywhere straight away. */
   async function saved(r: PatchResult) {
@@ -162,6 +185,7 @@ function EditProfile() {
               onPress={() => pick("avatar")}
             />
           </View>
+          {canPickColour ? <ProfileColourPicker value={colour} disabled={savingColour} onChange={(v) => void pickColour(v)} /> : null}
           <Field
             label="Display name (optional)"
             value={displayName}

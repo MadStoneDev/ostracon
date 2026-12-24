@@ -54,6 +54,38 @@ root. One `npm ci` at the root installs everything (npm workspaces).
 
 ## Web (apps/web)
 
+### Phase G.2: Ostracon+ in the app, four fixes (2026-12-24)
+
+One migration. Nothing is for sale. The commit is local.
+
+Deploy, in this order (migrations 035 and 036 below come first):
+- [ ] **1. Migration 037** (`037_archive_deleted_community_posts.sql`), after
+      036 and **before** deploying: the new site needs it, the old one keeps
+      working. Safe to run twice. If you ever run 033 or 035 again, run 037
+      again after it.
+- [ ] **2. Check**: `supabase/sql/check-migrations.sql` says 037 "applied".
+- [ ] **3. Push and deploy.**
+- [ ] **4. Then the new app build** (see Mobile).
+
+Story pages:
+- [ ] A new story, from another account: "Fewer than 5" reads and followers.
+      One with 5 or more shows the number.
+
+Deleting a community (a test one, with a public, a members-only and an
+anonymous post, and a story chapter, by two accounts):
+- [ ] The warning (Edit community, and `/admin` › Communities) says "Posts in
+      this community will only be visible to the people who wrote them."
+- [ ] After it: each writer sees their own posts on their profile, marked
+      "Archived · community deleted", with Delete but no Edit or Share.
+- [ ] Nobody else finds them: profile, feeds, search, or the post's link.
+
+NSFW:
+- [ ] Settings › Show NSFW posts asks "Show NSFW posts?" first. Cancel leaves
+      it off; turning it off doesn't ask.
+
+Good to know: posts of communities deleted before 037 can't be told apart, so
+they stay as they are.
+
 ### Phase F.39: profile tabs and threads (2026-12-24)
 
 No migration (threads are still `fragments.series_slug`; nothing in the data
@@ -152,8 +184,6 @@ the app needs its new routes.
 - [ ] On a phone-sized window: the bell has a sand circle on Notifications,
       the search icon on Search.
 - [ ] Settings › Show NSFW posts still turns on and off.
-- [ ] **Decide**: the app asks before turning NSFW on; the website doesn't.
-      Say if you want the same question there.
 
 ### Phase G.1: Ostracon+ perks (2026-12-19)
 
@@ -211,11 +241,6 @@ When it ends:
 Settings › Ostracon+:
 - [ ] A supporter sees the perks, and each link opens the right place.
       Anyone else sees "Coming soon" and no perks.
-
-To decide:
-- [ ] A story's public page shows its exact reader and follower counts to
-      everyone, small ones too (as before G.1). Story stats hide anything
-      under 5. Should the public page as well?
 
 ### Phase F.36: robustness fixes (2026-12-18)
 
@@ -327,10 +352,6 @@ see what the new Settings line says they can't.
       (works), finish; Turn off asks for a code, and a wrong one is refused.
 - [ ] **Notifications:** different reactions to one post make one row with
       up to three emoji, readable in day and night.
-
-Decide:
-- [ ] **Your stats** (Ostracon+): web only. Build it for the app (a new
-      API route and a screen), or hide the web entry until Phase G?
 
 ### Phase F.33: reactions rework, part 2: the screens (2026-12-16)
 
@@ -1468,6 +1489,51 @@ Decide:
 Run `eas` and `expo` commands from `apps/mobile`; `npm ci` once at the repo
 root installs the app's packages too.
 
+### Phase G.2: Ostracon+ perks and staff links (2026-12-24)
+
+Needs migration 037, the G.2 website deploy, then a new build (it adds the
+Literata font files; no new native module). On iOS and Android. Grant a test
+account Ostracon+ from `/admin` first.
+
+Settings › Ostracon+:
+- [ ] Supporter: "Active", the perks, and each row opens its screen.
+- [ ] Anyone else: "Coming soon" and nothing more. No price or link anywhere.
+
+Profile:
+- [ ] Edit profile › Profile colour: the banner, ring and badge change, by day
+      and night, and on the website.
+- [ ] Pin 3 posts from their menus: first on the profile, "Pinned". A 4th is
+      refused. Unpin one.
+
+Saved:
+- [ ] Make a collection, rename it, add a post from its menu, take it out,
+      delete the collection: the post is still in Saved.
+
+Stories:
+- [ ] Story stats, from your profile and your story: small numbers say "Fewer
+      than 5".
+- [ ] A chapter's palette button: each theme and font, day and night, bold and
+      italic text too. Close and reopen the app: it stuck, and your place in
+      the chapter is kept.
+
+Drafts › Scheduled:
+- [ ] Schedule a post, a thread part and a chapter: all three are listed. Edit
+      one (its time stays), change one's time, cancel one (it's a draft now).
+
+When it ends (remove the test account's Ostracon+, reopen the app):
+- [ ] Plain profile, nothing pinned, collections read-only, no stats or
+      palette button; text size and night still work. A scheduled post can be
+      edited and cancelled, but not moved. Grant it again: it's all back.
+
+Threads (fixed on the way):
+- [ ] Edit a published part of a thread and save: it's still in its thread.
+
+Staff links:
+- [ ] As staff, tap a priority report push: the matching `/admin` page opens
+      in the browser.
+- [ ] From an ordinary account, tap an `/admin` link in a message: "This page
+      isn't in the app".
+
 ### Phase F.39: profile tabs and threads (2026-12-24)
 
 Needs a new build (no new native module) and the F.39 website deploy
@@ -1697,8 +1763,8 @@ Needs migration 028 and the F.31 web deploy first.
 - [ ] **Scheduled quote**: when a scheduled quote is moved back to drafts
       (see Web), the notification opens the draft in Write, and the push
       shows no post text.
-- [ ] **No Ostracon+**: nothing in the app mentions or sells it (as
-      before); supporter badges still show.
+- [ ] **Ostracon+** isn't sold in the app (Settings › Ostracon+ since G.2);
+      supporter badges still show.
 
 ### F.30: privacy and sharing fixes (2026-12-16)
 
@@ -1916,8 +1982,7 @@ the drawer opens (Help, Admin).
       PIN), Night, Admin (staff only, the website); at the bottom Need
       help now?, Sign out of @handle and "Ostracon 0.6.0". Closes with a
       tap outside, Android's back button and a swipe left. **No Ostracon+
-      item in the app** (docs/mobile/STORE.md › Selling Ostracon+: no
-      purchase links in the app); tell me if you want it anyway.
+      item in the drawer** (it's in Settings since G.2).
 - [ ] **Bottom nav**: Home, Connect, the main button, Messages, your
       avatar (opens your profile). **The main button shows on Android now**
       (it was placed below the bar): tap it at its top edge, its middle

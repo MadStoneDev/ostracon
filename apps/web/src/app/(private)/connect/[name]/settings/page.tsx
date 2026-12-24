@@ -1,5 +1,5 @@
 import { createClient } from "@/utils/supabase/server";
-import { canManageCommunity } from "@ostracon/shared/community-admin";
+import { COMMUNITY_MOD_TEXT, canManageCommunity } from "@ostracon/shared/community-admin";
 import { notFound, redirect } from "next/navigation";
 import { CommunitySettingsForm } from "@/components/communities/community-settings-form";
 import { CommunityRulesEditor } from "@/components/communities/community-rules-editor";
@@ -248,8 +248,7 @@ export default async function CommunitySettingsPage({
       <div className="border border-destructive/40 bg-sheet rounded-card p-4">
         <h2 className="text-ui-lg font-semibold mb-4 text-destructive">Danger Zone</h2>
         <p className="text-ui text-pencil -mt-2 mb-4">
-          Permanently delete this community. This action cannot be undone. All
-          posts, members, and data will be lost.
+          {COMMUNITY_MOD_TEXT.deleteBody}
         </p>
         {user.id === community.created_by ? (
           <DeleteCommunityButton

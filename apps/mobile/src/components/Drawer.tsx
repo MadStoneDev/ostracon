@@ -291,7 +291,7 @@ function DrawerContent({ onClose, topInset, bottomInset }: { onClose: () => void
       <DrawerLink label="Saved" onPress={() => go("/saved")} />
       {/* Drafts left the profile's tabs (F.39). */}
       <DrawerLink label="Drafts" onPress={() => go("/drafts")} />
-      {/* No Ostracon+ here: the app doesn't name or sell it (docs/mobile/STORE.md › Selling Ostracon+). */}
+      {/* No Ostracon+ here, as on the website: it's in Settings (docs/mobile/STORE.md › Selling Ostracon+). */}
       <DrawerLink label="Settings" onPress={() => go("/settings")} />
       <DrawerLink label="Help" onPress={() => go("/support")} />
       {pinSet ? (

@@ -8,6 +8,8 @@ import { wipeActiveWebCache } from "@/lib/view-cache";
 import { browserPushToken } from "@/lib/push/browser";
 import { AFTER_SWITCH_PATH, signOutLabel, loadFresh } from "@/lib/accounts/switching";
 import { useCurrentAccount } from "@/components/account/current-account";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import AppearanceSettings from "@/components/profile/appearance-settings";
 import AccountDataControls from "@/components/profile/account-data-controls";
 import { CrisisDialog } from "@/components/crisis/need-help-now";
@@ -61,13 +63,16 @@ export default function SettingsHome({
   const [helpOpen, setHelpOpen] = useState(false);
   const [nsfwSaving, setNsfwSaving] = useState(false);
   const [nsfwError, setNsfwError] = useState<string | null>(null);
+  const [askNsfw, setAskNsfw] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
-  const toggleNsfw = async (on: boolean) => {
+  // Turning it on asks first, as in the app (G.2); turning it off doesn't.
+  const saveNsfw = async (on: boolean) => {
     setNsfwSaving(true);
     setNsfwError(null);
     const res = await setNsfw(on);
     setNsfwSaving(false);
+    setAskNsfw(false);
     if (!res.success) setNsfwError(res.error || "Couldn't save that");
   };
 
@@ -113,6 +118,19 @@ export default function SettingsHome({
         }
       />
 
+      <Sheet open={askNsfw} onOpenChange={(open) => !nsfwSaving && setAskNsfw(open)}>
+        <SheetContent title={SETTINGS.nsfw.confirmTitle} description={SETTINGS.nsfw.confirmBody}>
+          <div className="flex flex-col gap-2 px-gutter pb-4 pt-2 sm:px-6 sm:pb-6">
+            <Button block loading={nsfwSaving} onClick={() => void saveNsfw(true)}>
+              {SETTINGS.nsfw.confirm}
+            </Button>
+            <Button block variant="ghost" disabled={nsfwSaving} onClick={() => setAskNsfw(false)}>
+              {SETTINGS.nsfw.cancel}
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
+
       <AppearanceSettings />
 
       <SettingsSection
@@ -147,7 +165,7 @@ export default function SettingsHome({
                 settings.date_of_birth ? SETTINGS.nsfw.hint : SETTINGS.nsfw.hintNeedsDob
               }
               checked={!!settings.allow_sensitive_content}
-              onChange={toggleNsfw}
+              onChange={(on) => (on ? setAskNsfw(true) : void saveNsfw(false))}
               disabled={!settings.date_of_birth || nsfwSaving}
               error={nsfwError}
             />

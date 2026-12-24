@@ -7,6 +7,8 @@ import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/
 import { checkCommunityPosting } from "@/lib/server/posts";
 import { shownProfileColour, type ProfileColourId } from "@ostracon/shared/profile-colours";
 import { supporterIds } from "@/lib/server/profiles";
+import { ARCHIVED_VISIBILITY } from "@ostracon/shared/post-rules";
+import { countOrNull } from "@ostracon/shared/story-stats";
 import { isOwnUpload, STORY_COVER_PREFIX } from "@ostracon/shared/message-rules";
 import { r2PublicBases } from "@/lib/r2-url";
 import {
@@ -47,7 +49,8 @@ export type StoryRow = {
   is_nsfw: boolean;
   content_warning: string | null;
   community_id: string | null;
-  read_count: number;
+  /** getStoryView() and listUserStories() give null under 5: never shown (G.2). */
+  read_count: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -105,7 +108,9 @@ async function syncChapters(story: StoryRow): Promise<void> {
   const { data: chapters, error } = await admin
     .from("fragments")
     .select("id, title, content, is_nsfw, content_warning, community_id")
-    .eq("story_id", story.id);
+    .eq("story_id", story.id)
+    // Archived chapters (their community was deleted) don't join a new one.
+    .neq("visibility", ARCHIVED_VISIBILITY);
   if (error) {
     console.error("[stories] chapter sync read failed:", error);
     return;
@@ -435,6 +440,8 @@ export type ChapterSummary = {
   comments_open: boolean | null;
   /** Stored when the chapter is saved (migration 011); null if older. */
   word_count?: number | null;
+  /** "archived": its community was deleted, only the author gets it (migration 037). */
+  visibility?: string | null;
 };
 
 export type StoryView = {
@@ -457,8 +464,8 @@ export type StoryView = {
   /** What readers see: live chapters, numbered. */
   readerChapters: (ChapterSummary & { number: number })[];
   following: boolean;
-  /** How many people follow the story. */
-  followerCount: number;
+  /** How many people follow the story; null under 5 (G.2). */
+  followerCount: number | null;
   progress: ReadingProgress;
   resume: { chapterId: string; number: number; position: number; started: boolean } | null;
 };
@@ -494,7 +501,7 @@ export async function getStoryView(
         : Promise.resolve({ data: null }),
       supabase
         .from("fragments")
-        .select("id, title, chapter_position, is_draft, scheduled_for, published_at, deleted_at, created_at, comments_open, word_count")
+        .select("id, title, chapter_position, is_draft, scheduled_for, published_at, deleted_at, created_at, comments_open, word_count, visibility")
         .eq("story_id", storyId)
         .order("chapter_position", { ascending: true })
         .limit(2000),
@@ -528,7 +535,7 @@ export async function getStoryView(
   );
 
   return {
-    story: row,
+    story: { ...row, read_count: countOrNull(Number(row.read_count ?? 0)) },
     author: author
       ? {
           id: author.id as string,
@@ -545,7 +552,7 @@ export async function getStoryView(
     chapters: all,
     readerChapters: live,
     following: !!follow.data,
-    followerCount: followerCount ?? 0,
+    followerCount: countOrNull(followerCount),
     progress,
     resume: target
       ? {
@@ -610,6 +617,7 @@ export async function listUserStories(
   }
   return rows.map((s) => ({
     ...s,
+    read_count: countOrNull(Number(s.read_count ?? 0)),
     chapterCount: counts.get(s.id) ?? 0,
     lastChapterAllowsReposts: last.get(s.id)?.allowReposts ?? null,
   }));

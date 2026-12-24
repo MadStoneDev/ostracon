@@ -4,6 +4,7 @@ import { clip } from "@/lib/push/push-policy";
 import { emailStaffPriorityAlert } from "@/lib/admin/alerts";
 import { isAnonymousAuthor } from "@ostracon/shared/anonymous";
 import { reactionNotificationText } from "@ostracon/shared/reactions";
+import { isArchived } from "@ostracon/shared/post-rules";
 import { personName } from "@ostracon/shared/display-name";
 import { mutedFor } from "@/lib/server/muted-words";
 import { scheduledUnpublishedPush, type UnpublishedReason } from "@/lib/scheduled-posts";
@@ -348,7 +349,8 @@ export async function pushNewChapter(fragmentId: string) {
       !post.published_at ||
       // Only fresh chapters: editing an old one never pushes it again.
       Date.now() - new Date(post.published_at).getTime() > CHAPTER_FRESH_MS ||
-      post.visibility === "ghost"
+      post.visibility === "ghost" ||
+      isArchived(post.visibility)
     ) {
       return;
     }

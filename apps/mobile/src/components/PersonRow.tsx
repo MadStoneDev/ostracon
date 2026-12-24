@@ -23,6 +23,7 @@ export type Person = {
   iFollow?: boolean;
   followsMe?: boolean;
   supporter?: boolean;
+  profileColour?: string | null;
   verified?: boolean;
 };
 
@@ -71,7 +72,7 @@ export function PersonRow({ person, showFollow = true, showHandle = false }: { p
           <Txt variant="uiStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
             {personName(person.displayName, person.username)}
           </Txt>
-          <NameBadges supporter={person.supporter} verified={person.verified} />
+          <NameBadges supporter={person.supporter} colour={person.profileColour} verified={person.verified} />
         </View>
         {showHandle ? (
           <Txt variant="small" tone="pencil" numberOfLines={1}>

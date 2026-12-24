@@ -247,7 +247,7 @@ export const COMMUNITY_MOD_TEXT = {
   noRequests: "No one is waiting to join.",
   noBans: "No one is banned.",
   deleteTitle: (name: string) => `Delete ${name}?`,
-  deleteBody: "This deletes the community and everything in it: posts, members and rules. It can't be undone.",
+  deleteBody: "Posts in this community will only be visible to the people who wrote them. This can't be undone.",
   deleteOwnerOnly: "Only the community's owner can delete it.",
   transferTitle: (who: string) => `Make ${who} the owner?`,
   transferBody: "They become the owner and you stay an admin. You can't undo this yourself.",

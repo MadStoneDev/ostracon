@@ -1,11 +1,14 @@
 /**
  * Ostracon+ perks: GET /api/me/entitlements answers
- * `{ "plus": true, "features": ["schedule"] }`. Used to hide what the
+ * `{ "plus": true, "features": ["schedule", "pins"] }`. Used to hide what the
  * account can't use; the server enforces each perk anyway (`plus_required`).
  * Pure, for `node --test`.
  */
 
-export type Feature = "schedule";
+import type { PlusPerk } from "@ostracon/shared/plus-perks";
+
+/** The perks the server can say yes to (the badge isn't one of them). */
+export type Feature = NonNullable<PlusPerk["feature"]>;
 
 export type Entitlements = { plus: boolean; features: string[] };
 

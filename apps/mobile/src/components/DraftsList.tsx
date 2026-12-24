@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from "rea
 import { Alert, FlatList, Pressable, RefreshControl, View } from "react-native";
 import { friendlyError } from "@/api/http";
 import { IconTrash } from "@/components/icons";
+import { ScheduledList } from "@/components/ScheduledList";
 import { useToast } from "@/components/toast";
 import { Button, EmptyState, ErrorNote, IconButton, Loading, Txt } from "@/components/ui";
 import { useSession } from "@/state/accounts";
@@ -17,7 +18,7 @@ import { DELETE_DRAFT_CONFIRM, DRAFTS_EMPTY, DRAFTS_NOTE } from "@ostracon/share
 /**
  * Your drafts (GET /api/me/drafts): posts and story chapters saved from
  * Write, here and on the web. Tap one to carry on with it; the bin throws
- * it away. Only you see this tab.
+ * it away. Only you see them. What you've scheduled comes first (G.2).
  */
 export function DraftsList({ header, reloadKey, toTop }: { header?: ReactElement; reloadKey?: number; /** Going up scrolls to the top. */ toTop?: number }) {
   const c = useColors();
@@ -33,6 +34,8 @@ export function DraftsList({ header, reloadKey, toTop }: { header?: ReactElement
   const { reduceMotion } = useTheme();
   useScrollSignal(toTop, () => listRef.current?.scrollToOffset({ offset: 0, animated: !reduceMotion }));
   const [refreshing, setRefreshing] = useState(false);
+  const [pulls, setPulls] = useState(0);
+  const [scheduledCount, setScheduledCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
 
@@ -137,6 +140,7 @@ export function DraftsList({ header, reloadKey, toTop }: { header?: ReactElement
       ListHeaderComponent={
         <>
           {header}
+          <ScheduledList reloadKey={`${reloadKey ?? 0}.${pulls}`} onCount={setScheduledCount} onCancelled={() => void load(false)} />
           {drafts.length > 0 ? (
             <Txt variant="meta" style={{ paddingHorizontal: SPACE.screen, paddingTop: 12 }}>
               {DRAFTS_NOTE}
@@ -149,7 +153,7 @@ export function DraftsList({ header, reloadKey, toTop }: { header?: ReactElement
           <Loading />
         ) : error ? (
           <ErrorNote message={error} onRetry={() => load(false)} />
-        ) : (
+        ) : scheduledCount > 0 ? undefined : (
           <EmptyState
             title={DRAFTS_EMPTY.title}
             body={DRAFTS_EMPTY.body}
@@ -159,7 +163,7 @@ export function DraftsList({ header, reloadKey, toTop }: { header?: ReactElement
       }
       onEndReached={more}
       onEndReachedThreshold={0.6}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={c.pencil} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setPulls((n) => n + 1); void load(true); }} tintColor={c.pencil} />}
       contentContainerStyle={{ paddingBottom: 40 }}
     />
   );

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { destinationFor, ownSitePath } from "./routes.ts";
 import { notificationHref } from "@ostracon/shared/notifications";
+import { PLUS_PERKS } from "@ostracon/shared/plus-perks";
 
 const id = "123e4567-e89b-42d3-a456-426614174000";
 const id2 = "223e4567-e89b-42d3-a456-426614174000";
@@ -17,13 +18,22 @@ test("posts, comments, chats, stories and people open in the app", () => {
   assert.deepEqual(destinationFor(`https://ostracon.app/post/${id}`), { kind: "app", href: `/post/${id}` });
 });
 
-test("only Ostracon+ opens the website; pages without a screen say so in the app (F.37)", () => {
-  for (const p of ["/admin", "/admin/reports", "/profile/analytics", "/nowhere"]) {
+test("pages without a screen say so in the app; Admin opens the website for staff only (G.2)", () => {
+  const report = `/admin/reports?report=${id}#notes`;
+  for (const p of ["/admin", "/admin/reports", report, "https://ostracon.app/admin/reports", "/nowhere", "/administrator"]) {
     assert.deepEqual(destinationFor(p), { kind: "app", href: "/unavailable" }, p);
+    assert.deepEqual(destinationFor(p, { staff: false }), { kind: "app", href: "/unavailable" }, p);
+  }
+  // The page the push was about, not just Admin's front page.
+  for (const p of ["/admin", "/admin/reports", report]) assert.deepEqual(destinationFor(p, { staff: true }), { kind: "web", path: p }, p);
+  assert.deepEqual(destinationFor("https://ostracon.app/admin/reports", { staff: true }), { kind: "web", path: "/admin/reports" });
+  // Nothing else is different for staff.
+  for (const p of ["/administrator", "/nowhere", "/settings/subscription", `/post/${id}`]) {
+    assert.deepEqual(destinationFor(p, { staff: true }), destinationFor(p), p);
   }
   assert.deepEqual(destinationFor("/terms-of-service"), { kind: "app", href: "/legal/terms" });
   assert.deepEqual(destinationFor("/privacy-policy"), { kind: "app", href: "/legal/privacy" });
-  assert.deepEqual(destinationFor("/settings/subscription"), { kind: "web", path: "/settings/subscription" });
+  assert.deepEqual(destinationFor("/settings/subscription"), { kind: "app", href: "/settings/plus" });
   assert.deepEqual(destinationFor("/settings/muted-words"), { kind: "app", href: "/settings/muted-words" });
   assert.deepEqual(destinationFor("/welcome"), { kind: "app", href: "/welcome" });
   assert.deepEqual(destinationFor("javascript:alert(1)"), { kind: "app", href: "/" });
@@ -97,4 +107,17 @@ test("links to our own site open in the app; everyone else's in the browser (F.3
   for (const h of ["https://ostracon.app.evil.com/post/1", "https://example.com/ostracon.app", "https://notostracon.app/", "//example.com/a", "mailto:a@b.c"]) {
     assert.equal(ownSitePath(h, site), null, h);
   }
+});
+
+test("every perk with a page opens its screen in the app (G.2)", () => {
+  const hrefs = PLUS_PERKS.filter((p) => p.href).map((p) => destinationFor(p.href));
+  assert.deepEqual(hrefs, [
+    { kind: "app", href: "/settings/profile" },
+    { kind: "app", href: "/me" },
+    { kind: "app", href: "/saved" },
+    { kind: "app", href: "/story-stats" },
+    { kind: "app", href: "/drafts" },
+  ]);
+  assert.deepEqual(destinationFor(`/profile/saved/${id}`), { kind: "app", href: `/collection/${id}` });
+  assert.deepEqual(destinationFor(`/profile/analytics?story=${id}`), { kind: "app", href: `/story-stats?story=${id}` });
 });

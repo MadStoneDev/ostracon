@@ -1,4 +1,6 @@
 import type { StoryListItem, StoryRow, StoryView } from "@/lib/server/stories";
+import { isArchived } from "@ostracon/shared/post-rules";
+import { countOrNull } from "@ostracon/shared/story-stats";
 import { minutesToRead, type StoryFieldsInput } from "@ostracon/shared/story-rules";
 
 /** JSON shapes for the stories API (docs/api.md). Server only. */
@@ -15,7 +17,8 @@ export function storyJson(s: StoryRow) {
     isNsfw: s.is_nsfw,
     contentWarning: s.content_warning,
     communityId: s.community_id,
-    reads: Number(s.read_count ?? 0),
+    // Null under 5: shown as "Fewer than 5" (G.2).
+    reads: countOrNull(Number(s.read_count ?? 0)),
     createdAt: s.created_at,
     updatedAt: s.updated_at,
   };
@@ -57,6 +60,8 @@ export function storyViewJson(v: StoryView) {
       publishedAt: c.scheduled_for ?? c.published_at,
       scheduledFor: c.scheduled_for ?? null,
       isRemoved: !!c.deleted_at,
+      // Its community was deleted: only you see it (G.2).
+      isArchived: isArchived(c.visibility),
       read: read.has(c.id),
       wordCount: c.word_count ?? null,
       minutesToRead: minutesToRead(c.word_count),

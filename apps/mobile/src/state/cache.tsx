@@ -134,7 +134,7 @@ export function wipeAccountCache(userId: string): void {
 }
 
 /** What "Show NSFW posts" doesn't change: yours, or not posts. */
-const KEPT = ["gate", "feed-tab", "me-drafts", "inbox", "conversation:", "profile-photos:", "appeal"];
+const KEPT = ["gate", "feed-tab", "me-drafts", "inbox", "conversation:", "profile-photos:", "appeal", "reader-style"];
 
 /**
  * Forget every list and page loaded under an old setting (Show NSFW posts),

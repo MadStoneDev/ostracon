@@ -114,9 +114,12 @@ test("contents and reader wording", async () => {
   assert.equal(chapterTitle("  The keeper ", 2), "The keeper");
   assert.equal(chapterTitle(null, 2), "Chapter 2");
   assert.equal(chapterTitle("", null), "Untitled chapter");
-  assert.equal(storyStatsLabel(1, 1, 1), "1 chapter · 1 read · 1 follower");
+  // Under 5 is never shown (G.2), 0 included; the API sends null.
+  assert.equal(storyStatsLabel(1, 1, 4), "1 chapter · Fewer than 5 reads · Fewer than 5 followers");
+  assert.equal(storyStatsLabel(2, null, null), "2 chapters · Fewer than 5 reads · Fewer than 5 followers");
+  assert.equal(storyStatsLabel(2, 5, 5), "2 chapters · 5 reads · 5 followers");
   assert.equal(storyStatsLabel(9, 1284, 214), "9 chapters · 1.3k reads · 214 followers");
-  assert.equal(storyStatsLabel(0, 2000, 0), "0 chapters · 2k reads · 0 followers");
+  assert.equal(storyStatsLabel(0, 2000, 0), "0 chapters · 2k reads · Fewer than 5 followers");
   assert.equal(chapterCommentsLabel(false, 9), "Comments off");
   assert.equal(chapterCommentsLabel(true, 0), "Comment");
   assert.equal(chapterCommentsLabel(true, 1), "1 comment");
@@ -131,6 +134,8 @@ test("chapter row meta", async () => {
   assert.match(chapterRowMeta(base), /^1[23] Dec 2026 · 9 min read$/);
   assert.equal(chapterRowMeta({ ...base, publishedAt: null, readTime: null }), "");
   assert.equal(chapterRowMeta({ ...base, live: false, isRemoved: true }), "Removed");
+  assert.equal(chapterRowMeta({ ...base, isArchived: true }), "Archived · community deleted");
+  assert.equal(chapterRowMeta({ ...base, live: false, isArchived: true, isRemoved: true }), "Removed");
   assert.equal(chapterRowMeta({ ...base, live: false, isDraft: true }), "Draft · only you can see it");
   assert.match(chapterRowMeta({ ...base, live: false }), /^Scheduled · 1[23] Dec 2026$/);
 });
@@ -141,6 +146,7 @@ test("the author's chapter states and the delete wording (F.27)", async () => {
   assert.equal(managedChapterState({ isRemoved: false, isDraft: true }), "Draft");
   assert.match(managedChapterState({ isRemoved: false, isDraft: false, scheduledFor: "2026-12-20T09:00:00Z" }), /^Scheduled for /);
   assert.equal(managedChapterState({ isRemoved: false, isDraft: false }), "Published");
+  assert.equal(managedChapterState({ isRemoved: false, isDraft: false, isArchived: true }), "Archived · community deleted");
   assert.match(deleteStoryConfirm("Tides", 1).body, /all 1 of its chapter \(/);
   assert.match(deleteStoryConfirm("Tides", 3).body, /"Tides" and all 3 of its chapters/);
 });

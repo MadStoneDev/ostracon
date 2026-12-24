@@ -445,6 +445,29 @@ export function schedulePresets(now: Date = new Date()): { label: string; at: Da
   return presets;
 }
 
+/** The days offered as chips: today and the six after it. */
+export const SCHEDULE_DAYS = 7;
+
+const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/**
+ * Where the schedule sheet starts: the post's own day and time, or 9 am
+ * tomorrow. `days` are the offsets from today to offer; a post scheduled
+ * further off (the website takes any date) keeps its own day among them.
+ */
+export function scheduleStart(value: Date | null, now: Date = new Date()): { dayOffset: number; time: string; days: number[] } {
+  const days = Array.from({ length: SCHEDULE_DAYS }, (_, i) => i);
+  if (!value || Number.isNaN(value.getTime()) || value <= now) return { dayOffset: 1, time: "09:00", days };
+  // Rounded: a day the clocks change is 23 or 25 hours long.
+  const dayOffset = Math.round((midnight(value) - midnight(now)) / 86_400_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return {
+    dayOffset,
+    time: `${pad(value.getHours())}:${pad(value.getMinutes())}`,
+    days: dayOffset < SCHEDULE_DAYS ? days : [...days, dayOffset],
+  };
+}
+
 /**
  * The writer's answer to 409 confirm_sensitive (F.33), added to the request
  * sent again: "Mark sensitive and post" marks it; "Post as is" confirms it

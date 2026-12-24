@@ -12,6 +12,8 @@ export type PersonResult = {
   bio: string | null;
   /** The public Ostracon+ badge (as supporter_ids()). */
   supporter?: boolean;
+  /** Their profile colour, while they're a supporter. */
+  profileColour?: string | null;
 };
 export type PostResult = {
   id: string;

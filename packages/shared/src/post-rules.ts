@@ -59,6 +59,27 @@ export function anonymousConflict(opts: {
 }
 
 // ---------------------------------------------------------------------------
+// Archived posts (G.2)
+// ---------------------------------------------------------------------------
+
+/**
+ * fragments.visibility of a post whose community was deleted (migration
+ * 037): only its writer sees it, on their own profile. Nobody can pick it,
+ * and it never changes back.
+ */
+export const ARCHIVED_VISIBILITY = "archived";
+
+/** Beside the lock on an archived post, and on an archived chapter. */
+export const ARCHIVED_LABEL = "Archived · community deleted";
+export const ARCHIVED_DESCRIPTION = "Its community was deleted, so only you can see this";
+/** Trying to edit, pin or schedule one. */
+export const ARCHIVED_NO_EDIT = "This post's community was deleted, so it's archived and can't be changed. You can still delete it.";
+
+export function isArchived(visibility: string | null | undefined): boolean {
+  return visibility === ARCHIVED_VISIBILITY;
+}
+
+// ---------------------------------------------------------------------------
 // Who can see it, and who it's from (F.30): the same words on web and in
 // the app, and a question before a change that shows the post to more
 // people or puts your name on it.
@@ -301,7 +322,8 @@ export function commentsLine(open: boolean, count: number): string {
 /**
  * Who can see a post that isn't public, as the meta line says it after a
  * lock: "Followers", "Mutuals", "Link only" ("Members" for a members-only
- * post). null for public posts, which show nothing.
+ * post), "Archived · community deleted" (its writer only). null for public
+ * posts, which show nothing.
  */
 export function visibilityLabel(visibility: string | null | undefined): string | null {
   switch (visibility) {
@@ -313,6 +335,8 @@ export function visibilityLabel(visibility: string | null | undefined): string |
       return "Link only";
     case "members":
       return "Members";
+    case ARCHIVED_VISIBILITY:
+      return ARCHIVED_LABEL;
     default:
       return null;
   }
@@ -329,6 +353,8 @@ export function visibilityDescription(visibility: string | null | undefined): st
       return "Link only: anyone signed in with the link can see this";
     case "members":
       return "Only members can see this";
+    case ARCHIVED_VISIBILITY:
+      return ARCHIVED_DESCRIPTION;
     default:
       return null;
   }

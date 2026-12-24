@@ -9,18 +9,22 @@ import { storiesApi, type StoryDetail } from "@/api/stories";
 import { Covered } from "@/components/Covered";
 import { HtmlContent } from "@/components/HtmlContent";
 import { FollowStoryButton } from "@/components/FollowStoryButton";
-import { IconChevronLeft, IconListDetails, IconMessage, IconMoon, IconSun, IconTextSize } from "@/components/icons";
+import { IconChevronLeft, IconListDetails, IconMessage, IconMoon, IconPalette, IconSun, IconTextSize } from "@/components/icons";
 import { Tag } from "@/components/PostBits";
 import { PostPeopleSheet } from "@/components/PostPeopleSheet";
 import { ReactionBar } from "@/components/ReactionBar";
+import { ReaderStyleSheet } from "@/components/ReaderStyleSheet";
 import { Button, Divider, EmptyState, ErrorNote, IconButton, Loading, PressScale, Screen, Txt } from "@/components/ui";
+import { useReaderStyle } from "@/hooks/useReaderStyle";
 import { useViewerSettings } from "@/hooks/useViewer";
 import { parseHtml } from "@/lib/html";
 import { haptics } from "@/lib/haptics";
 import { coversFor } from "@/lib/post-view";
+import { readerPalette } from "@/lib/reader-style";
 import { minutesLabel, neighbours, offsetFor, scrollPosition, shouldSendProgress, type ProgressSaver } from "@/lib/reading";
 import { chapterCommentsLabel, chapterEndLabel, chapterTitle } from "@ostracon/shared/story-rules";
 import { personName } from "@ostracon/shared/display-name";
+import { READER_STYLE_COPY } from "@ostracon/shared/reader-style";
 import { REACTIONS_TAB } from "@ostracon/shared/post-people";
 import {
   READER_TEXT_LABELS,
@@ -31,7 +35,7 @@ import {
   type ReaderTextSize,
 } from "@ostracon/shared/reader-text-size";
 import { useSession } from "@/state/accounts";
-import { useColors, useTheme } from "@/theme/theme";
+import { PaletteProvider, useColors, useTheme } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
 
 const SIZE_KEY = READER_TEXT_SIZE_KEY.replace(/:/g, ".");
@@ -40,9 +44,21 @@ const SIZE_KEY = READER_TEXT_SIZE_KEY.replace(/:/g, ".");
  * The chapter reader (Reader.dc.html, as the web's
  * apps/web/src/app/(private)/story/[id]/[chapter]/page.tsx): "Chapter 4 of
  * 9" with text size and night, a progress bar through the story, progress
- * saved as you read, and Previous / Next at the bottom.
+ * saved as you read, and Previous / Next at the bottom. Supporters also get
+ * a palette button: themes and fonts for this page (G.2).
  */
 export default function Reader() {
+  const { scheme } = useTheme();
+  const reader = useReaderStyle();
+  const colors = useMemo(() => readerPalette(reader.style.theme, scheme), [reader.style.theme, scheme]);
+  return (
+    <PaletteProvider colors={colors}>
+      <Chapter reader={reader} />
+    </PaletteProvider>
+  );
+}
+
+function Chapter({ reader }: { reader: ReturnType<typeof useReaderStyle> }) {
   const c = useColors();
   const { scheme, setAppearance } = useTheme();
   const { id, chapterId, at } = useLocalSearchParams<{ id: string; chapterId: string; at?: string }>();
@@ -56,6 +72,7 @@ export default function Reader() {
   const [progress, setProgress] = useState(0);
   // Who reacted (a long press on the reaction bar).
   const [people, setPeople] = useState(false);
+  const [styling, setStyling] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const saver = useRef<ProgressSaver>({ lastSentAt: 0, lastSent: null });
   const position = useRef(0);
@@ -147,6 +164,7 @@ export default function Reader() {
         {place.index >= 0 ? `Chapter ${place.index + 1} of ${place.total}` : ""}
       </Txt>
       <IconButton icon={IconTextSize} label={`Text size: ${READER_TEXT_LABELS[size]}. Tap to change`} onPress={changeSize} />
+      {reader.allowed ? <IconButton icon={IconPalette} label={READER_STYLE_COPY.title} onPress={() => setStyling(true)} /> : null}
       <IconButton
         icon={scheme === "night" ? IconSun : IconMoon}
         label={scheme === "night" ? "Day" : "Night"}
@@ -159,11 +177,13 @@ export default function Reader() {
     </View>
   );
 
-  if (state !== "ready" || !chapter || !story) {
+  // The text waits for its font, so your place in it is right.
+  const waiting = state === "loading" || (state === "ready" && !reader.ready);
+  if (state !== "ready" || waiting || !chapter || !story) {
     return (
       <Screen>
         {header}
-        {state === "loading" ? (
+        {waiting ? (
           <Loading />
         ) : state === "error" ? (
           <ErrorNote message={error ?? "Couldn't load this chapter."} onRetry={load} />
@@ -212,7 +232,7 @@ export default function Reader() {
           <Txt variant="label" tone="coral" onPress={() => router.replace(`/story/${id}`)} accessibilityRole="link">
             {story.story.title}
           </Txt>
-          <Txt variant="title" accessibilityRole="header">
+          <Txt variant="title" accessibilityRole="header" style={{ fontFamily: reader.fonts.medium }}>
             {chapterTitle(chapter.title ?? meta?.title, number)}
           </Txt>
           <Txt variant="small" tone="pencil">
@@ -229,7 +249,7 @@ export default function Reader() {
           ) : null}
         </View>
         <Covered covers={coversFor(chapter, viewer)}>
-          <HtmlContent blocks={blocks} size={px} lineHeight={1.65} selectable />
+          <HtmlContent blocks={blocks} size={px} lineHeight={1.65} fonts={reader.fonts} selectable />
         </Covered>
         <Divider />
         <ReactionBar
@@ -271,6 +291,7 @@ export default function Reader() {
         )}
       </View>
       <PostPeopleSheet postId={chapter.id} tab={people ? REACTIONS_TAB : null} onClose={() => setPeople(false)} />
+      <ReaderStyleSheet open={styling} onClose={() => setStyling(false)} style={reader.style} onChange={(next) => void reader.change(next)} />
     </Screen>
   );
 }

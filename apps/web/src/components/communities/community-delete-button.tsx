@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { COMMUNITY_MOD_TEXT } from "@ostracon/shared/community-admin";
 
 interface DeleteCommunityButtonProps {
   communityName: string;
@@ -67,11 +68,9 @@ export function DeleteCommunityButton({
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle className="text-destructive">Delete Community</DialogTitle>
+          <DialogTitle className="text-destructive">{COMMUNITY_MOD_TEXT.deleteTitle(communityDisplayName)}</DialogTitle>
           <DialogDescription>
-            This action cannot be undone. This will permanently delete the{" "}
-            <strong>{communityDisplayName}</strong> community and remove all
-            associated data.
+            {COMMUNITY_MOD_TEXT.deleteBody}
           </DialogDescription>
         </DialogHeader>
 

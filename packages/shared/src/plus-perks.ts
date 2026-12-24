@@ -12,7 +12,7 @@ export type PlusPerk = {
   title: string;
   /** Where it is, in words. */
   where: string;
-  /** The website's page for it; null when it's on every post or chapter. */
+  /** The website's page for it (the app opens its own screen: destinationFor); null when it's on every post or chapter. */
   href: string | null;
 };
 
@@ -25,6 +25,9 @@ export const PLUS_PERKS: readonly PlusPerk[] = [
   { feature: "reader", title: "Reader themes and fonts", where: "The palette button at the top of any chapter.", href: null },
   { feature: "schedule", title: "Scheduled posts", where: "The clock when you write. See them under Drafts.", href: "/profile/drafts" },
 ];
+
+/** The neutral line shown where Ostracon+ would be sold (nothing sells it yet). */
+export const PLUS_COMING_SOON = "Ostracon+ is coming.";
 
 export const MAX_PINNED_POSTS = 3;
 

@@ -2,8 +2,11 @@
  * Story stats (Ostracon+, G.1): for a story's author only. A number under 5
  * is never shown, nor sent: the database (story_stats(), migration 035) gives
  * null for it, 0 included, so nobody can be picked out. There are no stats
- * for posts that aren't in a story. Import-free for `node --test`.
+ * for posts that aren't in a story. A story's public page follows the same
+ * rule for its reads and followers (publicCount, G.2).
  */
+
+import { formatCount } from "./format-count.ts";
 
 export const MIN_SHOWN_COUNT = 5;
 
@@ -23,6 +26,16 @@ export const FEWER_THAN_5 = `Fewer than ${MIN_SHOWN_COUNT}`;
 /** "1,204", or "Fewer than 5". */
 export function statLabel(n: number | null | undefined): string {
   return typeof n === "number" && n >= MIN_SHOWN_COUNT ? n.toLocaleString("en-AU") : FEWER_THAN_5;
+}
+
+/** A story's reads or followers as everyone sees them: "1.3k", or "Fewer than 5". */
+export function publicCount(n: number | null | undefined): string {
+  return typeof n === "number" && n >= MIN_SHOWN_COUNT ? formatCount(n) : FEWER_THAN_5;
+}
+
+/** A count as the API sends it: null under 5, so the number itself never leaves the server. */
+export function countOrNull(n: number | null | undefined): number | null {
+  return typeof n === "number" && n >= MIN_SHOWN_COUNT ? n : null;
 }
 
 /** "62%", or "Fewer than 5" while too few people have finished to say. */

@@ -1,8 +1,8 @@
 /**
  * Web paths (notificationHref, push payload URLs, shared links) to app
  * routes. Every path has a screen in the app (F.37); one it doesn't know
- * gets "unavailable". The single exception is Ostracon+'s page, which opens
- * on the website until the app sells it (G.4). Pure.
+ * gets "unavailable". The single exception is Admin, the one web-only area
+ * (G.2): staff get it on the website, everyone else "unavailable". Pure.
  */
 
 export type Destination = { kind: "app"; href: string } | { kind: "web"; path: string };
@@ -19,10 +19,10 @@ export function ownSitePath(href: string, siteUrl: string): string | null {
 
 const UUID = "[0-9a-f-]{36}";
 
-/** A page with no screen here (staff tools, writing stats): says so, with a way back. */
+/** A page with no screen here (Admin, for anyone but staff): says so, with a way back. */
 const UNAVAILABLE: Destination = { kind: "app", href: "/unavailable" };
 
-export function destinationFor(webPath: string | null | undefined): Destination {
+export function destinationFor(webPath: string | null | undefined, viewer: { staff: boolean } = { staff: false }): Destination {
   const raw = (webPath ?? "").trim();
   let path = raw;
   // Full URLs on our site: keep the path.
@@ -31,6 +31,10 @@ export function destinationFor(webPath: string | null | undefined): Destination 
   if (!path.startsWith("/")) return { kind: "app", href: "/" };
   const [pathname, hash = ""] = path.split("#");
   const clean = pathname.split("?")[0].replace(/\/+$/, "") || "/";
+
+  // Staff report pushes and notifications (G.2). The website checks who's
+  // asking again; this only decides where the link goes.
+  if (/^\/admin(\/|$)/.test(clean)) return viewer.staff ? { kind: "web", path } : UNAVAILABLE;
 
   let r: RegExpExecArray | null;
   if ((r = new RegExp(`^/post/(${UUID})$`, "i").exec(clean))) {
@@ -45,11 +49,15 @@ export function destinationFor(webPath: string | null | undefined): Destination 
   }
   if ((r = new RegExp(`^/story/(${UUID})/edit$`, "i").exec(clean))) return { kind: "app", href: `/story/${r[1]}/edit` };
   if (clean === "/profile/saved") return { kind: "app", href: "/saved" };
+  if ((r = new RegExp(`^/profile/saved/(${UUID})$`, "i").exec(clean))) return { kind: "app", href: `/collection/${r[1]}` };
   // Drafts and a profile's communities are pages, not profile tabs (F.39).
   if (clean === "/profile/drafts") return { kind: "app", href: "/drafts" };
   // The web's own pages under /profile, before the username pattern.
   if (clean === "/profile/edit") return { kind: "app", href: "/settings/profile" };
-  if (clean === "/profile/analytics") return UNAVAILABLE;
+  if (clean === "/profile/analytics") {
+    const story = new RegExp(`[?&]story=(${UUID})(?:&|$)`, "i").exec(pathname)?.[1];
+    return { kind: "app", href: story ? `/story-stats?story=${story}` : "/story-stats" };
+  }
   if ((r = /^\/profile\/([A-Za-z0-9_]{1,30})$/.exec(clean))) {
     // Old ?tab= links to tabs that are pages now.
     const tab = /[?&]tab=([a-z]+)/.exec(pathname)?.[1];
@@ -117,7 +125,9 @@ export function destinationFor(webPath: string | null | undefined): Destination 
     case "/privacy-policy":
       return { kind: "app", href: "/legal/privacy" };
     case "/settings/subscription":
-      return { kind: "web", path: clean };
+      return { kind: "app", href: "/settings/plus" };
+    case "/profile":
+      return { kind: "app", href: "/me" };
     case "/story/new":
       return { kind: "app", href: "/story/new" };
   }

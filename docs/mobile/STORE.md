@@ -192,7 +192,8 @@ privacy manifest (`app.json` › `ios.privacyManifests`).
 > my account).
 >
 > Ostracon+ isn't on sale yet. When it opens it will be sold on the
-> website only; the app doesn't offer, mention or link to it.
+> website only. The app has no price, purchase or link to buy it: Settings ›
+> Ostracon+ says "Coming soon", or lists the perks an account already has.
 
 ### If a review objects to the NSFW switch
 
@@ -213,5 +214,9 @@ The app has no purchase screens and no links to buy Ostracon+ (App Store
 3.1.1 / 3.1.3, Play payments policy). Supporter features bought on the web
 still work in the app (the app reads `GET /api/me/entitlements`; Schedule
 shows only for supporters). Supporter badges read "Supporter" in the app
-(no product name, no link). In-app purchases would
+(no product name, no link). Since G.2 Settings › Ostracon+ names it: "Coming
+soon" for most people, the list of perks (no prices, no links to buy) for
+supporters. If a review objects to a "Coming soon" row (App Store 2.1 and 2.2
+are about unfinished features), hide the row for non-supporters in
+`apps/mobile/src/app/(app)/settings/index.tsx`. In-app purchases would
 mean StoreKit / Play Billing and a server receipt check: a later phase.

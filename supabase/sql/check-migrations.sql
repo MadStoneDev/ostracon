@@ -5,7 +5,7 @@
 -- SQL editor and run it before running a migration, to see where the
 -- database is. One row per migration:
 --
---   migration  the file's number (019, 028 ... 036)
+--   migration  the file's number (019, 028 ... 037)
 --   status     applied: everything that migration makes is there
 --              partly:  some of it is there, some isn't
 --              missing: none of it is there
@@ -221,7 +221,26 @@ WITH c(migration, what, ok) AS (
   ('036', 'unique constraint fragment_reactions_one_per_post (fragment_id, user_id)',
    EXISTS (SELECT 1 FROM pg_constraint
             WHERE conrelid = 'public.fragment_reactions'::regclass
-              AND conname = 'fragment_reactions_one_per_post' AND contype = 'u'))
+              AND conname = 'fragment_reactions_one_per_post' AND contype = 'u')),
+
+  -- 037: a deleted community's posts are archived --------------------------------
+  ('037', 'fragments.visibility allows archived',
+   (SELECT count(*) FROM pg_constraint
+     WHERE conrelid = 'public.fragments'::regclass
+       AND conname IN ('fragments_visibility_valid', 'fragments_anonymous_rules')
+       AND pg_get_constraintdef(oid) LIKE '%''archived''%') = 2),
+  ('037', 'unschedule_community_posts() archives (run 037 again after 035)',
+   EXISTS (SELECT 1 FROM pg_proc
+            WHERE oid = to_regprocedure('public.unschedule_community_posts()')
+              AND prosrc LIKE '%visibility = ''archived''%')),
+  ('037', 'trigger trg_fragments_keep_archived',
+   EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.fragments'::regclass AND tgname = 'trg_fragments_keep_archived')),
+  ('037', 'read policies and viewer_can_see_fragment() leave archived posts out (run 037 again after 033)',
+   (SELECT count(*) FROM pg_policies
+     WHERE schemaname = 'public' AND tablename IN ('fragments', 'stories')
+       AND policyname LIKE 'Read % the viewer is allowed to see' AND qual LIKE '%archived%') = 2
+   AND EXISTS (SELECT 1 FROM pg_proc
+                WHERE oid = to_regprocedure('public.viewer_can_see_fragment(uuid)') AND prosrc LIKE '%archived%'))
 )
 SELECT migration,
        CASE WHEN bool_and(ok) THEN 'applied'

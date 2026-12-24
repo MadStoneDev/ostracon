@@ -9,6 +9,7 @@ import { containsSelfHarm, flagSelfHarm } from "@/lib/crisis/self-harm";
 import { pushNewChapter } from "@/lib/push/events";
 import { checkCanWrite, failure, type WriteContext, type WriteFailure } from "@/lib/server/write-auth";
 import {
+  ARCHIVED_NO_EDIT,
   CONFIRM_SENSITIVE_CODE,
   CONFIRM_SENSITIVE_PROMPT,
   POST_CHANGED_CODE,
@@ -17,6 +18,7 @@ import {
   QUOTE_UNAVAILABLE_CODE,
   anonymousConflict,
   chapterAllowReposts,
+  isArchived,
   needsSensitiveAnswer,
   normaliseContentWarning,
   quoteNeedsRecheck,
@@ -744,6 +746,9 @@ export async function updatePost(
     .maybeSingle();
   const current = data as unknown as StoredPost | null;
   if (!current) return failure("Post not found", 404);
+  // Its community was deleted: nothing about it changes any more, whoever
+  // it would be shown to (the database refuses it too, migration 037).
+  if (isArchived(current.visibility)) return failure(ARCHIVED_NO_EDIT, 403);
   if (input.revision !== undefined && input.revision !== current.revision) return postChanged();
 
   const wasLive = !current.is_draft;

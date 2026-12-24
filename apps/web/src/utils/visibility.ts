@@ -59,6 +59,8 @@ export function canViewByVisibility(
       // Ghost = Link only: never in feeds, but direct-link viewing is allowed
       return false;
     default:
-      return true;
+      // "archived" (its community was deleted) is its writer's only, and
+      // anything unknown stays closed.
+      return false;
   }
 }

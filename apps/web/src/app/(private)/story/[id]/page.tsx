@@ -23,6 +23,7 @@ import StoryBackButton from "@/components/story/story-back-button";
 import { SupporterBadge, VerifiedBadge } from "@/components/ui/badges";
 import { Avatar } from "@/components/ui/avatar";
 import { CwChip, NsfwChip } from "@/components/ui/chip";
+import { isArchived } from "@ostracon/shared/post-rules";
 import { personName } from "@ostracon/shared/display-name";
 
 type PageProps = { params: Promise<{ id: string }> };
@@ -55,9 +56,7 @@ export default async function StoryPage({ params }: PageProps) {
   const read = new Set(view.progress.readChapterIds);
   const list = isOwner ? view.chapters : readerChapters;
   const numbers = new Map(readerChapters.map((c) => [c.id, c.number]));
-  const reads = Number(story.read_count ?? 0);
   const chapterCount = readerChapters.length;
-  const followers = view.followerCount;
   // "Reading": where Continue goes, once they've started.
   const readingId = user && resume?.started ? resume.chapterId : null;
 
@@ -133,7 +132,7 @@ export default async function StoryPage({ params }: PageProps) {
         )}
 
         <p className="text-ui-sm text-pencil">
-          {storyStatsLabel(chapterCount, reads, followers)}
+          {storyStatsLabel(chapterCount, story.read_count, view.followerCount)}
         </p>
 
         <div className="flex flex-wrap gap-2 pt-1">
@@ -187,6 +186,7 @@ export default async function StoryPage({ params }: PageProps) {
               const meta = chapterRowMeta({
                 live,
                 isRemoved: !!c.deleted_at,
+                isArchived: isArchived(c.visibility),
                 isDraft: !!c.is_draft && !c.scheduled_for,
                 publishedAt: live ? (c.published_at ?? c.created_at) : c.scheduled_for,
                 readTime: readTimeLabel(c.word_count),

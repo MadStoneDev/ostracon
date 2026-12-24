@@ -363,7 +363,7 @@ Edit your own post (anonymous ones included) or chapter. Send only the fields
 to change (same fields as above, except `storyId`: a chapter stays in its
 story, and a post can't become a chapter, and `quoteOf`, which can only be
 taken off with `quoteOf: null`); the rest keep their values.
-Removed posts can't be edited.
+Removed posts can't be edited, nor archived ones (`403`, see Post rules).
 
 **Threads (F.39).** Leaving out both `seriesSlug` and `seriesTitle` keeps
 the post in its thread (`seriesPosition` alone changes its part number).
@@ -540,6 +540,12 @@ text.
 - **Who can see it** (F.23). Public posts show nothing; otherwise a lock and
   the label from `visibilityLabel()` (`packages/shared/src/post-rules.ts`):
   Followers, Mutuals, Link only. Screen readers get `visibilityDescription()`.
+- **Archived** (G.2). When a community is deleted its published posts get
+  `visibility: "archived"`: only the writer can read them, on their own
+  profile, marked "Archived · community deleted" (the same label). Nothing
+  can send or change it: `PATCH /api/posts/:id` is `403`, they can't be
+  shared, reposted, quoted or pinned, and deleting still works. The database
+  enforces it (migration 037). Offer neither Edit nor Share.
 - **In a community.** Every community post shows "· in <community>" in its
   meta line, wherever posts appear.
 - **Mentions** (F.23). `@handle` in a post or comment becomes a link to the
@@ -867,7 +873,9 @@ is the last chapter's "Allow reposts" (`null` with no chapters): both
 composers start a new chapter's switch there, on for a first chapter (F.31),
 as `POST /api/stories/:id/chapters` does when `allowReposts` is left out.
 `reads` is the story's total reads: each first read of a chapter by someone
-other than the author.
+other than the author. `null` means fewer than 5, 0 included (G.2): show
+"Fewer than 5" (`publicCount()` in `packages/shared/src/story-stats.ts`),
+to the author too.
 
 ### `POST /api/stories`
 
@@ -905,6 +913,7 @@ The story, its chapters and your place in it. `404` if you can't see it.
       "isDraft": false,
       "publishedAt": "2026-12-01T00:00:00Z",
       "isRemoved": false,
+      "isArchived": false,
       "read": true,
       "wordCount": 1840,
       "minutesToRead": 8
@@ -916,11 +925,14 @@ The story, its chapters and your place in it. `404` if you can't see it.
 ```
 
 - `followerCount` is how many people follow the story (show it on the
-  contents page).
+  contents page); `null` under 5, as `reads`. After a follow or unfollow,
+  only move a number you were sent.
 - `wordCount` is stored whenever a chapter (any post) is saved: tags and
   entities count as spaces (`html_word_count` in migration 011 counts the same
   way). Show "N min read" from `minutesToRead` (230 words a minute, at least
   1); both are `null` for a chapter with no text.
+- `isArchived`: the chapter's community was deleted, so only its author gets
+  it (G.2).
 - `chapters` is what you can see, in order. For the author it includes drafts,
   scheduled and removed chapters, which have `number: null`. A scheduled one
   has `isDraft: false`, `scheduledFor`, and the same time in `publishedAt`.
@@ -1928,7 +1940,9 @@ Follows, blocks and mutes can't be written directly (migration 034).
     and the request failed for moderators); since migration 027 only the
     server can change a community's images.
   - `DELETE /api/communities/:name` (admins): deletes it. Posts scheduled
-    in it go back to their writers' drafts first (G.1, see Scheduled posts).
+    in it go back to their writers' drafts first (G.1, see Scheduled posts),
+    and its published posts become archived: only their writers can see them
+    (G.2, see Post rules). Ask first, with `COMMUNITY_MOD_TEXT.deleteBody`.
     `200 { "success": true }`.
   - Since F.28 every route under `/api/communities/:name` goes through
     `apiAuth()` (so a suspended moderator can't act from the app either)
@@ -2133,6 +2147,13 @@ on lock screens): "New message", "Nora replied to your post", "New chapter".
   category, or `summary` for a batch of different kinds. `channelId`:
   `messages` (message, message_request), `activity` (reply, reaction,
   follow, priority_report, and mixed batches), `stories` (chapter).
+
+  `data.url` is a website path; the app opens its own screen for it. Staff
+  pushes (`priority_report`) go to `/admin/…`, the one part of the site that
+  is web only: for staff the app opens that page in the browser, for anyone
+  else it says "This page isn't in the app" (G.2). `/admin` checks who you
+  are itself.
+
   **One device, several accounts**: when the same token is registered for
   more than one account, the title starts with `@handle · ` (a bare
   "Ostracon" summary becomes `@handle`).
@@ -2177,7 +2198,8 @@ the same. Perks (`features`):
 The supporter badge comes with support itself. Story covers, text size, night
 mode and reading progress are free for everyone. Use `features` to hide what
 the account can't use (what each is called and where it is:
-`packages/shared/src/plus-perks.ts`). The server checks every perk anyway
+`packages/shared/src/plus-perks.ts`; the app has them all since G.2, with
+each `href` opening its own screen). The server checks every perk anyway
 and refuses with `403`:
 
 ```json
@@ -2625,7 +2647,7 @@ What the web side has done from the app's list
 | 20 | Comment likes through the server | Done (F.14): `PUT`/`DELETE /api/comments/:id/reactions`; direct writes to `comment_reactions` refused (migration 018). The app uses the route since F.16 |
 | 21 | Server-only keys in `profile_private.settings` | Done (F.14): the database refuses adding or changing the NSFW, age, moderation, billing and Ostracon+ keys (migration 018; see Settings). The app strips the full list since F.16 |
 | — | Reposts through the server (F.23) | Done: `PUT`/`DELETE /api/posts/:id/repost`; direct writes to `reposts` are refused (migration 022). The app uses the route since F.23 |
-| — | Ostracon+ perks (G.1) | Server done; the app gets them in G.2: `GET /api/me/scheduled`, `/api/posts/:id/pin`, `/api/users/:id/pinned`, `/api/me/collections`, `/api/stories/:id/stats`, `/api/me/reader-style`, `profileColour`. New notification type `scheduled_community_deleted`: its words are in `@ostracon/shared/notifications`, so builds from before G.1 show the general text |
+| — | Ostracon+ perks (G.1) | Done; the app has them since G.2: `GET /api/me/scheduled`, `/api/posts/:id/pin`, `/api/users/:id/pinned`, `/api/me/collections`, `/api/stories/:id/stats`, `/api/me/reader-style`, `profileColour`. New notification type `scheduled_community_deleted`: its words are in `@ostracon/shared/notifications`, so builds from before G.1 show the general text |
 | — | No direct writes at all (F.36) | Done: migration 034 refuses every insert, update and delete from a client. New for the app: `PUT /api/me/settings`, `POST /api/conversations/:id/read`, `POST /api/notifications/read`, `DELETE /api/push/subscribe` with `all` |
 
 **E.7: message reaction removals (app change needed).** Removing a

@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ANONYMOUS_USER_ID } from "@ostracon/shared/anonymous";
+import { ARCHIVED_VISIBILITY } from "@ostracon/shared/post-rules";
+import { shownProfileColour, type ProfileColourId } from "@ostracon/shared/profile-colours";
 import { FOLLOW_LIST_LIMIT } from "@ostracon/shared/profile-copy";
 
 export type PublicProfile = {
@@ -14,6 +16,8 @@ export type PublicProfile = {
   created_at: string | null;
   /** Ostracon+ supporter (public: is_supporter(), migration 014). */
   supporter?: boolean;
+  /** The colour they picked, while they're a supporter (else null: the ordinary look). */
+  profileColour?: ProfileColourId | null;
 };
 
 export type Relationship = {
@@ -28,7 +32,7 @@ export type Relationship = {
 export async function profileByUsername(supabase: SupabaseClient, username: string): Promise<PublicProfile | null> {
   const profile = await profileRow(supabase, username);
   if (!profile) return null;
-  return { ...profile, supporter: await isSupporter(supabase, profile.id) };
+  return withBadge(profile, await isSupporter(supabase, profile.id));
 }
 
 /**
@@ -44,17 +48,23 @@ export async function profileWithRelationship(
   const row = await profileRow(supabase, username);
   if (!row) return { profile: null, rel: null };
   const [supporter, rel] = await Promise.all([isSupporter(supabase, row.id), relationship(supabase, viewerId, row.id)]);
-  return { profile: { ...row, supporter }, rel };
+  return { profile: withBadge(row, supporter), rel };
 }
 
-async function profileRow(supabase: SupabaseClient, username: string): Promise<PublicProfile | null> {
+type ProfileRow = Omit<PublicProfile, "supporter" | "profileColour"> & { profile_colour?: string | null };
+
+function withBadge({ profile_colour, ...row }: ProfileRow, supporter: boolean): PublicProfile {
+  return { ...row, supporter, profileColour: shownProfileColour(profile_colour, supporter) };
+}
+
+async function profileRow(supabase: SupabaseClient, username: string): Promise<ProfileRow | null> {
   const { data } = await supabase
     .from("profiles")
-    .select("id, username, display_name, avatar_url, cover_url, bio, is_private, is_verified, created_at")
+    .select("id, username, display_name, avatar_url, cover_url, bio, is_private, is_verified, created_at, profile_colour")
     .eq("username", username)
     .neq("id", ANONYMOUS_USER_ID)
     .maybeSingle();
-  return (data as PublicProfile | null) ?? null;
+  return (data as ProfileRow | null) ?? null;
 }
 
 /** Whether someone is an Ostracon+ supporter now (public; false if the check fails). */
@@ -99,12 +109,18 @@ export async function relationship(supabase: SupabaseClient, viewerId: string, t
   };
 }
 
-/** Published, non-anonymous posts by someone (anonymous posts never show on profiles). */
-export async function profilePostIds(supabase: SupabaseClient, userId: string, page: number, size = 20): Promise<string[]> {
-  const { data } = await supabase
-    .from("fragments")
-    .select("id")
-    .eq("user_id", userId)
+/**
+ * Published, non-anonymous posts by someone (anonymous posts don't show on
+ * profiles). Your own profile (`own`) also keeps the anonymous ones whose
+ * community was deleted: the database lets only their writer read those
+ * (migration 037), so every archived row that comes back is yours.
+ */
+export async function profilePostIds(supabase: SupabaseClient, userId: string, page: number, own = false, size = 20): Promise<string[]> {
+  const posts = supabase.from("fragments").select("id");
+  const { data } = await (own
+    ? posts.or(`user_id.eq.${userId},and(is_anonymous.eq.true,visibility.eq.${ARCHIVED_VISIBILITY})`)
+    : posts.eq("user_id", userId)
+  )
     .eq("is_draft", false)
     .is("deleted_at", null)
     .not("published_at", "is", null)
@@ -120,6 +136,7 @@ export type PersonRow = {
   avatar_url: string | null;
   bio: string | null;
   is_verified?: boolean | null;
+  profile_colour?: string | null;
 };
 
 /**
@@ -130,19 +147,21 @@ export async function followList(
   supabase: SupabaseClient,
   userId: string,
   which: "followers" | "following",
-): Promise<(PersonRow & { iFollow: boolean; followsMe: boolean; supporter: boolean })[]> {
+): Promise<(PersonRow & { iFollow: boolean; followsMe: boolean; supporter: boolean; profileColour: ProfileColourId | null })[]> {
   const { data, error } = await supabase.rpc("follow_people", { p_user_id: userId, p_which: which, p_limit: FOLLOW_LIST_LIMIT });
   if (error) throw error;
   const edges = (data ?? []) as { user_id: string; viewer_follows: boolean; follows_viewer: boolean }[];
   if (!edges.length) return [];
   const ids = edges.map((e) => e.user_id);
   const [people, supporters] = await Promise.all([
-    supabase.from("profiles").select("id, username, display_name, avatar_url, bio, is_verified").in("id", ids),
+    supabase.from("profiles").select("id, username, display_name, avatar_url, bio, is_verified, profile_colour").in("id", ids),
     supporterIds(supabase, ids),
   ]);
   const byId = new Map(((people.data ?? []) as PersonRow[]).map((p) => [p.id, p]));
   return edges.flatMap((e) => {
     const p = byId.get(e.user_id);
-    return p ? [{ ...p, iFollow: e.viewer_follows, followsMe: e.follows_viewer, supporter: supporters.has(p.id) }] : [];
+    if (!p) return [];
+    const supporter = supporters.has(p.id);
+    return [{ ...p, iFollow: e.viewer_follows, followsMe: e.follows_viewer, supporter, profileColour: shownProfileColour(p.profile_colour, supporter) }];
   });
 }

@@ -27,6 +27,7 @@ import {
   REACTION_FAILED_NOTE,
   REACTIONS_OFF_NOTE,
   canRepost,
+  isArchived,
   savedToast,
 } from "@ostracon/shared/post-rules";
 import { REACTIONS_TAB } from "@ostracon/shared/post-people";
@@ -540,7 +541,8 @@ export default function Post({
           hidden={blurred || cwClosed || mutedClosed}
           signedIn={!!currentUser}
           repost={
-            currentUser
+            // Nobody else could open an archived post: nothing to share.
+            currentUser && !isArchived(visibility)
               ? {
                   canRepost: canRepost({
                     visibility,

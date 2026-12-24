@@ -264,7 +264,8 @@ function ChapterRow({
       <IconButton icon={IconArrowDown} label={`Move "${name}" down`} size={18} disabled={last || disabled} onPress={onDown} />
       {!chapter.isRemoved ? (
         <>
-          <IconButton icon={IconPencil} label={`Edit "${name}"`} size={18} onPress={onEdit} />
+          {/* Archived (its community was deleted): it can only be deleted. */}
+          {chapter.isArchived ? null : <IconButton icon={IconPencil} label={`Edit "${name}"`} size={18} onPress={onEdit} />}
           <IconButton icon={IconTrash} label={`Delete "${name}"`} size={18} tone="pencil" onPress={onDelete} />
         </>
       ) : null}

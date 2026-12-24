@@ -5,6 +5,7 @@ import { Text, View, type TextStyle } from "react-native";
 import { SPOILER_COPY } from "@ostracon/shared/rich-text";
 import { withSpoilers, type Block, type Inline } from "@/lib/html";
 import { openLink } from "@/lib/open";
+import { READING_FONTS, type ReadingFonts } from "@/lib/reader-style";
 import { useColors } from "@/theme/theme";
 import { FONTS } from "@/theme/tokens";
 
@@ -17,14 +18,17 @@ export function HtmlContent({
   size = 18,
   lineHeight = 1.6,
   selectable,
+  fonts = READING_FONTS.newsreader,
 }: {
   blocks: Block[];
   size?: number;
   lineHeight?: number;
   selectable?: boolean;
+  /** The reading font (the chapter reader's choice, Ostracon+). */
+  fonts?: ReadingFonts;
 }) {
   const c = useColors();
-  const base: TextStyle = { fontFamily: FONTS.serif, fontSize: size, lineHeight: size * lineHeight, color: c.ink };
+  const base: TextStyle = { fontFamily: fonts.regular, fontSize: size, lineHeight: size * lineHeight, color: c.ink };
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (id: string) =>
     setRevealed((prev) => {
@@ -82,7 +86,7 @@ export function HtmlContent({
   function renderRun(r: Inline, runKey: string) {
     const deco = [r.underline || r.href ? "underline" : "", r.strike ? "line-through" : ""].filter(Boolean).join(" ");
     const style: TextStyle = {
-      ...(r.bold ? { fontFamily: FONTS.serifSemibold } : r.italic ? { fontFamily: FONTS.serifItalic } : {}),
+      ...(r.bold ? { fontFamily: fonts.semibold } : r.italic ? { fontFamily: fonts.italic } : {}),
       ...(deco ? { textDecorationLine: deco as TextStyle["textDecorationLine"] } : {}),
       ...(r.code ? { fontFamily: FONTS.sans, fontSize: size * 0.85, backgroundColor: c.sand } : {}),
       ...(r.href ? { color: c.coralInk } : {}),
@@ -137,7 +141,7 @@ export function HtmlContent({
               key={key}
               accessibilityRole="header"
               selectable={selectable}
-              style={[base, { fontFamily: FONTS.serifSemibold, fontSize: size * (b.level === 1 ? 1.35 : b.level === 2 ? 1.2 : 1.08), lineHeight: size * 1.35 }]}
+              style={[base, { fontFamily: fonts.semibold, fontSize: size * (b.level === 1 ? 1.35 : b.level === 2 ? 1.2 : 1.08), lineHeight: size * 1.35 }]}
             >
               {inline(b.inlines, key)}
             </Text>

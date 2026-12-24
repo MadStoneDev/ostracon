@@ -1,21 +1,22 @@
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { friendlyError } from "@/api/http";
+import { collectionsApi } from "@/api/plus";
 import { IconBookmark } from "@/components/icons";
-import { Tag } from "@/components/PostBits";
+import { CollectionsSection } from "@/components/CollectionsSection";
+import { SavedCard } from "@/components/SavedCard";
 import { TopBar } from "@/components/TopBar";
-import { EmptyState, ErrorNote, Icon, Loading, PressScale, Screen, Txt } from "@/components/ui";
+import { EmptyState, ErrorNote, Icon, Loading, Screen, Txt } from "@/components/ui";
 import { useSession } from "@/state/accounts";
-import { viewCache } from "@/state/cache";
+import { useCached, viewCache } from "@/state/cache";
+import type { CollectionsList } from "@ostracon/shared/collections";
 import { useColors } from "@/theme/theme";
-import { FONTS, RADII, SPACE } from "@/theme/tokens";
+import { RADII, SPACE } from "@/theme/tokens";
 import {
   SAVED_COPY,
-  savedCardText,
   savedCountLabel,
   savedEmptyText,
-  savedMeta,
   type SavedItem,
   type SavedPage,
 } from "@ostracon/shared/saved";
@@ -36,7 +37,8 @@ function totalOf(page: SavedPage | undefined): number | null {
  * text), a preview, who wrote it, the reading time and when you saved it;
  * a post behind a content warning shows the warning instead. Unsave from the
  * post's menu; the list reads again when you come back. The count is the
- * server's total across every page, not what's loaded so far.
+ * server's total across every page, not what's loaded so far. Collections
+ * (Ostracon+, G.2) come first.
  */
 export default function Saved() {
   const c = useColors();
@@ -49,6 +51,10 @@ export default function Saved() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
+
+  // Quiet if it fails: the saved posts are still there.
+  const collections = useCached<CollectionsList>(userId, "collections", () => collectionsApi.list(api));
+  const refreshCollections = collections.refresh;
 
   // A page can come back empty (its posts were deleted or are hidden from
   // you) with more after it: go on to the next, a few pages at most.
@@ -88,7 +94,8 @@ export default function Saved() {
   useFocusEffect(
     useCallback(() => {
       load(false);
-    }, [load]),
+      void refreshCollections();
+    }, [load, refreshCollections]),
   );
 
   async function more() {
@@ -134,6 +141,12 @@ export default function Saved() {
           ListHeaderComponent={
             <>
               {header}
+              {collections.data ? (
+                <CollectionsSection
+                  list={collections.data}
+                  onCreated={(made) => collections.mutate((l) => l && { ...l, collections: [...l.collections, made] })}
+                />
+              ) : null}
               {error ? <ErrorNote message={error} onRetry={() => load(true)} /> : null}
             </>
           }
@@ -148,37 +161,9 @@ export default function Saved() {
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
           onEndReached={more}
           onEndReachedThreshold={0.5}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={c.pencil} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void Promise.all([load(true), refreshCollections()])} tintColor={c.pencil} />}
         />
       )}
     </Screen>
-  );
-}
-
-function SavedCard({ item }: { item: SavedItem }) {
-  const c = useColors();
-  const card = savedCardText(item);
-  const meta = savedMeta(item);
-  return (
-    <PressScale
-      onPress={() => router.push(`/post/${item.postId}`)}
-      accessibilityRole="link"
-      accessibilityLabel={[card.heading, card.covered ? card.preview : null, meta, item.isNsfw ? SAVED_COPY.nsfw : null].filter(Boolean).join(", ")}
-      containerStyle={{ marginHorizontal: SPACE.screen }}
-      style={{ gap: 4, padding: 16, borderRadius: RADII.card, borderWidth: 1, borderColor: c.rule, backgroundColor: c.sheet }}
-    >
-      <Txt style={{ fontFamily: FONTS.serifSemibold, fontSize: 18, lineHeight: 23 }} numberOfLines={2}>
-        {card.heading}
-      </Txt>
-      {card.preview ? (
-        <Txt variant="small" tone="pencil" numberOfLines={2} style={card.covered ? { fontStyle: "italic" } : undefined}>
-          {card.preview}
-        </Txt>
-      ) : null}
-      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
-        <Txt variant="meta">{meta}</Txt>
-        {item.isNsfw ? <Tag label={SAVED_COPY.nsfw} solid /> : null}
-      </View>
-    </PressScale>
   );
 }

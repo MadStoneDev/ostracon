@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 
 import PostForm from "@/components/feed/post/post-form";
+import { isArchived } from "@ostracon/shared/post-rules";
 import { isSupporter } from "@/lib/server/entitlements";
 import type { Database } from "../../../../../../database.types";
 
@@ -58,6 +59,9 @@ async function getPostById(postId: string) {
       .maybeSingle();
     if (!mine) redirect(`/post/${postId}`); // Redirect to view page if not the owner
   }
+
+  // Its community was deleted: it can't be changed any more (G.2).
+  if (isArchived(post.visibility)) redirect(`/post/${postId}`);
 
   return post;
 }

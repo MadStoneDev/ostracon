@@ -6,7 +6,7 @@ import { friendlyError } from "@/api/http";
 import { storiesApi, type StoryDetail } from "@/api/stories";
 import { NameBadges } from "@/components/Badges";
 import { FollowStoryButton } from "@/components/FollowStoryButton";
-import { IconCheck, IconPencil } from "@/components/icons";
+import { IconChartBar, IconCheck, IconPencil } from "@/components/icons";
 import { Tag } from "@/components/PostBits";
 import { TopBar } from "@/components/TopBar";
 import { Avatar, Button, EmptyState, ErrorNote, Icon, Loading, Screen, Txt } from "@/components/ui";
@@ -20,6 +20,9 @@ import {
   resumeLabel,
   storyStatsLabel,
 } from "@ostracon/shared/story-rules";
+import { STORY_STATS_COPY, countOrNull } from "@ostracon/shared/story-stats";
+import { useEntitlements } from "@/hooks/useEntitlements";
+import { canUse } from "@/lib/entitlements";
 import { useSession } from "@/state/accounts";
 import { useColors } from "@/theme/theme";
 import { FONTS, RADII, SPACE } from "@/theme/tokens";
@@ -35,11 +38,12 @@ export default function StoryContents() {
   const c = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api } = useSession();
+  const hasStats = canUse(useEntitlements(), "stats");
   const [data, setData] = useState<StoryDetail | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
-  const [followers, setFollowers] = useState(0);
+  const [followers, setFollowers] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -141,7 +145,7 @@ export default function StoryContents() {
             >
               <Avatar uri={author.avatarUrl} name={author.username} size={22} />
               <Txt variant="uiStrong">{authorName}</Txt>
-              <NameBadges supporter={author.supporter} verified={author.verified} />
+              <NameBadges supporter={author.supporter} colour={author.profileColour} verified={author.verified} />
             </Pressable>
             {data.community ? (
               <Txt variant="ui" tone="pencil">
@@ -172,13 +176,18 @@ export default function StoryContents() {
             {data.isOwner ? (
               // As the website: the author's way in to details, cover and chapters (F.27).
               <Button label={STORY_FORM_COPY.editStory} kind="secondary" size="lg" icon={IconPencil} onPress={() => router.push(`/story/${id}/edit`)} />
-            ) : (
+            ) : null}
+            {data.isOwner && hasStats ? (
+              <Button label={STORY_STATS_COPY.title} kind="secondary" size="lg" icon={IconChartBar} onPress={() => router.push(`/story-stats?story=${id}`)} />
+            ) : null}
+            {data.isOwner ? null : (
               <FollowStoryButton
                 storyId={id}
                 initialFollowing={following}
                 onChange={(next) => {
                   setFollowing(next);
-                  setFollowers((n) => Math.max(0, n + (next ? 1 : -1)));
+                  // Under 5 isn't known (G.2), so there's nothing to count from.
+                  setFollowers((n) => (n === null ? null : countOrNull(n + (next ? 1 : -1))));
                 }}
               />
             )}
@@ -204,6 +213,7 @@ export default function StoryContents() {
                 live,
                 isRemoved: ch.isRemoved,
                 isDraft: ch.isDraft,
+                isArchived: ch.isArchived,
                 publishedAt: ch.publishedAt,
                 readTime: minutesLabel(ch.minutesToRead),
               });
